@@ -1,0 +1,254 @@
+import '#lib/test/dialog.js';
+import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { Schemas } from '#lib/api/client.js';
+import { t } from '#lib/i18n/en.js';
+import { ingredient, loadedCatalogue, stored, uuidV7 } from '#lib/test/catalogue.js';
+import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
+import type { SheetRequest } from './stock-change-draft.js';
+import StockChangeSheet from './StockChangeSheet.svelte';
+
+const beans = ingredient('Beans', 'can');
+const rice = ingredient('Rice', 'g');
+const now = '2026-12-26T09:41';
+
+const change = (overrides: Partial<Schemas['StockChange']> = {}): Schemas['StockChange'] => ({
+  id: '0190a0b0-0000-7000-8000-0000000000e1',
+  kind: 'add',
+  ingredientId: beans.id,
+  quantity: 3,
+  at: '2026-12-26T08:00',
+  version: 4,
+  ...meta,
+  ...overrides
+});
+
+async function setup(request: SheetRequest | null, stockChanges: Schemas['StockChange'][] = []) {
+  const holiday = await loadedHoliday(facts({ stockChanges }));
+  const catalogue = await loadedCatalogue({ ingredients: [beans, rice] });
+  // Something on the page that opened the sheet, to take focus back.
+  const opener = document.createElement('button');
+  opener.textContent = 'Opener';
+  document.body.append(opener);
+  opener.focus();
+  const view = render(StockChangeSheet, {
+    request,
+    store: holiday.store,
+    catalogue: catalogue.store,
+    now: { current: now }
+  });
+  const user = userEvent.setup();
+  const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
+  const sheet = () => screen.getByRole('dialog');
+  return { ...holiday, view, user, opener, writes, sheet };
+}
+
+const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
+const ingredientBox = () => screen.getByRole('combobox', { name: t('stock.sheet.ingredient') });
+
+describe('StockChangeSheet', () => {
+  it('is closed without a request', async () => {
+    await setup(null);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens Add at now, starting on the ingredient', async () => {
+    const { sheet } = await setup({ mode: 'add' });
+
+    expect(sheet().getAttribute('aria-labelledby')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: t('stock.sheet.addTitle') })).toBeTruthy();
+    expect(field(t('stock.sheet.date')).value).toBe('2026-12-26');
+    expect(field(t('stock.sheet.time')).value).toBe('09:41');
+    await expect.poll(() => document.activeElement).toBe(ingredientBox());
+  });
+
+  it('closes on Escape and gives focus back to the opener', async () => {
+    const { user, opener } = await setup({ mode: 'add' });
+    await expect.poll(() => document.activeElement).toBe(ingredientBox());
+
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('closes on Cancel and gives focus back to the opener', async () => {
+    const { user, opener } = await setup({ mode: 'remove' });
+
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.cancel') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('shows the unit beside the quantity, and starts there when prefilled', async () => {
+    await setup({ mode: 'add', ingredientId: beans.id });
+
+    const quantity = field(t('stock.sheet.quantity'));
+    const described = (quantity.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain('can');
+    await expect.poll(() => document.activeElement).toBe(quantity);
+  });
+
+  it('adds a change through mutate() and closes', async () => {
+    const { user, reply, writes } = await setup({ mode: 'add' });
+    reply('PUT', stored);
+
+    await user.type(ingredientBox(), 'Bea');
+    await user.click(screen.getByRole('option', { name: /^Beans · can/ }));
+    await user.type(field(t('stock.sheet.quantity')), '2');
+    await user.type(field(t('stock.sheet.note')), 'Brought from home');
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(writes).toHaveLength(1);
+    const [put] = writes();
+    expect(put?.method).toBe('PUT');
+    expect(put?.path).toMatch(new RegExp(`^/holidays/${holidayId}/stock-changes/`));
+    expect(put?.path.split('/').at(-1)).toMatch(uuidV7);
+    expect(put?.body).toEqual({
+      kind: 'add',
+      ingredientId: beans.id,
+      quantity: 2,
+      at: now,
+      note: 'Brought from home',
+      version: 0
+    });
+  });
+
+  it('doesn’t save without a quantity', async () => {
+    const { user, writes } = await setup({ mode: 'add', ingredientId: beans.id });
+
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText(t('stock.sheet.errors.quantityRequired'))).toBeTruthy();
+    expect(field(t('stock.sheet.quantity')).getAttribute('aria-invalid')).toBe('true');
+    expect(writes()).toEqual([]);
+  });
+
+  it('shows what’s in stock at the time on Remove, without blocking a bigger removal', async () => {
+    const { user, reply, writes } = await setup({ mode: 'remove', ingredientId: beans.id }, [
+      change()
+    ]);
+    reply('PUT', stored);
+
+    expect(screen.getByText(t('stock.sheet.inStock', { quantity: '3', unit: 'can' }))).toBeTruthy();
+    expect(screen.queryByText(t('stock.sheet.moreThanStock'))).toBeNull();
+
+    await user.type(field(t('stock.sheet.quantity')), '5');
+    expect(screen.getByText(t('stock.sheet.moreThanStock'))).toBeTruthy();
+
+    // Before the add, there was none.
+    await user.clear(field(t('stock.sheet.time')));
+    await user.type(field(t('stock.sheet.time')), '07:00');
+    expect(screen.getByText(t('stock.sheet.inStock', { quantity: '0', unit: 'can' }))).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({
+      kind: 'remove',
+      quantity: 5,
+      at: '2026-12-26T07:00'
+    });
+  });
+
+  it('edits a change, keeping its kind and sending the version it was opened at', async () => {
+    const removal = change({ kind: 'remove', quantity: 1, at: '2026-12-27T12:30', note: 'Spilt' });
+    const { user, reply, writes } = await setup({ mode: 'edit', changeId: removal.id }, [
+      change({ id: '0190a0b0-0000-7000-8000-0000000000e0' }),
+      removal
+    ]);
+    reply('PUT', stored);
+
+    expect(screen.getByRole('dialog', { name: t('stock.sheet.editRemoveTitle') })).toBeTruthy();
+    expect(field(t('stock.sheet.quantity')).value).toBe('1');
+    expect(field(t('stock.sheet.date')).value).toBe('2026-12-27');
+    expect(field(t('stock.sheet.time')).value).toBe('12:30');
+    expect(field(t('stock.sheet.note')).value).toBe('Spilt');
+    // The removal's own amount doesn't count against the stock it's shown.
+    expect(screen.getByText(t('stock.sheet.inStock', { quantity: '3', unit: 'can' }))).toBeTruthy();
+
+    await user.clear(field(t('stock.sheet.quantity')));
+    await user.type(field(t('stock.sheet.quantity')), '2');
+    await user.clear(field(t('stock.sheet.note')));
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toEqual({
+      method: 'PUT',
+      path: `/holidays/${holidayId}/stock-changes/${removal.id}`,
+      body: {
+        kind: 'remove',
+        ingredientId: beans.id,
+        quantity: 2,
+        at: '2026-12-27T12:30',
+        note: '',
+        version: 4
+      }
+    });
+  });
+
+  it('clears a change’s note at once, before the save comes back', async () => {
+    const spilt = change({ note: 'Spilt' });
+    const { user, store, reply, writes } = await setup({ mode: 'edit', changeId: spilt.id }, [
+      spilt
+    ]);
+    // The PUT stays in flight.
+    reply('PUT', new Promise<Response>(() => undefined));
+
+    await user.clear(field(t('stock.sheet.note')));
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(store.facts?.stockChanges.find((c) => c.id === spilt.id)?.note).toBe('');
+  });
+
+  it('titles an added change’s edit', async () => {
+    await setup({ mode: 'edit', changeId: change().id }, [change()]);
+
+    expect(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).toBeTruthy();
+  });
+
+  it('confirms before deleting a change', async () => {
+    const { user, reply, writes } = await setup({ mode: 'edit', changeId: change().id }, [
+      change()
+    ]);
+    reply('DELETE', new Response(null, { status: 204 }));
+    const deleteButton = () =>
+      within(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).getByRole(
+        'button',
+        { name: t('stock.sheet.delete') }
+      );
+
+    await user.click(deleteButton());
+    const confirm = screen.getByRole('dialog', { name: t('stock.sheet.deleteHeading') });
+    await user.click(within(confirm).getByRole('button', { name: t('confirm.cancel') }));
+    expect(writes()).toEqual([]);
+    expect(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).toBeTruthy();
+
+    await user.click(deleteButton());
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.deleteConfirm') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/holidays/${holidayId}/stock-changes/${change().id}`
+    });
+  });
+
+  it('stays closed for a change that doesn’t exist', async () => {
+    await setup({ mode: 'edit', changeId: '0190a0b0-0000-7000-8000-0000000000ee' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('has no Delete when adding', async () => {
+    await setup({ mode: 'add' });
+
+    expect(screen.queryByRole('button', { name: t('stock.sheet.delete') })).toBeNull();
+  });
+});

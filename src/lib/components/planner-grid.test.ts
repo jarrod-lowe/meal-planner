@@ -245,3 +245,44 @@ describe('joins', () => {
     expect(places(plannerGrid(wide([lunch])), lunch.id)[1]).toEqual([1, 1, 'none']);
   });
 });
+
+describe('plannerGrid shortfalls', () => {
+  const short = (mealtimeId: string, ingredientId: string, past = false) => ({
+    mealtimeId,
+    ingredientId,
+    past
+  });
+  const flour = '0190a0b0-0000-7000-8000-0000000000f1';
+  const eggs = '0190a0b0-0000-7000-8000-0000000000f2';
+
+  it('gives each chip the number of distinct ingredients its mealtime is short of', () => {
+    const dinner = meal('dinner', ['2027-01-01T18:30']);
+    const lunch = meal('lunch', ['2027-01-01T12:30']);
+    const id = dinner.mealtimes[0]?.id ?? '';
+    const grid = plannerGrid({
+      ...holiday([dinner, lunch]),
+      // Eggs twice (the engine can report an ingredient more than once): still 2 ingredients.
+      shortfalls: [short(id, flour), short(id, eggs), short(id, eggs)]
+    });
+
+    expect(grid.days[1]?.cells.dinner[0]?.shortCount).toBe(2);
+    expect(grid.days[1]?.cells.lunch[0]?.shortCount).toBe(0);
+  });
+
+  it('counts past shortfalls too', () => {
+    const dinner = meal('dinner', ['2026-12-31T18:30']);
+    const grid = plannerGrid({
+      ...holiday([dinner]),
+      shortfalls: [short(dinner.mealtimes[0]?.id ?? '', flour, true)]
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.shortCount).toBe(1);
+  });
+
+  it('counts 0 without any shortfalls given', () => {
+    const dinner = meal('dinner', ['2027-01-01T18:30']);
+    const grid = plannerGrid(holiday([dinner]));
+
+    expect(grid.days[1]?.cells.dinner[0]?.shortCount).toBe(0);
+  });
+});

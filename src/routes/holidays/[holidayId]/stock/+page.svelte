@@ -1,0 +1,28 @@
+<script lang="ts">
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import StockNow from '#lib/components/StockNow.svelte';
+  import { t } from '#lib/i18n/en.js';
+  import { holiday } from '#lib/stores/holiday.svelte.js';
+
+  /** The sheet has opened the linked change: drop it from the URL, so a reload doesn't reopen it. */
+  function changeShown() {
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, less a parameter
+    void goto(page.url.pathname, { replace: true, reset: false });
+  }
+</script>
+
+<svelte:head>
+  <title>{t('stock.title', { name: holiday.facts?.holiday.name ?? '' })}</title>
+</svelte:head>
+
+<!-- The layout renders this page only once the holiday and the catalogue are loaded. -->
+<main>
+  <StockNow change={page.url.searchParams.get('change')} onchangeshown={changeShown} />
+</main>
+
+<style>
+  main {
+    max-inline-size: 40rem;
+  }
+</style>

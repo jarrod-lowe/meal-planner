@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDateRange } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
+  import ShortfallList from '#lib/components/ShortfallList.svelte';
   import WarningList from '#lib/components/WarningList.svelte';
   import { catalogue } from '#lib/stores/catalogue.svelte.js';
   import { holiday } from '#lib/stores/holiday.svelte.js';
@@ -9,6 +10,7 @@
   // The layout renders this page only once the holiday's facts are loaded.
   const meta = $derived(holiday.facts?.holiday);
   const warnings = $derived(planStore.plan?.warnings ?? []);
+  const shortfalls = $derived(planStore.plan?.shortfalls ?? []);
 </script>
 
 <svelte:head>
@@ -28,6 +30,15 @@
         <dd>{meta.timeZone}</dd>
       </div>
     </dl>
+    <section aria-labelledby="overview-shortfalls">
+      <h2 id="overview-shortfalls">{t('overview.shortfalls.heading')}</h2>
+      <ShortfallList
+        holidayId={meta.id}
+        {shortfalls}
+        meals={holiday.facts?.meals ?? []}
+        ingredients={catalogue.ingredients}
+      />
+    </section>
     <section aria-labelledby="overview-warnings">
       <h2 id="overview-warnings">{t('overview.warnings.heading')}</h2>
       <WarningList
@@ -35,9 +46,11 @@
         {warnings}
         meals={holiday.facts?.meals ?? []}
         recipes={catalogue.recipes}
+        ingredients={catalogue.ingredients}
+        stockChanges={holiday.facts?.stockChanges ?? []}
       />
     </section>
-    <p class="muted">{t('overview.placeholder')}</p>
+    <p class="muted">{t('overview.laterPlaceholder')}</p>
   </main>
 {/if}
 

@@ -3,19 +3,24 @@
   import type { Schemas } from '#lib/api/client.js';
   import type { Warning } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
+  import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
 
   let {
     holidayId,
     warnings,
     meals,
-    recipes
+    recipes,
+    ingredients,
+    stockChanges
   }: {
     holidayId: string;
     /** In the plan's order. */
     warnings: readonly Warning[];
     meals: readonly Schemas['Meal'][];
     recipes: readonly Schemas['Recipe'][];
+    ingredients: readonly Schemas['Ingredient'][];
+    stockChanges: readonly Schemas['StockChange'][];
   } = $props();
 
   interface Item {
@@ -27,9 +32,26 @@
 
   const mealsById = $derived(new Map(meals.map((meal) => [meal.id, meal])));
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
+  const ingredientsById = $derived(new Map(ingredients.map((item) => [item.id, item])));
+  const changesById = $derived(new Map(stockChanges.map((change) => [change.id, change])));
 
   const mealEditor = (mealId: string) =>
     resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId });
+
+  /** The change's sheet, on the Stock page (`?change=`). */
+  const stockSheet = (stockChangeId: string) =>
+    `${resolve('/holidays/[holidayId]/stock', { holidayId })}?change=${encodeURIComponent(stockChangeId)}`;
+
+  /** The stock change's ingredient and day, for its text and link. */
+  function changeParts(stockChangeId: string) {
+    const change = changesById.get(stockChangeId);
+    const found = change ? ingredientsById.get(change.ingredientId) : undefined;
+    return {
+      ingredient: found?.name ?? t('overview.warnings.unknownIngredient'),
+      unit: found?.unit ?? '',
+      day: change ? formatDay(change.at.slice(0, 10)) : ''
+    };
+  }
 
   /** A warning's text and the link to fix it; `null` for those with nothing to show yet. */
   function describe(warning: Warning): Item | null {
@@ -62,7 +84,15 @@
         };
       }
       case 'missing-ingredient': {
-        // Stock changes come in phase 7, with their own fix.
+        if (warning.stockChangeId !== undefined) {
+          const { day } = changeParts(warning.stockChangeId);
+          return {
+            text: t('overview.warnings.stockChangeMissingIngredient', { day }),
+            href: stockSheet(warning.stockChangeId),
+            link: t('overview.warnings.fixStockChange'),
+            label: t('overview.warnings.fixStockChangeLabel', { day })
+          };
+        }
         if (warning.recipeId === undefined) return null;
         const recipe =
           recipesById.get(warning.recipeId)?.name ?? t('overview.warnings.unknownRecipe');
@@ -72,6 +102,43 @@
           link: t('overview.warnings.fixRecipe'),
           label: t('overview.warnings.fixRecipeLabel', { recipe })
         };
+      }
+      case 'removed-more-than-stock': {
+        const parts = changeParts(warning.stockChangeId);
+        const found = ingredientsById.get(warning.ingredientId);
+        const ingredient = found?.name ?? parts.ingredient;
+        return {
+          text: t('overview.warnings.removedMoreThanStock', {
+            excess: formatQuantity(warning.excess),
+            unit: found?.unit ?? parts.unit,
+            ingredient
+          }),
+          href: stockSheet(warning.stockChangeId),
+          link: t('overview.warnings.editStockChange'),
+          label: t('overview.warnings.editStockChangeLabel', { ingredient, day: parts.day })
+        };
+      }
+      case 'outside-holiday-dates': {
+        if (warning.mealId !== undefined) {
+          const meal = mealsById.get(warning.mealId)?.name ?? t('overview.warnings.unknownMeal');
+          return {
+            text: t('overview.warnings.mealOutsideDates', { meal }),
+            href: mealEditor(warning.mealId),
+            link: t('overview.warnings.editMeal'),
+            label: t('overview.warnings.editMealLabel', { meal })
+          };
+        }
+        if (warning.stockChangeId !== undefined) {
+          const parts = changeParts(warning.stockChangeId);
+          return {
+            text: t('overview.warnings.stockChangeOutsideDates', parts),
+            href: stockSheet(warning.stockChangeId),
+            link: t('overview.warnings.editStockChange'),
+            label: t('overview.warnings.editStockChangeLabel', parts)
+          };
+        }
+        // Trips come in phase 7.
+        return null;
       }
       default:
         // The engine doesn't raise the others until the phases that need them.

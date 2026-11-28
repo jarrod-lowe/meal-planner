@@ -108,7 +108,10 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
   await expect(heading(page, 'Dinner B')).toBeVisible();
   await page.getByRole('link', { name: en.meal.back }).click();
 
-  const first = page.getByRole('link', { name: /^27 Dec Dinner\s*, Bolognese\s*, 6 eating$/ });
+  // No stock yet: Bolognese is short of its mince and onions.
+  const first = page.getByRole('link', {
+    name: /^27 Dec Dinner\s*, Bolognese\s*, 6 eating\s*, short of 2 ingredients$/
+  });
   const secondName = /^Dinner B\s*, No recipe yet\s*, 6 eating$/;
   const second = page.getByRole('link', { name: secondName });
   await expect(first).toBeVisible();

@@ -30,6 +30,9 @@
   /** In the table, a cell in a joined bar puts "+" beside its chip, so the bar can reach the next row. */
   const hasRun = $derived(joined && chips.some((chip) => chip.join !== 'none'));
 
+  const shortText = (count: number) =>
+    count === 1 ? t('plan.shortOne') : t('plan.short', { count });
+
   function recipeText(recipeId: string | null): string {
     if (recipeId === null) return t('plan.noRecipe');
     return recipes.get(recipeId)?.name ?? t('plan.missingRecipe');
@@ -40,7 +43,7 @@
   {#if chips.length > 0}
     <ul>
       {#each chips as chip (chip.mealtime.id)}
-        {@const { meal, servings, run } = chip}
+        {@const { meal, servings, run, shortCount } = chip}
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
@@ -50,7 +53,11 @@
             or recipe. A run's chip on a day it shares its cell stands alone, named.
           -->
           <a
-            class={['chip', (join === 'start' || join === 'middle') && 'continues']}
+            class={[
+              'chip',
+              (join === 'start' || join === 'middle') && 'continues',
+              shortCount > 0 && 'short'
+            ]}
             href={editor(meal.id)}
             data-run={join === 'none' ? undefined : continued ? 'continued' : 'start'}
           >
@@ -67,7 +74,11 @@
                 {recipeText(meal.recipeId)}
               </span><span class="visually-hidden">, </span>
             {/if}
-            <span class="servings">{t('plan.servings', { count: servings })}</span>
+            <span class="servings">
+              {t('plan.servings', { count: servings })}
+            </span>{#if shortCount > 0}<span class="visually-hidden">
+                , {shortText(shortCount)}
+              </span><span class="dot" aria-hidden="true">!</span>{/if}
           </a>
         </li>
       {/each}
@@ -105,6 +116,7 @@
   }
 
   .chip {
+    position: relative;
     display: flex;
     flex-direction: column;
     block-size: 100%;
@@ -181,6 +193,28 @@
     min-inline-size: 1.75rem;
     font-size: var(--font-size-lg);
     text-decoration: none;
+  }
+
+  /* A shortfall (DESIGN §7.4): a "!" dot in the chip's top corner, clear of its text. */
+  .chip.short {
+    padding-inline-end: calc(var(--space-2) + 1.25rem);
+  }
+
+  .dot {
+    position: absolute;
+    inset-block-start: var(--space-1);
+    inset-inline-end: var(--space-1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    color: var(--color-surface-raised);
+    background: var(--color-danger);
+    border-radius: var(--radius-full);
   }
 
   .name {

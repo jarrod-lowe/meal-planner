@@ -41,7 +41,9 @@ export const en = {
       trips: 'Trips',
       stock: 'Stock',
       people: 'People',
-      comingSoon: '(coming soon)'
+      comingSoon: '(coming soon)',
+      alert: '{section}, 1 alert',
+      alerts: '{section}, {count} alerts'
     }
   },
   confirm: {
@@ -100,7 +102,17 @@ export const en = {
     title: '{name} · Meal planner',
     dates: 'Dates',
     timeZone: 'Time zone',
-    placeholder: 'The next 48 hours, shortfalls and upcoming trips will show here.',
+    laterPlaceholder: 'The next 48 hours and upcoming trips will show here.',
+    shortfalls: {
+      heading: 'Shortfalls',
+      none: 'No upcoming shortfalls.',
+      past: 'Past shortfalls ({count})',
+      mealDay: '{meal}, {day}',
+      unknownMeal: 'A meal',
+      unknownIngredient: 'An ingredient',
+      line: 'Short {missing} {unit} {ingredient} (need {needed}, have {available})',
+      stock: '{ingredient} stock'
+    },
     warnings: {
       heading: 'Warnings',
       none: 'No warnings.',
@@ -115,7 +127,20 @@ export const en = {
       chooseEaters: 'Choose who’s eating',
       chooseEatersLabel: 'Choose who’s eating {meal}',
       fixRecipe: 'Fix the recipe',
-      fixRecipeLabel: 'Fix the recipe {recipe}'
+      fixRecipeLabel: 'Fix the recipe {recipe}',
+      unknownIngredient: 'an ingredient',
+      removedMoreThanStock: 'Removed {excess} {unit} more {ingredient} than was in stock.',
+      mealOutsideDates: '{meal} is outside the holiday’s dates.',
+      stockChangeOutsideDates:
+        'The {ingredient} stock change on {day} is outside the holiday’s dates.',
+      stockChangeMissingIngredient:
+        'The stock change on {day} uses an ingredient that no longer exists.',
+      editMeal: 'Edit the meal',
+      editMealLabel: 'Edit {meal}',
+      editStockChange: 'Edit the stock change',
+      editStockChangeLabel: 'Edit the stock change to {ingredient} on {day}',
+      fixStockChange: 'Fix the stock change',
+      fixStockChangeLabel: 'Fix the stock change on {day}'
     }
   },
   mutate: {
@@ -269,6 +294,8 @@ export const en = {
     addAnother: '+ Add another',
     addAnotherLabel: 'Add another {slot} on {date}',
     runDay: 'day {index} of {length}',
+    short: 'short of {count} ingredients',
+    shortOne: 'short of 1 ingredient',
     outside: {
       heading: 'Outside the holiday dates',
       intro: 'These meals have mealtimes before or after the holiday. Open one to move it.',
@@ -355,6 +382,72 @@ export const en = {
       timeRequired: 'Enter a time.',
       toBeforeFrom: 'Choose a to date on or after the from date.',
       tooManyDays: 'Choose 100 days or fewer.'
+    }
+  },
+  stock: {
+    title: 'Stock · {name}',
+    heading: 'Stock',
+    nowHeading: 'In stock now',
+    add: 'Add',
+    addLabel: 'Add stock',
+    remove: 'Remove',
+    removeLabel: 'Remove stock',
+    empty: 'Nothing is in stock, and no upcoming meal uses anything yet.',
+    quantity: '{quantity} {unit}',
+    shortBy: 'Short {missing} {unit} by {day}',
+    at: '{day} {time}',
+    sheet: {
+      addTitle: 'Add stock',
+      removeTitle: 'Remove stock',
+      editAddTitle: 'Edit added stock',
+      editRemoveTitle: 'Edit removed stock',
+      ingredient: 'Ingredient',
+      unknownIngredient: 'An ingredient that no longer exists',
+      change: 'Change',
+      changeLabel: 'Change the ingredient',
+      quantity: 'Quantity',
+      date: 'Date',
+      time: 'Time',
+      note: 'Note (optional)',
+      inStock: 'In stock then: {quantity} {unit}',
+      moreThanStock: 'That’s more than is in stock. Stock will only go down to 0.',
+      save: 'Save',
+      cancel: 'Cancel',
+      delete: 'Delete',
+      deleteHeading: 'Delete this stock change?',
+      deleteMessage: 'This removes the change to {ingredient} from the stock. It can’t be undone.',
+      deleteConfirm: 'Delete stock change',
+      errors: {
+        ingredientRequired: 'Choose an ingredient.',
+        quantityRequired: 'Enter a quantity.',
+        quantityPositive: 'Enter a quantity more than 0.',
+        dateRequired: 'Enter a date.',
+        timeRequired: 'Enter a time.',
+        noteTooLong: 'Use 10,000 characters or fewer.'
+      }
+    },
+    history: {
+      title: '{ingredient} stock · {name}',
+      heading: '{ingredient} stock',
+      unit: 'Counted in {unit}',
+      back: 'Back to stock',
+      now: 'Now',
+      nowBalance: 'In stock now: {quantity} {unit}',
+      empty: 'Nothing has changed this ingredient’s stock, and no meal uses it.',
+      notFound: 'This ingredient doesn’t exist. It may have been deleted.',
+      notFoundHeading: 'Can’t find this ingredient',
+      caption: 'Stock changes and meals, in order',
+      added: 'Added',
+      removed: 'Removed',
+      trip: 'Trip',
+      plannedTrip: 'Trip (planned)',
+      unknownMeal: 'A meal',
+      edit: 'Edit',
+      entryLabel: 'Edit {what} on {at}',
+      delta: '{sign}{quantity} {unit}',
+      balance: 'Then {quantity} {unit}',
+      plus: '+',
+      minus: '−'
     }
   },
 

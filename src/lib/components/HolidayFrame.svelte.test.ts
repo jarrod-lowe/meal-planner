@@ -1,12 +1,13 @@
-import { render, screen } from '@testing-library/svelte';
+import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { createRawSnippet } from 'svelte';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { CatalogueStore } from '#lib/stores/catalogue.svelte.js';
 import { HolidayStore } from '#lib/stores/holiday.svelte.js';
 import { NowStore } from '#lib/stores/now.svelte.js';
+import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { Toasts } from '#lib/stores/toast.svelte.js';
 import HolidayFrame from './HolidayFrame.svelte';
 
@@ -36,9 +37,18 @@ const error = (status: number, code: string) => json(status, { error: { code, me
 
 type Reply = Response | Promise<Response>;
 
+/** What the catalogue fetch answers; a test may set it before `setup()`. */
+let catalogueBody: { recipes: Schemas['Recipe'][]; ingredients: Schemas['Ingredient'][] } = {
+  recipes: [],
+  ingredients: []
+};
+beforeEach(() => {
+  catalogueBody = { recipes: [], ingredients: [] };
+});
+
 function setup(...replies: Reply[]) {
   const catalogueFetch = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(() =>
-    Promise.resolve(json(200, { recipes: [], ingredients: [] }))
+    Promise.resolve(json(200, catalogueBody))
   );
   const catalogue = new CatalogueStore({
     api: createApiClient({ fetch: catalogueFetch, token: () => Promise.resolve('token') }),
@@ -62,11 +72,14 @@ function setup(...replies: Reply[]) {
     now: () => clock,
     sleep: () => Promise.resolve()
   });
+  // Before the holiday's first day, so every mealtime is upcoming.
+  const plan = new PlanStore({ holiday: store, catalogue, now: { current: '2026-12-25T08:00' } });
   const children = createRawSnippet(() => ({ render: () => '<p>Page content</p>' }));
   const result = render(HolidayFrame, {
     store,
     catalogue,
     now,
+    plan,
     holidayId,
     current: 'overview',
     children
@@ -190,5 +203,92 @@ describe('HolidayFrame and the catalogue', () => {
     expect(starts.running).toBe(1);
     unmount();
     expect(starts.running).toBe(0);
+  });
+});
+
+describe('HolidayFrame’s alerts badge', () => {
+  const beansId = '0190a0b0-0000-7000-8000-0000000000b1';
+  const stewId = '0190a0b0-0000-7000-8000-0000000000b2';
+  const annaId = '0190a0b0-0000-7000-8000-0000000000b3';
+
+  /** One dinner for one, of a stew needing 3 cans of beans; `stocked` adds them first. */
+  function stewFacts(stocked: number): Schemas['HolidayFacts'] {
+    const base = facts();
+    return {
+      ...base,
+      attendees: [{ id: annaId, name: 'Anna', ...meta }],
+      meals: [
+        {
+          id: '0190a0b0-0000-7000-8000-0000000000b4',
+          name: 'Stew',
+          slot: 'dinner',
+          recipeId: stewId,
+          mealtimes: [
+            {
+              id: '0190a0b0-0000-7000-8000-0000000000b5',
+              at: '2026-12-27T18:30',
+              attendeeIds: [annaId]
+            }
+          ],
+          ...meta
+        }
+      ],
+      stockChanges:
+        stocked > 0
+          ? [
+              {
+                id: '0190a0b0-0000-7000-8000-0000000000b6',
+                kind: 'add',
+                ingredientId: beansId,
+                quantity: stocked,
+                at: '2026-12-26T09:00',
+                ...meta
+              }
+            ]
+          : []
+    };
+  }
+
+  beforeEach(() => {
+    catalogueBody = {
+      ingredients: [
+        {
+          id: beansId,
+          name: 'Beans',
+          unit: 'can',
+          shopSection: 'pantry',
+          deleted: false,
+          ...meta
+        }
+      ],
+      recipes: [
+        {
+          id: stewId,
+          name: 'Stew',
+          servings: 1,
+          lines: [{ ingredientId: beansId, quantity: 3 }],
+          notes: '',
+          deleted: false,
+          ...meta
+        }
+      ]
+    };
+  });
+
+  const overview = (name: string) =>
+    within(screen.getByRole('navigation', { name: t('holiday.nav.label') })).getByRole('link', {
+      name
+    });
+
+  it('counts the plan’s upcoming shortfalls and warnings, and drops when stock covers them', async () => {
+    const { reply } = setup(json(200, stewFacts(0)));
+    await screen.findByText('Page content');
+
+    await vi.waitFor(() => expect(overview('Overview, 1 alert')).toBeTruthy());
+
+    reply(json(200, stewFacts(3)));
+    await userEvent.setup().click(screen.getByRole('button', { name: t('holiday.refresh') }));
+
+    await vi.waitFor(() => expect(overview(t('holiday.nav.overview'))).toBeTruthy());
   });
 });

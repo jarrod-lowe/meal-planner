@@ -1,0 +1,249 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './fixtures.js';
+import {
+  en,
+  expectNoAxeViolations,
+  fakeUsers,
+  greeting,
+  heading,
+  submitSignIn
+} from './helpers.js';
+
+const { normal } = fakeUsers;
+const holidayId = '0190a0b0-0000-7000-8000-000000000001';
+const beansId = '0190a0b0-0000-7000-8000-0000000000f1';
+const chilliId = '0190a0b0-0000-7000-8000-0000000000e1';
+const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
+  id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
+  name
+}));
+// 6 eating a recipe for 4 that uses 2 cans: 3 cans.
+const chilliNight = {
+  id: '0190a0b0-0000-7000-8000-0000000000c1',
+  name: 'Chilli night',
+  slot: 'dinner' as const,
+  recipeId: chilliId,
+  mealtimes: [
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2026-12-27T18:30',
+      attendeeIds: people.map((person) => person.id)
+    }
+  ]
+};
+const fill = (text: string, params: Record<string, string | number>) =>
+  text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
+
+const nav = (page: Page) => page.getByRole('navigation', { name: en.holiday.nav.label });
+const overviewLink = (page: Page) =>
+  nav(page).getByRole('link', { name: new RegExp(`^${en.holiday.nav.overview}`) });
+const stockLink = (page: Page) => nav(page).getByRole('link', { name: en.holiday.nav.stock });
+const shortfalls = (page: Page) =>
+  page.getByRole('region', { name: en.overview.shortfalls.heading });
+const warnings = (page: Page) => page.getByRole('region', { name: en.overview.warnings.heading });
+const shortLine = (missing: number, have: number) =>
+  fill(en.overview.shortfalls.line, {
+    missing,
+    unit: 'can',
+    ingredient: 'Beans',
+    needed: 3,
+    available: have
+  });
+const sheet = (page: Page, title: string) => page.getByRole('dialog', { name: title });
+
+async function openOverview(page: Page) {
+  await overviewLink(page).click();
+  await expect(heading(page, 'Summer')).toBeVisible();
+}
+
+async function openStock(page: Page) {
+  await stockLink(page).click();
+  await expect(heading(page, en.stock.heading)).toBeVisible();
+}
+
+/** Adds or removes Beans through the Stock page's sheet, at its time unless given one. */
+async function changeStock(page: Page, kind: 'add' | 'remove', quantity: number, time?: string) {
+  const title = kind === 'add' ? en.stock.sheet.addTitle : en.stock.sheet.removeTitle;
+  await page
+    .getByRole('button', { name: kind === 'add' ? en.stock.addLabel : en.stock.removeLabel })
+    .click();
+  const dialog = sheet(page, title);
+  await expect(dialog).toBeVisible();
+  const ingredient = dialog.getByRole('combobox', { name: en.stock.sheet.ingredient });
+  await ingredient.fill('Bea');
+  await page.getByRole('option', { name: /^Beans · can/ }).click();
+  await dialog.getByLabel(en.stock.sheet.quantity).fill(String(quantity));
+  if (time) await dialog.getByLabel(en.stock.sheet.time).fill(time);
+  await dialog.getByRole('button', { name: en.stock.sheet.save }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test.beforeEach(async ({ page, api }) => {
+  // The first morning of the holiday: the dinner is still to come.
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00+13:00'));
+  api.users = [{ sub: normal.sub, name: normal.name }];
+  api.seed({
+    holiday: {
+      id: holidayId,
+      name: 'Summer',
+      timeZone: 'Pacific/Auckland',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28'
+    },
+    attendees: people,
+    meals: [chilliNight],
+    members: [normal.sub]
+  });
+  api.seedCatalogue({
+    ingredients: [
+      { id: beansId, name: 'Beans', unit: 'can', shopSection: 'pantry', deleted: false }
+    ],
+    recipes: [
+      {
+        id: chilliId,
+        name: 'Chilli',
+        servings: 4,
+        notes: '',
+        deleted: false,
+        lines: [{ ingredientId: beansId, quantity: 2 }]
+      }
+    ]
+  });
+  await page.goto('/');
+  await submitSignIn(page, normal.email, normal.password);
+  await expect(heading(page, greeting(normal.name))).toBeVisible();
+});
+
+test('adding stock clears a shortfall, and removing too much warns with a link to the change', async ({
+  page,
+  api
+}) => {
+  await page.goto(`/holidays/${holidayId}`);
+  await expect(heading(page, 'Summer')).toBeVisible();
+  await expect(shortfalls(page).getByText(shortLine(3, 0))).toBeVisible();
+  await expect(overviewLink(page)).toHaveAccessibleName(
+    fill(en.holiday.nav.alert, { section: en.holiday.nav.overview })
+  );
+  await expectNoAxeViolations(page);
+
+  await openStock(page);
+  await expect(stockLink(page)).toHaveAttribute('aria-current', 'page');
+  await expectNoAxeViolations(page);
+  await page.getByRole('button', { name: en.stock.addLabel }).click();
+  await expect(sheet(page, en.stock.sheet.addTitle)).toBeVisible();
+  await expectNoAxeViolations(page);
+  await sheet(page, en.stock.sheet.addTitle)
+    .getByRole('button', { name: en.stock.sheet.cancel })
+    .click();
+
+  await changeStock(page, 'add', 1);
+  await openOverview(page);
+  await expect(shortfalls(page).getByText(shortLine(2, 1))).toBeVisible();
+  await expect(overviewLink(page)).toHaveAccessibleName(
+    fill(en.holiday.nav.alert, { section: en.holiday.nav.overview })
+  );
+
+  await openStock(page);
+  await changeStock(page, 'add', 2);
+  await openOverview(page);
+  await expect(shortfalls(page).getByText(en.overview.shortfalls.none)).toBeVisible();
+  await expect(shortfalls(page).getByRole('article')).toHaveCount(0);
+  // No badge: the link is just its name.
+  await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+  await expect(overviewLink(page)).toHaveText(en.holiday.nav.overview);
+
+  // Later the same morning, 5 out when only 3 are in.
+  await openStock(page);
+  await changeStock(page, 'remove', 5, '10:00');
+  const removal = api
+    .facts(holidayId)
+    ?.stockChanges.find((change) => change.kind === 'remove' && change.quantity === 5);
+  expect(removal).toBeDefined();
+
+  await openOverview(page);
+  await expect(
+    warnings(page).getByText(
+      fill(en.overview.warnings.removedMoreThanStock, {
+        excess: 2,
+        unit: 'can',
+        ingredient: 'Beans'
+      })
+    )
+  ).toBeVisible();
+  // The removal takes the 3 the dinner needed.
+  await expect(shortfalls(page).getByText(shortLine(3, 0))).toBeVisible();
+  await expect(overviewLink(page)).toHaveAccessibleName(
+    fill(en.holiday.nav.alerts, { section: en.holiday.nav.overview, count: 2 })
+  );
+  await expectNoAxeViolations(page);
+
+  const edit = warnings(page).getByRole('link', { name: /^Edit the stock change to Beans on / });
+  await expect(edit).toHaveAttribute(
+    'href',
+    `/holidays/${holidayId}/stock?change=${removal?.id ?? ''}`
+  );
+  await edit.click();
+  const editing = sheet(page, en.stock.sheet.editRemoveTitle);
+  await expect(editing).toBeVisible();
+  await expect(editing.getByLabel(en.stock.sheet.quantity)).toHaveValue('5');
+  await expect(editing.getByLabel(en.stock.sheet.time)).toHaveValue('10:00');
+  await expect(stockLink(page)).toHaveAttribute('aria-current', 'page');
+  // The sheet has taken the change; the URL drops it, so a reload doesn't reopen it.
+  await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock$`));
+});
+
+test('the history lists every change and meal, with Now among them', async ({ page }) => {
+  await page.goto(`/holidays/${holidayId}/stock`);
+  await expect(heading(page, en.stock.heading)).toBeVisible();
+  await changeStock(page, 'add', 2);
+  await changeStock(page, 'remove', 1, '10:00');
+
+  await page
+    .getByRole('region', { name: en.shopSections.pantry })
+    .getByRole('link', { name: /^Beans/ })
+    .click();
+  await expect(
+    heading(page, fill(en.stock.history.heading, { ingredient: 'Beans' }))
+  ).toBeVisible();
+  await expect(stockLink(page)).toHaveAttribute('aria-current', 'page');
+
+  const history = page.getByRole('list', { name: en.stock.history.caption });
+  const items = history.getByRole('listitem');
+  // The add, then Now (the removal is still to come at 10:00), the removal, the dinner.
+  await expect(items).toHaveCount(4);
+  await expect(items.nth(1)).toHaveText(en.stock.history.now);
+  await expect(items.nth(0)).toContainText(en.stock.history.added);
+  await expect(items.nth(2)).toContainText(en.stock.history.removed);
+  await expect(items.nth(3)).toContainText('Chilli night');
+  await expectNoAxeViolations(page);
+
+  await items.nth(2).getByRole('button').click();
+  await expect(sheet(page, en.stock.sheet.editRemoveTitle)).toBeVisible();
+  await expectNoAxeViolations(page);
+});
+
+test('a planner chip shows a dot while its mealtime is short, and loses it once stock covers it', async ({
+  page
+}) => {
+  const planLink = nav(page).getByRole('link', { name: en.holiday.nav.plan });
+  // The desktop table or the phone list, whichever is showing.
+  const chip = page.getByRole('link', { name: /^Chilli night/ });
+  const eating = fill(en.plan.servings, { count: 6 });
+
+  await page.goto(`/holidays/${holidayId}/plan`);
+  await expect(heading(page, en.plan.heading)).toBeVisible();
+  await expect(chip).toHaveAccessibleName(
+    new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eating}\\s*, ${en.plan.shortOne}$`)
+  );
+  await expect(chip.locator('.dot')).toHaveText('!');
+  await expect(chip.locator('.dot')).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await openStock(page);
+  await changeStock(page, 'add', 3);
+  await planLink.click();
+  await expect(heading(page, en.plan.heading)).toBeVisible();
+  await expect(chip).toHaveAccessibleName(new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eating}$`));
+  await expect(chip.locator('.dot')).toHaveCount(0);
+  await expectNoAxeViolations(page);
+});
