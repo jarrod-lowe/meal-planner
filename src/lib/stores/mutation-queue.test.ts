@@ -549,4 +549,11 @@ describe('matches', () => {
     );
     expect(matches({ name: 'Bob' }, { name: 'Robert' })).toBe(false);
   });
+
+  it('counts an absent field as an empty string, since the API omits empty optional text', () => {
+    expect(matches({ name: 'Bob' }, { name: 'Bob', note: '' })).toBe(true);
+    expect(matches({ name: 'Bob', note: 'Hi' }, { name: 'Bob', note: '' })).toBe(false);
+    expect(matches({ name: 'Bob' }, { name: 'Bob', note: 'Hi' })).toBe(false);
+    expect(matches({ recipeId: null }, { recipeId: '' })).toBe(false);
+  });
 });

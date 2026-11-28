@@ -916,6 +916,86 @@ describe('HolidayStore.mutate with stock changes', () => {
     expect(env.requests[1]).toMatchObject({ method: 'DELETE', path: changePath });
   });
 
+  describe('without a note (the API omits an empty note)', () => {
+    const alreadyExists = () => json(409, { error: { code: 'already-exists', message: 'exists' } });
+    const noteless = { ...fields, note: '' };
+    const storedNoteless: Record<string, unknown> = storedChange(1);
+    delete storedNoteless.note;
+
+    it('treats an already-exists create stored with no note as saved, and sends the edit queued behind it', async () => {
+      const { store, reply, requests, toasts } = await loaded();
+      const updated = { ...storedNoteless, quantity: 5, version: 2 };
+      // The first attempt timed out after the server stored it.
+      reply(`PUT ${changePath}`, new TypeError('timeout'), alreadyExists(), json(200, updated));
+      reply(
+        `GET /holidays/${holidayId}`,
+        json(200, { ...facts(), stockChanges: [storedNoteless] })
+      );
+
+      const created = store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: noteless,
+        label: 'Beans'
+      });
+      const edited = store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: { ...noteless, quantity: 5 },
+        expectedVersion: store.facts?.stockChanges[0]?.version,
+        label: 'Beans'
+      });
+
+      await expect(created).resolves.toEqual({ outcome: 'saved' });
+      await expect(edited).resolves.toEqual({ outcome: 'saved' });
+      expect(requests.at(-1)?.body).toEqual({ ...noteless, quantity: 5, version: 1 });
+      expect(store.facts?.stockChanges).toEqual([updated]);
+      expect(toasts.items).toEqual([]);
+    });
+
+    it('still conflicts when the stored change has a note this create did not send', async () => {
+      const { store, reply, toasts } = await loaded();
+      const theirs = storedChange(1);
+      reply(`PUT ${changePath}`, alreadyExists());
+      reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), stockChanges: [theirs] }));
+
+      const result = await store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: noteless,
+        label: 'Beans'
+      });
+
+      expect(result).toEqual({ outcome: 'conflict' });
+      expect(store.facts?.stockChanges).toEqual([theirs]);
+      expect(toasts.items[0]?.message).toBe(t('mutate.conflict', { item: 'Beans' }));
+    });
+
+    it('clears a note optimistically, and sends the empty note', async () => {
+      const env = setup();
+      env.reply(
+        `GET /holidays/${holidayId}`,
+        json(200, { ...facts(), stockChanges: [storedChange(1)] })
+      );
+      await env.store.load(holidayId);
+      const saving = deferred();
+      env.reply(`PUT ${changePath}`, saving.promise);
+
+      const result = env.store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: noteless,
+        label: 'Beans'
+      });
+      expect(env.store.facts?.stockChanges[0]?.note).toBe('');
+      saving.resolve(json(200, { ...storedNoteless, version: 2 }));
+
+      await expect(result).resolves.toEqual({ outcome: 'saved' });
+      expect(env.requests[1]?.body).toEqual({ ...noteless, version: 1 });
+      expect(env.store.facts?.stockChanges[0]?.note).toBeUndefined();
+    });
+  });
+
   it('names a stock change by a generic label when none is given', () => {
     expect(t('mutate.items.stockChanges')).toBe('a stock change');
   });

@@ -55,14 +55,20 @@ export async function withRetry<T>(call: () => Promise<T>, options: RetryCall = 
   }
 }
 
-/** Whether the stored item has every field the caller sent (§5.3's already-exists rule). */
+/**
+ * Whether the stored item has every field the caller sent (§5.3's already-exists
+ * rule). The API leaves out empty optional text (a stock change's `note`), so
+ * an absent field matches `""`.
+ */
 export function matches(
   stored: Readonly<Record<string, unknown>>,
   fields: Readonly<Record<string, unknown>>
 ): boolean {
-  return Object.entries(fields).every(
-    ([name, value]) => JSON.stringify(stored[name]) === JSON.stringify(value)
-  );
+  return Object.entries(fields).every(([name, value]) => {
+    const kept = stored[name];
+    if (kept === undefined && value === '') return true;
+    return JSON.stringify(kept) === JSON.stringify(value);
+  });
 }
 
 export interface Versioned {
