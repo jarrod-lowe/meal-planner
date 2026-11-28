@@ -234,7 +234,7 @@ merge.
 
 ## PR 7.2: Trips UI
 
-- [ ] **9. `mutate()` trips.** The `trips` kind in
+- [x] **9. `mutate()` trips.** The `trips` kind in
       `src/lib/stores/holiday.svelte.ts`, on the `trips` paths, with `trips`
       in the i18n item names; the mock API in `tests/e2e/mock-api.ts` handles
       trip `PUT` and `DELETE`.
@@ -263,7 +263,7 @@ merge.
     size with "1 item" and "Nothing to buy"); the *Now* marker's place;
     `?new=` and `?edit=` open the sheet, an unknown ID is ignored, and the
     parameter is cleared; the nav test for an enabled Trips link.
-- [ ] **13. Trip page.** `/holidays/[holidayId]/trips/[tripId]` with a pure
+- [x] **13. Trip page.** `/holidays/[holidayId]/trips/[tripId]` with a pure
       `shopping-list.ts` grouping lines by section: the header, the grouped
       list, the empty and not-found states.
   - Tests first: lines grouped in `SHOP_SECTIONS` order, empty sections left
@@ -312,7 +312,7 @@ merge.
     (desktop)
   - axe on the trips list, the open trip sheet, the trip page and Overview,
     at Pixel 7 and desktop, and on the planner with markers at desktop
-- [ ] **20. Seed.** `make seed-test` adds the two trips above, in
+- [x] **20. Seed.** `make seed-test` adds the two trips above, in
       `scripts/seed-test.jq`, with enough random digits for their IDs.
 - [ ] **21. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.

@@ -92,6 +92,28 @@ describe('PlanStore', () => {
     expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([25]);
   });
 
+  it('re-derives with an optimistic trip and its list', async () => {
+    const { store, holiday } = await setup();
+    const tripId = '0190a0b0-0000-7000-8000-0000000000f1';
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([125]);
+
+    holiday.reply('PUT', stored);
+    const saving = holiday.store.mutate({
+      kind: 'trips',
+      id: tripId,
+      fields: { name: 'Big shop', at: '2027-01-01T10:00', sections: ['pantry'], status: 'planned' },
+      label: 'Big shop'
+    });
+
+    // Optimistic: the trip covers the need, and lists it, before the write lands.
+    const listed = () =>
+      store.plan?.shoppingLists.get(tripId)?.map((line) => [line.ingredientId, line.listQuantity]);
+    expect(store.plan?.shortfalls).toEqual([]);
+    expect(listed()).toEqual([[mince.id, 125]]);
+    await saving;
+    expect(listed()).toEqual([[mince.id, 125]]);
+  });
+
   it('re-derives when now passes a meal without a recipe', async () => {
     const meal = { ...dinner([ann.id]), recipeId: null };
     const { store, clock } = await setup(facts({ attendees: [ann], meals: [meal] }));

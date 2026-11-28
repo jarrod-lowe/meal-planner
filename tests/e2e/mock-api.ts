@@ -1,4 +1,4 @@
-// An in-memory stand-in for the holidays, meals, stock changes, users and
+// An in-memory stand-in for the holidays, meals, trips, stock changes, users and
 // catalogue API (DESIGN §5), served through Playwright route interception. It
 // keeps versions, membership, the last-member rule and soft deletes like the
 // Lambdas do, and can be told to fail a request with a version conflict.
@@ -14,6 +14,7 @@ type Recipe = Schemas['Recipe'];
 type Ingredient = Schemas['Ingredient'];
 type Meal = Schemas['Meal'];
 type StockChange = Schemas['StockChange'];
+type ShoppingTrip = Schemas['ShoppingTrip'];
 
 export interface SeedCatalogue {
   readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy'> &
@@ -26,6 +27,7 @@ interface StoredHoliday {
   holiday: Holiday;
   attendees: Map<string, Attendee>;
   meals: Map<string, Meal>;
+  trips: Map<string, ShoppingTrip>;
   stockChanges: Map<string, StockChange>;
   members: Map<string, Member>;
 }
@@ -41,6 +43,8 @@ export interface SeedHoliday {
     Partial<Holiday>;
   readonly attendees?: readonly (Pick<Attendee, 'id' | 'name'> & Partial<Attendee>)[];
   readonly meals?: readonly (Omit<Meal, 'version' | 'updatedAt' | 'updatedBy'> & Partial<Meal>)[];
+  readonly trips?: readonly (Omit<ShoppingTrip, 'version' | 'updatedAt' | 'updatedBy'> &
+    Partial<ShoppingTrip>)[];
   readonly stockChanges?: readonly (Omit<StockChange, 'version' | 'updatedAt' | 'updatedBy'> &
     Partial<StockChange>)[];
   /** Member subs. */
@@ -74,11 +78,19 @@ export class MockApi {
   #conflicts: ForcedConflict[] = [];
 
   /** Adds a holiday, with version-1 items. */
-  seed({ holiday, attendees = [], meals = [], stockChanges = [], members }: SeedHoliday) {
+  seed({
+    holiday,
+    attendees = [],
+    meals = [],
+    trips = [],
+    stockChanges = [],
+    members
+  }: SeedHoliday) {
     this.holidays.set(holiday.id, {
       holiday: { version: 1, ...stamp, ...holiday },
       attendees: new Map(attendees.map((a) => [a.id, { version: 1, ...stamp, ...a }])),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
+      trips: new Map(trips.map((trip) => [trip.id, { version: 1, ...stamp, ...trip }])),
       stockChanges: new Map(stockChanges.map((c) => [c.id, { version: 1, ...stamp, ...c }])),
       members: new Map(members.map((sub) => [sub, { userSub: sub, version: 1, ...stamp }]))
     });
@@ -113,7 +125,7 @@ export class MockApi {
       holiday: stored.holiday,
       attendees: [...stored.attendees.values()],
       meals: [...stored.meals.values()],
-      trips: [],
+      trips: [...stored.trips.values()],
       stockChanges: [...stored.stockChanges.values()],
       members: [...stored.members.values()]
     };
@@ -167,6 +179,7 @@ export class MockApi {
         holiday,
         attendees: new Map(),
         meals: new Map(),
+        trips: new Map(),
         stockChanges: new Map(),
         members: new Map([[sub, { userSub: sub, version: 1, ...now }]])
       });
@@ -250,6 +263,24 @@ export class MockApi {
       }
       if (method === 'DELETE') {
         stored.meals.delete(id);
+        return route.fulfill({ status: 204 });
+      }
+    }
+
+    if (kind === 'trips' && parts.length === 4) {
+      const existing = stored.trips.get(id);
+      if (method === 'PUT') {
+        const { version, ...input } = body as Schemas['TripInput'];
+        if (version === 0 && existing) return fail(route, 409, 'already-exists');
+        if (version !== (existing?.version ?? 0)) {
+          return fail(route, 409, 'version-conflict', { current: existing ?? null });
+        }
+        const trip: ShoppingTrip = { ...input, id, version: version + 1, ...now };
+        stored.trips.set(id, trip);
+        return json(route, 200, trip);
+      }
+      if (method === 'DELETE') {
+        stored.trips.delete(id);
         return route.fulfill({ status: 204 });
       }
     }

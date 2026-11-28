@@ -157,6 +157,7 @@ export const en = {
       members: 'a member',
       meals: 'a meal',
       stockChanges: 'a stock change',
+      trips: 'a shopping trip',
       recipes: 'a recipe',
       ingredients: 'an ingredient'
     }
@@ -456,6 +457,26 @@ export const en = {
       plus: '+',
       minus: '−'
     }
+  },
+  trips: {
+    title: 'Trips · {name}',
+    heading: 'Trips'
+  },
+  trip: {
+    title: '{trip} · {name}',
+    notFoundTitle: 'Trip · {name}',
+    back: 'Back to trips',
+    edit: 'Edit trip',
+    when: 'When',
+    at: '{day} {time}',
+    sections: 'Sections',
+    allSections: 'All sections',
+    sectionSeparator: ', ',
+    listHeading: 'Shopping list',
+    quantity: '{quantity} {unit}',
+    empty: 'Nothing to buy on this trip',
+    notFoundHeading: 'Can’t find this trip',
+    notFound: 'This trip doesn’t exist. It may have been deleted.'
   },
 
   ingredients: {
