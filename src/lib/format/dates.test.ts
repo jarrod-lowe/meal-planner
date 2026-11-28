@@ -57,3 +57,19 @@ describe('formatShortDateRange', () => {
     expect(formatShortDateRange('2026-12-30', '2027-01-03')).toBe('30 Dec 2026–3 Jan 2027');
   });
 });
+
+describe('an unfinished date', () => {
+  // Inputs can hold an empty or impossible date while the user types.
+  it.each(['', 'T18:30', '2027-02-30', '2027-1-1'])(
+    'formats %o as nothing, without throwing',
+    (date) => {
+      expect(formatDate(date)).toBe('');
+      expect(formatDay(date)).toBe('');
+      expect(formatShortDate(date)).toBe('');
+      expect(formatDateRange(date, '2027-01-01')).toBe('');
+      expect(formatDateRange('2027-01-01', date)).toBe('');
+      expect(formatShortDateRange(date, '2027-01-01')).toBe('');
+      expect(formatShortDateRange('2027-01-01', date)).toBe('');
+    }
+  );
+});

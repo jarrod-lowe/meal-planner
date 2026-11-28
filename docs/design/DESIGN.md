@@ -705,7 +705,9 @@ used to show member names.
   mealtime, or everyone if there are none. A day removed by a range change and
   brought back before saving (as typing a date can do) returns as it was. The
   editor forgets removed days once a save succeeds, so a day brought back after
-  that is a new date, as above.
+  that is a new date, as above. While a date or the time is unfinished (empty
+  or impossible), the mealtimes stay as they were, so the grid shows the last
+  valid days.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
     shortcuts

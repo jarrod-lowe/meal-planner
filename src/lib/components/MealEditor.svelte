@@ -29,6 +29,7 @@
     severalDays,
     suggestName,
     suggestedName,
+    toSeveralDays,
     withRange,
     type MealDraft,
     type MealErrors
@@ -254,10 +255,10 @@
     if (several === draft.several) return;
     if (several) {
       edited();
-      const [first] = draft.mealtimes;
-      draft.several = true;
-      draft.to = draft.date;
-      draft.mealtimes = first ? [{ ...first, at: `${draft.date}T${draft.time}` }] : [];
+      const next = toSeveralDays($state.snapshot(draft));
+      draft.several = next.several;
+      draft.to = next.to;
+      draft.mealtimes = next.mealtimes;
       regenerate();
       rename();
     } else if (draft.mealtimes.length > 1) {

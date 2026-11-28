@@ -139,6 +139,29 @@ export function afterSave(
   return { removedDays: draft.removedDays.filter((mealtime) => saved.has(mealtime.id)) };
 }
 
+const isTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/u.test(value);
+const isDateTime = (at: string) =>
+  at.length === 16 && at[10] === 'T' && isLocalDate(at.slice(0, 10)) && isTime(at.slice(11));
+
+/**
+ * One day → Several days: the series starts as the one mealtime, to the same
+ * date, at the draft's date and time. While those are unfinished, the
+ * mealtime stays as it was, so the grid shows the last valid day; one with no
+ * valid date at all is dropped, and the range starts afresh.
+ */
+export function toSeveralDays(draft: MealDraft): Pick<MealDraft, 'several' | 'to' | 'mealtimes'> {
+  const [first] = draft.mealtimes;
+  const at = `${draft.date}T${draft.time}`;
+  const mealtimes = !first
+    ? []
+    : isDateTime(at)
+      ? [{ ...first, at }]
+      : isDateTime(first.at)
+        ? [first]
+        : [];
+  return { several: true, to: draft.date, mealtimes };
+}
+
 export function mealErrors(draft: MealDraft): MealErrors {
   const errors: MealErrors = {};
   const name = nameError(draft.name);
@@ -151,7 +174,7 @@ export function mealErrors(draft: MealDraft): MealErrors {
     return errors;
   }
   if (!isLocalDate(draft.date)) errors.date = 'dateRequired';
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/u.test(draft.time)) errors.time = 'timeRequired';
+  if (!isTime(draft.time)) errors.time = 'timeRequired';
   return errors;
 }
 

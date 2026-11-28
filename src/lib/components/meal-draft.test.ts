@@ -6,6 +6,7 @@ import {
   severalDays,
   suggestName,
   suggestedName,
+  toSeveralDays,
   withRange,
   type MealDraft
 } from './meal-draft.js';
@@ -220,5 +221,34 @@ describe('afterSave', () => {
     };
 
     expect(afterSave(shorter, sent).removedDays.map((m) => m.id)).toEqual(['m2', 'm3']);
+  });
+});
+
+describe('toSeveralDays', () => {
+  it('starts the series at the date and time, keeping the mealtime’s id and attendees', () => {
+    expect(toSeveralDays({ ...draft, date: '2027-01-02', time: '12:00' })).toEqual({
+      several: true,
+      to: '2027-01-02',
+      mealtimes: [{ id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['b', 'gone', 'a'] }]
+    });
+  });
+
+  it('keeps the mealtime as it was while the date or time is unfinished', () => {
+    for (const unfinished of [
+      { date: '', time: '18:30' },
+      { date: '2027-02-30', time: '18:30' },
+      { date: '2027-01-02', time: '' }
+    ]) {
+      expect(toSeveralDays({ ...draft, ...unfinished })).toEqual({
+        several: true,
+        to: unfinished.date,
+        mealtimes: draft.mealtimes
+      });
+    }
+  });
+
+  it('has no mealtimes while neither the date nor the mealtime has a valid one', () => {
+    const never = { ...draft, date: '', mealtimes: [{ id: 'm1', at: '', attendeeIds: ['a'] }] };
+    expect(toSeveralDays(never).mealtimes).toEqual([]);
   });
 });

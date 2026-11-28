@@ -848,6 +848,51 @@ describe('MealEditor, several days', () => {
   });
 });
 
+describe('MealEditor, unfinished dates', () => {
+  it('goes to Several days with the date cleared, keeping the last valid day until the range is done', async () => {
+    const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    reply('PUT', stored);
+    await chooseRecipe(user, 'Bolog');
+    await user.click(screen.getByLabelText('Cat'));
+    await setDate('');
+
+    await user.click(severalDays());
+
+    expect(severalDays().checked).toBe(true);
+    // The last valid day, with who's eating, in the grid and the preview.
+    expect(grid()).toEqual([['Ann', 'Bob', 'Dan', 'Eve', 'Fay']]);
+    expect(cell('Cat', 'Fri 1 Jan').checked).toBe(false);
+    expect(within(preview()).getByText('Fri 1 Jan')).toBeTruthy();
+    expect(nameField().value).toBe('Lunch');
+
+    await setFrom('2027-01-02');
+    await setTo('2027-01-03');
+    expect(grid()).toEqual([
+      ['Ann', 'Bob', 'Dan', 'Eve', 'Fay'],
+      ['Ann', 'Bob', 'Dan', 'Eve', 'Fay']
+    ]);
+    expect(cell('Cat', 'Sat 2 Jan').checked).toBe(false);
+    expect(cell('Cat', 'Sun 3 Jan').checked).toBe(false);
+    expect(nameField().value).toBe('2–3 Jan Lunch');
+
+    // Clearing a date again keeps the days, and the save is refused until it's back.
+    await setFrom('');
+    expect(grid()).toHaveLength(2);
+    await setTo('');
+    expect(grid()).toHaveLength(2);
+    await user.click(button(t('meal.save')));
+    expect(writes()).toEqual([]);
+
+    await setFrom('2027-01-02');
+    await setTo('2027-01-03');
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes.map((m) => m.at)).toEqual([
+      '2027-01-02T12:30',
+      '2027-01-03T12:30'
+    ]);
+  });
+});
+
 describe('MealEditor, changing the range', () => {
   async function fiveDays() {
     const env = await setup({ date: '2027-01-01', slot: 'lunch' });
