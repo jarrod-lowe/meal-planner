@@ -479,6 +479,14 @@ These items have no single "you can" list. Pick them up as they matter.
   `make seed-test` data, run after each deploy.
 - **Cost and security review:** Lambda sizes, log retention, IAM policies, and
   throttling limits.
+- **Optional meal names:** a meal's name is optional and empty by default,
+  since names are rarely helpful and take up space.
+  - The editor stops suggesting a name ("1–5 Jan Lunch").
+  - The API and Lambda validation accept an empty name.
+  - Wherever a meal is shown without a name (planner chips, shortfall cards,
+    toasts, "Used in", warnings), it's identified by its recipe, with the
+    slot and date where they're needed.
+  - DESIGN.md §2.2 and §7.4 are updated to match.
 
 ---
 
