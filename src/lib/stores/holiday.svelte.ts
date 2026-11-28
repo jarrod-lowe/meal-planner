@@ -17,12 +17,13 @@ export {
 
 export type HolidayFacts = Schemas['HolidayFacts'];
 
-/** The kinds of item `mutate()` writes, and their stored types. Later phases add trips and stock changes. */
+/** The kinds of item `mutate()` writes, and their stored types. Phase 7 adds trips. */
 export interface ItemTypes {
   holiday: Schemas['Holiday'];
   attendees: Schemas['Attendee'];
   members: Schemas['Member'];
   meals: Schemas['Meal'];
+  stockChanges: Schemas['StockChange'];
 }
 
 export type ItemKind = keyof ItemTypes;
@@ -89,7 +90,8 @@ interface Place {
 const keyField: Readonly<Record<ListKind, 'id' | 'userSub'>> = {
   attendees: 'id',
   members: 'userSub',
-  meals: 'id'
+  meals: 'id',
+  stockChanges: 'id'
 };
 
 function readItem(facts: HolidayFacts, kind: ItemKind, id: string): AnyItem | undefined {
@@ -301,6 +303,8 @@ export class HolidayStore {
         await api.del('/holidays/{holidayId}/attendees/{id}', { holidayId, id });
       } else if (mutation.kind === 'meals') {
         await api.del('/holidays/{holidayId}/meals/{id}', { holidayId, id });
+      } else if (mutation.kind === 'stockChanges') {
+        await api.del('/holidays/{holidayId}/stock-changes/{id}', { holidayId, id });
       } else {
         await api.del('/holidays/{holidayId}/members/{userSub}', { holidayId, userSub: id });
       }
@@ -324,6 +328,12 @@ export class HolidayStore {
       case 'meals':
         return api.put(
           '/holidays/{holidayId}/meals/{id}',
+          { holidayId, id },
+          { ...mutation.fields, version }
+        );
+      case 'stockChanges':
+        return api.put(
+          '/holidays/{holidayId}/stock-changes/{id}',
           { holidayId, id },
           { ...mutation.fields, version }
         );

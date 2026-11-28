@@ -621,3 +621,153 @@ func TestLoadHolidayMeals(t *testing.T) {
 		t.Errorf("JSON = %s", b)
 	}
 }
+
+func newStockChange(holidayID string, kind model.StockChangeKind, quantity float64, version int) *model.StockChange {
+	s := &model.StockChange{ID: newID(), Kind: kind, At: "2026-12-24T09:00", IngredientID: newID(), Quantity: quantity,
+		Versioned: model.Versioned{Version: version}}
+	s.SetKeys(holidayID)
+	return s
+}
+
+func TestPutFixedAttributes(t *testing.T) {
+	ctx := context.Background()
+	kind := model.StockKindAttribute
+	tests := []struct {
+		name       string
+		existing   bool
+		bumps      int // extra updates after setup
+		putKind    model.StockChangeKind
+		putVersion int
+		wantErr    error
+		// wantCurrent is the stored version a conflict should report, or 0
+		// for none.
+		wantCurrent int
+	}{
+		{name: "create", putKind: model.StockChangeAdd, putVersion: 0},
+		{name: "create existing", existing: true, putKind: model.StockChangeRemove, putVersion: 0, wantErr: ErrAlreadyExists},
+		{name: "update with the same kind", existing: true, bumps: 1, putKind: model.StockChangeAdd, putVersion: 2},
+		{name: "update with a different kind", existing: true, bumps: 1, putKind: model.StockChangeRemove, putVersion: 2, wantErr: ErrFixedAttribute},
+		{name: "stale update with the same kind", existing: true, bumps: 1, putKind: model.StockChangeAdd, putVersion: 1, wantErr: ErrVersionConflict, wantCurrent: 2},
+		{name: "stale update with a different kind", existing: true, bumps: 1, putKind: model.StockChangeRemove, putVersion: 1, wantErr: ErrVersionConflict, wantCurrent: 2},
+		{name: "update a missing item", putKind: model.StockChangeAdd, putVersion: 1, wantErr: ErrVersionConflict},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := newTestStore(t)
+			holidayID := newID()
+			orig := newStockChange(holidayID, model.StockChangeAdd, 2, 0)
+			if tt.existing {
+				mustPut(t, s, orig, "setup")
+				for range tt.bumps {
+					mustPut(t, s, orig, "setup")
+				}
+			}
+			put := *orig
+			put.Kind, put.Quantity, put.Versioned = tt.putKind, 5, model.Versioned{Version: tt.putVersion}
+			err := s.Put(ctx, &put, "caller", kind)
+
+			if tt.wantErr == nil {
+				if err != nil {
+					t.Fatalf("Put() error = %v", err)
+				}
+				var stored model.StockChange
+				if err := s.Get(ctx, model.Key{PK: orig.PK, SK: orig.SK}, &stored); err != nil {
+					t.Fatalf("Get() error = %v", err)
+				}
+				if stored.Version != tt.putVersion+1 || stored.Quantity != 5 || stored.Kind != tt.putKind || stored.UpdatedBy != "caller" {
+					t.Errorf("stored = %+v, want version %d with quantity 5", stored, tt.putVersion+1)
+				}
+				return
+			}
+			if !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Put() error = %v, want %v", err, tt.wantErr)
+			}
+			if put.Version != tt.putVersion || put.UpdatedBy != "" {
+				t.Errorf("item after a failed Put() = %+v, want its version metadata restored", put.Versioned)
+			}
+			switch tt.wantErr {
+			case ErrFixedAttribute:
+				if errors.Is(err, ErrVersionConflict) {
+					t.Errorf("error %v also matches ErrVersionConflict", err)
+				}
+				if !strings.Contains(err.Error(), kind) {
+					t.Errorf("error %q doesn't name %q", err, kind)
+				}
+			case ErrVersionConflict:
+				var conflict *VersionConflictError
+				if !errors.As(err, &conflict) {
+					t.Fatalf("error %v is not a *VersionConflictError", err)
+				}
+				if tt.wantCurrent == 0 {
+					if conflict.Current != nil {
+						t.Errorf("Current = %+v, want nil", conflict.Current)
+					}
+					break
+				}
+				cur, ok := conflict.Current.(*model.StockChange)
+				if !ok {
+					t.Fatalf("Current = %T, want *model.StockChange", conflict.Current)
+				}
+				if cur.Version != tt.wantCurrent || cur.Kind != model.StockChangeAdd || cur.Quantity != 2 {
+					t.Errorf("Current = %+v, want version %d of the original", cur, tt.wantCurrent)
+				}
+			}
+			if tt.existing {
+				var stored model.StockChange
+				if err := s.Get(ctx, model.Key{PK: orig.PK, SK: orig.SK}, &stored); err != nil {
+					t.Fatalf("Get() error = %v", err)
+				}
+				if stored.Kind != model.StockChangeAdd || stored.Quantity != 2 || stored.Version != 1+tt.bumps {
+					t.Errorf("stored = %+v, want it unchanged", stored)
+				}
+			}
+		})
+	}
+}
+
+func TestPutFixedAttributeMissingFromItem(t *testing.T) {
+	s := newTestStore(t)
+	a := newAttendee(newID(), "Sam", 0)
+	mustPut(t, s, a, "setup")
+	if err := s.Put(context.Background(), a, "caller", "nonesuch"); err == nil || errors.Is(err, ErrFixedAttribute) {
+		t.Errorf("Put() with a fixed attribute the item lacks: error = %v, want a plain error", err)
+	}
+}
+
+func TestLoadHolidayStockChanges(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	h := mustCreateHoliday(t, s, "creator")
+	add := newStockChange(h.ID, model.StockChangeAdd, 3, 0)
+	add.Note = "Brought from home"
+	remove := newStockChange(h.ID, model.StockChangeRemove, 1.5, 0)
+	mustPut(t, s, add, "creator")
+	mustPut(t, s, remove, "creator")
+	mustPut(t, s, newAttendee(h.ID, "Ann", 0), "creator")
+
+	facts, err := s.LoadHoliday(ctx, h.ID)
+	if err != nil {
+		t.Fatalf("LoadHoliday() error = %v", err)
+	}
+	if len(facts.StockChanges) != 2 || len(facts.Attendees) != 1 {
+		t.Fatalf("stock changes = %+v, attendees = %+v", facts.StockChanges, facts.Attendees)
+	}
+	byID := map[string]model.StockChange{}
+	for _, c := range facts.StockChanges {
+		byID[c.ID] = c
+	}
+	for _, want := range []*model.StockChange{add, remove} {
+		got := byID[want.ID]
+		if got.Kind != want.Kind || got.At != want.At || got.IngredientID != want.IngredientID ||
+			got.Quantity != want.Quantity || got.Note != want.Note || got.Version != 1 {
+			t.Errorf("stock change = %+v, want %+v", got, *want)
+		}
+	}
+	b, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if strings.Count(string(b), `"note"`) != 1 {
+		t.Errorf("JSON = %s, want one note", b)
+	}
+}

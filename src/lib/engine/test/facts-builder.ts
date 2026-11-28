@@ -5,6 +5,7 @@
 //   const mince = b.ingredient('Mince', 'g', 'meat-fish');
 //   const recipe = b.recipe('Bolognese', 4, [[mince, 500]]);
 //   const meal = b.meal({ slot: 'dinner', at: '2027-01-01T18:30', recipe, eaters: [ann, bob] });
+//   b.add(mince, 500, '2027-01-01T09:00', { note: 'Brought from home' });
 //   const { facts, catalogue } = b.build();
 //
 // Ids are deterministic and sort in the order they were minted. Use `b.id()`
@@ -18,8 +19,10 @@ import type {
   HolidayFacts,
   Ingredient,
   LocalDateTime,
+  ManualStockChange,
   Meal,
-  Recipe
+  Recipe,
+  StockChange
 } from '../types.js';
 
 const meta = { version: 1, updatedAt: '2027-01-01T00:00:00Z', updatedBy: 'test-user' };
@@ -59,6 +62,18 @@ export function factsBuilder(options: HolidayOptions = {}) {
   const meals: Meal[] = [];
   const recipes: Recipe[] = [];
   const ingredients: Ingredient[] = [];
+  const stockChanges: StockChange[] = [];
+  const change = (
+    kind: ManualStockChange['kind'],
+    ingredientId: string,
+    quantity: number,
+    at: LocalDateTime,
+    overrides: Partial<ManualStockChange>
+  ): ManualStockChange => {
+    const stockChange = { id: id(), kind, ingredientId, quantity, at, ...meta, ...overrides };
+    stockChanges.push(stockChange);
+    return stockChange;
+  };
   const named = (items: { name: string; id: string }[]) =>
     Object.fromEntries(items.map((item) => [item.name, item.id]));
 
@@ -133,13 +148,33 @@ export function factsBuilder(options: HolidayOptions = {}) {
       return meal;
     },
 
+    /** Adds a manual `add` stock change; returns it (mutable, for tweaks). */
+    add(
+      ingredientId: string,
+      quantity: number,
+      at: LocalDateTime,
+      overrides: Partial<ManualStockChange> = {}
+    ): ManualStockChange {
+      return change('add', ingredientId, quantity, at, overrides);
+    },
+
+    /** Adds a manual `remove` stock change; returns it (mutable, for tweaks). */
+    remove(
+      ingredientId: string,
+      quantity: number,
+      at: LocalDateTime,
+      overrides: Partial<ManualStockChange> = {}
+    ): ManualStockChange {
+      return change('remove', ingredientId, quantity, at, overrides);
+    },
+
     build(): {
       facts: HolidayFacts;
       catalogue: Catalogue;
       ids: Record<'attendees' | 'meals' | 'recipes' | 'ingredients', Record<string, string>>;
     } {
       return {
-        facts: { holiday, attendees, meals, trips: [], stockChanges: [] },
+        facts: { holiday, attendees, meals, trips: [], stockChanges },
         catalogue: { recipes, ingredients },
         ids: {
           attendees: named(attendees),

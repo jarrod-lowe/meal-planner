@@ -74,6 +74,24 @@ describe('PlanStore', () => {
     expect(minceFor(store)?.[0]?.quantity).toBe(250);
   });
 
+  it('re-derives with an optimistic stock change', async () => {
+    const { store, holiday } = await setup();
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([125]);
+
+    holiday.reply('PUT', stored);
+    const saving = holiday.store.mutate({
+      kind: 'stockChanges',
+      id: '0190a0b0-0000-7000-8000-0000000000e1',
+      fields: { kind: 'add', ingredientId: mince.id, quantity: 100, at: '2027-01-01T09:00' },
+      label: mince.name
+    });
+
+    // Optimistic: the shortfall shrinks before the write lands.
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([25]);
+    await saving;
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([25]);
+  });
+
   it('re-derives when now passes a meal without a recipe', async () => {
     const meal = { ...dinner([ann.id]), recipeId: null };
     const { store, clock } = await setup(facts({ attendees: [ann], meals: [meal] }));
@@ -106,5 +124,21 @@ describe('engineFacts', () => {
       trips: [],
       stockChanges: []
     });
+  });
+
+  it('passes stock changes through, and trips as empty', () => {
+    const brought: Schemas['StockChange'] = {
+      id: '0190a0b0-0000-7000-8000-0000000000e1',
+      kind: 'add',
+      ingredientId: mince.id,
+      quantity: 500,
+      at: '2027-01-01T09:00',
+      note: 'Brought from home',
+      version: 1,
+      ...meta
+    };
+    const input = facts({ stockChanges: [brought], trips: [{ id: 'ignored' }] });
+
+    expect(engineFacts(input)).toMatchObject({ trips: [], stockChanges: [brought] });
   });
 });

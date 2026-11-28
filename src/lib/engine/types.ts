@@ -1,6 +1,6 @@
 // The engine's inputs and outputs (DESIGN §3). Stored facts come from the
-// generated API types; trips and stock changes are written here until the API
-// types them (phases 6 and 7).
+// generated API types; trips and purchases are written here until the API
+// types them (phases 7 and 8).
 import type { components } from '#lib/api/types.js';
 import type { ShopSection } from '#lib/model/sections.js';
 
@@ -25,14 +25,8 @@ export interface ShoppingTrip extends Versioned {
   status: 'planned' | 'done';
 }
 
-export interface ManualStockChange extends Versioned {
-  id: string;
-  kind: 'add' | 'remove';
-  at: LocalDateTime;
-  ingredientId: string;
-  quantity: number;
-  note?: string;
-}
+/** An `add` or `remove` at its own time. */
+export type ManualStockChange = Schemas['StockChange'];
 
 /** Happens at its trip's `at`; it has no time of its own. */
 export interface Purchase extends Versioned {

@@ -195,8 +195,8 @@ interface Catalogue { recipes: Recipe[]; ingredients: Ingredient[] }
 interface Plan {
   consumption: Map<string /* mealtimeId */, ConsumptionLine[]>;
   shoppingLists: Map<string /* tripId */, ShoppingListLine[]>;
-  shortfalls: Shortfall[];                    // sorted by time, then ingredient name
-  stock: Map<string /* ingredientId */, StockEntry[]>;   // full timeline per ingredient
+  shortfalls: Shortfall[];                    // sorted by time, then ingredient name, unit and id, then §3.4's mealtime tie-break
+  stock: Map<string /* ingredientId */, StockEntry[]>;   // full timeline per ingredient with any event
   warnings: Warning[];
 }
 
@@ -219,13 +219,17 @@ interface StockEntry {
   source: { type: 'manual'; stockChangeId: string }
         | { type: 'trip'; tripId: string; assumed: boolean }  // assumed = planned trip
         | { type: 'mealtime'; mealtimeId: string; mealId: string };
-  delta: number;             // signed; what actually moved
+  delta: number;             // signed; what actually moved, so 0 when nothing did
   balance: number;           // after this entry, never negative
 }
 ```
 
+A mealtime's `delta` is minus what it actually took (`available` when it runs
+short), and a removal's is minus `taken`.
+
 Helper: `stockAt(plan, ingredientId, at)` gives the balance after every entry
-at or before `at`. The stock view calls it with `now`.
+at or before `at`, or 0 when there is none. The stock view calls it with
+`now`.
 
 ### 3.2 Resolving references
 
@@ -378,6 +382,10 @@ type Warning =
   | { code: 'outside-holiday-dates'; mealId?: string; tripId?: string; stockChangeId?: string };
 ```
 
+`outside-holiday-dates` is given once per meal with any mealtime dated before
+`startDate` or after `endDate`, and once per trip or manual stock change dated
+outside them. The item still counts.
+
 ### 3.7 Performance
 
 - Expected size per holiday: about 100 mealtimes, 10 trips, 200 stock
@@ -519,7 +527,13 @@ All paths are under `/api`, served through CloudFront.
 - **Unique ingredients within a recipe:** each ingredient may appear in only
   one line.
 - **Stock-change kind is fixed:** an update can't change the `kind`, or turn a
-  purchase into a manual change or the reverse.
+  purchase into a manual change or the reverse. The update's version
+  condition also requires the stored `kind`, so this needs no extra read.
+  When that condition fails but the stored version is the expected one, the
+  kind differed and the response is `400 validation`; otherwise it's the usual
+  `409 version-conflict`.
+- **Stock-change kinds:** until purchases arrive (phase 8), the schema's
+  `kind` enum and the Lambda accept only `add` and `remove`.
 
 The Lambda deliberately doesn't check that referenced IDs exist. The engine
 handles dangling references.
@@ -611,27 +625,33 @@ backend/
 
 ### 7.2 Routes
 
-| Route                                  | View                                                      | Primary device |
-| -------------------------------------- | --------------------------------------------------------- | -------------- |
-| `/login`                               | Sign in; set new password on first login                  | Both           |
-| `/`                                    | My holidays; create holiday                               | Both           |
-| `/holidays/[holidayId]`                | Overview: next 48 h, shortfalls, warnings, upcoming trips | Both           |
-| `/holidays/[holidayId]/plan`           | Planner grid                                              | Desktop        |
-| `/holidays/[holidayId]/meals/[mealId]` | Meal editor (`new` creates)                               | Desktop        |
-| `/holidays/[holidayId]/trips`          | Trips list; create/edit trip                              | Both           |
-| `/holidays/[holidayId]/trips/[tripId]` | Shopping mode                                             | **Mobile**     |
-| `/holidays/[holidayId]/stock`          | Stock now; add/remove; history                            | **Mobile**     |
-| `/holidays/[holidayId]/people`         | Attendees and members                                     | Both           |
-| `/recipes`, `/recipes/[recipeId]`      | Recipe list and editor                                    | Desktop        |
-| `/ingredients`                         | Ingredient list and editor                                | Desktop        |
+| Route                                        | View                                                      | Primary device |
+| -------------------------------------------- | --------------------------------------------------------- | -------------- |
+| `/login`                                     | Sign in; set new password on first login                  | Both           |
+| `/`                                          | My holidays; create holiday                               | Both           |
+| `/holidays/[holidayId]`                      | Overview: next 48 h, shortfalls, warnings, upcoming trips | Both           |
+| `/holidays/[holidayId]/plan`                 | Planner grid                                              | Desktop        |
+| `/holidays/[holidayId]/meals/[mealId]`       | Meal editor (`new` creates)                               | Desktop        |
+| `/holidays/[holidayId]/trips`                | Trips list; create/edit trip                              | Both           |
+| `/holidays/[holidayId]/trips/[tripId]`       | Shopping mode                                             | **Mobile**     |
+| `/holidays/[holidayId]/stock`                | Stock now; add/remove                                     | **Mobile**     |
+| `/holidays/[holidayId]/stock/[ingredientId]` | One ingredient's stock history; add/remove; edit changes  | **Mobile**     |
+| `/holidays/[holidayId]/people`               | Attendees and members                                     | Both           |
+| `/recipes`, `/recipes/[recipeId]`            | Recipe list and editor                                    | Desktop        |
+| `/ingredients`                               | Ingredient list and editor                                | Desktop        |
+
+Both stock routes take `?change=<id>`, which opens that stock change's sheet,
+so warnings can link to it. An unknown ID is ignored.
 
 The holiday layout (`/holidays/[holidayId]/+layout`) loads the holiday and the
 catalogue, and shows:
 
 - **Navigation:** a bottom tab bar on mobile (Overview, Plan, Trips, Stock,
   People) or a sidebar on desktop.
-- **Alerts badge:** the number of upcoming shortfalls plus warnings, linking to
-  Overview.
+- **Alerts badge:** on the Overview item, in both the tab bar and the
+  sidebar. It counts what Overview lists: the upcoming shortfall cards (one
+  per mealtime) plus the warnings, from a pure `alertCount(plan)`. The link's
+  accessible name is "Overview, 3 alerts", and there's no badge at 0.
 - **Refresh:** a refresh button.
 
 ### 7.3 State
@@ -671,6 +691,10 @@ used to show member names.
   meal slots.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), servings, and a red dot if it has a shortfall.
+  - The dot shows for past and upcoming shortfalls, in `--color-danger` with
+    an `aria-hidden` "!" glyph.
+  - The chip link's name gains visually hidden text, ", short of 2
+    ingredients" ("1 ingredient").
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
   joined into one vertical bar, so "1–5 Jan Lunch" reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
@@ -768,22 +792,48 @@ used to show member names.
 #### Stock (`/stock`, mobile-first)
 
 - **Now:** `stockAt(now)` for every ingredient with a non-zero balance or
-  upcoming use, grouped by section.
-- **Actions:** **Add** and **Remove** buttons, each with an ingredient picker,
-  quantity, and time (defaulting to now) and an optional note.
-- **History:** a timeline per ingredient from `plan.stock`, with assumed trip
-  entries marked *planned*.
+  upcoming use, grouped by section, then by name and unit. Each row shows the
+  balance with its unit and the first upcoming shortfall, if any ("Short 2
+  can by Sun 3 Jan"), and links to the ingredient's history.
+- **Actions:** **Add** and **Remove** buttons open a sheet with an ingredient
+  picker, quantity (unit beside it), date and time, and an optional note.
+  - The time defaults to now, taken when the sheet opens.
+  - **Remove** shows how much is in stock at the chosen time, and says so if
+    the quantity is more. It doesn't block the save: the engine clamps and
+    warns.
+  - **Save** is one `PUT`.
+- **Sheet:** a native `<dialog>` opened with `showModal()`. Below 48rem it's a
+  full-width bottom sheet; wider screens show it centred. It traps focus,
+  closes on Escape and returns focus to the button that opened it.
+- **History** (`/stock/[ingredientId]`): the ingredient's timeline from
+  `plan.stock`, in order, with assumed trip entries marked *planned*.
+  - Each entry shows the time, what it was (*Added*, *Removed* or the meal's
+    name), the change and the balance after. A *Now* marker sits between past
+    and upcoming entries.
+  - Manual entries open the sheet to edit or delete the change. Editing keeps
+    the kind (*Edit added stock*, *Edit removed stock*) and sends the version
+    it was opened at; deleting confirms first.
+  - **Add** and **Remove** here come prefilled with the ingredient.
 - **Unfinished trips:** if any `trip-not-finished` warnings exist, a banner
   says stock includes assumed purchases from those trips.
 
 #### Overview (`/holidays/[holidayId]`)
 
-- **Shortfalls:** upcoming shortfalls first, as cards:
-  - each reads "3 Jan Dinner: short 2 cans Beans"
-  - each links to the meal, plus a *Add a trip before this* action that
-    prefills a trip at the same date, 2 hours earlier
-  - past shortfalls sit in a collapsed section
-- **Warnings:** each warning has a direct link to fix it.
+- **Shortfalls:** upcoming shortfalls, as one card per mealtime, in the plan's
+  shortfall order:
+  - the heading is the meal's name, linking to the meal editor; a meal with
+    several mealtimes adds the day ("1–5 Jan Lunch, Sun 3 Jan")
+  - each short ingredient is a line, "Short 2 can Beans (need 3, have 1)",
+    with units as stored and no plurals, and a link to its history ("Beans
+    stock")
+  - each card has an *Add a trip before this* action that prefills a trip at
+    the same date, 2 hours earlier
+  - past shortfalls are grouped the same way in a closed `<details>`, "Past
+    shortfalls (4)", left out when there are none
+  - with no upcoming shortfalls, the section says so
+- **Warnings:** each warning has a direct link to fix it. A stock change's
+  warnings (`removed-more-than-stock`, `outside-holiday-dates`,
+  `missing-ingredient`) link to its sheet with `?change=`.
 - **Next 48 hours:** a combined list of mealtimes and trips.
 
 #### People (`/people`)

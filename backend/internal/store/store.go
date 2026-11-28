@@ -21,6 +21,10 @@ var (
 	// ErrVersionConflict means an update's expected version didn't match.
 	// The error is a *VersionConflictError carrying the stored item.
 	ErrVersionConflict = errors.New("version conflict")
+	// ErrFixedAttribute means an update at the stored version would change
+	// an attribute the caller fixed. The stored item is unchanged; the
+	// error names the attribute.
+	ErrFixedAttribute = errors.New("fixed attribute changed")
 )
 
 // VersionConflictError is returned when an update's expected version isn't
@@ -49,8 +53,10 @@ type Store interface {
 	// expected one: 0 creates (ErrAlreadyExists if it exists); anything else
 	// must match the stored version (else a *VersionConflictError). On
 	// success the item's Version, UpdatedAt and UpdatedBy are the stored
-	// values.
-	Put(ctx context.Context, item Item, by string) error
+	// values. An update must also keep each of the fixed attributes as stored
+	// (else ErrFixedAttribute, when the version matched); a create ignores
+	// them.
+	Put(ctx context.Context, item Item, by string, fixed ...string) error
 	// Delete removes an item. Deleting a missing item succeeds.
 	Delete(ctx context.Context, key model.Key) error
 	// GetHoliday returns a holiday's META item, or ErrNotFound.
@@ -85,7 +91,7 @@ type Deletable interface {
 // CatalogueStore is what the catalogue handler needs from storage.
 type CatalogueStore interface {
 	// Put is Store.Put.
-	Put(ctx context.Context, item Item, by string) error
+	Put(ctx context.Context, item Item, by string, fixed ...string) error
 	// LoadCatalogue returns every recipe and ingredient, soft-deleted ones
 	// included.
 	LoadCatalogue(ctx context.Context) (model.Catalogue, error)

@@ -131,6 +131,7 @@ export const en = {
       attendees: 'an attendee',
       members: 'a member',
       meals: 'a meal',
+      stockChanges: 'a stock change',
       recipes: 'a recipe',
       ingredients: 'an ingredient'
     }

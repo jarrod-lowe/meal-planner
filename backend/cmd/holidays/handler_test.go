@@ -19,24 +19,28 @@ const (
 	friend   = "22222222-2222-4222-8222-222222222222"
 	stranger = "33333333-3333-4333-8333-333333333333"
 
-	hol      = "01936b2e-7f1a-7c3d-8e4f-000000000001"
-	hol2     = "01936b2e-7f1a-7c3d-8e4f-000000000002"
-	hol3     = "01936b2e-7f1a-7c3d-8e4f-000000000003"
-	missing  = "01936b2e-7f1a-7c3d-8e4f-0000000000ff"
-	att      = "01936b2e-7f1a-7c3d-8e4f-0000000000a1"
-	newAtt   = "01936b2e-7f1a-7c3d-8e4f-0000000000a2"
-	badID    = "not-a-uuid"
-	holPK    = model.HolidayPrefix + hol
-	meSK     = model.MemberPrefix + me
-	friendSK = model.MemberPrefix + friend
-	attSK    = model.AttendeePrefix + att
-	meal     = "01936b2e-7f1a-7c3d-8e4f-0000000000c1"
-	newMeal  = "01936b2e-7f1a-7c3d-8e4f-0000000000c2"
-	recipe   = "01936b2e-7f1a-7c3d-8e4f-0000000000d1"
-	mt1      = "01936b2e-7f1a-7c3d-8e4f-0000000000e1"
-	mt2      = "01936b2e-7f1a-7c3d-8e4f-0000000000e2"
-	mt3      = "01936b2e-7f1a-7c3d-8e4f-0000000000e3"
-	mealSK   = model.MealPrefix + meal
+	hol        = "01936b2e-7f1a-7c3d-8e4f-000000000001"
+	hol2       = "01936b2e-7f1a-7c3d-8e4f-000000000002"
+	hol3       = "01936b2e-7f1a-7c3d-8e4f-000000000003"
+	missing    = "01936b2e-7f1a-7c3d-8e4f-0000000000ff"
+	att        = "01936b2e-7f1a-7c3d-8e4f-0000000000a1"
+	newAtt     = "01936b2e-7f1a-7c3d-8e4f-0000000000a2"
+	badID      = "not-a-uuid"
+	holPK      = model.HolidayPrefix + hol
+	meSK       = model.MemberPrefix + me
+	friendSK   = model.MemberPrefix + friend
+	attSK      = model.AttendeePrefix + att
+	meal       = "01936b2e-7f1a-7c3d-8e4f-0000000000c1"
+	newMeal    = "01936b2e-7f1a-7c3d-8e4f-0000000000c2"
+	recipe     = "01936b2e-7f1a-7c3d-8e4f-0000000000d1"
+	mt1        = "01936b2e-7f1a-7c3d-8e4f-0000000000e1"
+	mt2        = "01936b2e-7f1a-7c3d-8e4f-0000000000e2"
+	mt3        = "01936b2e-7f1a-7c3d-8e4f-0000000000e3"
+	mealSK     = model.MealPrefix + meal
+	stock      = "01936b2e-7f1a-7c3d-8e4f-0000000000b1"
+	newStock   = "01936b2e-7f1a-7c3d-8e4f-0000000000b2"
+	ingredient = "01936b2e-7f1a-7c3d-8e4f-0000000000d2"
+	stockSK    = model.StockPrefix + stock
 )
 
 const validHoliday = `{"name":"Summer","timeZone":"Pacific/Auckland","startDate":"2026-12-20","endDate":"2027-01-05","version":0}`
@@ -59,6 +63,31 @@ func mealBody(field, value string) string {
 
 func mealParams(holidayID, id string) map[string]string {
 	return map[string]string{"holidayId": holidayID, "id": id}
+}
+
+const stockResource = "/holidays/{holidayId}/stock-changes/{id}"
+
+// validStockChange is an add with a note.
+const validStockChange = `{"kind":"add","at":"2026-12-20T09:00","ingredientId":"` + ingredient + `","quantity":3,"note":"Brought from home","version":0}`
+
+// stockBody returns validStockChange with one field replaced by a JSON
+// value, or removed when value is empty.
+func stockBody(field, value string) string {
+	var m map[string]any
+	_ = json.Unmarshal([]byte(validStockChange), &m)
+	if value == "" {
+		delete(m, field)
+	} else {
+		var v any
+		_ = json.Unmarshal([]byte(value), &v)
+		m[field] = v
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func putStock(id, body string) request {
+	return request{method: "PUT", resource: stockResource, body: body, sub: me, params: mealParams(hol, id)}
 }
 
 type request struct {
@@ -134,13 +163,14 @@ func decode[T any](t *testing.T, body string) T {
 }
 
 // seeded returns a store with `hol` (members me and friend, one attendee, one
-// meal at version 3),
+// meal at version 3, one added stock change at version 2),
 // `hol2` (me only) and `hol3` (stranger only).
 func seeded() *fakeStore {
 	f := newFakeStore()
 	f.addHoliday(hol, "Summer", "2026-12-20", "2027-01-05", me, friend)
 	f.addAttendee(hol, att, "Sam", 2)
 	f.addMeal(hol, meal, 3)
+	f.addStockChange(hol, stock, model.StockChangeAdd, 2)
 	f.addHoliday(hol2, "Autumn", "2026-04-01", "2026-04-05", me)
 	f.addHoliday(hol3, "Winter", "2026-07-01", "2026-07-05", stranger)
 	return f
@@ -220,7 +250,7 @@ func TestSuccessPaths(t *testing.T) {
 			req:        request{method: "GET", resource: "/holidays/{holidayId}", params: holidayParams(hol), sub: me},
 			wantStatus: 200,
 			check: func(t *testing.T, _ *fakeStore, body string) {
-				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[]`, `"stockChanges":[]`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
+				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[]`, `"stockChanges":[{"id":"` + stock + `","kind":"add"`, `"note":"Brought from home"`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("body %s lacks %s", body, want)
 					}
@@ -419,6 +449,94 @@ func TestSuccessPaths(t *testing.T) {
 				}
 			},
 		},
+		{
+			name:       "create an added stock change",
+			req:        putStock(newStock, validStockChange),
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				s := decode[model.StockChange](t, body)
+				want := model.StockChange{ID: newStock, Kind: model.StockChangeAdd, At: "2026-12-20T09:00", IngredientID: ingredient,
+					Quantity: 3, Note: "Brought from home", Versioned: model.Versioned{Version: 1, UpdatedAt: fakeNow, UpdatedBy: me}}
+				if s != want {
+					t.Errorf("stock change = %+v, want %+v", s, want)
+				}
+				if strings.Contains(body, "PK") {
+					t.Errorf("body %s has storage keys", body)
+				}
+				stored, _, ok := f.stockChange(hol, newStock)
+				if !ok || stored.Type != model.TypeStockChange || stored.Version != 1 || stored.Note != "Brought from home" {
+					t.Errorf("stored = %+v (%v)", stored, ok)
+				}
+			},
+		},
+		{
+			name:       "create a removed stock change without a note",
+			req:        putStock(newStock, strings.Replace(stockBody("note", ""), `"kind":"add"`, `"kind":"remove"`, 1)),
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				s := decode[model.StockChange](t, body)
+				if s.Kind != model.StockChangeRemove || s.Version != 1 || strings.Contains(body, "note") {
+					t.Errorf("stock change = %s", body)
+				}
+				if _, av, ok := f.stockChange(hol, newStock); !ok || av["note"] != nil {
+					t.Errorf("stored = %v (%v), want no note", av, ok)
+				}
+			},
+		},
+		{
+			name:       "an empty note is stored as no note",
+			req:        putStock(newStock, stockBody("note", `""`)),
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if strings.Contains(body, "note") {
+					t.Errorf("body = %s, want no note", body)
+				}
+				if _, av, ok := f.stockChange(hol, newStock); !ok || av["note"] != nil {
+					t.Errorf("stored = %v (%v), want no note", av, ok)
+				}
+			},
+		},
+		{
+			name: "update a stock change, keeping its kind",
+			req: request{method: "PUT", resource: stockResource, sub: friend, params: mealParams(hol, stock),
+				body: `{"kind":"add","at":"2026-12-21T10:30","ingredientId":"` + ingredient + `","quantity":0.5,"version":2}`},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				s := decode[model.StockChange](t, body)
+				if s.At != "2026-12-21T10:30" || s.Quantity != 0.5 || s.Note != "" || s.Version != 3 || s.UpdatedBy != friend {
+					t.Errorf("stock change = %+v", s)
+				}
+				if stored, av, _ := f.stockChange(hol, stock); stored.Version != 3 || stored.Quantity != 0.5 || av["note"] != nil {
+					t.Errorf("stored = %+v", stored)
+				}
+			},
+		},
+		{
+			name: "delete a stock change",
+			req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
+				params: map[string]string{"holidayId": hol, "kind": "stock-changes", "id": stock}},
+			wantStatus: 204,
+			check: func(t *testing.T, f *fakeStore, _ string) {
+				if f.has(holPK, stockSK) || !f.has(holPK, mealSK) {
+					t.Errorf("wrong item deleted")
+				}
+			},
+		},
+		{
+			name:       "delete a stock change by its own resource",
+			req:        request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, stock)},
+			wantStatus: 204,
+			check: func(t *testing.T, f *fakeStore, _ string) {
+				if f.has(holPK, stockSK) || !f.has(holPK, mealSK) {
+					t.Errorf("wrong item deleted")
+				}
+			},
+		},
+		{
+			name:       "delete a missing stock change",
+			req:        request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, newStock)},
+			wantStatus: 204,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -456,6 +574,10 @@ func memberRoutes(holidayID string) map[string]request {
 		"delete meal": {method: "DELETE", resource: "/holidays/{holidayId}/meals/{id}", params: mealParams(holidayID, meal)},
 		"delete meal by kind": {method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}",
 			params: map[string]string{"holidayId": holidayID, "kind": "meals", "id": meal}},
+		"put stock change":    {method: "PUT", resource: stockResource, body: validStockChange, params: mealParams(holidayID, newStock)},
+		"delete stock change": {method: "DELETE", resource: stockResource, params: mealParams(holidayID, stock)},
+		"delete stock change by kind": {method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}",
+			params: map[string]string{"holidayId": holidayID, "kind": "stock-changes", "id": stock}},
 	}
 }
 
@@ -551,6 +673,29 @@ func TestConflicts(t *testing.T) {
 			name: "update a deleted meal",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me, body: mealBody("version", "1"),
 				params: mealParams(hol, newMeal)},
+			wantCode:    "version-conflict",
+			wantCurrent: "null",
+		},
+		{
+			name:     "create an existing stock change",
+			req:      putStock(stock, validStockChange),
+			wantCode: "already-exists",
+		},
+		{
+			name:        "update a stock change at a stale version",
+			req:         putStock(stock, stockBody("version", "1")),
+			wantCode:    "version-conflict",
+			wantCurrent: `"version":2`,
+		},
+		{
+			name:        "change a stock change's kind at a stale version",
+			req:         putStock(stock, strings.Replace(stockBody("version", "1"), `"kind":"add"`, `"kind":"remove"`, 1)),
+			wantCode:    "version-conflict",
+			wantCurrent: `"kind":"add"`,
+		},
+		{
+			name:        "update a deleted stock change",
+			req:         putStock(newStock, stockBody("version", "1")),
 			wantCode:    "version-conflict",
 			wantCurrent: "null",
 		},
@@ -667,6 +812,20 @@ func TestValidation(t *testing.T) {
 			`[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":["`+att+`","`+att+`"]}]`))},
 		{name: "meal: bad attendee id", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":["sam"]}]`))},
 		{name: "meal: negative version", req: putMeal(newMeal, mealBody("version", `-1`))},
+		{name: "stock change: bad id", req: putStock(badID, validStockChange)},
+		{name: "stock change: bad holiday id", req: request{method: "PUT", resource: stockResource, body: validStockChange, sub: me, params: mealParams(badID, newStock)}},
+		{name: "stock change: not JSON", req: putStock(newStock, `{"kind":`)},
+		{name: "stock change: purchase", req: putStock(newStock, stockBody("kind", `"purchase"`))},
+		{name: "stock change: unknown kind", req: putStock(newStock, stockBody("kind", `"spill"`))},
+		{name: "stock change: no kind", req: putStock(newStock, stockBody("kind", ""))},
+		{name: "stock change: date without time", req: putStock(newStock, stockBody("at", `"2026-12-20"`))},
+		{name: "stock change: impossible time", req: putStock(newStock, stockBody("at", `"2026-02-30T10:00"`))},
+		{name: "stock change: bad ingredient id", req: putStock(newStock, stockBody("ingredientId", `"beans"`))},
+		{name: "stock change: quantity 0", req: putStock(newStock, stockBody("quantity", `0`))},
+		{name: "stock change: negative quantity", req: putStock(newStock, stockBody("quantity", `-1`))},
+		{name: "stock change: long note", req: putStock(newStock, stockBody("note", `"`+strings.Repeat("x", 10001)+`"`))},
+		{name: "stock change: negative version", req: putStock(newStock, stockBody("version", `-1`))},
+		{name: "delete stock change: bad id", req: request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, badID)}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -679,6 +838,39 @@ func TestValidation(t *testing.T) {
 				t.Errorf("wrote to the store: %v", f.calls)
 			}
 		})
+	}
+}
+
+func errorMessage(t *testing.T, body string) string {
+	t.Helper()
+	return decode[struct {
+		Error struct{ Message string } `json:"error"`
+	}](t, body).Error.Message
+}
+
+func TestStockChangeKindIsFixed(t *testing.T) {
+	f := seeded()
+	res := run(t, f, putStock(stock, strings.Replace(stockBody("version", "2"), `"kind":"add"`, `"kind":"remove"`, 1)))
+	if res.status != 400 || res.errCode != "validation" {
+		t.Fatalf("got %d %s, want 400 validation (body %s)", res.status, res.errCode, res.body)
+	}
+	if msg := errorMessage(t, res.body); msg != "a stock change's kind can't be changed" {
+		t.Errorf("message = %q", msg)
+	}
+	if stored, _, _ := f.stockChange(hol, stock); stored.Kind != model.StockChangeAdd || stored.Version != 2 || stored.Quantity != 2 {
+		t.Errorf("stored = %+v, want it unchanged", stored)
+	}
+}
+
+func TestStockChangeValidationMessages(t *testing.T) {
+	res := run(t, seeded(), putStock(newStock, stockBody("kind", `"purchase"`)))
+	if msg := errorMessage(t, res.body); msg != "kind must be add or remove" {
+		t.Errorf("purchase: message = %q", msg)
+	}
+	res = run(t, seeded(), request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
+		params: map[string]string{"holidayId": hol, "kind": "trips", "id": stock}})
+	if msg := errorMessage(t, res.body); !strings.Contains(msg, "stock-changes") {
+		t.Errorf("unsupported delete kind: message = %q, want it to name stock-changes", msg)
 	}
 }
 

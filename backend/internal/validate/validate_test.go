@@ -408,3 +408,53 @@ func TestMealInputMessages(t *testing.T) {
 		t.Errorf("error = %v, want it to name mealtimes[0].attendeeIds[1]", err)
 	}
 }
+
+func TestStockChangeInput(t *testing.T) {
+	const ing = "01936b2e-7f1a-7c3d-8e4f-00000000d001"
+	good := func() model.StockChangeInput {
+		return model.StockChangeInput{Kind: model.StockChangeAdd, At: "2027-01-01T09:00", IngredientID: ing, Quantity: 2}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(*model.StockChangeInput)
+		wantErr bool
+	}{
+		{name: "add", mutate: func(*model.StockChangeInput) {}},
+		{name: "remove", mutate: func(in *model.StockChangeInput) { in.Kind = model.StockChangeRemove }},
+		{name: "purchase", mutate: func(in *model.StockChangeInput) { in.Kind = "purchase" }, wantErr: true},
+		{name: "unknown kind", mutate: func(in *model.StockChangeInput) { in.Kind = "spill" }, wantErr: true},
+		{name: "empty kind", mutate: func(in *model.StockChangeInput) { in.Kind = "" }, wantErr: true},
+		{name: "at a version", mutate: func(in *model.StockChangeInput) { in.Version = 4 }},
+		{name: "negative version", mutate: func(in *model.StockChangeInput) { in.Version = -1 }, wantErr: true},
+		{name: "date without time", mutate: func(in *model.StockChangeInput) { in.At = "2027-01-01" }, wantErr: true},
+		{name: "empty at", mutate: func(in *model.StockChangeInput) { in.At = "" }, wantErr: true},
+		{name: "impossible date", mutate: func(in *model.StockChangeInput) { in.At = "2026-02-30T10:00" }, wantErr: true},
+		{name: "hour 24", mutate: func(in *model.StockChangeInput) { in.At = "2027-01-01T24:00" }, wantErr: true},
+		{name: "bad ingredient ID", mutate: func(in *model.StockChangeInput) { in.IngredientID = "beans" }, wantErr: true},
+		{name: "empty ingredient ID", mutate: func(in *model.StockChangeInput) { in.IngredientID = "" }, wantErr: true},
+		{name: "fractional quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = 0.25 }},
+		{name: "quantity 0", mutate: func(in *model.StockChangeInput) { in.Quantity = 0 }, wantErr: true},
+		{name: "negative quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = -1 }, wantErr: true},
+		{name: "NaN quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = math.NaN() }, wantErr: true},
+		{name: "infinite quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = math.Inf(1) }, wantErr: true},
+		{name: "a note", mutate: func(in *model.StockChangeInput) { in.Note = "Brought from home" }},
+		{name: "10,000-character note", mutate: func(in *model.StockChangeInput) { in.Note = strings.Repeat("é", 10000) }},
+		{name: "10,001-character note", mutate: func(in *model.StockChangeInput) { in.Note = strings.Repeat("a", 10001) }, wantErr: true},
+		{name: "invalid UTF-8 note", mutate: func(in *model.StockChangeInput) { in.Note = "a\xffb" }, wantErr: true},
+		{name: "blank note", mutate: func(in *model.StockChangeInput) { in.Note = " " }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := good()
+			tt.mutate(&in)
+			check(t, StockChangeInput(in), tt.wantErr)
+		})
+	}
+}
+
+func TestStockChangeInputMessages(t *testing.T) {
+	in := model.StockChangeInput{Kind: "purchase", At: "2027-01-01T09:00", IngredientID: "01936b2e-7f1a-7c3d-8e4f-00000000d001", Quantity: 1}
+	if err := StockChangeInput(in); err == nil || err.Error() != "kind must be add or remove" {
+		t.Errorf("error = %v, want \"kind must be add or remove\"", err)
+	}
+}

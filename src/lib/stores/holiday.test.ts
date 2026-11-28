@@ -822,3 +822,101 @@ describe('HolidayStore.mutate with meals', () => {
     expect(t('mutate.items.meals')).toBe('a meal');
   });
 });
+
+describe('HolidayStore.mutate with stock changes', () => {
+  const changeId = '0190a0b0-0000-7000-8000-0000000000e1';
+  const changePath = `/holidays/${holidayId}/stock-changes/${changeId}`;
+  const fields = {
+    kind: 'add' as const,
+    ingredientId: '0190a0b0-0000-7000-8000-0000000000f1',
+    quantity: 2,
+    at: '2026-12-26T09:00',
+    note: 'Brought from home'
+  };
+  const storedChange = (version: number, quantity = fields.quantity) => ({
+    ...fields,
+    quantity,
+    id: changeId,
+    version,
+    ...meta
+  });
+
+  it('creates a stock change with version 0, then keeps the stored copy', async () => {
+    const { store, reply, requests } = await loaded();
+    reply(`PUT ${changePath}`, json(200, storedChange(1)));
+
+    const result = store.mutate({ kind: 'stockChanges', id: changeId, fields, label: 'Beans' });
+    expect(store.facts?.stockChanges.map((c) => [c.quantity, c.version])).toEqual([[2, 0]]);
+
+    await expect(result).resolves.toEqual({ outcome: 'saved' });
+    expect(requests[1]).toEqual({
+      method: 'PUT',
+      path: changePath,
+      body: { ...fields, version: 0 }
+    });
+    expect(store.facts?.stockChanges).toEqual([storedChange(1)]);
+  });
+
+  it('updates a stock change at its version', async () => {
+    const { store, reply, requests } = await loaded();
+    reply(`PUT ${changePath}`, json(200, storedChange(1)), json(200, storedChange(2, 5)));
+    await store.mutate({ kind: 'stockChanges', id: changeId, fields, label: 'Beans' });
+
+    await store.mutate({
+      kind: 'stockChanges',
+      id: changeId,
+      fields: { ...fields, quantity: 5 },
+      label: 'Beans'
+    });
+
+    expect(requests[2]?.body).toEqual({ ...fields, quantity: 5, version: 1 });
+    expect(store.facts?.stockChanges).toEqual([storedChange(2, 5)]);
+  });
+
+  it('sends the expected version as given, and names the conflict by its label', async () => {
+    const env = setup();
+    env.reply(
+      `GET /holidays/${holidayId}`,
+      json(200, { ...facts(), stockChanges: [storedChange(3)] })
+    );
+    await env.store.load(holidayId);
+    const current = storedChange(3, 7);
+    env.reply(
+      `PUT ${changePath}`,
+      json(409, { error: { code: 'version-conflict', message: 'x' }, current })
+    );
+
+    const result = await env.store.mutate({
+      kind: 'stockChanges',
+      id: changeId,
+      fields: { ...fields, quantity: 4 },
+      expectedVersion: 2,
+      label: 'Beans'
+    });
+
+    expect(result).toEqual({ outcome: 'conflict' });
+    expect(env.requests[1]?.body).toEqual({ ...fields, quantity: 4, version: 2 });
+    expect(env.store.facts?.stockChanges).toEqual([current]);
+    expect(env.toasts.items[0]?.message).toBe(t('mutate.conflict', { item: 'Beans' }));
+  });
+
+  it('deletes a stock change optimistically', async () => {
+    const env = setup();
+    env.reply(
+      `GET /holidays/${holidayId}`,
+      json(200, { ...facts(), stockChanges: [storedChange(1)] })
+    );
+    await env.store.load(holidayId);
+    env.reply(`DELETE ${changePath}`, new Response(null, { status: 204 }));
+
+    const result = env.store.mutate({ kind: 'stockChanges', id: changeId, remove: true });
+    expect(env.store.facts?.stockChanges).toEqual([]);
+
+    await expect(result).resolves.toEqual({ outcome: 'saved' });
+    expect(env.requests[1]).toMatchObject({ method: 'DELETE', path: changePath });
+  });
+
+  it('names a stock change by a generic label when none is given', () => {
+    expect(t('mutate.items.stockChanges')).toBe('a stock change');
+  });
+});

@@ -80,6 +80,9 @@ run "every_route_is_signed_in_and_proxied_to_its_lambda" {
         ["/holidays/{holidayId}/meals/{id}", "put", "holidays"],
         # Likewise for the static meals segment.
         ["/holidays/{holidayId}/meals/{id}", "delete", "holidays"],
+        ["/holidays/{holidayId}/stock-changes/{id}", "put", "holidays"],
+        # Likewise for the static stock-changes segment.
+        ["/holidays/{holidayId}/stock-changes/{id}", "delete", "holidays"],
         ["/holidays/{holidayId}/{kind}/{id}", "delete", "holidays"],
         ["/users", "get", "users"],
         ["/catalogue", "get", "catalogue"],
@@ -299,5 +302,65 @@ run "catalogue_schemas_keep_section_order_and_positive_quantities" {
       ] : s["$ref"]
     ] == [for i in range(3) : "#/components/schemas/PositiveNumber"]
     error_message = "Recipe servings and line quantities must be PositiveNumbers"
+  }
+}
+
+run "stock_change_schemas_follow_design" {
+  command = plan
+
+  # PHASE_6: only manual changes this phase; phase 8 adds purchase.
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeKind.enum == ["add", "remove"]
+    error_message = "StockChangeKind must be add or remove"
+  }
+
+  assert {
+    condition = [
+      for s in ["StockChange", "StockChangeInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
+      ] == [
+      sort(["id", "kind", "ingredientId", "quantity", "at", "version", "updatedAt", "updatedBy"]),
+      sort(["kind", "ingredientId", "quantity", "at", "version"]),
+    ]
+    error_message = "StockChange and StockChangeInput must require every field but note"
+  }
+
+  assert {
+    condition = [
+      for s in ["StockChange", "StockChangeInput"] : [
+        for p in ["kind", "ingredientId", "quantity", "at", "note"] :
+        yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties[p]["$ref"]
+      ]
+      ] == [for i in range(2) : [
+        "#/components/schemas/StockChangeKind",
+        "#/components/schemas/Uuid",
+        "#/components/schemas/PositiveNumber",
+        "#/components/schemas/LocalDateTime",
+        "#/components/schemas/StockNote",
+    ]]
+    error_message = "Stock change fields must use StockChangeKind, Uuid, PositiveNumber, LocalDateTime and StockNote"
+  }
+
+  assert {
+    condition = [
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChange.properties.version["$ref"],
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeInput.properties.version["$ref"],
+    ] == ["#/components/schemas/Version", "#/components/schemas/InputVersion"]
+    error_message = "StockChange.version must be a Version, and StockChangeInput.version an InputVersion"
+  }
+
+  # DESIGN §5.2: notes are at most 10,000 characters.
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockNote == { type = "string", maxLength = 10000, description = local.openapi.components.schemas.StockNote.description }
+    error_message = "StockNote must be a string of at most 10,000 characters"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.HolidayFacts.properties.stockChanges.items["$ref"] == "#/components/schemas/StockChange"
+    error_message = "HolidayFacts.stockChanges must be a list of StockChanges"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).paths["/holidays/{holidayId}/stock-changes/{id}"].put.requestBody.content["application/json"].schema["$ref"] == "#/components/schemas/StockChangeInput"
+    error_message = "PUT stock-changes must take a StockChangeInput"
   }
 }

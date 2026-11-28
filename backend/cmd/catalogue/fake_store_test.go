@@ -37,7 +37,7 @@ func (f *fakeStore) call(name string) error {
 	return f.err
 }
 
-func (f *fakeStore) Put(_ context.Context, item store.Item, by string) error {
+func (f *fakeStore) Put(_ context.Context, item store.Item, by string, _ ...string) error {
 	if err := f.call("Put"); err != nil {
 		return err
 	}
