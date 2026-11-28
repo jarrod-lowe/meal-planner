@@ -231,7 +231,7 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
       `stockChanges` in the i18n item names.
   - Tests first: create, update with `expectedVersion`, delete and conflict
     through `mutate()`; the plan re-derives with the optimistic change.
-- [ ] **12. Stock-change sheet.** `src/lib/components/StockChangeSheet.svelte`
+- [x] **12. Stock-change sheet.** `src/lib/components/StockChangeSheet.svelte`
       and a pure `stock-change-draft.ts`: the dialog, the fields above, add,
       remove and edit modes, the now default, the Remove hint, save and
       delete.
@@ -240,7 +240,7 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
     note; component tests for the focus and Escape behaviour, the unit
     beside the quantity, the Remove hint, edit keeping the kind, and the
     delete confirm.
-- [ ] **13. Stock now.** `/holidays/[holidayId]/stock`: the list grouped by
+- [x] **13. Stock now.** `/holidays/[holidayId]/stock`: the list grouped by
       section, the upcoming shortfall on each row, Add and Remove, and the
       empty state; Stock enabled in `HolidayNav.svelte`, and the layout's
       `current` for both stock routes.
@@ -248,46 +248,46 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
     now, or upcoming use) in section, name and unit order; component tests
     for the rows, a row's shortfall text and the history links; the nav test
     for an enabled Stock link.
-- [ ] **14. Ingredient history.**
+- [x] **14. Ingredient history.**
       `/holidays/[holidayId]/stock/[ingredientId]`: the timeline with the
       *Now* marker, manual entries opening the sheet, prefilled Add and
       Remove, and `?change=` on both stock routes.
   - Tests first: entries in order with their text, change and balance; the
     *Now* marker's place; a manual entry opens the edit sheet; `?change=`
     opens it, and an unknown ID is ignored.
-- [ ] **15. Overview shortfall cards.** A pure `shortfall-cards.ts` grouping
+- [x] **15. Overview shortfall cards.** A pure `shortfall-cards.ts` grouping
       shortfalls by mealtime, and `ShortfallList.svelte` on the Overview
       page, replacing its placeholder text.
   - Tests first: grouping and order; the heading with and without the day;
     the line text and both links; past cards only in the closed
     `<details>`, with its count; the empty state.
-- [ ] **16. Warning links.** `WarningList.svelte` shows
+- [x] **16. Warning links.** `WarningList.svelte` shows
       `removed-more-than-stock`, `outside-holiday-dates` and stock-change
       `missing-ingredient`, each with its link.
   - Tests first: each warning's text and link, for a meal and for a stock
     change.
-- [ ] **17. Alerts badge.** `alertCount(plan)` and the badge in
+- [x] **17. Alerts badge.** `alertCount(plan)` and the badge in
       `HolidayNav.svelte`, fed by `HolidayFrame.svelte`.
   - Tests first: the count from cards and warnings; no badge at 0; the
     link's accessible name; it updates when a stock change clears a
     shortfall.
-- [ ] **18. Planner dots.** `planner-grid.ts` gives each chip its shortfall
+- [x] **18. Planner dots.** `planner-grid.ts` gives each chip its shortfall
       count, and `PlannerCell.svelte` shows the dot and the hidden text.
   - Tests first: a chip with 2 short ingredients has the dot and
     ", short of 2 ingredients"; one with none has neither; a past shortfall
     still shows; the phone list layout shows it too.
-- [ ] **19. DESIGN.md.** §7.2 gains the history route and the badge's count;
+- [x] **19. DESIGN.md.** §7.2 gains the history route and the badge's count;
       §7.4 Stock and Overview describe the history page, editing changes,
       and the cards grouped by mealtime.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **20. E2E.** With the mocked API, at a Pixel 7 viewport: Overview shows
+- [x] **20. E2E.** With the mocked API, at a Pixel 7 viewport: Overview shows
       "Short 3 can Beans" for a dinner; add 1 can on Stock and the card shows
       short 2; add 2 more and the card and the planner dot are gone, and the
       badge drops; remove more than is in stock and the warning appears with
       a link that opens the sheet; the history lists every change. Axe on
       Stock, the open sheet, the history and Overview, at Pixel 7 and
       desktop.
-- [ ] **21. Seed.** `make seed-test` adds the stock changes above, in
+- [x] **21. Seed.** `make seed-test` adds the stock changes above, in
       `scripts/seed-test.jq`.
 - [ ] **22. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.

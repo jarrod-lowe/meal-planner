@@ -1,8 +1,9 @@
 # Builds the `make seed-test` TransactWriteItems request: one sample holiday,
 # the user as its member, four attendees, a few one-off meals and a multi-day
-# meal that use the sample catalogue's recipes (DESIGN §4). Run with
+# meal that use the sample catalogue's recipes, and some stock changes
+# (DESIGN §4). Run with
 #   jq -n --arg table <table> --slurpfile user <admin-get-user JSON>
-#      --rawfile random <640+ hex digits from /dev/urandom>
+#      --rawfile random <736+ hex digits from /dev/urandom>
 #      --slurpfile catalogue scripts/seed-catalogue.json -f scripts/seed-test.jq
 # Dates and timestamps come from jq's clock, so it works the same on macOS
 # and Linux.
@@ -62,17 +63,31 @@ def sampleMeals: [
   ]}
 ];
 
+# The sample manual stock changes (DESIGN §2.2): kind, a day of the holiday and
+# a time, the catalogue ingredient, quantity and note. On the first morning,
+# 500 g of spaghetti covers the first dinner's 400 g, so its shortfall is gone,
+# and 1 can of chopped tomatoes only partly covers its 2, so it's short 1. On
+# the second day the 100 g of spaghetti left over is removed.
+def sampleStockChanges: [
+  {kind: "add", day: 0, time: "09:00", ingredient: "Spaghetti", quantity: 500, note: "Brought from home"},
+  {kind: "add", day: 0, time: "09:00", ingredient: "Chopped tomatoes", quantity: 1, note: "Brought from home"},
+  {kind: "remove", day: 1, time: "13:00", ingredient: "Spaghetti", quantity: 100, note: "Kids had it for lunch"}
+];
+
 ($random | gsub("[^0-9a-f]"; "")) as $hex
 | ($user[0].UserAttributes | map(select(.Name == "sub"))[0].Value
     // error("admin-get-user returned no sub")) as $sub
 | ($catalogue[0].recipes | map({key: .name, value: .id}) | from_entries) as $recipeIds
+| ($catalogue[0].ingredients | map({key: .name, value: .id}) | from_entries) as $ingredientIds
 | (now * 1000 | floor) as $millis
 | (sampleMeals | length) as $mealCount
 # Where each meal's mealtime IDs start, after the meal IDs.
 | (sampleMeals | reduce .[].mealtimes as $m ([5 + $mealCount]; . + [.[-1] + ($m | length)])) as $mealtimeStarts
+# The stock change IDs come after the mealtime IDs.
+| ($mealtimeStarts[-1]) as $stockStart
 # Each ID's timestamp is one millisecond after the last, so the IDs sort in
-# the order below: holiday, attendees, meals, then mealtimes.
-| ($mealtimeStarts[-1]) as $idCount
+# the order below: holiday, attendees, meals, mealtimes, then stock changes.
+| ($stockStart + (sampleStockChanges | length)) as $idCount
 | if ($hex | length) < $idCount * 32 then error("need \($idCount * 32) random hex digits") else . end
 | [range($idCount) | uuid7($millis + .; $hex[. * 32:(. + 1) * 32])] as $ids
 | ($ids[0]) as $holidayId
@@ -119,5 +134,16 @@ def sampleMeals: [
           at: (($startSeconds + .day * 86400 | strftime("%Y-%m-%d")) + "T" + $time | s),
           attendeeIds: {L: [.attendees[] | $attendeeIds[.] | s]}
         }}]}
+      } | put),
+  (sampleStockChanges | to_entries[] | .key as $i | .value
+    | ($ids[$stockStart + $i]) as $stockId
+    | {
+        PK: ($pk | s), SK: ("STOCK#" + $stockId | s), type: ("stockChange" | s),
+        id: ($stockId | s),
+        kind: (.kind | s),
+        at: (($startSeconds + .day * 86400 | strftime("%Y-%m-%d")) + "T" + .time | s),
+        ingredientId: (($ingredientIds[.ingredient] // error("no catalogue ingredient \(.ingredient)")) | s),
+        quantity: {N: (.quantity | tostring)},
+        note: (.note | s)
       } | put)
 ]
