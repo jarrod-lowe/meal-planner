@@ -919,4 +919,79 @@ describe('HolidayStore.mutate with stock changes', () => {
   it('names a stock change by a generic label when none is given', () => {
     expect(t('mutate.items.stockChanges')).toBe('a stock change');
   });
+
+  describe('edited from the copy shown while its create is in flight', () => {
+    it('sends the version the create left, with no conflict', async () => {
+      const { store, reply, requests, toasts } = await loaded();
+      const creating = deferred();
+      reply(`PUT ${changePath}`, creating.promise, json(200, storedChange(2, 5)));
+
+      const created = store.mutate({ kind: 'stockChanges', id: changeId, fields, label: 'Beans' });
+      // An editor reopened now reads the optimistic copy's version.
+      const seen = store.facts?.stockChanges[0]?.version;
+      expect(seen).toBe(0);
+      const edited = store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: { ...fields, quantity: 5 },
+        expectedVersion: seen,
+        label: 'Beans'
+      });
+      creating.resolve(json(200, storedChange(1)));
+
+      await expect(created).resolves.toEqual({ outcome: 'saved' });
+      await expect(edited).resolves.toEqual({ outcome: 'saved' });
+      expect(requests[2]?.body).toEqual({ ...fields, quantity: 5, version: 1 });
+      expect(store.facts?.stockChanges).toEqual([storedChange(2, 5)]);
+      expect(toasts.items).toEqual([]);
+    });
+
+    it('still conflicts when someone else changed it after the create', async () => {
+      const { store, reply, requests, toasts } = await loaded();
+      const creating = deferred();
+      const theirs = { ...storedChange(2, 9), updatedBy: 'sub-2' };
+      reply(
+        `PUT ${changePath}`,
+        creating.promise,
+        json(409, { error: { code: 'version-conflict', message: 'x' }, current: theirs })
+      );
+
+      void store.mutate({ kind: 'stockChanges', id: changeId, fields, label: 'Beans' });
+      const edited = store.mutate({
+        kind: 'stockChanges',
+        id: changeId,
+        fields: { ...fields, quantity: 5 },
+        expectedVersion: store.facts?.stockChanges[0]?.version,
+        label: 'Beans'
+      });
+      creating.resolve(json(200, storedChange(1)));
+
+      await expect(edited).resolves.toEqual({ outcome: 'conflict' });
+      expect(requests[2]?.body).toEqual({ ...fields, quantity: 5, version: 1 });
+      expect(store.facts?.stockChanges).toEqual([theirs]);
+      expect(toasts.items[0]?.message).toBe(t('mutate.conflict', { item: 'Beans' }));
+    });
+  });
+});
+
+describe('HolidayStore.mutate with members', () => {
+  it('re-adds a removed member with version 0', async () => {
+    const { store, reply, requests } = await loaded();
+    const path = `/holidays/${holidayId}/members/sub-2`;
+    reply(
+      `PUT ${path}`,
+      json(200, { userSub: 'sub-2', version: 1, ...meta }),
+      json(200, { userSub: 'sub-2', version: 1, ...meta })
+    );
+    reply(`DELETE ${path}`, new Response(null, { status: 204 }));
+
+    await store.mutate({ kind: 'members', id: 'sub-2', fields: {} });
+    await store.mutate({ kind: 'members', id: 'sub-2', remove: true });
+    await store.mutate({ kind: 'members', id: 'sub-2', fields: {} });
+
+    expect(requests.filter((r) => r.method === 'PUT').map((r) => r.body)).toEqual([
+      { version: 0 },
+      { version: 0 }
+    ]);
+  });
 });

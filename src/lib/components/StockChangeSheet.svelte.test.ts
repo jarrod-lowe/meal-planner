@@ -5,7 +5,14 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
-import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
+import {
+  apiError,
+  facts,
+  holidayId,
+  loadedHoliday,
+  meta,
+  type SentRequest
+} from '#lib/test/holiday.js';
 import type { SheetRequest } from './stock-change-draft.js';
 import StockChangeSheet from './StockChangeSheet.svelte';
 
@@ -322,5 +329,60 @@ describe('StockChangeSheet', () => {
     await setup({ mode: 'add' });
 
     expect(screen.queryByRole('button', { name: t('stock.sheet.delete') })).toBeNull();
+  });
+
+  describe('reopened while its save is in flight', () => {
+    /** Adds 2 cans of beans with the PUT held, then reopens and saves the change as 5. */
+    async function addThenEdit(second: (request: SentRequest) => Response) {
+      const env = await setup({ mode: 'add', ingredientId: beans.id });
+      let respond: (response: Response) => void = () => undefined;
+      env.reply('PUT', new Promise<Response>((resolve) => (respond = resolve)), second);
+      await env.user.type(field(t('stock.sheet.quantity')), '2');
+      await env.user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+      await expect.poll(env.writes).toHaveLength(1);
+      const id = env.store.facts?.stockChanges[0]?.id ?? '';
+
+      await env.view.rerender({ request: { mode: 'edit', changeId: id } });
+      await env.user.clear(field(t('stock.sheet.quantity')));
+      await env.user.type(field(t('stock.sheet.quantity')), '5');
+      await env.user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+      const [created] = env.writes();
+      respond(stored(created as SentRequest));
+      await expect.poll(env.writes).toHaveLength(2);
+      return { ...env, id };
+    }
+
+    it('saves the edit at the version its create left, with no conflict', async () => {
+      const { store, toasts, writes, id } = await addThenEdit(stored);
+
+      expect(writes()[1]?.body).toMatchObject({ quantity: 5, version: 1 });
+      await expect
+        .poll(() => store.facts?.stockChanges.find((c) => c.id === id))
+        .toMatchObject({ quantity: 5, version: 2 });
+      expect(toasts.items).toEqual([]);
+    });
+
+    it('still conflicts when someone else changed it meanwhile', async () => {
+      const { store, toasts, writes, id } = await addThenEdit((request) =>
+        apiError(
+          409,
+          'version-conflict',
+          'x',
+          change({
+            id: request.path.split('/').at(-1),
+            quantity: 9,
+            at: now,
+            version: 2,
+            updatedBy: 'sub-2'
+          })
+        )
+      );
+
+      expect(writes()[1]?.body).toMatchObject({ quantity: 5, version: 1 });
+      await expect
+        .poll(() => toasts.items[0]?.message)
+        .toBe(t('mutate.conflict', { item: 'Beans' }));
+      expect(store.facts?.stockChanges.find((c) => c.id === id)).toMatchObject({ quantity: 9 });
+    });
   });
 });

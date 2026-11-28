@@ -50,9 +50,11 @@ export type Save = {
     fields: Fields<K>;
     /**
      * The version the caller's copy was read at (a form seeded from the
-     * store), sent exactly as given instead of the confirmed version: if the
-     * item changed since, the server answers with a version conflict rather
-     * than taking the stale copy. As in the catalogue store.
+     * store), sent instead of the confirmed version: if the item changed
+     * since, the server answers with a version conflict rather than taking
+     * the stale copy. It's moved on only past this user's own earlier writes
+     * on the item, which a copy read while they were in flight already
+     * showed (see `MutationQueue`). As in the catalogue store.
      */
     expectedVersion?: number;
   };
@@ -173,10 +175,9 @@ export class HolidayStore {
           return readItem(fresh, context.kind, context.id);
         },
         // Members are only ever created (§5.1); everything else sends the version the server last gave.
-        version: ({ context }, { mutation }) => {
-          if (context.kind === 'members') return 0;
-          return 'expectedVersion' in mutation ? mutation.expectedVersion : undefined;
-        },
+        version: ({ context }) => (context.kind === 'members' ? 0 : undefined),
+        expected: (_lane, { mutation }) =>
+          'expectedVersion' in mutation ? mutation.expectedVersion : undefined,
         // A conflict never removes the META.
         canVanish: ({ context }) => context.kind !== 'holiday'
       }
