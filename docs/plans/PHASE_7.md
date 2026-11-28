@@ -276,15 +276,15 @@ merge.
   - Tests first: trips on their day in time order; a trip outside the dates
     is listed as outside; the marker's link and accessible name; the phone
     layout shows it too.
-- [ ] **15. Stock history trip entries.** `StockHistory.svelte` names the
+- [x] **15. Stock history trip entries.** `StockHistory.svelte` names the
       trip and links to its page.
   - Tests first: "Big shop (planned)" with its link, its change and the
     balance after.
-- [ ] **16. Add a trip before this.** A pure helper for the prefilled time and
+- [x] **16. Add a trip before this.** A pure helper for the prefilled time and
       the action on upcoming cards in `ShortfallList.svelte`.
   - Tests first: 18:30 gives 16:30 the same day; 01:00 gives 00:00 the same
     day; the link's `?new=`; no action on past cards.
-- [ ] **17. Overview upcoming trips and warning links.** An
+- [x] **17. Overview upcoming trips and warning links.** An
       `UpcomingTrips.svelte` section on the Overview page, replacing the trips
       part of the placeholder; `WarningList.svelte` links a trip's
       `outside-holiday-dates`.

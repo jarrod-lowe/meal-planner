@@ -50,6 +50,15 @@ const orphan: Schemas['StockChange'] = {
   version: 1,
   ...meta
 };
+const earlyShop: Schemas['ShoppingTrip'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000b1',
+  name: 'Early shop',
+  at: '2026-12-20T10:00',
+  sections: ['pantry'],
+  status: 'planned',
+  version: 1,
+  ...meta
+};
 const sheetPath = (id: string) => `/holidays/${holidayId}/stock?change=${id}`;
 
 function show(warnings: Warning[]) {
@@ -59,7 +68,8 @@ function show(warnings: Warning[]) {
     meals: [feast],
     recipes: [pie],
     ingredients: [beans],
-    stockChanges: [removal, early, orphan]
+    stockChanges: [removal, early, orphan],
+    trips: [earlyShop]
   });
   const items = () => screen.queryAllByRole('listitem');
   return { items };
@@ -171,6 +181,22 @@ describe('WarningList', () => {
       t('overview.warnings.stockChangeOutsideDates', { ingredient: 'Beans', day: 'Sun 20 Dec' })
     );
     expect(linkIn(item).getAttribute('href')).toBe(sheetPath(early.id));
+  });
+
+  it('links a trip outside the holiday’s dates to its sheet on the trips list', () => {
+    const { items } = show([{ code: 'outside-holiday-dates', tripId: earlyShop.id }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain(
+      t('overview.warnings.tripOutsideDates', { trip: 'Early shop' })
+    );
+    expect(item.textContent).toContain('Early shop is outside the holiday’s dates.');
+    const link = linkIn(item);
+    expect(link.getAttribute('href')).toBe(`/holidays/${holidayId}/trips?edit=${earlyShop.id}`);
+    expect(link.textContent.trim()).toBe(t('overview.warnings.editTrip'));
+    expect(link.getAttribute('aria-label')).toBe(
+      t('overview.warnings.editTripLabel', { trip: 'Early shop' })
+    );
   });
 
   it('links a stock change whose ingredient is gone to its sheet', () => {

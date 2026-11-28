@@ -6,6 +6,7 @@
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import { shortfallCards, type ShortfallCard } from './shortfall-cards.js';
+  import { tripTimeBefore } from './trip-before.js';
 
   let {
     holidayId,
@@ -35,6 +36,10 @@
     });
   }
 
+  /** The trips list, opening a new trip 2 hours before the card's mealtime (`?new=`). */
+  const addTripHref = (card: ShortfallCard) =>
+    `${resolve('/holidays/[holidayId]/trips', { holidayId })}?new=${tripTimeBefore(card.at)}`;
+
   function line(shortfall: Shortfall) {
     const found = ingredientsById.get(shortfall.ingredientId);
     const name = found?.name ?? t('overview.shortfalls.unknownIngredient');
@@ -55,7 +60,7 @@
   }
 </script>
 
-{#snippet cardList(list: readonly ShortfallCard[])}
+{#snippet cardList(list: readonly ShortfallCard[], upcoming: boolean)}
   <ul class="cards">
     {#each list as card (card.mealtimeId)}
       <li>
@@ -81,6 +86,10 @@
               </li>
             {/each}
           </ul>
+          {#if upcoming}
+            <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+            <a class="add-trip" href={addTripHref(card)}>{t('overview.shortfalls.addTrip')}</a>
+          {/if}
         </article>
       </li>
     {/each}
@@ -90,13 +99,13 @@
 {#if cards.upcoming.length === 0}
   <p class="none">{t('overview.shortfalls.none')}</p>
 {:else}
-  {@render cardList(cards.upcoming)}
+  {@render cardList(cards.upcoming, true)}
 {/if}
 
 {#if cards.past.length > 0}
   <details>
     <summary>{t('overview.shortfalls.past', { count: cards.past.length })}</summary>
-    {@render cardList(cards.past)}
+    {@render cardList(cards.past, false)}
   </details>
 {/if}
 
@@ -162,6 +171,11 @@
     min-block-size: 2.75rem;
     display: inline-flex;
     align-items: center;
+  }
+
+  .add-trip {
+    align-self: flex-start;
+    font-weight: var(--font-weight-bold);
   }
 
   summary {

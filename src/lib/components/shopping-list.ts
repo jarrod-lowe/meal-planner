@@ -72,3 +72,10 @@ export function tripSectionsText(sections: readonly ShopSection[]): string {
     .map((section) => t(`shopSections.${section}`))
     .join(t('trip.sectionSeparator'));
 }
+
+/** A trip's list size, from its line count: "4 items", "1 item" or "Nothing to buy". */
+export function listSizeText(count: number): string {
+  if (count === 0) return t('trip.nothingToBuy');
+  if (count === 1) return t('trip.oneItem');
+  return t('trip.itemCount', { count });
+}

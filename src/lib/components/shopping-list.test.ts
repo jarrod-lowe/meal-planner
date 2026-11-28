@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient } from '#lib/test/catalogue.js';
-import { shoppingListGroups, tripSectionsText } from './shopping-list.js';
+import { listSizeText, shoppingListGroups, tripSectionsText } from './shopping-list.js';
 
 const line = (ingredientId: string, listQuantity: number): ShoppingListLine => ({
   ingredientId,
@@ -105,5 +105,19 @@ describe('tripSectionsText', () => {
 
   it('names the sections in SHOP_SECTIONS order', () => {
     expect(tripSectionsText(['dairy', 'bakery'])).toBe('Bakery, Dairy');
+  });
+});
+
+describe('listSizeText', () => {
+  it('counts the lines', () => {
+    expect(listSizeText(4)).toBe('4 items');
+  });
+
+  it('says "1 item" for one line', () => {
+    expect(listSizeText(1)).toBe('1 item');
+  });
+
+  it('says "Nothing to buy" with no lines', () => {
+    expect(listSizeText(0)).toBe('Nothing to buy');
   });
 });

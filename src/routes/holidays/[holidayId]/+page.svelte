@@ -2,15 +2,18 @@
   import { formatDateRange } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import ShortfallList from '#lib/components/ShortfallList.svelte';
+  import UpcomingTrips from '#lib/components/UpcomingTrips.svelte';
   import WarningList from '#lib/components/WarningList.svelte';
   import { catalogue } from '#lib/stores/catalogue.svelte.js';
   import { holiday } from '#lib/stores/holiday.svelte.js';
+  import { now } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
 
   // The layout renders this page only once the holiday's facts are loaded.
   const meta = $derived(holiday.facts?.holiday);
   const warnings = $derived(planStore.plan?.warnings ?? []);
   const shortfalls = $derived(planStore.plan?.shortfalls ?? []);
+  const shoppingLists = $derived(planStore.plan?.shoppingLists ?? new Map());
 </script>
 
 <svelte:head>
@@ -48,6 +51,16 @@
         recipes={catalogue.recipes}
         ingredients={catalogue.ingredients}
         stockChanges={holiday.facts?.stockChanges ?? []}
+        trips={holiday.facts?.trips ?? []}
+      />
+    </section>
+    <section aria-labelledby="overview-trips">
+      <h2 id="overview-trips">{t('overview.trips.heading')}</h2>
+      <UpcomingTrips
+        holidayId={meta.id}
+        trips={holiday.facts?.trips ?? []}
+        {shoppingLists}
+        now={now.current}
       />
     </section>
     <p class="muted">{t('overview.laterPlaceholder')}</p>

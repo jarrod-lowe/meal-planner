@@ -102,7 +102,12 @@ export const en = {
     title: '{name} · Meal planner',
     dates: 'Dates',
     timeZone: 'Time zone',
-    laterPlaceholder: 'The next 48 hours and upcoming trips will show here.',
+    laterPlaceholder: 'The next 48 hours will show here.',
+    trips: {
+      heading: 'Upcoming trips',
+      none: 'No upcoming trips',
+      all: 'All trips'
+    },
     shortfalls: {
       heading: 'Shortfalls',
       none: 'No upcoming shortfalls.',
@@ -111,7 +116,8 @@ export const en = {
       unknownMeal: 'A meal',
       unknownIngredient: 'An ingredient',
       line: 'Short {missing} {unit} {ingredient} (need {needed}, have {available})',
-      stock: '{ingredient} stock'
+      stock: '{ingredient} stock',
+      addTrip: 'Add a trip before this'
     },
     warnings: {
       heading: 'Warnings',
@@ -140,7 +146,11 @@ export const en = {
       editStockChange: 'Edit the stock change',
       editStockChangeLabel: 'Edit the stock change to {ingredient} on {day}',
       fixStockChange: 'Fix the stock change',
-      fixStockChangeLabel: 'Fix the stock change on {day}'
+      fixStockChangeLabel: 'Fix the stock change on {day}',
+      unknownTrip: 'A trip',
+      tripOutsideDates: '{trip} is outside the holiday’s dates.',
+      editTrip: 'Edit the trip',
+      editTripLabel: 'Edit the trip {trip}'
     }
   },
   mutate: {
@@ -447,8 +457,9 @@ export const en = {
       caption: 'Stock changes and meals, in order',
       added: 'Added',
       removed: 'Removed',
-      trip: 'Trip',
-      plannedTrip: 'Trip (planned)',
+      trip: '{trip}',
+      plannedTrip: '{trip} (planned)',
+      unknownTrip: 'A trip',
       unknownMeal: 'A meal',
       edit: 'Edit',
       entryLabel: 'Edit {what} on {at}',
@@ -475,6 +486,9 @@ export const en = {
     listHeading: 'Shopping list',
     quantity: '{quantity} {unit}',
     empty: 'Nothing to buy on this trip',
+    nothingToBuy: 'Nothing to buy',
+    oneItem: '1 item',
+    itemCount: '{count} items',
     notFoundHeading: 'Can’t find this trip',
     notFound: 'This trip doesn’t exist. It may have been deleted.'
   },

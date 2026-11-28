@@ -42,6 +42,7 @@
   const entries = $derived(plan.plan?.stock.get(ingredientId) ?? []);
   const changesById = $derived(new Map(facts?.stockChanges.map((item) => [item.id, item])));
   const mealsById = $derived(new Map(facts?.meals.map((meal) => [meal.id, meal])));
+  const tripsById = $derived(new Map(facts?.trips.map((trip) => [trip.id, trip])));
   const balanceNow = $derived(
     plan.plan && now.current ? stockAt(plan.plan, ingredientId, now.current) : 0
   );
@@ -157,12 +158,20 @@
                 <span class="balance">{balanceText(entry)}</span>
               </div>
             {:else}
+              {@const tripId = entry.source.tripId}
+              {@const trip = tripsById.get(tripId)?.name ?? t('stock.history.unknownTrip')}
               <div class="entry">
-                {@render row(
-                  entry,
-                  entry.source.assumed ? t('stock.history.plannedTrip') : t('stock.history.trip'),
-                  undefined
-                )}
+                <span class="at">{atText(entry.at)}</span>
+                <a
+                  class="what"
+                  href={resolve('/holidays/[holidayId]/trips/[tripId]', { holidayId, tripId })}
+                >
+                  {entry.source.assumed
+                    ? t('stock.history.plannedTrip', { trip })
+                    : t('stock.history.trip', { trip })}
+                </a>
+                <span class="delta">{deltaText(entry.delta)}</span>
+                <span class="balance">{balanceText(entry)}</span>
               </div>
             {/if}
           </li>
