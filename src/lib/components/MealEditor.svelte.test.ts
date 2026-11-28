@@ -49,10 +49,33 @@ interface Options {
   drafts?: MealDrafts;
   recipe?: string | null;
   oncreaterecipe?: (query: string) => void;
+  /** Stock for the plan; by default, plenty of everything from the holiday's start. */
+  stockChanges?: Schemas['StockChange'][];
 }
 
+const stockAdd = (
+  item: Schemas['Ingredient'],
+  quantity: number,
+  n: number
+): Schemas['StockChange'] => ({
+  id: `0190a0b0-0000-7000-8000-0000000000e${n}`,
+  kind: 'add',
+  ingredientId: item.id,
+  quantity,
+  at: '2026-12-26T00:00',
+  version: 1,
+  ...meta
+});
+const plenty = [stockAdd(mince, 100000, 1), stockAdd(onion, 1000, 2)];
+
 async function setup(options: Options = {}) {
-  const holiday = await loadedHoliday(facts({ attendees: people, meals: options.meals ?? [] }));
+  const holiday = await loadedHoliday(
+    facts({
+      attendees: people,
+      meals: options.meals ?? [],
+      stockChanges: options.stockChanges ?? plenty
+    })
+  );
   const catalogue = await loadedCatalogue({
     recipes: [bolognese, curry],
     ingredients: [mince, onion]
@@ -1040,5 +1063,99 @@ describe('MealEditor, several days’ preview', () => {
     await setup({ mealId, meals: [saved({ mealtimes })] });
 
     expect(within(preview()).getByText(t('meal.preview.noOne'))).toBeTruthy();
+  });
+});
+
+describe('MealEditor, shortfalls and links in the preview', () => {
+  const dot = (element: Element) => element.querySelector('.dot');
+  const hidden = (element: Element) =>
+    [...element.querySelectorAll('.visually-hidden')].map((span) => span.textContent?.trim());
+  const stockPath = (item: Schemas['Ingredient']) => `/holidays/${holidayId}/stock/${item.id}`;
+  const lineRow = (name: string) =>
+    within(preview())
+      .getByRole('link', { name: new RegExp(`^${name}`) })
+      .closest('tr') as Element;
+  const shortText = (missing: string, unit: string) =>
+    `, ${t('meal.preview.short', { missing, unit })}`;
+
+  it('marks a short line with a dot and says how much is short, and links each ingredient', async () => {
+    // Ann and Bob: half the recipe, 250 g of mince, with 100 g in stock.
+    await setup({
+      mealId,
+      meals: [saved()],
+      stockChanges: [stockAdd(mince, 100, 1), stockAdd(onion, 10, 2)]
+    });
+
+    const short = within(preview()).getByRole('link', {
+      name: `Mince${shortText('150', 'g')}`
+    });
+    expect(short.getAttribute('href')).toBe(stockPath(mince));
+    const shortDot = dot(lineRow('Mince'));
+    expect(shortDot?.textContent).toBe('!');
+    expect(shortDot?.getAttribute('aria-hidden')).toBe('true');
+
+    const enough = within(preview()).getByRole('link', { name: 'Onion' });
+    expect(enough.getAttribute('href')).toBe(stockPath(onion));
+    expect(dot(lineRow('Onion'))).toBeNull();
+    expect(hidden(lineRow('Onion'))).toEqual([]);
+  });
+
+  it('follows unsaved edits to who’s eating', async () => {
+    const { user } = await setup({
+      mealId,
+      meals: [saved()],
+      stockChanges: [stockAdd(mince, 300, 1), stockAdd(onion, 10, 2)]
+    });
+    expect(dot(lineRow('Mince'))).toBeNull();
+
+    await user.click(screen.getByLabelText('Cat'));
+
+    expect(
+      within(preview()).getByRole('link', { name: `Mince${shortText('75', 'g')}` })
+    ).toBeTruthy();
+    expect(dot(lineRow('Mince'))).not.toBeNull();
+  });
+
+  it('marks a past shortfall too', async () => {
+    const mealtimes = [{ id: mealtimeId, at: '2026-12-26T08:00', attendeeIds: everyone }];
+    await setup({ mealId, meals: [saved({ mealtimes })], stockChanges: [] });
+
+    expect(
+      within(preview()).getByRole('link', { name: `Onion${shortText('1.5', 'each')}` })
+    ).toBeTruthy();
+    expect(dot(lineRow('Onion'))).not.toBeNull();
+  });
+
+  it('marks only the short day’s cell in several days, not the totals, and links the columns', async () => {
+    // 750 g on Fri, then 375 g on Sat, from 1000 g: Sat is 125 g short.
+    const mealtimes = [
+      ...series(['2027-01-01']),
+      ...series(['2027-01-02'], everyone.slice(0, 3)).map((m) => ({ ...m, id: `${m.id}x` }))
+    ];
+    await setup({
+      mealId,
+      meals: [saved({ mealtimes })],
+      stockChanges: [stockAdd(mince, 1000, 1), stockAdd(onion, 10, 2)]
+    });
+
+    const table = within(preview()).getByRole('table', { name: t('meal.preview.days') });
+    const minceLink = within(table).getByRole('link', { name: 'Mince' });
+    expect(minceLink.getAttribute('href')).toBe(stockPath(mince));
+    expect(minceLink.closest('th')?.textContent?.trim()).toBe('Mince (g)');
+    expect(within(table).getByRole('link', { name: 'Onion' }).getAttribute('href')).toBe(
+      stockPath(onion)
+    );
+
+    const [, friday, saturday, totals] = within(table).getAllByRole('row');
+    const cells = (row: HTMLElement | undefined) => within(row as HTMLElement).getAllByRole('cell');
+    // Servings, scale, then Mince and Onion.
+    const [, , friMince, friOnion] = cells(friday);
+    const [, , satMince, satOnion] = cells(saturday);
+    expect(dot(satMince as Element)?.getAttribute('aria-hidden')).toBe('true');
+    expect(hidden(satMince as Element)).toEqual([shortText('125', 'g').trim()]);
+    for (const cell of [friMince, friOnion, satOnion, ...cells(totals)]) {
+      expect(dot(cell as Element)).toBeNull();
+      expect(hidden(cell as Element)).toEqual([]);
+    }
   });
 });

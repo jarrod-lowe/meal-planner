@@ -359,7 +359,8 @@ export const en = {
       servings: 'Servings',
       scale: 'Scale',
       factor: '×{factor}',
-      column: '{name} ({unit})',
+      columnUnit: '({unit})',
+      short: 'short {missing} {unit}',
       total: 'Total'
     },
     save: 'Save meal',

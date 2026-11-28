@@ -247,3 +247,25 @@ test('a planner chip shows a dot while its mealtime is short, and loses it once 
   await expect(chip.locator('.dot')).toHaveCount(0);
   await expectNoAxeViolations(page);
 });
+
+test('the meal editor marks a short ingredient, and links it to its history', async ({ page }) => {
+  await page.goto(`/holidays/${holidayId}/meals/${chilliNight.id}`);
+  await expect(heading(page, 'Chilli night')).toBeVisible();
+
+  const preview = page.getByRole('region', { name: en.meal.preview.heading });
+  const beans = preview.getByRole('link', { name: /^Beans/ });
+  // The hidden text is its own box, so the name has a space before its comma.
+  await expect(beans).toHaveAccessibleName(
+    new RegExp(`^Beans\\s*, ${fill(en.meal.preview.short, { missing: 3, unit: 'can' })}$`)
+  );
+  const dot = preview.getByRole('row', { name: /^Beans/ }).locator('.dot');
+  await expect(dot).toHaveText('!');
+  await expect(dot).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await beans.click();
+  await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock/${beansId}$`));
+  await expect(
+    heading(page, fill(en.stock.history.heading, { ingredient: 'Beans' }))
+  ).toBeVisible();
+});

@@ -93,8 +93,15 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
       fill(en.meal.preview.serves, { servings: 6, recipeServings: 4, factor: 1.5 })
     )
   ).toBeVisible();
-  await expect(preview(page).getByRole('row', { name: 'Mince 750 g' })).toBeVisible();
-  await expect(preview(page).getByRole('row', { name: 'Onion 3 each' })).toBeVisible();
+  // Nothing is in stock, so each line is short by all of it.
+  const shortRow = (name: string, quantity: number, unit: string) =>
+    new RegExp(
+      `^${name}\\s*, ${fill(en.meal.preview.short, { missing: quantity, unit })} ${quantity} ${unit}$`
+    );
+  await expect(preview(page).getByRole('row', { name: shortRow('Mince', 750, 'g') })).toBeVisible();
+  await expect(
+    preview(page).getByRole('row', { name: shortRow('Onion', 3, 'each') })
+  ).toBeVisible();
   await expectNoAxeViolations(page);
 
   await page.getByRole('button', { name: en.meal.save }).click();

@@ -3,7 +3,7 @@
   import { v7 as uuidv7 } from 'uuid';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
-  import { plan, type LocalDateTime } from '#lib/engine/index.js';
+  import { plan, type LocalDateTime, type Shortfall } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
@@ -404,9 +404,13 @@
   const firstMealtime = $derived(draft.mealtimes[0]);
   const servings = $derived(servingsOf(firstMealtime ?? { attendeeIds: [] }, attendees));
 
-  /** The engine's consumption for the draft's mealtimes, with the draft in place of the stored meal. */
-  const planned = $derived.by(() => {
-    if (!facts || !recipe) return new Map<string, { ingredientId: string; quantity: number }[]>();
+  /**
+   * The engine's plan with the draft in place of the stored meal: its
+   * consumption for the draft's mealtimes, and their shortfalls (past and
+   * upcoming alike, as on the planner), so the preview follows unsaved edits.
+   */
+  const drafted = $derived.by(() => {
+    if (!facts || !recipe) return undefined;
     const meal: Meal = {
       ...fieldsOf(draft),
       id,
@@ -420,9 +424,26 @@
       engineCatalogue(catalogue),
       now.current ?? ''
     );
-    return result.consumption;
+    return result;
   });
+  const planned = $derived(
+    drafted?.consumption ?? new Map<string, { ingredientId: string; quantity: number }[]>()
+  );
+  const lineKey = (mealtimeId: string, ingredientId: string) =>
+    JSON.stringify([mealtimeId, ingredientId]);
+  /** The draft's shortfalls, by mealtime and ingredient. */
+  const shortfalls = $derived(
+    new Map(
+      (drafted?.shortfalls ?? [])
+        .filter((shortfall) => shortfall.mealId === id)
+        .map((shortfall) => [lineKey(shortfall.mealtimeId, shortfall.ingredientId), shortfall])
+    )
+  );
+  const shortOf = (mealtimeId: string | undefined, ingredientId: string) =>
+    shortfalls.get(lineKey(mealtimeId ?? '', ingredientId));
   const consumption = $derived(planned.get(firstMealtime?.id ?? '') ?? []);
+  const stockHref = (ingredientId: string) =>
+    resolve('/holidays/[holidayId]/stock/[ingredientId]', { holidayId, ingredientId });
 
   /** Several days' preview: a row per day, a column per ingredient, and the totals. */
   const series = $derived.by(() => {
@@ -464,6 +485,20 @@
       : t('meal.newTitle', { holiday: holidayName })}
   </title>
 </svelte:head>
+
+<!-- A shortfall in the preview (DESIGN §7.4): how much is short, for screen readers, and the planner's "!" dot. -->
+{#snippet shortText(shortfall: Shortfall | undefined, ingredientId: string)}
+  {#if shortfall}<span class="visually-hidden">
+      , {t('meal.preview.short', {
+        missing: formatQuantity(shortfall.missing),
+        unit: ingredientsById.get(ingredientId)?.unit ?? ''
+      })}
+    </span>{/if}
+{/snippet}
+
+{#snippet dot(shortfall: Shortfall | undefined)}
+  {#if shortfall}<span class="dot" aria-hidden="true">!</span>{/if}
+{/snippet}
 
 <div class="editor">
   <a class="back" href={resolve('/holidays/[holidayId]/plan', { holidayId })}>{t('meal.back')}</a>
@@ -674,10 +709,8 @@
                     {#each series.ingredientIds as ingredientId (ingredientId)}
                       {@const item = ingredientsById.get(ingredientId)}
                       <th scope="col" class="number">
-                        {t('meal.preview.column', {
-                          name: item?.name ?? '',
-                          unit: item?.unit ?? ''
-                        })}
+                        <a href={stockHref(ingredientId)}>{item?.name ?? ''}</a>
+                        {t('meal.preview.columnUnit', { unit: item?.unit ?? '' })}
                       </th>
                     {/each}
                   </tr>
@@ -691,7 +724,13 @@
                         {t('meal.preview.factor', { factor: formatQuantity(day.factor) })}
                       </td>
                       {#each series.ingredientIds as ingredientId (ingredientId)}
-                        <td class="number">{formatQuantity(day.lines.get(ingredientId) ?? 0)}</td>
+                        {@const short = shortOf(day.id, ingredientId)}
+                        <td class="number">
+                          {formatQuantity(day.lines.get(ingredientId) ?? 0)}{@render shortText(
+                            short,
+                            ingredientId
+                          )}{@render dot(short)}
+                        </td>
                       {/each}
                     </tr>
                   {/each}
@@ -733,8 +772,13 @@
               <tbody>
                 {#each consumption as line (line.ingredientId)}
                   {@const item = ingredientsById.get(line.ingredientId)}
+                  {@const short = shortOf(firstMealtime?.id, line.ingredientId)}
                   <tr>
-                    <td>{item?.name}</td>
+                    <td>
+                      <a href={stockHref(line.ingredientId)}>
+                        {item?.name ?? ''}{@render shortText(short, line.ingredientId)}
+                      </a>{@render dot(short)}
+                    </td>
                     <td class="number">{formatQuantity(line.quantity)}</td>
                     <td>{item?.unit}</td>
                   </tr>
@@ -968,6 +1012,27 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* As on the planner's chips (PlannerCell), inline after the line's name or quantity. */
+  .dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline-start: var(--space-1);
+    vertical-align: middle;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    color: var(--color-surface-raised);
+    background: var(--color-danger);
+    border-radius: var(--radius-full);
+  }
+
+  .preview a {
+    color: var(--color-primary);
   }
 
   .eating ul {

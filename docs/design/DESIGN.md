@@ -677,6 +677,12 @@ src/lib/stores/
 5. On a network error or `5xx`, retry with backoff up to 3 times. If that
    fails, roll back and show an error toast.
 
+Writes on one item are sent one at a time. An editor sends the version it was
+opened at, so someone else's change since conflicts. If it was opened while
+this user's own save of the item was in flight, it showed that save's fields
+but the old version. So the store moves the version on past this user's own
+writes, each of which left the item exactly one version on, and only those.
+
 **Refetch** the holiday and catalogue on window focus (at most once every 30 s)
 and on **Refresh**.
 
@@ -739,6 +745,16 @@ used to show member names.
     toggle for "away for all of these" and a whole-row toggle per day
 - **Preview:** the scaled ingredients from `plan.consumption` for the first
   mealtime, or a per-day table for a series. It updates live while editing.
+  - It plans the draft in place of the stored meal, so its consumption and
+    shortfalls follow unsaved edits.
+  - A line the draft's mealtime runs short of, past or upcoming, gets the
+    planner chips' red "!" dot (`aria-hidden`), with hidden text saying how
+    much is short ("short 2 can").
+  - In the per-day table the mark goes in that day's cell for the ingredient;
+    the totals row has none.
+  - Each ingredient's name links to its stock history. It's a plain link: like
+    *Back*, leaving the editor this way drops unsaved edits. Only the recipe
+    detour keeps a draft.
 - **Save** sends one `PUT` for the meal.
 
 #### Recipe editor
