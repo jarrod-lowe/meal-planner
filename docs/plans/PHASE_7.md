@@ -230,7 +230,7 @@ merge.
     `trip-not-finished` (pins phase 8); output order is deterministic.
 - [x] **7. Deploy to test.** The agent runs `make deploy-test`; then the trip
       routes return `401` without a token.
-- [ ] **8. PR and review.** Open the PR; Codex loop.
+- [x] **8. PR and review.** Open the PR; Codex loop.
 
 ## PR 7.2: Trips UI
 
