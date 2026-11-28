@@ -152,9 +152,21 @@
     vertical-align: top;
   }
 
-  /* A nominal height lets each cell's contents fill the row, for joined bars. */
-  td {
+  /*
+   * Lets a cell's contents fill its row, for joined bars, while rows still
+   * grow to fit their tallest cell. The table's nominal height is a minimum;
+   * the percentages give each row and cell a height for its contents' 100% to
+   * resolve against. (A nominal height on the cells alone works in Chromium
+   * and WebKit, but Firefox then holds every row to it, and chips overlap the
+   * next day.)
+   */
+  table {
     block-size: 1px;
+  }
+
+  tr,
+  td {
+    block-size: 100%;
   }
 
   thead th {

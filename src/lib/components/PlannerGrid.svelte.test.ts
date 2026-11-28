@@ -236,6 +236,22 @@ describe('PlannerGrid', () => {
       expect(chip.textContent).not.toContain(t('plan.runDay', { index: 1, length: 1 }));
     });
 
+    it('in the table, puts a compact add another beside a run, so the bar can join', () => {
+      setup([series, dinnerA]);
+
+      const label = (slot: 'lunch' | 'dinner') =>
+        t('plan.addAnotherLabel', { slot: t(`slots.${slot}`), date: 'Fri 1 Jan' });
+      const beside = within(table()).getByRole('link', { name: label('lunch') });
+      expect(beside.textContent?.trim()).toBe(t('plan.add'));
+      expect(beside.closest('.cell')?.classList.contains('run')).toBe(true);
+      // A lone chip's cell, and the phone layout, keep the full link below.
+      const below = within(table()).getByRole('link', { name: label('dinner') });
+      expect(below.textContent?.trim()).toBe(t('plan.addAnother'));
+      expect(below.closest('.cell')?.classList.contains('run')).toBe(false);
+      const phoneLink = within(phone()).getByRole('link', { name: label('lunch') });
+      expect(phoneLink.textContent?.trim()).toBe(t('plan.addAnother'));
+    });
+
     it('shows the day of the run in the phone layout too', () => {
       setup([series]);
 

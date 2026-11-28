@@ -676,7 +676,9 @@ used to show member names.
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
   side by side in the cell.
 - **Adding meals:** an empty cell has a **+** that opens the meal editor
-  prefilled with the slot, that date and the slot's default time.
+  prefilled with the slot, that date and the slot's default time. A cell with
+  chips has *+ Add another* below them; in a cell that's part of a joined bar
+  it's a compact **+** beside the chips, so the bar stays unbroken.
 - **Trips** are shown as markers between rows at their time.
 
 #### Meal editor
@@ -693,7 +695,9 @@ used to show member names.
 - **Changing dates:** mealtimes for dates still in range are kept, with their
   IDs and attendees. New dates copy attendees from the nearest existing
   mealtime, or everyone if there are none. A day removed by a range change and
-  brought back before saving (as typing a date can do) returns as it was.
+  brought back before saving (as typing a date can do) returns as it was. The
+  editor forgets removed days once a save succeeds, so a day brought back after
+  that is a new date, as above.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
     shortcuts
