@@ -2,7 +2,7 @@
   import { tick, untrack } from 'svelte';
   import { v7 as uuidv7 } from 'uuid';
   import type { Schemas } from '#lib/api/client.js';
-  import { EPSILON, plan, stockAt, type LocalDateTime } from '#lib/engine/index.js';
+  import { EPSILON, plan, type LocalDateTime } from '#lib/engine/index.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import {
@@ -20,6 +20,7 @@
     draftFromChange,
     hasErrors,
     newDraft,
+    stockBefore,
     stockChangeErrors,
     stockChangeFields,
     type SheetRequest,
@@ -141,7 +142,10 @@
       : t('stock.sheet.editRemoveTitle');
   });
 
-  /** On Remove: what's in stock at the chosen time, leaving out the change being edited. */
+  /**
+   * On Remove: what's in stock just before the change would take effect, in
+   * the plan's event order, leaving out the change being edited.
+   */
   const inStock = $derived.by(() => {
     if (draft.kind !== 'remove' || draft.ingredientId === null || !facts) return null;
     const at = draftAt(draft);
@@ -152,7 +156,7 @@
       engineCatalogue(catalogue),
       openedAt
     );
-    return stockAt(result, draft.ingredientId, at);
+    return stockBefore(result.stock.get(draft.ingredientId), at, id);
   });
   const moreThanStock = $derived(
     inStock !== null && typeof draft.quantity === 'number' && draft.quantity - inStock > EPSILON
@@ -221,7 +225,9 @@
   {onkeydown}
 >
   {#if request}
-    <form novalidate onsubmit={save}>
+    <!-- The ingredient sits outside the form: the picker's new-ingredient form
+         mustn't be nested in it, or submitting that would submit this too. -->
+    <div class="content">
       <h2 id={fieldId('title')}>{title}</h2>
 
       <div class="field">
@@ -254,104 +260,110 @@
         {/if}
       </div>
 
-      <div class="field">
-        <label for={fieldId('quantity')}>{t('stock.sheet.quantity')}</label>
-        <div class="quantity">
-          <input
-            id={fieldId('quantity')}
-            bind:this={quantityInput}
-            type="number"
-            inputmode="decimal"
-            min="0"
-            step="any"
-            bind:value={draft.quantity}
-            aria-invalid={errors.quantity ? true : undefined}
-            aria-describedby={describedBy(
-              ingredient && fieldId('unit'),
-              errors.quantity && fieldId('quantity-error'),
-              inStock !== null && fieldId('in-stock')
-            )}
-          />
-          {#if ingredient}
-            <span id={fieldId('unit')} class="unit">{ingredient.unit}</span>
-          {/if}
-        </div>
-        {#if errors.quantity}
-          <p id={fieldId('quantity-error')} class="error">
-            {t(`stock.sheet.errors.${errors.quantity}`)}
-          </p>
-        {/if}
-        <!-- Always present on Remove, so a change to it is announced. -->
-        {#if draft.kind === 'remove'}
-          <div id={fieldId('in-stock')} class="hint" role="status">
-            {#if inStock !== null}
-              <p>
-                {t('stock.sheet.inStock', {
-                  quantity: formatQuantity(inStock),
-                  unit: ingredient?.unit ?? ''
-                })}
-              </p>
-              {#if moreThanStock}
-                <p class="warning">{t('stock.sheet.moreThanStock')}</p>
-              {/if}
+      <form novalidate onsubmit={save}>
+        <div class="field">
+          <label for={fieldId('quantity')}>{t('stock.sheet.quantity')}</label>
+          <div class="quantity">
+            <input
+              id={fieldId('quantity')}
+              bind:this={quantityInput}
+              type="number"
+              inputmode="decimal"
+              min="0"
+              step="any"
+              bind:value={draft.quantity}
+              aria-invalid={errors.quantity ? true : undefined}
+              aria-describedby={describedBy(
+                ingredient && fieldId('unit'),
+                errors.quantity && fieldId('quantity-error'),
+                inStock !== null && fieldId('in-stock')
+              )}
+            />
+            {#if ingredient}
+              <span id={fieldId('unit')} class="unit">{ingredient.unit}</span>
             {/if}
           </div>
-        {/if}
-      </div>
-
-      <div class="when">
-        <div class="field">
-          <label for={fieldId('date')}>{t('stock.sheet.date')}</label>
-          <input
-            id={fieldId('date')}
-            type="date"
-            bind:value={draft.date}
-            aria-invalid={errors.date ? true : undefined}
-            aria-describedby={errors.date ? fieldId('date-error') : undefined}
-          />
-          {#if errors.date}
-            <p id={fieldId('date-error')} class="error">{t(`stock.sheet.errors.${errors.date}`)}</p>
+          {#if errors.quantity}
+            <p id={fieldId('quantity-error')} class="error">
+              {t(`stock.sheet.errors.${errors.quantity}`)}
+            </p>
+          {/if}
+          <!-- Always present on Remove, so a change to it is announced. -->
+          {#if draft.kind === 'remove'}
+            <div id={fieldId('in-stock')} class="hint" role="status">
+              {#if inStock !== null}
+                <p>
+                  {t('stock.sheet.inStock', {
+                    quantity: formatQuantity(inStock),
+                    unit: ingredient?.unit ?? ''
+                  })}
+                </p>
+                {#if moreThanStock}
+                  <p class="warning">{t('stock.sheet.moreThanStock')}</p>
+                {/if}
+              {/if}
+            </div>
           {/if}
         </div>
+
+        <div class="when">
+          <div class="field">
+            <label for={fieldId('date')}>{t('stock.sheet.date')}</label>
+            <input
+              id={fieldId('date')}
+              type="date"
+              bind:value={draft.date}
+              aria-invalid={errors.date ? true : undefined}
+              aria-describedby={errors.date ? fieldId('date-error') : undefined}
+            />
+            {#if errors.date}
+              <p id={fieldId('date-error')} class="error">
+                {t(`stock.sheet.errors.${errors.date}`)}
+              </p>
+            {/if}
+          </div>
+          <div class="field">
+            <label for={fieldId('time')}>{t('stock.sheet.time')}</label>
+            <input
+              id={fieldId('time')}
+              type="time"
+              bind:value={draft.time}
+              aria-invalid={errors.time ? true : undefined}
+              aria-describedby={errors.time ? fieldId('time-error') : undefined}
+            />
+            {#if errors.time}
+              <p id={fieldId('time-error')} class="error">
+                {t(`stock.sheet.errors.${errors.time}`)}
+              </p>
+            {/if}
+          </div>
+        </div>
+
         <div class="field">
-          <label for={fieldId('time')}>{t('stock.sheet.time')}</label>
-          <input
-            id={fieldId('time')}
-            type="time"
-            bind:value={draft.time}
-            aria-invalid={errors.time ? true : undefined}
-            aria-describedby={errors.time ? fieldId('time-error') : undefined}
-          />
-          {#if errors.time}
-            <p id={fieldId('time-error')} class="error">{t(`stock.sheet.errors.${errors.time}`)}</p>
+          <label for={fieldId('note')}>{t('stock.sheet.note')}</label>
+          <textarea
+            id={fieldId('note')}
+            rows="2"
+            bind:value={draft.note}
+            aria-invalid={errors.note ? true : undefined}
+            aria-describedby={errors.note ? fieldId('note-error') : undefined}></textarea>
+          {#if errors.note}
+            <p id={fieldId('note-error')} class="error">{t(`stock.sheet.errors.${errors.note}`)}</p>
           {/if}
         </div>
-      </div>
 
-      <div class="field">
-        <label for={fieldId('note')}>{t('stock.sheet.note')}</label>
-        <textarea
-          id={fieldId('note')}
-          rows="2"
-          bind:value={draft.note}
-          aria-invalid={errors.note ? true : undefined}
-          aria-describedby={errors.note ? fieldId('note-error') : undefined}></textarea>
-        {#if errors.note}
-          <p id={fieldId('note-error')} class="error">{t(`stock.sheet.errors.${errors.note}`)}</p>
-        {/if}
-      </div>
-
-      <div class="buttons">
-        {#if editing}
-          <button type="button" class="danger" onclick={() => (confirmingDelete = true)}>
-            {t('stock.sheet.delete')}
-          </button>
-        {/if}
-        <span class="spacer"></span>
-        <button type="button" onclick={() => (request = null)}>{t('stock.sheet.cancel')}</button>
-        <button type="submit" class="primary">{t('stock.sheet.save')}</button>
-      </div>
-    </form>
+        <div class="buttons">
+          {#if editing}
+            <button type="button" class="danger" onclick={() => (confirmingDelete = true)}>
+              {t('stock.sheet.delete')}
+            </button>
+          {/if}
+          <span class="spacer"></span>
+          <button type="button" onclick={() => (request = null)}>{t('stock.sheet.cancel')}</button>
+          <button type="submit" class="primary">{t('stock.sheet.save')}</button>
+        </div>
+      </form>
+    </div>
   {/if}
 </dialog>
 
@@ -395,6 +407,7 @@
     }
   }
 
+  .content,
   form {
     display: flex;
     flex-direction: column;

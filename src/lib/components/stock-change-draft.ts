@@ -1,7 +1,8 @@
 // The stock-change sheet's working copy (DESIGN §7.4, Stock): what it saves,
 // and the checks before saving.
 import type { Schemas } from '#lib/api/client.js';
-import type { LocalDateTime } from '#lib/engine/index.js';
+import { compareIds } from '#lib/engine/events.js';
+import type { LocalDateTime, StockEntry } from '#lib/engine/index.js';
 import { isLocalDate } from '#lib/model/dates.js';
 import { maxNotesLength } from './recipe-draft.js';
 
@@ -98,3 +99,31 @@ export function stockChangeFields(draft: StockChangeDraft): StockChangeFields {
 export type SheetRequest =
   | { readonly mode: StockChangeKind; readonly ingredientId?: string }
   | { readonly mode: 'edit'; readonly changeId: string };
+
+/**
+ * What's in stock just before a manual change with id `changeId` at `at` would
+ * take effect, from an ingredient's plan timeline (`plan.stock`). Events go in
+ * the engine's order (`compareEvents`): at the same time, manual changes come
+ * first, by id, then trips and mealtimes. When editing a change, pass a
+ * timeline planned without it, since it moves the balances after it; its own
+ * entry is skipped too.
+ */
+export function stockBefore(
+  entries: readonly StockEntry[] | undefined,
+  at: LocalDateTime,
+  changeId: string
+): number {
+  let balance = 0;
+  for (const entry of entries ?? []) {
+    const { source } = entry;
+    if (source.type === 'manual' && source.stockChangeId === changeId) continue;
+    const before =
+      entry.at < at ||
+      (entry.at === at &&
+        source.type === 'manual' &&
+        compareIds(source.stockChangeId, changeId) < 0);
+    if (!before) break;
+    balance = entry.balance;
+  }
+  return balance;
+}

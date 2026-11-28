@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
-import { ingredient, loadedCatalogue, stored, uuidV7 } from '#lib/test/catalogue.js';
+import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import type { SheetRequest } from './stock-change-draft.js';
 import StockChangeSheet from './StockChangeSheet.svelte';
@@ -12,6 +12,23 @@ import StockChangeSheet from './StockChangeSheet.svelte';
 const beans = ingredient('Beans', 'can');
 const rice = ingredient('Rice', 'g');
 const now = '2026-12-26T09:41';
+const beanStew = recipe('Bean stew', {
+  servings: 1,
+  lines: [{ ingredientId: beans.id, quantity: 3 }]
+});
+const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
+// Consumes 3 cans of beans at 18:00 on the first day.
+const dinner: Schemas['Meal'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000c1',
+  name: '26 Dec Dinner',
+  slot: 'dinner',
+  recipeId: beanStew.id,
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2026-12-26T18:00', attendeeIds: [ann.id] }
+  ],
+  version: 1,
+  ...meta
+};
 
 const change = (overrides: Partial<Schemas['StockChange']> = {}): Schemas['StockChange'] => ({
   id: '0190a0b0-0000-7000-8000-0000000000e1',
@@ -24,9 +41,13 @@ const change = (overrides: Partial<Schemas['StockChange']> = {}): Schemas['Stock
   ...overrides
 });
 
-async function setup(request: SheetRequest | null, stockChanges: Schemas['StockChange'][] = []) {
-  const holiday = await loadedHoliday(facts({ stockChanges }));
-  const catalogue = await loadedCatalogue({ ingredients: [beans, rice] });
+async function setup(
+  request: SheetRequest | null,
+  stockChanges: Schemas['StockChange'][] = [],
+  meals: Schemas['Meal'][] = []
+) {
+  const holiday = await loadedHoliday(facts({ attendees: [ann], meals, stockChanges }));
+  const catalogue = await loadedCatalogue({ recipes: [beanStew], ingredients: [beans, rice] });
   // Something on the page that opened the sheet, to take focus back.
   const opener = document.createElement('button');
   opener.textContent = 'Opener';
@@ -41,7 +62,7 @@ async function setup(request: SheetRequest | null, stockChanges: Schemas['StockC
   const user = userEvent.setup();
   const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
   const sheet = () => screen.getByRole('dialog');
-  return { ...holiday, view, user, opener, writes, sheet };
+  return { ...holiday, catalogue, view, user, opener, writes, sheet };
 }
 
 const field = (name: string) => screen.getByLabelText<HTMLInputElement>(name);
@@ -153,6 +174,57 @@ describe('StockChangeSheet', () => {
       quantity: 5,
       at: '2026-12-26T07:00'
     });
+  });
+
+  it('counts a removal before a mealtime at the same time, as the plan does', async () => {
+    const { user } = await setup(
+      { mode: 'remove', ingredientId: beans.id },
+      [change({ quantity: 5 })],
+      [dinner]
+    );
+
+    await user.clear(field(t('stock.sheet.time')));
+    await user.type(field(t('stock.sheet.time')), '18:00');
+    await user.type(field(t('stock.sheet.quantity')), '4');
+
+    expect(screen.getByText(t('stock.sheet.inStock', { quantity: '5', unit: 'can' }))).toBeTruthy();
+    expect(screen.queryByText(t('stock.sheet.moreThanStock'))).toBeNull();
+
+    // After the meal, 2 are left.
+    await user.clear(field(t('stock.sheet.time')));
+    await user.type(field(t('stock.sheet.time')), '18:01');
+    expect(screen.getByText(t('stock.sheet.inStock', { quantity: '2', unit: 'can' }))).toBeTruthy();
+    expect(screen.getByText(t('stock.sheet.moreThanStock'))).toBeTruthy();
+  });
+
+  it('creates a new ingredient from Change without saving the change', async () => {
+    const { user, reply, writes, catalogue } = await setup(
+      { mode: 'edit', changeId: change().id },
+      [change()]
+    );
+    catalogue.reply('PUT', stored);
+    reply('PUT', stored);
+
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.changeLabel') }));
+    await user.type(ingredientBox(), 'Lentils');
+    await user.click(
+      screen.getByRole('option', { name: t('picker.create', { query: 'Lentils' }) })
+    );
+    const form = screen.getByRole('form', { name: t('picker.newIngredient') });
+    // Enter in the new ingredient's fields submits only that form.
+    await user.type(within(form).getByLabelText(t('ingredientForm.unit')), 'bag{Enter}');
+
+    await expect.poll(() => catalogue.writes()).toHaveLength(1);
+    const lentils = catalogue.store.ingredients.find((item) => item.name === 'Lentils');
+    expect(lentils).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).toBeTruthy();
+    expect(writes()).toEqual([]);
+    await expect.poll(() => screen.queryByText('Lentils')).toBeTruthy();
+    expect(screen.queryByRole('form', { name: t('picker.newIngredient') })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({ ingredientId: lentils?.id, quantity: 3 });
   });
 
   it('edits a change, keeping its kind and sending the version it was opened at', async () => {

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
+import type { StockEntry } from '#lib/engine/index.js';
 import {
   draftFromChange,
   hasErrors,
   newDraft,
   stockChangeErrors,
+  stockBefore,
   stockChangeFields,
   type StockChangeDraft
 } from './stock-change-draft.js';
@@ -119,5 +121,74 @@ describe('stockChangeFields', () => {
       at: '2026-12-26T09:41',
       note: ''
     });
+  });
+});
+
+describe('stockBefore', () => {
+  const removal = '0190a0b0-0000-7000-8000-0000000000e5';
+  const earlier = '0190a0b0-0000-7000-8000-0000000000e1';
+  const later = '0190a0b0-0000-7000-8000-0000000000e9';
+  const manual = (
+    stockChangeId: string,
+    at: string,
+    delta: number,
+    balance: number
+  ): StockEntry => ({
+    at,
+    source: { type: 'manual', stockChangeId },
+    delta,
+    balance
+  });
+  const mealtime = (at: string, delta: number, balance: number): StockEntry => ({
+    at,
+    source: { type: 'mealtime', mealtimeId: 'mt', mealId: 'm' },
+    delta,
+    balance
+  });
+  const trip = (at: string, delta: number, balance: number): StockEntry => ({
+    at,
+    source: { type: 'trip', tripId: 't', assumed: true },
+    delta,
+    balance
+  });
+
+  it('is 0 before any event, and with no timeline', () => {
+    expect(
+      stockBefore([manual(earlier, '2026-12-26T08:00', 5, 5)], '2026-12-26T07:00', removal)
+    ).toBe(0);
+    expect(stockBefore(undefined, '2026-12-26T07:00', removal)).toBe(0);
+  });
+
+  it('leaves out a mealtime at the same time, which comes after manual changes', () => {
+    // 5 cans, and a meal consuming 3 at 18:00.
+    const entries = [
+      manual(earlier, '2026-12-26T08:00', 5, 5),
+      mealtime('2026-12-26T18:00', -3, 2)
+    ];
+    expect(stockBefore(entries, '2026-12-26T18:00', removal)).toBe(5);
+    expect(stockBefore(entries, '2026-12-26T18:01', removal)).toBe(2);
+  });
+
+  it('leaves out a trip at the same time, which comes after manual changes', () => {
+    const entries = [manual(earlier, '2026-12-26T08:00', 5, 5), trip('2026-12-26T18:00', 4, 9)];
+    expect(stockBefore(entries, '2026-12-26T18:00', removal)).toBe(5);
+  });
+
+  it('orders manual changes at the same time by id, as the engine does', () => {
+    const entries = [
+      manual(earlier, '2026-12-26T18:00', 5, 5),
+      manual(later, '2026-12-26T18:00', 2, 7)
+    ];
+    expect(stockBefore(entries, '2026-12-26T18:00', removal)).toBe(5);
+    expect(stockBefore(entries, '2026-12-26T18:00', later.replace('e9', 'ff'))).toBe(7);
+    expect(stockBefore(entries, '2026-12-26T18:00', earlier.replace('e1', 'e0'))).toBe(0);
+  });
+
+  it('leaves out the change being edited', () => {
+    const entries = [
+      manual(earlier, '2026-12-26T08:00', 5, 5),
+      manual(removal, '2026-12-26T09:00', -1, 4)
+    ];
+    expect(stockBefore(entries, '2026-12-26T12:00', removal)).toBe(5);
   });
 });
