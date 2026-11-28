@@ -42,9 +42,9 @@ const dinnerA = meal('c1', 'Dinner A', 'dinner', '2027-01-01T18:30', {
 const dinnerB = meal('c2', 'Dinner B', 'dinner', '2027-01-01T18:45');
 const early = meal('c3', 'Early lunch', 'lunch', '2026-12-30T12:30');
 
-function setup(meals: Schemas['Meal'][] = [dinnerB, dinnerA]) {
+function setup(meals: Schemas['Meal'][] = [dinnerB, dinnerA], endDate = '2027-01-02') {
   const input = facts({
-    holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+    holiday: { ...facts().holiday, startDate: '2026-12-31', endDate },
     attendees: [ann, bob],
     meals
   });
@@ -250,6 +250,42 @@ describe('PlannerGrid', () => {
       expect(below.closest('.cell')?.classList.contains('run')).toBe(false);
       const phoneLink = within(phone()).getByRole('link', { name: label('lunch') });
       expect(phoneLink.textContent?.trim()).toBe(t('plan.addAnother'));
+    });
+
+    it('breaks the bar on a day shared with another meal, naming each piece', () => {
+      const dates = ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03', '2027-01-04'];
+      const long = meal('c6', '31 Dec–5 Jan Lunch', 'lunch', '2026-12-31T12:30', {
+        recipeId: bolognese.id,
+        mealtimes: [...dates, '2027-01-05'].map((date, n) => ({
+          id: `0190a0b0-0000-7000-8000-0000000003c${n}`,
+          at: `${date}T12:30`,
+          attendeeIds: [ann.id]
+        }))
+      });
+      const picnic = meal('c7', 'Picnic', 'lunch', '2027-01-03T12:00');
+      setup([long, picnic], '2027-01-05');
+
+      const days = within(table()).getAllByRole('link', { name: /^31 Dec–5 Jan Lunch/ });
+      const shown = days.map((chip) => ({
+        name: !chip.querySelector('.name')?.classList.contains('visually-hidden'),
+        recipe: chip.textContent?.includes('Bolognese'),
+        run: chip.dataset.run ?? null
+      }));
+      const named = { name: true, recipe: true };
+      const hidden = { name: false, recipe: false };
+      expect(shown).toEqual([
+        { ...named, run: 'start' },
+        { ...hidden, run: 'continued' },
+        { ...hidden, run: 'continued' },
+        // Shared with the picnic: on its own, and named.
+        { ...named, run: null },
+        // A new piece of the bar starts, named again.
+        { ...named, run: 'start' },
+        { ...hidden, run: 'continued' }
+      ]);
+      expect(days[3]?.textContent).toContain(t('plan.runDay', { index: 4, length: 6 }));
+      expect(days[3]?.closest('.cell')?.classList.contains('run')).toBe(false);
+      expect(days[4]?.textContent).toContain(t('plan.runDay', { index: 5, length: 6 }));
     });
 
     it('shows the day of the run in the phone layout too', () => {

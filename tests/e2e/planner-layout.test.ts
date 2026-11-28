@@ -44,6 +44,14 @@ const meals = [
     slot: 'breakfast' as const,
     recipeId: null,
     mealtimes: [mealtime(21, `${days[2]!}T08:30`)]
+  },
+  {
+    // A parallel one-off on one day of the series, earlier so it sorts first.
+    id: '0190a0b0-0000-7000-8000-0000000000c5',
+    name: 'Picnic',
+    slot: 'lunch' as const,
+    recipeId: null,
+    mealtimes: [mealtime(30, `${days[3]!}T12:00`)]
   }
 ];
 
@@ -122,22 +130,31 @@ test('desktop: rows grow to fit their chips, and a run joins down its days', asy
   if (shots) await table.screenshot({ path: `${shots}/planner-${testInfo.project.name}.png` });
 
   const chips = await tableChips(page);
-  expect(chips).toHaveLength(5 + 1 + 2);
+  expect(chips).toHaveLength(5 + 1 + 2 + 1);
   for (const { name, chip, cell, nextRowTop } of chips) {
     expect(chip.top, `${name}: top within its day`).toBeGreaterThanOrEqual(cell.top - 0.5);
     expect(chip.bottom, `${name}: bottom within its day`).toBeLessThanOrEqual(cell.bottom + 0.5);
+    expect(chip.left, `${name}: within its cell`).toBeGreaterThanOrEqual(cell.left - 0.5);
+    expect(chip.left + chip.width, `${name}: within its cell`).toBeLessThanOrEqual(
+      cell.left + cell.width + 0.5
+    );
     if (nextRowTop !== null)
       expect(chip.bottom, `${name}: clear of the next day`).toBeLessThanOrEqual(nextRowTop + 0.5);
   }
 
-  const run = chips.filter((chip) => chip.run !== null);
-  expect(run.map((chip) => chip.run)).toEqual([
-    'start',
-    'continued',
-    'continued',
-    'continued',
-    'continued'
+  // Day 4 shares its cell with the picnic, so the bar is days 1–3, and days 4
+  // and 5 stand alone.
+  const shared = chips.filter((chip) => chip.col === '1').slice(3, 5);
+  // The picnic is earlier, so it comes first.
+  expect(shared.map((chip) => chip.name)).toEqual([
+    expect.stringMatching(/^Picnic/),
+    expect.stringMatching(/^1–5 Jan Lunch, day 4 of 5, Bolognese/)
   ]);
+  expect(shared.map((chip) => chip.run)).toEqual([null, null]);
+  expect(shared[1]!.chip.left).toBeGreaterThanOrEqual(shared[0]!.chip.left + shared[0]!.chip.width);
+
+  const run = chips.filter((chip) => chip.run !== null);
+  expect(run.map((chip) => chip.run)).toEqual(['start', 'continued', 'continued']);
   for (let n = 1; n < run.length; n++) {
     const above = run[n - 1]!.chip;
     const here = run[n]!.chip;

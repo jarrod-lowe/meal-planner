@@ -27,8 +27,8 @@
     resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId });
   const addHref = $derived(`${editor('new')}?${new URLSearchParams({ date, slot }).toString()}`);
   const where = $derived({ slot: t(`slots.${slot}`), date: formatDay(date) });
-  /** In the table, a cell holding a run puts "+" beside its chips, so the bar can reach the next row. */
-  const hasRun = $derived(joined && chips.some((chip) => chip.run.length > 1));
+  /** In the table, a cell in a joined bar puts "+" beside its chip, so the bar can reach the next row. */
+  const hasRun = $derived(joined && chips.some((chip) => chip.join !== 'none'));
 
   function recipeText(recipeId: string | null): string {
     if (recipeId === null) return t('plan.noRecipe');
@@ -39,14 +39,17 @@
 <div class={['cell', hasRun && 'run']}>
   {#if chips.length > 0}
     <ul>
-      {#each chips as { meal, mealtime, servings, run } (mealtime.id)}
-        {@const continued = run.index > 1}
+      {#each chips as { meal, mealtime, servings, run, join } (mealtime.id)}
+        {@const continued = join === 'middle' || join === 'end'}
         <li>
-          <!-- A run's chips after the first continue its bar, and don't repeat the recipe. -->
+          <!--
+            A bar's chips after its first continue it, and don't repeat the name
+            or recipe. A run's chip on a day it shares its cell stands alone, named.
+          -->
           <a
-            class={['chip', run.index < run.length && 'continues']}
+            class={['chip', (join === 'start' || join === 'middle') && 'continues']}
             href={editor(meal.id)}
-            data-run={run.length > 1 ? (continued ? 'continued' : 'start') : undefined}
+            data-run={join === 'none' ? undefined : continued ? 'continued' : 'start'}
           >
             <span class={['name', continued && 'visually-hidden']}>
               {meal.name}
