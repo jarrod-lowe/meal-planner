@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { factsBuilder } from './facts-builder.js';
 
 describe('factsBuilder', () => {
@@ -148,5 +149,26 @@ describe('factsBuilder', () => {
     expect(gave).toMatchObject({ kind: 'remove', ingredientId: beans, quantity: 1 });
     expect(gave).not.toHaveProperty('note');
     expect(brought.id < gave.id).toBe(true);
+  });
+
+  it('adds trips covering every section by default, planned, in order', () => {
+    const b = factsBuilder();
+    const big = b.trip('Big shop', '2027-01-02T10:00');
+    const dairy = b.trip('Corner dairy', '2027-01-04T09:00', ['bakery', 'dairy'], {
+      status: 'done'
+    });
+    const { facts, ids } = b.build();
+
+    expect(facts.trips).toEqual([big, dairy]);
+    expect(big).toMatchObject({
+      name: 'Big shop',
+      at: '2027-01-02T10:00',
+      sections: [...SHOP_SECTIONS],
+      status: 'planned',
+      version: 1
+    });
+    expect(dairy).toMatchObject({ sections: ['bakery', 'dairy'], status: 'done' });
+    expect(big.id < dairy.id).toBe(true);
+    expect(ids.trips).toEqual({ 'Big shop': big.id, 'Corner dairy': dairy.id });
   });
 });

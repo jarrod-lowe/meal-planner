@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { stockEvents, type StockEvent } from './events.js';
-import { plan, type Purchase, type ShoppingTrip } from './index.js';
+import { plan, type Purchase } from './index.js';
 import { factsBuilder } from './test/facts-builder.js';
 
 const NOW = '2027-01-01T00:00';
 
-/** Each ingredient's events, as `[type, at, id]` (the change's or the mealtime's). */
+/** Each ingredient's events, as `[type, at, id]` (the change's, the trip's or the mealtime's). */
 function eventsOf(b: ReturnType<typeof factsBuilder>) {
   const { facts, catalogue } = b.build();
   const { consumption } = plan(facts, catalogue, NOW);
@@ -14,7 +14,11 @@ function eventsOf(b: ReturnType<typeof factsBuilder>) {
 }
 
 const brief = (e: StockEvent) =>
-  e.type === 'manual' ? ['manual', e.at, e.change.id] : ['mealtime', e.at, e.mealtimeId];
+  e.type === 'manual'
+    ? ['manual', e.at, e.change.id]
+    : e.type === 'trip'
+      ? ['trip', e.at, e.trip.id]
+      : ['mealtime', e.at, e.mealtimeId];
 
 describe('stockEvents', () => {
   it('sorts events by at', () => {
@@ -146,22 +150,76 @@ describe('stockEvents', () => {
     expect(events.get(old)?.map(brief)).toEqual([['manual', '2027-01-01T09:00', kept.id]]);
   });
 
-  // Trips join the walk in phase 7, and purchases (which take their trip's
-  // time) in phase 8. Until then they make no events.
-  it('gives no events for trips or purchases', () => {
+  it('makes a covering trip an event only for ingredients that have another event', () => {
+    const b = factsBuilder();
+    const people = b.attendees('Ann');
+    const beans = b.ingredient('Beans', 'can', 'pantry');
+    const peas = b.ingredient('Peas', 'bag', 'frozen');
+    const flour = b.ingredient('Flour', 'kg', 'pantry');
+    const milk = b.ingredient('Milk', 'l', 'dairy');
+    const recipe = b.recipe('Beans and peas', 1, [
+      [beans, 1],
+      [peas, 1]
+    ]);
+    const meal = b.meal({ slot: 'dinner', at: '2027-01-02T18:30', recipe, eaters: people });
+    const brought = b.add(milk, 1, '2027-01-01T09:00');
+    const trip = b.trip('No freezer', '2027-01-01T10:00', ['dairy', 'pantry']);
+    const events = eventsOf(b);
+
+    expect([...events.keys()]).toEqual([beans, milk, peas]);
+    expect(events.has(flour)).toBe(false);
+    expect(events.get(beans)?.map(brief)).toEqual([
+      ['trip', '2027-01-01T10:00', trip.id],
+      ['mealtime', '2027-01-02T18:30', meal.mealtimes[0]!.id]
+    ]);
+    expect(events.get(beans)?.[0]).toEqual({ type: 'trip', at: trip.at, trip });
+    expect(events.get(milk)?.map(brief)).toEqual([
+      ['manual', '2027-01-01T09:00', brought.id],
+      ['trip', '2027-01-01T10:00', trip.id]
+    ]);
+    expect(events.get(peas)?.map(brief)).toEqual([
+      ['mealtime', '2027-01-02T18:30', meal.mealtimes[0]!.id]
+    ]);
+  });
+
+  it('puts a trip after a manual change and before a mealtime at the same time', () => {
+    const b = factsBuilder();
+    const people = b.attendees('Ann');
+    const beans = b.ingredient('Beans', 'can');
+    const recipe = b.recipe('Beans on toast', 1, [[beans, 1]]);
+    const meal = b.meal({ slot: 'dinner', at: '2027-01-01T18:30', recipe, eaters: people });
+    const trip = b.trip('Quick shop', '2027-01-01T18:30');
+    const change = b.add(beans, 1, '2027-01-01T18:30');
+
+    expect(eventsOf(b).get(beans)?.map(brief)).toEqual([
+      ['manual', '2027-01-01T18:30', change.id],
+      ['trip', '2027-01-01T18:30', trip.id],
+      ['mealtime', '2027-01-01T18:30', meal.mealtimes[0]!.id]
+    ]);
+  });
+
+  it('sorts trips at the same time by id', () => {
     const b = factsBuilder();
     const beans = b.ingredient('Beans', 'can');
+    b.add(beans, 1, '2027-01-01T09:00');
+    const second = b.trip('A shop', '2027-01-01T10:00');
+    const first = b.trip('Z shop', '2027-01-01T10:00', undefined, {
+      id: b.id().replace(/^0/, '/')
+    });
+
+    expect(eventsOf(b).get(beans)?.slice(1).map(brief)).toEqual([
+      ['trip', '2027-01-01T10:00', first.id],
+      ['trip', '2027-01-01T10:00', second.id]
+    ]);
+  });
+
+  // Purchases (which take their trip's time) join the walk in phase 8. Until
+  // then they make no events, and a done trip is walked as planned.
+  it('gives no events for purchases', () => {
+    const b = factsBuilder();
+    const beans = b.ingredient('Beans', 'can');
+    const trip = b.trip('Big shop', '2027-01-01T10:00', ['pantry'], { status: 'done' });
     const { facts, catalogue } = b.build();
-    const trip: ShoppingTrip = {
-      id: b.id(),
-      name: 'Big shop',
-      at: '2027-01-01T10:00',
-      sections: ['pantry'],
-      status: 'done',
-      version: 1,
-      updatedAt: '2027-01-01T00:00:00Z',
-      updatedBy: 'test-user'
-    };
     const purchase: Purchase = {
       id: b.id(),
       kind: 'purchase',
@@ -172,7 +230,6 @@ describe('stockEvents', () => {
       updatedAt: '2027-01-01T00:00:00Z',
       updatedBy: 'test-user'
     };
-    facts.trips.push(trip);
     facts.stockChanges.push(purchase);
     const ingredients = new Map(catalogue.ingredients.map((i) => [i.id, i]));
 

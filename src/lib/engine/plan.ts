@@ -8,6 +8,8 @@ import type {
   Meal,
   Plan,
   Recipe,
+  ShoppingListLine,
+  ShoppingTrip,
   Shortfall,
   StockEntry,
   Warning,
@@ -21,9 +23,11 @@ export { EPSILON } from './walk.js';
  * Works out the plan from the facts (DESIGN §3). Pure: it doesn't change its
  * inputs. `now` is holiday-local.
  *
- * This slice fills `consumption`, `shortfalls`, `stock` and the warnings that
- * don't need trips. Trips, purchases and shopping lists come with phases 7
- * and 8: until then they're ignored.
+ * This slice walks manual stock changes, mealtimes and covering trips. Every
+ * trip is walked as planned, assumed to buy its list even once its time has
+ * passed, and a `done` one too. Purchases, extra purchases and
+ * `trip-not-finished` come with phase 8: until then purchases are ignored and
+ * every `recordedQuantity` is 0.
  *
  * - `consumption` has an entry only for a mealtime with a resolvable recipe
  *   and servings > 0 (the entry may be empty if no line resolves).
@@ -31,15 +35,24 @@ export { EPSILON } from './walk.js';
  *   `meal-without-recipe` looks at `now`.
  * - `missing-ingredient` is given once per used recipe and ingredient, whether
  *   or not anyone eats the meal.
- * - `stock` has a timeline for each ingredient with at least one event, in
- *   ingredient order (name, unit, id), including entries that moved nothing.
+ * - `stock` has a timeline for each ingredient with at least one manual change
+ *   or mealtime, in ingredient order (name, unit, id). Manual changes and
+ *   mealtimes always have an entry, even when they moved nothing; a trip has
+ *   one only when it buys something.
+ * - A trip is an event only for ingredients that already have one, and whose
+ *   shop section it covers. Its list quantity is the peak net outflow of its
+ *   window (up to the next covering trip) less the balance, or 0 when that's
+ *   at most `EPSILON`.
+ * - `shoppingLists` has an entry for every trip, by `at` then id, empty when
+ *   it has nothing to buy. Its lines are the ingredients with a list quantity
+ *   over `EPSILON`, in ingredient order.
  * - Shortfalls are sorted by `at`, then ingredient (name, unit, id), then
  *   meal name and mealtime id. `past` is `at < now`.
  * - A manual stock change whose ingredient is missing is skipped, with
  *   `missing-ingredient`.
  * - `outside-holiday-dates` is given once per meal with a mealtime dated
- *   outside the holiday, and once per manual stock change dated outside it
- *   (which still counts).
+ *   outside the holiday, and once per trip or manual stock change dated
+ *   outside it (which still counts).
  * - Warnings are sorted by code (in `Warning` union order), then by their ids.
  */
 export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTime): Plan {
@@ -95,6 +108,9 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
       warnings.push({ code: 'outside-holiday-dates', mealId: meal.id });
     }
   }
+  for (const trip of facts.trips) {
+    if (outside(trip.at)) warnings.push({ code: 'outside-holiday-dates', tripId: trip.id });
+  }
   for (const change of facts.stockChanges) {
     if (change.kind === 'purchase') continue;
     if (!ingredients.has(change.ingredientId)) {
@@ -111,10 +127,16 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
 
   const stock = new Map<string, StockEntry[]>();
   const shortfalls: Shortfall[] = [];
+  const shoppingLists = new Map<string, ShoppingListLine[]>(
+    [...facts.trips].sort(compareTrips).map((t) => [t.id, []])
+  );
   for (const [ingredientId, events] of stockEvents(facts, consumption, ingredients)) {
     const result = walk(ingredientId, events, now);
     stock.set(ingredientId, result.stock);
     shortfalls.push(...result.shortfalls);
+    for (const { tripId, listQuantity } of result.listed) {
+      shoppingLists.get(tripId)?.push({ ingredientId, listQuantity, recordedQuantity: 0 });
+    }
     for (const { stockChangeId, excess } of result.overdraws) {
       warnings.push({ code: 'removed-more-than-stock', stockChangeId, ingredientId, excess });
     }
@@ -123,7 +145,7 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
   const meals = new Map<string, Meal>(facts.meals.map((m) => [m.id, m]));
   return {
     consumption,
-    shoppingLists: new Map(),
+    shoppingLists,
     shortfalls: shortfalls.sort(compareShortfalls(ingredients, meals)),
     stock,
     warnings: warnings.sort(compareWarnings)
@@ -143,6 +165,11 @@ function scale(
     quantities.set(line.ingredientId, (quantities.get(line.ingredientId) ?? 0) + quantity);
   }
   return [...quantities].map(([ingredientId, quantity]) => ({ ingredientId, quantity }));
+}
+
+/** By `at`, then id (DESIGN §3.4). */
+function compareTrips(a: ShoppingTrip, b: ShoppingTrip): number {
+  return a.at !== b.at ? (a.at < b.at ? -1 : 1) : compareIds(a.id, b.id);
 }
 
 /** By `at`, then ingredient, then the meal tie-break of DESIGN §3.4. */

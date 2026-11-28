@@ -160,7 +160,7 @@ merge.
 
 ## PR 7.1: Trips API and engine lists
 
-- [ ] **1. Trip model and validation.** `ShoppingTrip`, `TripStatus` and
+- [x] **1. Trip model and validation.** `ShoppingTrip`, `TripStatus` and
       `TripInput` in `backend/internal/model`, `TypeTrip` (`trip`) and
       `TripPrefix` (`TRIP#`), typed `HolidayFacts.Trips`, and
       `validate.TripInput`.
@@ -169,7 +169,7 @@ merge.
     characters, and invalid UTF-8; bad and impossible `at`; no sections, all
     nine, an unknown section, and a repeated one; negative version; JSON
     round trip, with sections kept in order.
-- [ ] **2. Trip routes.** `PUT` and both `DELETE`s in
+- [x] **2. Trip routes.** `PUT` and both `DELETE`s in
       `backend/cmd/holidays/handler.go`; `trips` in the generic delete's
       kinds; `LoadHoliday` returns trips.
   - Tests first, with the fake store: create, update, conflict with
@@ -177,7 +177,7 @@ merge.
     (including `done`), delete on both routes, the generic delete's error
     naming the new kind; a store test, against DynamoDB Local, that a loaded
     holiday includes its trips.
-- [ ] **3. OpenAPI and the plan adapter.** `ShoppingTrip`, `TripStatus`,
+- [x] **3. OpenAPI and the plan adapter.** `ShoppingTrip`, `TripStatus`,
       `TripInput`, the routes and typed `HolidayFacts.trips` in
       `terraform/module/meal-planner/openapi.yaml`; `make api-types`;
       `ShoppingTrip` from the generated types in `src/lib/engine/types.ts`;
@@ -186,7 +186,7 @@ merge.
   - Tests first: the route test requires the new routes; a schema test that
     the imported `TripInput` has `status` limited to `planned` and `sections`
     of `ShopSection`; `engineFacts()` passes trips through.
-- [ ] **4. Builder and trip events.** `factsBuilder()` gains `trip()` (name,
+- [x] **4. Builder and trip events.** `factsBuilder()` gains `trip()` (name,
       `at`, sections defaulting to all, status defaulting to `planned`);
       `src/lib/engine/events.ts` adds covering-trip events at rank 1.
   - Tests first: a trip is an event for an ingredient in a covered section
@@ -194,7 +194,7 @@ merge.
     with no other event; a trip at 18:30 comes after a manual change and
     before a mealtime at 18:30; trips at one time sort by ID; purchases still
     give no events (pins phase 8).
-- [ ] **5. Windows and list quantities.** In `src/lib/engine/walk.ts`: each
+- [x] **5. Windows and list quantities.** In `src/lib/engine/walk.ts`: each
       planned covering trip's window to the next covering trip, the peak
       net outflow, `listQuantity`, the contribution to the balance, the
       `trip` timeline entry, and `plan.shoppingLists` with an entry per trip.
@@ -223,7 +223,7 @@ merge.
       ingredient order
     - timeline entries for contributing trips, with `assumed: true`, and
       none for a trip with nothing to buy
-- [ ] **6. Trip warnings.** `outside-holiday-dates` with `tripId`, in the
+- [x] **6. Trip warnings.** `outside-holiday-dates` with `tripId`, in the
       existing order; no `trip-not-finished`.
   - Tests first: a trip the day after `endDate` warns and still counts; one
     inside the dates doesn't; a past planned trip gives no

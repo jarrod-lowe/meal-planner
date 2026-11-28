@@ -338,4 +338,92 @@ describe('plan: warnings', () => {
       expect(a.shortfalls).toEqual(b.shortfalls);
     });
   });
+
+  describe('trips', () => {
+    it('warns about a trip the day after endDate, which still counts', () => {
+      const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
+      const [ann] = b.attendees('Ann');
+      const beans = b.ingredient('Beans', 'can');
+      const recipe = b.recipe('Beans on toast', 1, [[beans, 2]]);
+      const trip = b.trip('Late shop', '2027-01-08T09:00');
+      b.meal({ slot: 'dinner', at: '2027-01-08T18:30', recipe, eaters: [ann] });
+      const { facts, catalogue } = b.build();
+      const result = plan(facts, catalogue, NOW);
+
+      expect(result.warnings).toEqual([
+        { code: 'outside-holiday-dates', tripId: trip.id },
+        { code: 'outside-holiday-dates', mealId: facts.meals[0]!.id }
+      ]);
+      expect(result.shoppingLists.get(trip.id)).toEqual([
+        { ingredientId: beans, listQuantity: 2, recordedQuantity: 0 }
+      ]);
+      expect(result.shortfalls).toEqual([]);
+    });
+
+    it("doesn't warn about trips inside the dates, first and last days included", () => {
+      const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
+      b.trip('First', '2027-01-01T00:00');
+      b.trip('Last', '2027-01-07T23:59');
+      expect(warningsOf(b)).toEqual([]);
+    });
+
+    // Phase 8 warns about planned trips whose time has passed; until then
+    // there's no way to finish one.
+    it("doesn't give trip-not-finished for a past planned trip", () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      b.trip('Big shop', '2027-01-02T10:00');
+      b.add(beans, 1, '2027-01-02T09:00');
+      expect(warningsOf(b, '2027-01-03T12:00')).toEqual([]);
+    });
+
+    function tripHoliday() {
+      const b = factsBuilder({ startDate: '2027-01-02', endDate: '2027-01-07' });
+      const [ann] = b.attendees('Ann');
+      const beans = b.ingredient('Beans', 'can');
+      const peas = b.ingredient('Peas', 'bag', 'frozen');
+      const recipe = b.recipe('Beans and peas', 1, [
+        [beans, 1],
+        [peas, 1]
+      ]);
+      const late = b.meal({ slot: 'dinner', at: '2027-01-09T18:30', recipe, eaters: [ann] });
+      b.meal({ slot: 'lunch', at: '2027-01-03T12:30', recipe, eaters: [ann] });
+      const early = b.add(beans, 1, '2027-01-01T07:00');
+      const after = b.trip('After', '2027-01-08T10:00');
+      const before = b.trip('Before', '2027-01-01T10:00', ['pantry']);
+      const inside = b.trip('Inside', '2027-01-03T10:00');
+      const { facts, catalogue } = b.build();
+      return { facts, catalogue, late, early, after, before, inside };
+    }
+
+    it('sorts outside-holiday-dates by stock change, then trip, then meal ids', () => {
+      const h = tripHoliday();
+      expect(plan(h.facts, h.catalogue, NOW).warnings).toEqual([
+        { code: 'outside-holiday-dates', stockChangeId: h.early.id },
+        { code: 'outside-holiday-dates', tripId: h.after.id },
+        { code: 'outside-holiday-dates', tripId: h.before.id },
+        { code: 'outside-holiday-dates', mealId: h.late.id }
+      ]);
+    });
+
+    it("doesn't depend on the order of the facts", () => {
+      const forward = tripHoliday();
+      const backward = tripHoliday();
+      backward.facts.trips.reverse();
+      backward.facts.stockChanges.reverse();
+      backward.facts.meals.reverse();
+      backward.catalogue.ingredients.reverse();
+      const a = plan(backward.facts, backward.catalogue, NOW);
+      const b = plan(forward.facts, forward.catalogue, NOW);
+      expect(a.warnings).toEqual(b.warnings);
+      expect([...a.shoppingLists]).toEqual([...b.shoppingLists]);
+      expect([...a.shoppingLists.keys()]).toEqual([
+        forward.before.id,
+        forward.inside.id,
+        forward.after.id
+      ]);
+      expect([...a.stock]).toEqual([...b.stock]);
+      expect(a.shortfalls).toEqual(b.shortfalls);
+    });
+  });
 });

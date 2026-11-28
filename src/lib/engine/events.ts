@@ -5,6 +5,7 @@ import type {
   Ingredient,
   LocalDateTime,
   ManualStockChange,
+  ShoppingTrip,
   StockChange
 } from './types.js';
 
@@ -12,6 +13,13 @@ export interface ManualEvent {
   type: 'manual';
   at: LocalDateTime;
   change: ManualStockChange;
+}
+
+/** A trip covering the ingredient's shop section. */
+export interface TripEvent {
+  type: 'trip';
+  at: LocalDateTime;
+  trip: ShoppingTrip;
 }
 
 export interface MealtimeEvent {
@@ -25,7 +33,7 @@ export interface MealtimeEvent {
   quantity: number;
 }
 
-export type StockEvent = ManualEvent | MealtimeEvent;
+export type StockEvent = ManualEvent | TripEvent | MealtimeEvent;
 
 /** Text order that doesn't depend on the runtime's locale. */
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
@@ -45,14 +53,18 @@ export function compareIngredients(a: Ingredient, b: Ingredient): number {
   return compareText(a.name, b.name) || compareText(a.unit, b.unit) || compareIds(a.id, b.id);
 }
 
-/** Manual changes come before mealtimes at the same time. Trips (rank 1) join in phase 7. */
-const RANK: Record<StockEvent['type'], number> = { manual: 0, mealtime: 2 };
+/** Manual changes, then trips, then mealtimes at the same time. */
+const RANK: Record<StockEvent['type'], number> = { manual: 0, trip: 1, mealtime: 2 };
 
-/** By `at`, then type rank, then manual by id, mealtimes by meal name and mealtime id. */
+/**
+ * By `at`, then type rank, then manual changes and trips by id, mealtimes by
+ * meal name and mealtime id.
+ */
 export function compareEvents(a: StockEvent, b: StockEvent): number {
   if (a.at !== b.at) return a.at < b.at ? -1 : 1;
   if (a.type !== b.type) return RANK[a.type] - RANK[b.type];
   if (a.type === 'manual' && b.type === 'manual') return compareIds(a.change.id, b.change.id);
+  if (a.type === 'trip' && b.type === 'trip') return compareIds(a.trip.id, b.trip.id);
   if (a.type === 'mealtime' && b.type === 'mealtime') {
     return compareText(a.mealName, b.mealName) || compareIds(a.mealtimeId, b.mealtimeId);
   }
@@ -63,12 +75,17 @@ const isManual = (change: StockChange): change is ManualStockChange => change.ki
 
 /**
  * Each ingredient's events, sorted (DESIGN §3.4). Only ingredients with at
- * least one event are present, in ingredient order (`compareIngredients`).
+ * least one manual change or mealtime are present, in ingredient order
+ * (`compareIngredients`).
  *
  * - Manual changes count when their ingredient exists (soft-deleted or not).
  * - Mealtimes come from `consumption`, which already skips missing
  *   ingredients.
- * - Trips and purchases make no events until phases 7 and 8.
+ * - A trip is an event for each of those ingredients whose shop section it
+ *   covers, whatever its status (a `done` trip is walked as planned until
+ *   phase 8). An ingredient with no need and no stock gets no events just
+ *   because a trip could buy it.
+ * - Purchases make no events until phase 8.
  */
 export function stockEvents(
   facts: HolidayFacts,
@@ -106,5 +123,15 @@ export function stockEvents(
     .map((id) => ingredients.get(id))
     .filter((i): i is Ingredient => i !== undefined)
     .sort(compareIngredients);
+
+  for (const trip of facts.trips) {
+    const sections = new Set(trip.sections);
+    for (const ingredient of ordered) {
+      if (sections.has(ingredient.shopSection)) {
+        push(ingredient.id, { type: 'trip', at: trip.at, trip });
+      }
+    }
+  }
+
   return new Map(ordered.map((i) => [i.id, (byIngredient.get(i.id) ?? []).sort(compareEvents)]));
 }
