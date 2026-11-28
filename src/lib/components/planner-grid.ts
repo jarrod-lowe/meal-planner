@@ -4,6 +4,7 @@
 // chips are alone in their cells on consecutive rows, they're drawn as one
 // joined bar; a day the cell shares with another meal breaks the bar.
 import type { Schemas } from '#lib/api/client.js';
+import type { Shortfall } from '#lib/engine/index.js';
 import { datesFrom } from '#lib/model/dates.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
@@ -31,6 +32,8 @@ export interface Chip {
   readonly run: Run;
   /** How it's drawn: joined to the chips above and below, or not. */
   readonly join: Join;
+  /** How many distinct ingredients the mealtime is short of, past or upcoming. */
+  readonly shortCount: number;
 }
 
 export interface PlannerDay {
@@ -46,7 +49,10 @@ export interface PlannerGrid {
   readonly outside: readonly Meal[];
 }
 
-type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals'>;
+type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals'> & {
+  /** The plan's shortfalls; none if left out. */
+  readonly shortfalls?: readonly Pick<Shortfall, 'mealtimeId' | 'ingredientId'>[];
+};
 
 interface Placed {
   meal: Meal;
@@ -54,6 +60,7 @@ interface Placed {
   servings: number;
   run: Run;
   join: Join;
+  shortCount: number;
   row: number;
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
@@ -92,7 +99,19 @@ function markJoins(placed: readonly Placed[]): void {
   });
 }
 
-export function plannerGrid({ holiday, attendees, meals }: Facts): PlannerGrid {
+/** Distinct short ingredients, by mealtime id. */
+function shortCounts(shortfalls: Facts['shortfalls'] = []): Map<string, number> {
+  const short = new Map<string, Set<string>>();
+  for (const { mealtimeId, ingredientId } of shortfalls) {
+    const ingredients = short.get(mealtimeId) ?? new Set<string>();
+    ingredients.add(ingredientId);
+    short.set(mealtimeId, ingredients);
+  }
+  return new Map([...short].map(([id, ingredients]) => [id, ingredients.size]));
+}
+
+export function plannerGrid({ holiday, attendees, meals, shortfalls }: Facts): PlannerGrid {
+  const short = shortCounts(shortfalls);
   const cells = new Map<string, { row: number; chips: Chip[] }>();
   const days = datesFrom(holiday.startDate, holiday.endDate).map((date, row) => {
     const cellsOfDay = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, [] as Chip[]]));
@@ -118,6 +137,7 @@ export function plannerGrid({ holiday, attendees, meals }: Facts): PlannerGrid {
         servings: servings(mealtime, attendees),
         run: { index: 1, length: 1 },
         join: 'none',
+        shortCount: short.get(mealtime.id) ?? 0,
         row: cell.row,
         cell: cell.chips
       };

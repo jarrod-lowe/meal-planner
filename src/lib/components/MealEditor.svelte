@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { v7 as uuidv7 } from 'uuid';
+  import { beforeNavigate, goto, type BeforeNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
-  import { plan, type LocalDateTime } from '#lib/engine/index.js';
+  import { plan, type LocalDateTime, type Shortfall } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
@@ -178,12 +180,27 @@
   const changedElsewhere = $derived(
     existing !== undefined && ownWrites === 0 && existing.version !== base.version
   );
+  /** What the save in flight sent: those edits are on their way, so leaving doesn't lose them. */
+  let sending = $state<string | null>(null);
+  /** Edits that leaving would lose: in a meal that's here, neither saved nor being saved. */
+  const unsaved = $derived(
+    (isNew || existing !== undefined) && dirty && saveable(draft) !== sending
+  );
 
   let submitted = $state(false);
   let saving = $state(false);
   // A create that finishes after the user has left must not pull them back.
   let gone = false;
   onDestroy(() => (gone = true));
+  /**
+   * Set on the editor's own ways out (to a created meal's page, after a
+   * delete, or to make a recipe with the draft kept) and on *Leave*: then
+   * navigating doesn't ask.
+   */
+  let leaving = false;
+  /** Asking whether to leave with unsaved changes, and where the user was headed. */
+  let confirmingLeave = $state(false);
+  let headed: { url: URL; delta: number | undefined } | undefined;
   let saved = $state(false);
   let confirmingDelete = $state(false);
   /** Going back to One day, which would remove the other days. */
@@ -334,6 +351,7 @@
     try {
       const fields = fieldsOf(draft);
       const sent = JSON.stringify(fields);
+      sending = sent;
       const result = await store.mutate({
         kind: 'meals',
         id,
@@ -345,11 +363,15 @@
         base = { version: existing?.version, fields: sent };
         saved = true;
         drafts.clear(draftKey);
-        if (isNew && !gone) oncreated?.(id);
+        if (isNew && !gone) {
+          leaving = true;
+          oncreated?.(id);
+        }
       }
     } finally {
       ownWrites--;
       saving = false;
+      sending = null;
     }
   }
 
@@ -383,6 +405,7 @@
     // Optimistic: the meal leaves the plan at once, and a failure brings it back with a toast.
     void store.mutate({ kind: 'meals', id, remove: true, label: existing?.name });
     drafts.clear(draftKey);
+    leaving = true;
     ondeleted?.();
   }
 
@@ -397,16 +420,61 @@
       timeEdited,
       base
     });
+    leaving = true;
     oncreaterecipe?.(query);
   }
+
+  beforeNavigate((navigation: BeforeNavigate) => {
+    const { from, to } = navigation;
+    if (leaving || !unsaved || !to) return;
+    // A tab close, reload or another site: the beforeunload handler asks.
+    if (navigation.willUnload) return;
+    // The same page keeps this editor, and its draft (as when it drops a returned recipe from its URL).
+    if (from && to.url.pathname === from.url.pathname) return;
+    navigation.cancel();
+    const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
+    headed = { url: to.url, delta };
+    if (!delta) {
+      confirmingLeave = true;
+      return;
+    }
+    // A cancelled Back or Forward: SvelteKit steps the history back to this
+    // entry. Chromium closes, by itself, a modal opened before that step has
+    // settled: even a frame after its popstate. So ask a moment after.
+    on(window, 'popstate', () => (asking = setTimeout(() => (confirmingLeave = true), SETTLE_MS)), {
+      once: true
+    });
+  });
+  /** How long the history takes to settle after a cancelled Back or Forward. */
+  const SETTLE_MS = 100;
+  let asking: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(asking));
+
+  function leave() {
+    if (!headed) return;
+    leaving = true;
+    // Back or Forward again, so the history stays as the browser had it.
+    if (headed.delta) history.go(headed.delta);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- a destination SvelteKit already resolved
+    else void goto(headed.url);
+  }
+
+  // The browser's own prompt on a tab close or reload, only while there are edits to lose.
+  $effect(() => {
+    if (unsaved) return on(window, 'beforeunload', (event) => event.preventDefault());
+  });
 
   const recipe = $derived(draft.recipeId === null ? undefined : recipesById.get(draft.recipeId));
   const firstMealtime = $derived(draft.mealtimes[0]);
   const servings = $derived(servingsOf(firstMealtime ?? { attendeeIds: [] }, attendees));
 
-  /** The engine's consumption for the draft's mealtimes, with the draft in place of the stored meal. */
-  const planned = $derived.by(() => {
-    if (!facts || !recipe) return new Map<string, { ingredientId: string; quantity: number }[]>();
+  /**
+   * The engine's plan with the draft in place of the stored meal: its
+   * consumption for the draft's mealtimes, and their shortfalls (past and
+   * upcoming alike, as on the planner), so the preview follows unsaved edits.
+   */
+  const drafted = $derived.by(() => {
+    if (!facts || !recipe) return undefined;
     const meal: Meal = {
       ...fieldsOf(draft),
       id,
@@ -420,9 +488,26 @@
       engineCatalogue(catalogue),
       now.current ?? ''
     );
-    return result.consumption;
+    return result;
   });
+  const planned = $derived(
+    drafted?.consumption ?? new Map<string, { ingredientId: string; quantity: number }[]>()
+  );
+  const lineKey = (mealtimeId: string, ingredientId: string) =>
+    JSON.stringify([mealtimeId, ingredientId]);
+  /** The draft's shortfalls, by mealtime and ingredient. */
+  const shortfalls = $derived(
+    new Map(
+      (drafted?.shortfalls ?? [])
+        .filter((shortfall) => shortfall.mealId === id)
+        .map((shortfall) => [lineKey(shortfall.mealtimeId, shortfall.ingredientId), shortfall])
+    )
+  );
+  const shortOf = (mealtimeId: string | undefined, ingredientId: string) =>
+    shortfalls.get(lineKey(mealtimeId ?? '', ingredientId));
   const consumption = $derived(planned.get(firstMealtime?.id ?? '') ?? []);
+  const stockHref = (ingredientId: string) =>
+    resolve('/holidays/[holidayId]/stock/[ingredientId]', { holidayId, ingredientId });
 
   /** Several days' preview: a row per day, a column per ingredient, and the totals. */
   const series = $derived.by(() => {
@@ -464,6 +549,20 @@
       : t('meal.newTitle', { holiday: holidayName })}
   </title>
 </svelte:head>
+
+<!-- A shortfall in the preview (DESIGN §7.4): how much is short, for screen readers, and the planner's "!" dot. -->
+{#snippet shortText(shortfall: Shortfall | undefined, ingredientId: string)}
+  {#if shortfall}<span class="visually-hidden">
+      , {t('meal.preview.short', {
+        missing: formatQuantity(shortfall.missing),
+        unit: ingredientsById.get(ingredientId)?.unit ?? ''
+      })}
+    </span>{/if}
+{/snippet}
+
+{#snippet dot(shortfall: Shortfall | undefined)}
+  {#if shortfall}<span class="dot" aria-hidden="true">!</span>{/if}
+{/snippet}
 
 <div class="editor">
   <a class="back" href={resolve('/holidays/[holidayId]/plan', { holidayId })}>{t('meal.back')}</a>
@@ -674,10 +773,8 @@
                     {#each series.ingredientIds as ingredientId (ingredientId)}
                       {@const item = ingredientsById.get(ingredientId)}
                       <th scope="col" class="number">
-                        {t('meal.preview.column', {
-                          name: item?.name ?? '',
-                          unit: item?.unit ?? ''
-                        })}
+                        <a href={stockHref(ingredientId)}>{item?.name ?? ''}</a>
+                        {t('meal.preview.columnUnit', { unit: item?.unit ?? '' })}
                       </th>
                     {/each}
                   </tr>
@@ -691,7 +788,13 @@
                         {t('meal.preview.factor', { factor: formatQuantity(day.factor) })}
                       </td>
                       {#each series.ingredientIds as ingredientId (ingredientId)}
-                        <td class="number">{formatQuantity(day.lines.get(ingredientId) ?? 0)}</td>
+                        {@const short = shortOf(day.id, ingredientId)}
+                        <td class="number">
+                          {formatQuantity(day.lines.get(ingredientId) ?? 0)}{@render shortText(
+                            short,
+                            ingredientId
+                          )}{@render dot(short)}
+                        </td>
                       {/each}
                     </tr>
                   {/each}
@@ -733,8 +836,13 @@
               <tbody>
                 {#each consumption as line (line.ingredientId)}
                   {@const item = ingredientsById.get(line.ingredientId)}
+                  {@const short = shortOf(firstMealtime?.id, line.ingredientId)}
                   <tr>
-                    <td>{item?.name}</td>
+                    <td>
+                      <a href={stockHref(line.ingredientId)}>
+                        {item?.name ?? ''}{@render shortText(short, line.ingredientId)}
+                      </a>{@render dot(short)}
+                    </td>
                     <td class="number">{formatQuantity(line.quantity)}</td>
                     <td>{item?.unit}</td>
                   </tr>
@@ -773,6 +881,15 @@
       />
     {/if}
   {/if}
+
+  <ConfirmDialog
+    bind:open={confirmingLeave}
+    heading={t('meal.leave.heading')}
+    message={t('meal.leave.message')}
+    confirmLabel={t('meal.leave.confirm')}
+    cancelLabel={t('meal.leave.stay')}
+    onconfirm={leave}
+  />
 </div>
 
 <style>
@@ -942,6 +1059,9 @@
   }
 
   .scroll {
+    /* Its cells' visually hidden text is absolute: contained here, it scrolls
+       with the table instead of widening the page. */
+    position: relative;
     max-inline-size: 100%;
     overflow-x: auto;
   }
@@ -968,6 +1088,27 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  /* As on the planner's chips (PlannerCell), inline after the line's name or quantity. */
+  .dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin-inline-start: var(--space-1);
+    vertical-align: middle;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    line-height: 1;
+    color: var(--color-surface-raised);
+    background: var(--color-danger);
+    border-radius: var(--radius-full);
+  }
+
+  .preview a {
+    color: var(--color-primary);
   }
 
   .eating ul {

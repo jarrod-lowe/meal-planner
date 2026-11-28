@@ -20,6 +20,8 @@ interface Item {
 }
 type Op = 'put' | 'delete';
 type TestLane = Lane<string, Item, Op>;
+/** A write made from a copy read at `expected`, as a form seeded from the store sends. */
+type TestWrite = Write<Op> & { readonly expected?: number };
 
 /** A promise you resolve or reject later, to look at the queue mid-request. */
 function deferred<T>() {
@@ -71,6 +73,7 @@ function setup(options: { sleep?: (ms: number) => Promise<void>; canVanish?: boo
       return Promise.resolve(reply);
     },
     fetchStored: (lane) => Promise.resolve(stored.get(lane.context)),
+    expected: (_lane, write) => (write as TestWrite).expected,
     canVanish: () => options.canVanish ?? true
   };
   const queue = new MutationQueue<string, Item, Op>({
@@ -87,16 +90,17 @@ function setup(options: { sleep?: (ms: number) => Promise<void>; canVanish?: boo
 
   const write = (
     id: string,
-    change: { name?: string; remove?: boolean },
+    change: { name?: string; remove?: boolean; expected?: number },
     label = change.name ?? 'item'
   ): Promise<MutationResult> => {
     const shown = items.get(id);
-    const entry: Write<Op> = {
+    const entry: TestWrite = {
       mutation: change.remove ? 'delete' : 'put',
       fields: change.name === undefined ? {} : { name: change.name },
       remove: change.remove ?? false,
       label,
-      existed: shown !== undefined
+      existed: shown !== undefined,
+      ...(change.expected === undefined ? {} : { expected: change.expected })
     };
     return queue.enqueue(id, id, shown, entry);
   };
@@ -283,6 +287,123 @@ describe('MutationQueue', () => {
     });
   });
 
+  describe('with an expected version (a copy read from the store)', () => {
+    it('sends it as given when no write of this user’s left it behind', async () => {
+      const { items, reply, sent, write } = setup();
+      items.set('a', ann);
+      reply('a', conflict({ ...ann, version: 3 }));
+
+      await expect(write('a', { name: 'Annie', expected: 1 })).resolves.toEqual({
+        outcome: 'conflict'
+      });
+      expect(sent[0]?.version).toBe(1);
+    });
+
+    it('moves past an earlier write of this user’s, still in flight when the copy was read', async () => {
+      const { items, reply, sent, toasts, write } = setup();
+      const creating = deferred<Item>();
+      reply('b', creating.promise, { id: 'b', name: 'Bobby', version: 2 });
+
+      const created = write('b', { name: 'Bob' });
+      // An editor reopened on the optimistic copy reads version 0.
+      const seen = items.get('b')?.version;
+      expect(seen).toBe(0);
+      const edited = write('b', { name: 'Bobby', expected: seen });
+      creating.resolve({ id: 'b', name: 'Bob', version: 1 });
+
+      await expect(created).resolves.toEqual({ outcome: 'saved' });
+      await expect(edited).resolves.toEqual({ outcome: 'saved' });
+      expect(sent.map((s) => s.version)).toEqual([0, 1]);
+      expect(items.get('b')).toEqual({ id: 'b', name: 'Bobby', version: 2 });
+      expect(toasts.items).toEqual([]);
+    });
+
+    it('moves past an earlier write of this user’s that settled before it was queued', async () => {
+      const { items, reply, sent, write } = setup();
+      const creating = deferred<Item>();
+      reply('b', creating.promise, { id: 'b', name: 'Bobby', version: 2 });
+
+      const created = write('b', { name: 'Bob' });
+      const seen = items.get('b')?.version;
+      creating.resolve({ id: 'b', name: 'Bob', version: 1 });
+      await created;
+
+      await expect(write('b', { name: 'Bobby', expected: seen })).resolves.toEqual({
+        outcome: 'saved'
+      });
+      expect(sent.map((s) => s.version)).toEqual([0, 1]);
+    });
+
+    it('follows a run of this user’s writes', async () => {
+      const { items, reply, sent, write } = setup();
+      items.set('a', ann);
+      reply(
+        'a',
+        { ...ann, name: 'Annie', version: 3 },
+        { ...ann, name: 'Anna', version: 4 },
+        { ...ann, name: 'Ann B', version: 5 }
+      );
+
+      await write('a', { name: 'Annie', expected: 2 });
+      await write('a', { name: 'Anna', expected: 2 });
+      await write('a', { name: 'Ann B', expected: 2 });
+
+      expect(sent.map((s) => s.version)).toEqual([2, 3, 4]);
+    });
+
+    it('still conflicts with someone else’s write after this user’s', async () => {
+      const { items, reply, sent, toasts, write } = setup();
+      const creating = deferred<Item>();
+      const theirs = { id: 'b', name: 'Robert', version: 2 };
+      reply('b', creating.promise, conflict(theirs));
+
+      const created = write('b', { name: 'Bob' });
+      const edited = write('b', { name: 'Bobby', expected: items.get('b')?.version });
+      creating.resolve({ id: 'b', name: 'Bob', version: 1 });
+
+      await expect(created).resolves.toEqual({ outcome: 'saved' });
+      await expect(edited).resolves.toEqual({ outcome: 'conflict' });
+      expect(sent.map((s) => s.version)).toEqual([0, 1]);
+      expect(items.get('b')).toEqual(theirs);
+      expect(messages(toasts)).toEqual([t('mutate.conflict', { item: 'Bobby' })]);
+    });
+
+    it('doesn’t move past a version that a write of this user’s didn’t make alone', async () => {
+      // A response more than one version on can include someone else's write.
+      const { items, reply, sent, write } = setup();
+      items.set('a', ann);
+      reply('a', { ...ann, name: 'Annie', version: 4 }, conflict({ ...ann, version: 4 }));
+
+      await write('a', { name: 'Annie', expected: 2 });
+      await write('a', { name: 'Anna', expected: 2 });
+
+      expect(sent.map((s) => s.version)).toEqual([2, 2]);
+    });
+
+    it('doesn’t move past a write that conflicted', async () => {
+      const { items, reply, sent, write } = setup();
+      items.set('a', ann);
+      reply('a', conflict({ ...ann, version: 3 }), conflict({ ...ann, version: 3 }));
+
+      await write('a', { name: 'Annie', expected: 2 });
+      await write('a', { name: 'Anna', expected: 2 });
+
+      expect(sent.map((s) => s.version)).toEqual([2, 2]);
+    });
+
+    it('forgets this user’s writes on reset', async () => {
+      const { queue, items, reply, sent, write } = setup();
+      items.set('a', ann);
+      reply('a', { ...ann, name: 'Annie', version: 3 }, conflict({ ...ann, version: 3 }));
+
+      await write('a', { name: 'Annie', expected: 2 });
+      queue.reset();
+      await write('a', { name: 'Anna', expected: 2 });
+
+      expect(sent.map((s) => s.version)).toEqual([2, 2]);
+    });
+  });
+
   describe('when a create gets already-exists (§5.3)', () => {
     it('treats a matching stored item as saved', async () => {
       const { items, reply, stored, toasts, write } = setup();
@@ -427,5 +548,12 @@ describe('matches', () => {
       true
     );
     expect(matches({ name: 'Bob' }, { name: 'Robert' })).toBe(false);
+  });
+
+  it('counts an absent field as an empty string, since the API omits empty optional text', () => {
+    expect(matches({ name: 'Bob' }, { name: 'Bob', note: '' })).toBe(true);
+    expect(matches({ name: 'Bob', note: 'Hi' }, { name: 'Bob', note: '' })).toBe(false);
+    expect(matches({ name: 'Bob' }, { name: 'Bob', note: 'Hi' })).toBe(false);
+    expect(matches({ recipeId: null }, { recipeId: '' })).toBe(false);
   });
 });

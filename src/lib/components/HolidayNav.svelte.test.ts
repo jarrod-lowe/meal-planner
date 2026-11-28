@@ -6,30 +6,32 @@ import HolidayNav from './HolidayNav.svelte';
 const holidayId = '0190a0b0-0000-7000-8000-000000000001';
 
 const nav = () => screen.getByRole('navigation', { name: t('holiday.nav.label') });
+const overviewLink = () => within(nav()).getByRole('link', { name: /^Overview/ });
 
 describe('HolidayNav', () => {
-  it('links Overview, Plan and People', () => {
+  it('links Overview, Plan, Stock and People', () => {
     render(HolidayNav, { holidayId, current: 'overview' });
 
     const plan = within(nav()).getByRole('link', { name: t('holiday.nav.plan') });
     expect(plan.getAttribute('href')).toBe(`/holidays/${holidayId}/plan`);
 
     const overview = within(nav()).getByRole('link', { name: t('holiday.nav.overview') });
+    const stock = within(nav()).getByRole('link', { name: t('holiday.nav.stock') });
     const people = within(nav()).getByRole('link', { name: t('holiday.nav.people') });
     expect(overview.getAttribute('href')).toBe(`/holidays/${holidayId}`);
+    expect(stock.getAttribute('href')).toBe(`/holidays/${holidayId}/stock`);
+    expect(stock.hasAttribute('aria-disabled')).toBe(false);
     expect(people.getAttribute('href')).toBe(`/holidays/${holidayId}/people`);
   });
 
-  it('shows Trips and Stock disabled and out of the tab order', () => {
+  it('shows Trips disabled and out of the tab order', () => {
     render(HolidayNav, { holidayId, current: 'overview' });
 
-    for (const key of ['trips', 'stock'] as const) {
-      const item = within(nav()).getByRole('link', { name: new RegExp(t(`holiday.nav.${key}`)) });
-      expect(item.getAttribute('aria-disabled')).toBe('true');
-      expect(item.hasAttribute('href')).toBe(false);
-      expect(item.tabIndex).toBe(-1);
-      expect(item.textContent).toContain(t('holiday.nav.comingSoon'));
-    }
+    const item = within(nav()).getByRole('link', { name: new RegExp(t('holiday.nav.trips')) });
+    expect(item.getAttribute('aria-disabled')).toBe('true');
+    expect(item.hasAttribute('href')).toBe(false);
+    expect(item.tabIndex).toBe(-1);
+    expect(item.textContent).toContain(t('holiday.nav.comingSoon'));
   });
 
   it('marks the current section with aria-current', () => {
@@ -39,5 +41,36 @@ describe('HolidayNav', () => {
     const overview = within(nav()).getByRole('link', { name: t('holiday.nav.overview') });
     expect(people.getAttribute('aria-current')).toBe('page');
     expect(overview.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('shows no alerts badge at 0', () => {
+    const { container } = render(HolidayNav, { holidayId, current: 'plan', alerts: 0 });
+
+    expect(overviewLink().textContent?.trim()).toBe(t('holiday.nav.overview'));
+    expect(container.querySelector('.badge')).toBeNull();
+  });
+
+  it('badges Overview with the alert count, naming it for screen readers', () => {
+    const { container } = render(HolidayNav, { holidayId, current: 'plan', alerts: 3 });
+
+    const link = within(nav()).getByRole('link', { name: 'Overview, 3 alerts' });
+    expect(link.getAttribute('href')).toBe(`/holidays/${holidayId}`);
+    const badge = container.querySelector('.badge');
+    expect(badge?.textContent?.trim()).toBe('3');
+    expect(badge?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('says “1 alert” for one', () => {
+    render(HolidayNav, { holidayId, current: 'overview', alerts: 1 });
+
+    expect(within(nav()).getByRole('link', { name: 'Overview, 1 alert' })).toBeTruthy();
+  });
+
+  it('updates the badge when the count changes', async () => {
+    const { rerender } = render(HolidayNav, { holidayId, current: 'overview', alerts: 2 });
+
+    await rerender({ alerts: 0 });
+
+    expect(within(nav()).getByRole('link', { name: t('holiday.nav.overview') })).toBeTruthy();
   });
 });

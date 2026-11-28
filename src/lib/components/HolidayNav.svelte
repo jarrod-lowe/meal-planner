@@ -3,14 +3,33 @@
   import { t } from '#lib/i18n/en.js';
   import { holidaySections as sections, type HolidaySection } from './holiday-sections.js';
 
-  let { holidayId, current }: { holidayId: string; current: HolidaySection } = $props();
+  let {
+    holidayId,
+    current,
+    alerts = 0
+  }: {
+    holidayId: string;
+    current: HolidaySection;
+    /** Overview's badge: its upcoming shortfall cards and warnings. */
+    alerts?: number;
+  } = $props();
 
   /** The sections built so far; the rest come with later phases. */
   const hrefs = $derived<Partial<Record<HolidaySection, string>>>({
     overview: resolve('/holidays/[holidayId]', { holidayId }),
     plan: resolve('/holidays/[holidayId]/plan', { holidayId }),
+    stock: resolve('/holidays/[holidayId]/stock', { holidayId }),
     people: resolve('/holidays/[holidayId]/people', { holidayId })
   });
+
+  /** The link's name with its badge's count, which is otherwise only visual. */
+  function label(section: HolidaySection): string | undefined {
+    if (section !== 'overview' || alerts <= 0) return undefined;
+    const name = t(`holiday.nav.${section}`);
+    return alerts === 1
+      ? t('holiday.nav.alert', { section: name })
+      : t('holiday.nav.alerts', { section: name, count: alerts });
+  }
 </script>
 
 <!-- One nav: a bottom tab bar on phones, a sidebar on wider screens. -->
@@ -20,9 +39,13 @@
       {@const href = hrefs[section]}
       <li>
         {#if href}
+          {@const name = label(section)}
           <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
-          <a {href} aria-current={section === current ? 'page' : undefined}>
+          <a {href} aria-current={section === current ? 'page' : undefined} aria-label={name}>
             {t(`holiday.nav.${section}`)}
+            {#if name}
+              <span class="badge" aria-hidden="true">{alerts}</span>
+            {/if}
           </a>
         {:else}
           <!-- Not built yet: announced as a disabled link, and not focusable. -->
@@ -83,6 +106,21 @@
   .disabled {
     color: var(--color-text-muted);
     cursor: not-allowed;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 1.25rem;
+    margin-inline-start: var(--space-1);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--color-danger);
+    color: var(--color-surface);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    line-height: 1.25rem;
   }
 
   .visually-hidden {

@@ -13,6 +13,9 @@ import {
 const { normal } = fakeUsers;
 const holidayId = '0190a0b0-0000-7000-8000-000000000001';
 const minceId = '0190a0b0-0000-7000-8000-0000000000f1';
+// A long, unbreakable name widens the preview's table past a narrow phone whatever
+// the fonts, and puts a short column's hidden text past the screen's edge.
+const sauceId = '0190a0b0-0000-7000-8000-0000000000f2';
 const bologneseId = '0190a0b0-0000-7000-8000-0000000000e1';
 const people = ['Ann', 'Bob', 'Cat'].map((name, n) => ({
   id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
@@ -57,7 +60,14 @@ test.beforeEach(async ({ page, api }) => {
   });
   api.seedCatalogue({
     ingredients: [
-      { id: minceId, name: 'Mince', unit: 'g', shopSection: 'meat-fish', deleted: false }
+      { id: minceId, name: 'Mince', unit: 'g', shopSection: 'meat-fish', deleted: false },
+      {
+        id: sauceId,
+        name: 'Worcestershiresauce',
+        unit: 'ml',
+        shopSection: 'pantry',
+        deleted: false
+      }
     ],
     recipes: [
       {
@@ -66,7 +76,10 @@ test.beforeEach(async ({ page, api }) => {
         servings: 4,
         notes: '',
         deleted: false,
-        lines: [{ ingredientId: minceId, quantity: 400 }]
+        lines: [
+          { ingredientId: minceId, quantity: 400 },
+          { ingredientId: sauceId, quantity: 15 }
+        ]
       }
     ]
   });

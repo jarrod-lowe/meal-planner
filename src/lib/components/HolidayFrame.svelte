@@ -6,6 +6,8 @@
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow, type NowStore } from '#lib/stores/now.svelte.js';
+  import { planStore as appPlan, type PlanStore } from '#lib/stores/plan.svelte.js';
+  import { alertCount } from './alerts.js';
   import CatalogueGate from './CatalogueGate.svelte';
   import type { HolidaySection } from './holiday-sections.js';
   import HolidayNav from './HolidayNav.svelte';
@@ -16,7 +18,8 @@
     children,
     store = appHoliday,
     catalogue = appCatalogue,
-    now = appNow
+    now = appNow,
+    plan = appPlan
   }: {
     holidayId: string;
     current: HolidaySection;
@@ -24,6 +27,7 @@
     store?: HolidayStore;
     catalogue?: CatalogueStore;
     now?: NowStore;
+    plan?: Pick<PlanStore, 'plan'>;
   } = $props();
 
   let refreshing = $state(false);
@@ -43,6 +47,9 @@
 
   /** Only the open holiday's facts: never the previous one's, mid-switch. */
   const facts = $derived(store.facts?.holiday.id === holidayId ? store.facts : null);
+
+  /** Overview's badge, once there's a plan. */
+  const alerts = $derived(plan.plan ? alertCount(plan.plan) : 0);
 
   const problem = $derived.by(() => {
     if (facts || store.status !== 'error') return null;
@@ -79,7 +86,7 @@
         {refreshing ? t('holiday.refreshing') : t('holiday.refresh')}
       </button>
     </section>
-    <HolidayNav {holidayId} {current} />
+    <HolidayNav {holidayId} {current} {alerts} />
     <div class="content">
       <!-- The catalogue as well as the holiday (§7.2), so the plan can resolve recipes. -->
       <CatalogueGate store={catalogue}>

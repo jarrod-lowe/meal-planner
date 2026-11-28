@@ -3,11 +3,12 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import type { Warning } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
-import { recipe } from '#lib/test/catalogue.js';
+import { ingredient, recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import WarningList from './WarningList.svelte';
 
 const pie = recipe('Pie');
+const beans = ingredient('Beans', 'can');
 const goneRecipe = '0190a0b0-0000-7000-8000-0000000000e1';
 const goneIngredient = '0190a0b0-0000-7000-8000-0000000000e2';
 const feast: Schemas['Meal'] = {
@@ -22,9 +23,44 @@ const feast: Schemas['Meal'] = {
   ...meta
 };
 const mealPath = `/holidays/${holidayId}/meals/${feast.id}`;
+const removal: Schemas['StockChange'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000f1',
+  kind: 'remove',
+  ingredientId: beans.id,
+  quantity: 5,
+  at: '2027-01-02T09:00',
+  version: 1,
+  ...meta
+};
+const early: Schemas['StockChange'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000f2',
+  kind: 'add',
+  ingredientId: beans.id,
+  quantity: 2,
+  at: '2026-12-20T09:00',
+  version: 1,
+  ...meta
+};
+const orphan: Schemas['StockChange'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000f3',
+  kind: 'add',
+  ingredientId: goneIngredient,
+  quantity: 1,
+  at: '2026-12-27T09:00',
+  version: 1,
+  ...meta
+};
+const sheetPath = (id: string) => `/holidays/${holidayId}/stock?change=${id}`;
 
 function show(warnings: Warning[]) {
-  render(WarningList, { holidayId, warnings, meals: [feast], recipes: [pie] });
+  render(WarningList, {
+    holidayId,
+    warnings,
+    meals: [feast],
+    recipes: [pie],
+    ingredients: [beans],
+    stockChanges: [removal, early, orphan]
+  });
   const items = () => screen.queryAllByRole('listitem');
   return { items };
 }
@@ -91,6 +127,66 @@ describe('WarningList', () => {
     expect(linkIn(item).getAttribute('href')).toBe(`/recipes/${pie.id}`);
     expect(linkIn(item).getAttribute('aria-label')).toBe(
       t('overview.warnings.fixRecipeLabel', { recipe: 'Pie' })
+    );
+  });
+
+  it('links a removal of more than was in stock to its sheet', () => {
+    const { items } = show([
+      {
+        code: 'removed-more-than-stock',
+        stockChangeId: removal.id,
+        ingredientId: beans.id,
+        excess: 2
+      }
+    ]);
+
+    const item = only(items());
+    expect(item.textContent).toContain('Removed 2 can more Beans than was in stock');
+    const link = linkIn(item);
+    expect(link.getAttribute('href')).toBe(sheetPath(removal.id));
+    expect(link.getAttribute('aria-label')).toBe(
+      t('overview.warnings.editStockChangeLabel', { ingredient: 'Beans', day: 'Sat 2 Jan' })
+    );
+    // Its name starts with what it shows (WCAG 2.5.3, Label in Name).
+    expect(link.getAttribute('aria-label')?.startsWith(link.textContent.trim())).toBe(true);
+  });
+
+  it('links a meal outside the holiday’s dates to its editor', () => {
+    const { items } = show([{ code: 'outside-holiday-dates', mealId: feast.id }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain(t('overview.warnings.mealOutsideDates', { meal: 'Feast' }));
+    const link = linkIn(item);
+    expect(link.getAttribute('href')).toBe(mealPath);
+    expect(link.getAttribute('aria-label')).toBe(
+      t('overview.warnings.editMealLabel', { meal: 'Feast' })
+    );
+  });
+
+  it('links a stock change outside the holiday’s dates to its sheet', () => {
+    const { items } = show([{ code: 'outside-holiday-dates', stockChangeId: early.id }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain(
+      t('overview.warnings.stockChangeOutsideDates', { ingredient: 'Beans', day: 'Sun 20 Dec' })
+    );
+    expect(linkIn(item).getAttribute('href')).toBe(sheetPath(early.id));
+  });
+
+  it('links a stock change whose ingredient is gone to its sheet', () => {
+    const { items } = show([
+      { code: 'missing-ingredient', ingredientId: goneIngredient, stockChangeId: orphan.id }
+    ]);
+
+    const item = only(items());
+    expect(item.textContent).toContain(
+      t('overview.warnings.stockChangeMissingIngredient', { day: 'Sun 27 Dec' })
+    );
+    expect(item.textContent).toContain('an ingredient that no longer exists');
+    const link = linkIn(item);
+    expect(link.getAttribute('href')).toBe(sheetPath(orphan.id));
+    expect(link.getAttribute('aria-label')).toBe(
+      t('overview.warnings.fixStockChangeLabel', { day: 'Sun 27 Dec' })
     );
   });
 

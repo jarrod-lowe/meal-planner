@@ -55,14 +55,20 @@ export async function withRetry<T>(call: () => Promise<T>, options: RetryCall = 
   }
 }
 
-/** Whether the stored item has every field the caller sent (§5.3's already-exists rule). */
+/**
+ * Whether the stored item has every field the caller sent (§5.3's already-exists
+ * rule). The API leaves out empty optional text (a stock change's `note`), so
+ * an absent field matches `""`.
+ */
 export function matches(
   stored: Readonly<Record<string, unknown>>,
   fields: Readonly<Record<string, unknown>>
 ): boolean {
-  return Object.entries(fields).every(
-    ([name, value]) => JSON.stringify(stored[name]) === JSON.stringify(value)
-  );
+  return Object.entries(fields).every(([name, value]) => {
+    const kept = stored[name];
+    if (kept === undefined && value === '') return true;
+    return JSON.stringify(kept) === JSON.stringify(value);
+  });
 }
 
 export interface Versioned {
@@ -119,8 +125,18 @@ export interface QueueHooks<C, I extends Versioned, M> {
   send(lane: Lane<C, I, M>, write: Write<M>, version: number): Promise<I | undefined>;
   /** Fetches the stored item, for already-exists; `undefined` if there's none. */
   fetchStored(lane: Lane<C, I, M>): Promise<I | undefined>;
-  /** The version to send. `undefined` (or no hook) means the confirmed copy's, or 0 for a create. */
+  /**
+   * The version to send, exactly. `undefined` (or no hook) means `expected`'s,
+   * or else the confirmed copy's, or 0 for a create.
+   */
   version?(lane: Lane<C, I, M>, write: Write<M>): number | undefined;
+  /**
+   * The version the caller's copy was read at (a form seeded from the store),
+   * so a copy someone else has since changed conflicts. It's moved on past
+   * this user's own writes on the item (see `MutationQueue`). `undefined` (or
+   * no hook) means none was given.
+   */
+  expected?(lane: Lane<C, I, M>, write: Write<M>): number | undefined;
   /** Whether a conflict that says the item is gone removes it. Defaults to yes. */
   canVanish?(lane: Lane<C, I, M>): boolean;
 }
@@ -144,6 +160,15 @@ const cancelled = (): MutationResult => ({ outcome: 'failed', error: new Cancell
  * - after a version conflict, it's dropped as part of that conflict, since
  *   it was made against a copy that someone else has since changed.
  *
+ * A write with an expected version may come from a copy read while an earlier
+ * write of this user's on the item was in flight: the copy showed that
+ * write's fields, but still its old version. So the queue remembers each
+ * version this user's writes moved an item from, and the version they left,
+ * and moves an expected version on past them. It remembers only a response
+ * exactly one version on (the server adds one per write), so one that may
+ * include someone else's write isn't skipped, and their changes still
+ * conflict.
+ *
  * `reset()` abandons every write: nothing more is sent or applied, and each
  * resolves `failed` with a `CancelledError` and no toast.
  */
@@ -162,6 +187,8 @@ export class MutationQueue<C, I extends Versioned, M> {
   readonly #lanes = new Map<string, Lane<C, I, M>>();
   /** Items whose writes started or settled since the latest fetch started. */
   readonly #touched = new Map<string, Lane<C, I, M>>();
+  /** By key: each version this user's writes moved the item from, to the version they left. */
+  readonly #own = new Map<string, Map<number, number>>();
 
   constructor(options: MutationQueueOptions<C, I, M>) {
     this.#hooks = options.hooks;
@@ -202,6 +229,7 @@ export class MutationQueue<C, I extends Versioned, M> {
     this.#generation++;
     this.#lanes.clear();
     this.#touched.clear();
+    this.#own.clear();
   }
 
   /** Call when a fetch starts: `written()` then lists the items written since. */
@@ -265,13 +293,18 @@ export class MutationQueue<C, I extends Versioned, M> {
       // Nothing to delete, or the edit is of an item whose create failed.
       return remove ? { outcome: 'saved' } : { outcome: 'failed', error: lane.failure };
     }
-    const version = this.#hooks.version?.(lane, write) ?? lane.confirmed?.version ?? 0;
+    const version =
+      this.#hooks.version?.(lane, write) ??
+      this.#pastOwn(lane, this.#hooks.expected?.(lane, write)) ??
+      lane.confirmed?.version ??
+      0;
 
     try {
       lane.confirmed = await withRetry(
         () => this.#hooks.send(lane, write, version),
         this.retryFor(lane)
       );
+      this.#wrote(lane, version, lane.confirmed);
       return { outcome: 'saved' };
     } catch (error) {
       if (error instanceof CancelledError) return cancelled();
@@ -305,9 +338,27 @@ export class MutationQueue<C, I extends Versioned, M> {
     }
     if (stored && matches(stored as unknown as Record<string, unknown>, fields)) {
       lane.confirmed = stored;
+      this.#wrote(lane, 0, stored);
       return { outcome: 'saved' };
     }
     return this.#conflict(lane, stored ?? null, label);
+  }
+
+  /** Remembers that this user's write moved the item from `from` to `stored`'s version, if it alone did. */
+  #wrote(lane: Lane<C, I, M>, from: number, stored: I | undefined) {
+    if (stored?.version !== from + 1) return;
+    let own = this.#own.get(lane.key);
+    if (!own) this.#own.set(lane.key, (own = new Map<number, number>()));
+    own.set(from, stored.version);
+  }
+
+  /** `expected`, moved on past each version this user's own writes left behind. */
+  #pastOwn(lane: Lane<C, I, M>, expected: number | undefined): number | undefined {
+    const own = this.#own.get(lane.key);
+    let version = expected;
+    // Each step is one version on, so this ends.
+    while (version !== undefined && own?.has(version)) version = own.get(version);
+    return version;
   }
 
   /** Keeps the server's copy, and drops the writes queued behind this one. */

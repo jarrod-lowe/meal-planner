@@ -1,14 +1,29 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
 import { apiError, facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import { MealDrafts, mealDraftKey } from '#lib/stores/meal-drafts.js';
 import MealEditor from './MealEditor.svelte';
+
+/** The editor's navigation guards, newest last, and where it sends the user. */
+const navigation = vi.hoisted(() => ({
+  guards: [] as ((navigation: BeforeNavigate) => void)[],
+  goto: vi.fn(() => Promise.resolve())
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => navigation.guards.push(guard),
+  goto: navigation.goto
+}));
+beforeEach(() => {
+  navigation.guards.length = 0;
+  navigation.goto.mockClear();
+});
 
 const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
   id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
@@ -49,10 +64,33 @@ interface Options {
   drafts?: MealDrafts;
   recipe?: string | null;
   oncreaterecipe?: (query: string) => void;
+  /** Stock for the plan; by default, plenty of everything from the holiday's start. */
+  stockChanges?: Schemas['StockChange'][];
 }
 
+const stockAdd = (
+  item: Schemas['Ingredient'],
+  quantity: number,
+  n: number
+): Schemas['StockChange'] => ({
+  id: `0190a0b0-0000-7000-8000-0000000000e${n}`,
+  kind: 'add',
+  ingredientId: item.id,
+  quantity,
+  at: '2026-12-26T00:00',
+  version: 1,
+  ...meta
+});
+const plenty = [stockAdd(mince, 100000, 1), stockAdd(onion, 1000, 2)];
+
 async function setup(options: Options = {}) {
-  const holiday = await loadedHoliday(facts({ attendees: people, meals: options.meals ?? [] }));
+  const holiday = await loadedHoliday(
+    facts({
+      attendees: people,
+      meals: options.meals ?? [],
+      stockChanges: options.stockChanges ?? plenty
+    })
+  );
   const catalogue = await loadedCatalogue({
     recipes: [bolognese, curry],
     ingredients: [mince, onion]
@@ -1040,5 +1078,291 @@ describe('MealEditor, several days’ preview', () => {
     await setup({ mealId, meals: [saved({ mealtimes })] });
 
     expect(within(preview()).getByText(t('meal.preview.noOne'))).toBeTruthy();
+  });
+});
+
+describe('MealEditor, shortfalls and links in the preview', () => {
+  const dot = (element: Element) => element.querySelector('.dot');
+  const hidden = (element: Element) =>
+    [...element.querySelectorAll('.visually-hidden')].map((span) => span.textContent?.trim());
+  const stockPath = (item: Schemas['Ingredient']) => `/holidays/${holidayId}/stock/${item.id}`;
+  const lineRow = (name: string) =>
+    within(preview())
+      .getByRole('link', { name: new RegExp(`^${name}`) })
+      .closest('tr') as Element;
+  const shortText = (missing: string, unit: string) =>
+    `, ${t('meal.preview.short', { missing, unit })}`;
+
+  it('marks a short line with a dot and says how much is short, and links each ingredient', async () => {
+    // Ann and Bob: half the recipe, 250 g of mince, with 100 g in stock.
+    await setup({
+      mealId,
+      meals: [saved()],
+      stockChanges: [stockAdd(mince, 100, 1), stockAdd(onion, 10, 2)]
+    });
+
+    const short = within(preview()).getByRole('link', {
+      name: `Mince${shortText('150', 'g')}`
+    });
+    expect(short.getAttribute('href')).toBe(stockPath(mince));
+    const shortDot = dot(lineRow('Mince'));
+    expect(shortDot?.textContent).toBe('!');
+    expect(shortDot?.getAttribute('aria-hidden')).toBe('true');
+
+    const enough = within(preview()).getByRole('link', { name: 'Onion' });
+    expect(enough.getAttribute('href')).toBe(stockPath(onion));
+    expect(dot(lineRow('Onion'))).toBeNull();
+    expect(hidden(lineRow('Onion'))).toEqual([]);
+  });
+
+  it('follows unsaved edits to who’s eating', async () => {
+    const { user } = await setup({
+      mealId,
+      meals: [saved()],
+      stockChanges: [stockAdd(mince, 300, 1), stockAdd(onion, 10, 2)]
+    });
+    expect(dot(lineRow('Mince'))).toBeNull();
+
+    await user.click(screen.getByLabelText('Cat'));
+
+    expect(
+      within(preview()).getByRole('link', { name: `Mince${shortText('75', 'g')}` })
+    ).toBeTruthy();
+    expect(dot(lineRow('Mince'))).not.toBeNull();
+  });
+
+  it('marks a past shortfall too', async () => {
+    const mealtimes = [{ id: mealtimeId, at: '2026-12-26T08:00', attendeeIds: everyone }];
+    await setup({ mealId, meals: [saved({ mealtimes })], stockChanges: [] });
+
+    expect(
+      within(preview()).getByRole('link', { name: `Onion${shortText('1.5', 'each')}` })
+    ).toBeTruthy();
+    expect(dot(lineRow('Onion'))).not.toBeNull();
+  });
+
+  it('marks only the short day’s cell in several days, not the totals, and links the columns', async () => {
+    // 750 g on Fri, then 375 g on Sat, from 1000 g: Sat is 125 g short.
+    const mealtimes = [
+      ...series(['2027-01-01']),
+      ...series(['2027-01-02'], everyone.slice(0, 3)).map((m) => ({ ...m, id: `${m.id}x` }))
+    ];
+    await setup({
+      mealId,
+      meals: [saved({ mealtimes })],
+      stockChanges: [stockAdd(mince, 1000, 1), stockAdd(onion, 10, 2)]
+    });
+
+    const table = within(preview()).getByRole('table', { name: t('meal.preview.days') });
+    const minceLink = within(table).getByRole('link', { name: 'Mince' });
+    expect(minceLink.getAttribute('href')).toBe(stockPath(mince));
+    expect(minceLink.closest('th')?.textContent?.trim()).toBe('Mince (g)');
+    expect(within(table).getByRole('link', { name: 'Onion' }).getAttribute('href')).toBe(
+      stockPath(onion)
+    );
+
+    const [, friday, saturday, totals] = within(table).getAllByRole('row');
+    const cells = (row: HTMLElement | undefined) => within(row as HTMLElement).getAllByRole('cell');
+    // Servings, scale, then Mince and Onion.
+    const [, , friMince, friOnion] = cells(friday);
+    const [, , satMince, satOnion] = cells(saturday);
+    expect(dot(satMince as Element)?.getAttribute('aria-hidden')).toBe('true');
+    expect(hidden(satMince as Element)).toEqual([shortText('125', 'g').trim()]);
+    for (const cell of [friMince, friOnion, satOnion, ...cells(totals)]) {
+      expect(dot(cell as Element)).toBeNull();
+      expect(hidden(cell as Element)).toEqual([]);
+    }
+  });
+});
+
+describe('MealEditor, leaving with unsaved changes', () => {
+  const origin = 'http://localhost';
+  const mealPath = `/holidays/${holidayId}/meals/${mealId}`;
+  const stockPath = `/holidays/${holidayId}/stock/${mince.id}`;
+  const leaveDialog = () => screen.queryByRole('dialog', { name: t('meal.leave.heading') });
+
+  /** Runs the editor's guard on a navigation, as SvelteKit would, and says whether it was cancelled. */
+  async function navigate(
+    to = stockPath,
+    {
+      from = mealPath,
+      ...more
+    }: { from?: string; type?: BeforeNavigate['type']; delta?: number; willUnload?: boolean } = {}
+  ) {
+    const cancel = vi.fn();
+    const at = (path: string) => ({ url: new URL(path, origin), params: {}, route: { id: null } });
+    navigation.guards.at(-1)?.({
+      type: 'link',
+      from: at(from),
+      to: at(to),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel,
+      ...more
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+    await tick();
+    return cancel.mock.calls.length > 0;
+  }
+
+  /** Whether the page would ask before a tab close or reload. */
+  function unloadBlocked() {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  async function rename(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.clear(nameField());
+    await user.type(nameField(), name);
+  }
+
+  it('lets a clean editor go without asking', async () => {
+    await setup({ mealId, meals: [saved()] });
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+    expect(unloadBlocked()).toBe(false);
+  });
+
+  it('asks before leaving an edited meal, and Stay keeps the edits', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+
+    expect(await navigate()).toBe(true);
+    const dialog = leaveDialog();
+    expect(dialog).not.toBeNull();
+    expect(within(dialog as HTMLElement).getByText(t('meal.leave.message'))).toBeTruthy();
+
+    await user.click(
+      within(dialog as HTMLElement).getByRole('button', { name: t('meal.leave.stay') })
+    );
+
+    expect(leaveDialog()).toBeNull();
+    expect(navigation.goto).not.toHaveBeenCalled();
+    expect(nameField().value).toBe('Mine');
+    // Still guarded.
+    expect(await navigate()).toBe(true);
+  });
+
+  it('goes on to where it was headed on Leave, without asking again', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+    await navigate();
+
+    const dialog = leaveDialog() as HTMLElement;
+    await user.click(within(dialog).getByRole('button', { name: t('meal.leave.confirm') }));
+
+    expect(navigation.goto).toHaveBeenCalledWith(new URL(stockPath, origin));
+    expect(await navigate(stockPath, { type: 'goto' })).toBe(false);
+  });
+
+  it('asks on the browser’s Back, then goes back on Leave', async () => {
+    const back = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+    const plan = `/holidays/${holidayId}/plan`;
+
+    expect(await navigate(plan, { type: 'popstate', delta: -1 })).toBe(true);
+    // Not until SvelteKit's step back to this entry has settled: Chromium closes a modal opened before.
+    expect(leaveDialog()).toBeNull();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(leaveDialog()).toBeNull();
+    await vi.waitFor(() => expect(leaveDialog()).not.toBeNull());
+    await user.click(
+      within(leaveDialog() as HTMLElement).getByRole('button', { name: t('meal.leave.confirm') })
+    );
+
+    expect(back).toHaveBeenCalledWith(-1);
+    expect(navigation.goto).not.toHaveBeenCalled();
+    expect(await navigate(plan, { type: 'popstate', delta: -1 })).toBe(false);
+    back.mockRestore();
+  });
+
+  it('leaves a tab close or reload to the browser’s own prompt, while there are edits', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+    await rename(user, 'Mine');
+
+    // The page is unloading: the beforeunload handler asks, not the dialog.
+    expect(await navigate('https://example.com/', { willUnload: true })).toBe(false);
+    expect(leaveDialog()).toBeNull();
+    expect(unloadBlocked()).toBe(true);
+
+    await user.click(button(t('meal.save')));
+    await screen.findByText(t('meal.saved'));
+    expect(unloadBlocked()).toBe(false);
+  });
+
+  it('doesn’t ask once the edits are saved', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.save')));
+    await screen.findByText(t('meal.saved'));
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('doesn’t ask while a save is in flight, unless there are newer edits', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', new Promise<Response>(() => undefined));
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.save')));
+    expect(await navigate()).toBe(false);
+    expect(unloadBlocked()).toBe(false);
+
+    await user.type(nameField(), '!');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('goes to a new meal’s own page once it’s created, without asking', async () => {
+    const { user, reply, oncreated } = await setup({ date: '2027-01-01', slot: 'dinner' });
+    reply('PUT', stored);
+    await rename(user, 'Party');
+
+    await user.click(button(t('meal.save')));
+    await vi.waitFor(() => expect(oncreated).toHaveBeenCalled());
+
+    const from = `/holidays/${holidayId}/meals/new?date=2027-01-01&slot=dinner`;
+    const to = `/holidays/${holidayId}/meals/${String(oncreated.mock.calls[0]?.[0])}`;
+    expect(await navigate(to, { from, type: 'goto' })).toBe(false);
+  });
+
+  it('takes the recipe detour without asking, and comes back to the draft', async () => {
+    const env = await setup({ date: '2027-01-01', slot: 'dinner', oncreaterecipe: vi.fn() });
+    await rename(env.user, 'Party');
+    await env.user.click(screen.getByRole('combobox', { name: t('meal.findRecipe') }));
+    await env.user.keyboard('Lasagne');
+    await env.user.click(
+      screen.getByRole('option', { name: t('recipePicker.create', { query: 'Lasagne' }) })
+    );
+
+    const from = `/holidays/${holidayId}/meals/new?date=2027-01-01&slot=dinner`;
+    expect(await navigate('/recipes/new?name=Lasagne', { from, type: 'goto' })).toBe(false);
+    expect(leaveDialog()).toBeNull();
+
+    // Back with the recipe, which the page then drops from its own URL.
+    env.remount({ recipe: curry.id, oncreaterecipe: vi.fn() });
+    expect(nameField().value).toBe('Party');
+    expect(await navigate(from, { from: `${from}&recipe=${curry.id}`, type: 'goto' })).toBe(false);
+    // Leaving for somewhere else still asks.
+    expect(await navigate(stockPath, { from })).toBe(true);
+  });
+
+  it('goes back to the plan after a delete, without asking', async () => {
+    const { user, reply, ondeleted } = await setup({ mealId, meals: [saved()] });
+    reply('DELETE', new Response(null, { status: 204 }));
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.delete')));
+    const dialog = screen.getByRole('dialog', { name: t('meal.deleteHeading', { name: 'Feast' }) });
+    await user.click(within(dialog).getByRole('button', { name: t('meal.deleteConfirm') }));
+    expect(ondeleted).toHaveBeenCalledOnce();
+
+    expect(await navigate(`/holidays/${holidayId}/plan`, { type: 'goto' })).toBe(false);
+    expect(leaveDialog()).toBeNull();
   });
 });

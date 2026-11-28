@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
+import type { Shortfall } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
 import { recipe } from '#lib/test/catalogue.js';
 import { facts, holidayId, meta } from '#lib/test/holiday.js';
@@ -42,13 +43,17 @@ const dinnerA = meal('c1', 'Dinner A', 'dinner', '2027-01-01T18:30', {
 const dinnerB = meal('c2', 'Dinner B', 'dinner', '2027-01-01T18:45');
 const early = meal('c3', 'Early lunch', 'lunch', '2026-12-30T12:30');
 
-function setup(meals: Schemas['Meal'][] = [dinnerB, dinnerA], endDate = '2027-01-02') {
+function setup(
+  meals: Schemas['Meal'][] = [dinnerB, dinnerA],
+  shortfalls: Shortfall[] = [],
+  endDate = '2027-01-02'
+) {
   const input = facts({
     holiday: { ...facts().holiday, startDate: '2026-12-31', endDate },
     attendees: [ann, bob],
     meals
   });
-  render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese] });
+  render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese], shortfalls });
   return { user: userEvent.setup() };
 }
 
@@ -263,7 +268,7 @@ describe('PlannerGrid', () => {
         }))
       });
       const picnic = meal('c7', 'Picnic', 'lunch', '2027-01-03T12:00');
-      setup([long, picnic], '2027-01-05');
+      setup([long, picnic], [], '2027-01-05');
 
       const days = within(table()).getAllByRole('link', { name: /^31 Dec–5 Jan Lunch/ });
       const shown = days.map((chip) => ({
@@ -301,5 +306,101 @@ describe('PlannerGrid', () => {
         expect(chip?.classList.contains('continues')).toBe(false);
       }
     });
+  });
+});
+
+describe('shortfall dots', () => {
+  const mealtimeId = dinnerA.mealtimes[0]?.id ?? '';
+  const short = (ingredientId: string, past = false): Shortfall => ({
+    mealtimeId,
+    mealId: dinnerA.id,
+    ingredientId,
+    at: '2027-01-01T18:30',
+    needed: 2,
+    available: 0,
+    missing: 2,
+    past
+  });
+  const flour = '0190a0b0-0000-7000-8000-0000000000f1';
+  const eggs = '0190a0b0-0000-7000-8000-0000000000f2';
+  const dot = (chip: HTMLElement) => chip.querySelector('.dot');
+  const shortOf = (count: number) =>
+    count === 1 ? t('plan.shortOne') : t('plan.short', { count });
+
+  it('shows a dot on a chip with shortfalls, and says how many ingredients are short', () => {
+    setup([dinnerB, dinnerA], [short(flour), short(eggs)]);
+
+    const chip = within(table()).getByRole('link', { name: /Dinner A/ });
+    expect(
+      within(chip.parentElement as HTMLElement).getByRole('link', {
+        name: `Dinner A, Bolognese, 2 eating, ${shortOf(2)}`
+      })
+    ).toBe(chip);
+    expect(shortOf(2)).toBe('short of 2 ingredients');
+    const glyph = dot(chip);
+    expect(glyph?.textContent?.trim()).toBe('!');
+    expect(glyph?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('says 1 ingredient for one, and counts a past shortfall', () => {
+    setup([dinnerB, dinnerA], [short(flour, true)]);
+
+    const chip = within(table()).getByRole('link', { name: /Dinner A/ });
+    expect(
+      within(chip.parentElement as HTMLElement).getByRole('link', {
+        name: `Dinner A, Bolognese, 2 eating, ${shortOf(1)}`
+      })
+    ).toBe(chip);
+    expect(shortOf(1)).toBe('short of 1 ingredient');
+    expect(dot(chip)).not.toBeNull();
+  });
+
+  it('has no dot and no text without a shortfall', () => {
+    setup([dinnerB, dinnerA], [short(flour)]);
+
+    const chip = within(table()).getByRole('link', { name: /Dinner B/ });
+    expect(
+      within(chip.parentElement as HTMLElement).getByRole('link', {
+        name: `Dinner B, ${t('plan.noRecipe')}, 1 eating`
+      })
+    ).toBe(chip);
+    expect(dot(chip)).toBeNull();
+  });
+
+  it('shows the dot and the text in the phone layout too', () => {
+    setup([dinnerB, dinnerA], [short(flour), short(eggs)]);
+
+    const chip = within(phone()).getByRole('link', { name: /Dinner A/ });
+    expect(
+      within(chip.parentElement as HTMLElement).getByRole('link', {
+        name: `Dinner A, Bolognese, 2 eating, ${shortOf(2)}`
+      })
+    ).toBe(chip);
+    expect(dot(chip)).not.toBeNull();
+  });
+
+  it('keeps a run’s day labels on a short chip', () => {
+    const series = meal('c4', 'Lunches', 'lunch', '2026-12-31T12:30', {
+      mealtimes: ['2026-12-31', '2027-01-01'].map((date, n) => ({
+        id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
+        at: `${date}T12:30`,
+        attendeeIds: [ann.id]
+      }))
+    });
+    setup(
+      [series],
+      [{ ...short(flour), mealtimeId: '0190a0b0-0000-7000-8000-0000000002c1', mealId: series.id }]
+    );
+
+    const day = (index: number) => t('plan.runDay', { index, length: 2 });
+    const chip = within(table()).getByRole('link', { name: new RegExp(day(2)) });
+    expect(
+      within(chip.parentElement as HTMLElement).getByRole('link', {
+        name: `Lunches, ${day(2)}, 1 eating, ${shortOf(1)}`
+      })
+    ).toBe(chip);
+    expect(chip.dataset.run).toBe('continued');
+    const first = within(table()).getByRole('link', { name: new RegExp(day(1)) });
+    expect(dot(first)).toBeNull();
   });
 });

@@ -34,11 +34,12 @@ export type CatalogueMutation = {
     label?: string;
     /**
      * The version the caller's copy was read at (a form seeded from the
-     * store). It's sent exactly as given, instead of the confirmed version,
-     * even when writes queued ahead of this one move that on: if the item
-     * changed since, the server answers with a version conflict rather than
-     * taking the stale copy. The caller waits for its own writes to settle
-     * (and reconciles) before saving, so it doesn't conflict with itself.
+     * store). It's sent instead of the confirmed version, even when writes
+     * queued ahead of this one move that on: if the item changed since, the
+     * server answers with a version conflict rather than taking the stale
+     * copy. It's moved on only past this user's own earlier writes on the
+     * item, one version each, which a copy read while they were in flight
+     * already showed (see `MutationQueue`).
      */
     expectedVersion?: number;
   };
@@ -141,7 +142,7 @@ export class CatalogueStore {
           this.#setLists(put(this.#lists(), context.kind, context.id, item)),
         send: ({ context, confirmed }, write, version) =>
           this.#send(write.mutation, context, version, confirmed),
-        version: (_lane, { mutation }) =>
+        expected: (_lane, { mutation }) =>
           'expectedVersion' in mutation ? mutation.expectedVersion : undefined,
         fetchStored: async ({ context }) =>
           find(await this.#api.get('/catalogue'), context.kind, context.id)

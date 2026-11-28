@@ -1,7 +1,7 @@
-// An in-memory stand-in for the holidays, meals, users and catalogue API (DESIGN §5),
-// served through Playwright route interception. It keeps versions, membership,
-// the last-member rule and soft deletes like the Lambdas do, and can be told to
-// fail a request with a version conflict.
+// An in-memory stand-in for the holidays, meals, stock changes, users and
+// catalogue API (DESIGN §5), served through Playwright route interception. It
+// keeps versions, membership, the last-member rule and soft deletes like the
+// Lambdas do, and can be told to fail a request with a version conflict.
 import type { Page, Route } from '@playwright/test';
 import type { components } from '../../src/lib/api/types.js';
 
@@ -13,6 +13,7 @@ type User = Schemas['User'];
 type Recipe = Schemas['Recipe'];
 type Ingredient = Schemas['Ingredient'];
 type Meal = Schemas['Meal'];
+type StockChange = Schemas['StockChange'];
 
 export interface SeedCatalogue {
   readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy'> &
@@ -25,6 +26,7 @@ interface StoredHoliday {
   holiday: Holiday;
   attendees: Map<string, Attendee>;
   meals: Map<string, Meal>;
+  stockChanges: Map<string, StockChange>;
   members: Map<string, Member>;
 }
 
@@ -39,6 +41,8 @@ export interface SeedHoliday {
     Partial<Holiday>;
   readonly attendees?: readonly (Pick<Attendee, 'id' | 'name'> & Partial<Attendee>)[];
   readonly meals?: readonly (Omit<Meal, 'version' | 'updatedAt' | 'updatedBy'> & Partial<Meal>)[];
+  readonly stockChanges?: readonly (Omit<StockChange, 'version' | 'updatedAt' | 'updatedBy'> &
+    Partial<StockChange>)[];
   /** Member subs. */
   readonly members: readonly string[];
 }
@@ -70,11 +74,12 @@ export class MockApi {
   #conflicts: ForcedConflict[] = [];
 
   /** Adds a holiday, with version-1 items. */
-  seed({ holiday, attendees = [], meals = [], members }: SeedHoliday) {
+  seed({ holiday, attendees = [], meals = [], stockChanges = [], members }: SeedHoliday) {
     this.holidays.set(holiday.id, {
       holiday: { version: 1, ...stamp, ...holiday },
       attendees: new Map(attendees.map((a) => [a.id, { version: 1, ...stamp, ...a }])),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
+      stockChanges: new Map(stockChanges.map((c) => [c.id, { version: 1, ...stamp, ...c }])),
       members: new Map(members.map((sub) => [sub, { userSub: sub, version: 1, ...stamp }]))
     });
   }
@@ -109,7 +114,7 @@ export class MockApi {
       attendees: [...stored.attendees.values()],
       meals: [...stored.meals.values()],
       trips: [],
-      stockChanges: [],
+      stockChanges: [...stored.stockChanges.values()],
       members: [...stored.members.values()]
     };
   }
@@ -162,6 +167,7 @@ export class MockApi {
         holiday,
         attendees: new Map(),
         meals: new Map(),
+        stockChanges: new Map(),
         members: new Map([[sub, { userSub: sub, version: 1, ...now }]])
       });
       return json(route, 200, holiday);
@@ -244,6 +250,31 @@ export class MockApi {
       }
       if (method === 'DELETE') {
         stored.meals.delete(id);
+        return route.fulfill({ status: 204 });
+      }
+    }
+
+    if (kind === 'stock-changes' && parts.length === 4) {
+      const existing = stored.stockChanges.get(id);
+      if (method === 'PUT') {
+        const { version, note, ...input } = body as Schemas['StockChangeInput'];
+        if (version === 0 && existing) return fail(route, 409, 'already-exists');
+        if (version !== (existing?.version ?? 0)) {
+          return fail(route, 409, 'version-conflict', { current: existing ?? null });
+        }
+        // The Lambda stores an empty note as no note.
+        const change: StockChange = {
+          ...input,
+          ...(note ? { note } : {}),
+          id,
+          version: version + 1,
+          ...now
+        };
+        stored.stockChanges.set(id, change);
+        return json(route, 200, change);
+      }
+      if (method === 'DELETE') {
+        stored.stockChanges.delete(id);
         return route.fulfill({ status: 204 });
       }
     }

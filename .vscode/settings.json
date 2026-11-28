@@ -3,6 +3,7 @@
     "GOARCH",
     "HSTS",
     "PITR",
+    "beforeunload",
     "dflook",
     "dynamodbav",
     "fromjson",

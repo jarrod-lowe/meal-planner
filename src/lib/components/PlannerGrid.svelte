@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
+  import type { Shortfall } from '#lib/engine/index.js';
   import { formatDate, formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { MEAL_SLOTS } from '#lib/model/slots.js';
@@ -10,15 +11,18 @@
   let {
     holidayId,
     facts,
-    recipes
+    recipes,
+    shortfalls = []
   }: {
     holidayId: string;
     facts: Schemas['HolidayFacts'];
     recipes: readonly Schemas['Recipe'][];
+    /** The plan's shortfalls, for the chips' dots. */
+    shortfalls?: readonly Shortfall[];
   } = $props();
 
   const uid = $props.id();
-  const grid = $derived(plannerGrid(facts));
+  const grid = $derived(plannerGrid({ ...facts, shortfalls }));
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
 
   /** Row and column steps for each arrow key. */
