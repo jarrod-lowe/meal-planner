@@ -49,4 +49,17 @@ describe('ConfirmDialog', () => {
     expect(onconfirm).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('names its safe choice when told to', async () => {
+    const onconfirm = vi.fn();
+    render(ConfirmDialog, { ...props(onconfirm), cancelLabel: 'Stay' });
+
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Stay' }))
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Stay' }));
+
+    expect(onconfirm).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });

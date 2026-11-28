@@ -7,6 +7,7 @@
     heading,
     message,
     confirmLabel,
+    cancelLabel = t('confirm.cancel'),
     onconfirm,
     children
   }: {
@@ -15,6 +16,8 @@
     heading: string;
     message: string;
     confirmLabel: string;
+    /** The safe choice's label: Cancel unless told otherwise. */
+    cancelLabel?: string;
     onconfirm: () => void;
     /** More detail, between the message and the buttons. */
     children?: Snippet;
@@ -52,7 +55,7 @@
     {@render children?.()}
     <div class="buttons">
       <button type="button" data-cancel onclick={() => (open = false)}>
-        {t('confirm.cancel')}
+        {cancelLabel}
       </button>
       <button type="button" class="danger" onclick={confirm}>{confirmLabel}</button>
     </div>

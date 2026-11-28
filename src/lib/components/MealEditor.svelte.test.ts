@@ -1,14 +1,29 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import { tick } from 'svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
 import { apiError, facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import { MealDrafts, mealDraftKey } from '#lib/stores/meal-drafts.js';
 import MealEditor from './MealEditor.svelte';
+
+/** The editor's navigation guards, newest last, and where it sends the user. */
+const navigation = vi.hoisted(() => ({
+  guards: [] as ((navigation: BeforeNavigate) => void)[],
+  goto: vi.fn(() => Promise.resolve())
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => navigation.guards.push(guard),
+  goto: navigation.goto
+}));
+beforeEach(() => {
+  navigation.guards.length = 0;
+  navigation.goto.mockClear();
+});
 
 const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
   id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
@@ -1157,5 +1172,197 @@ describe('MealEditor, shortfalls and links in the preview', () => {
       expect(dot(cell as Element)).toBeNull();
       expect(hidden(cell as Element)).toEqual([]);
     }
+  });
+});
+
+describe('MealEditor, leaving with unsaved changes', () => {
+  const origin = 'http://localhost';
+  const mealPath = `/holidays/${holidayId}/meals/${mealId}`;
+  const stockPath = `/holidays/${holidayId}/stock/${mince.id}`;
+  const leaveDialog = () => screen.queryByRole('dialog', { name: t('meal.leave.heading') });
+
+  /** Runs the editor's guard on a navigation, as SvelteKit would, and says whether it was cancelled. */
+  async function navigate(
+    to = stockPath,
+    {
+      from = mealPath,
+      ...more
+    }: { from?: string; type?: BeforeNavigate['type']; delta?: number; willUnload?: boolean } = {}
+  ) {
+    const cancel = vi.fn();
+    const at = (path: string) => ({ url: new URL(path, origin), params: {}, route: { id: null } });
+    navigation.guards.at(-1)?.({
+      type: 'link',
+      from: at(from),
+      to: at(to),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel,
+      ...more
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+    await tick();
+    return cancel.mock.calls.length > 0;
+  }
+
+  /** Whether the page would ask before a tab close or reload. */
+  function unloadBlocked() {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  async function rename(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.clear(nameField());
+    await user.type(nameField(), name);
+  }
+
+  it('lets a clean editor go without asking', async () => {
+    await setup({ mealId, meals: [saved()] });
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+    expect(unloadBlocked()).toBe(false);
+  });
+
+  it('asks before leaving an edited meal, and Stay keeps the edits', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+
+    expect(await navigate()).toBe(true);
+    const dialog = leaveDialog();
+    expect(dialog).not.toBeNull();
+    expect(within(dialog as HTMLElement).getByText(t('meal.leave.message'))).toBeTruthy();
+
+    await user.click(
+      within(dialog as HTMLElement).getByRole('button', { name: t('meal.leave.stay') })
+    );
+
+    expect(leaveDialog()).toBeNull();
+    expect(navigation.goto).not.toHaveBeenCalled();
+    expect(nameField().value).toBe('Mine');
+    // Still guarded.
+    expect(await navigate()).toBe(true);
+  });
+
+  it('goes on to where it was headed on Leave, without asking again', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+    await navigate();
+
+    const dialog = leaveDialog() as HTMLElement;
+    await user.click(within(dialog).getByRole('button', { name: t('meal.leave.confirm') }));
+
+    expect(navigation.goto).toHaveBeenCalledWith(new URL(stockPath, origin));
+    expect(await navigate(stockPath, { type: 'goto' })).toBe(false);
+  });
+
+  it('asks on the browser’s Back, then goes back on Leave', async () => {
+    const back = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    const { user } = await setup({ mealId, meals: [saved()] });
+    await rename(user, 'Mine');
+    const plan = `/holidays/${holidayId}/plan`;
+
+    expect(await navigate(plan, { type: 'popstate', delta: -1 })).toBe(true);
+    // Not until SvelteKit's step back to this entry has settled: Chromium closes a modal opened before.
+    expect(leaveDialog()).toBeNull();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(leaveDialog()).toBeNull();
+    await vi.waitFor(() => expect(leaveDialog()).not.toBeNull());
+    await user.click(
+      within(leaveDialog() as HTMLElement).getByRole('button', { name: t('meal.leave.confirm') })
+    );
+
+    expect(back).toHaveBeenCalledWith(-1);
+    expect(navigation.goto).not.toHaveBeenCalled();
+    expect(await navigate(plan, { type: 'popstate', delta: -1 })).toBe(false);
+    back.mockRestore();
+  });
+
+  it('leaves a tab close or reload to the browser’s own prompt, while there are edits', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+    await rename(user, 'Mine');
+
+    // The page is unloading: the beforeunload handler asks, not the dialog.
+    expect(await navigate('https://example.com/', { willUnload: true })).toBe(false);
+    expect(leaveDialog()).toBeNull();
+    expect(unloadBlocked()).toBe(true);
+
+    await user.click(button(t('meal.save')));
+    await screen.findByText(t('meal.saved'));
+    expect(unloadBlocked()).toBe(false);
+  });
+
+  it('doesn’t ask once the edits are saved', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.save')));
+    await screen.findByText(t('meal.saved'));
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('doesn’t ask while a save is in flight, unless there are newer edits', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', new Promise<Response>(() => undefined));
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.save')));
+    expect(await navigate()).toBe(false);
+    expect(unloadBlocked()).toBe(false);
+
+    await user.type(nameField(), '!');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('goes to a new meal’s own page once it’s created, without asking', async () => {
+    const { user, reply, oncreated } = await setup({ date: '2027-01-01', slot: 'dinner' });
+    reply('PUT', stored);
+    await rename(user, 'Party');
+
+    await user.click(button(t('meal.save')));
+    await vi.waitFor(() => expect(oncreated).toHaveBeenCalled());
+
+    const from = `/holidays/${holidayId}/meals/new?date=2027-01-01&slot=dinner`;
+    const to = `/holidays/${holidayId}/meals/${String(oncreated.mock.calls[0]?.[0])}`;
+    expect(await navigate(to, { from, type: 'goto' })).toBe(false);
+  });
+
+  it('takes the recipe detour without asking, and comes back to the draft', async () => {
+    const env = await setup({ date: '2027-01-01', slot: 'dinner', oncreaterecipe: vi.fn() });
+    await rename(env.user, 'Party');
+    await env.user.click(screen.getByRole('combobox', { name: t('meal.findRecipe') }));
+    await env.user.keyboard('Lasagne');
+    await env.user.click(
+      screen.getByRole('option', { name: t('recipePicker.create', { query: 'Lasagne' }) })
+    );
+
+    const from = `/holidays/${holidayId}/meals/new?date=2027-01-01&slot=dinner`;
+    expect(await navigate('/recipes/new?name=Lasagne', { from, type: 'goto' })).toBe(false);
+    expect(leaveDialog()).toBeNull();
+
+    // Back with the recipe, which the page then drops from its own URL.
+    env.remount({ recipe: curry.id, oncreaterecipe: vi.fn() });
+    expect(nameField().value).toBe('Party');
+    expect(await navigate(from, { from: `${from}&recipe=${curry.id}`, type: 'goto' })).toBe(false);
+    // Leaving for somewhere else still asks.
+    expect(await navigate(stockPath, { from })).toBe(true);
+  });
+
+  it('goes back to the plan after a delete, without asking', async () => {
+    const { user, reply, ondeleted } = await setup({ mealId, meals: [saved()] });
+    reply('DELETE', new Response(null, { status: 204 }));
+    await rename(user, 'Mine');
+
+    await user.click(button(t('meal.delete')));
+    const dialog = screen.getByRole('dialog', { name: t('meal.deleteHeading', { name: 'Feast' }) });
+    await user.click(within(dialog).getByRole('button', { name: t('meal.deleteConfirm') }));
+    expect(ondeleted).toHaveBeenCalledOnce();
+
+    expect(await navigate(`/holidays/${holidayId}/plan`, { type: 'goto' })).toBe(false);
+    expect(leaveDialog()).toBeNull();
   });
 });

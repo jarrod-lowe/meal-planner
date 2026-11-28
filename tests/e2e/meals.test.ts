@@ -229,3 +229,70 @@ test('deletes an attendee who eats a meal, taking them off it first', async ({ p
     `DELETE /holidays/${holidayId}/attendees/${ann.id}`
   ]);
 });
+
+test('asks before an ingredient’s stock link drops unsaved edits', async ({ page }) => {
+  const stockHistory = heading(page, fill(en.stock.history.heading, { ingredient: 'Mince' }));
+  const leaveDialog = page.getByRole('dialog', { name: en.meal.leave.heading });
+  const minceLink = preview(page).getByRole('link', { name: /^Mince/ });
+  // In from the plan, so the browser's Back stays in the app.
+  await page.goto(`/holidays/${holidayId}/plan`);
+  await page.getByRole('link', { name: /^Picnic/ }).click();
+  await expect(heading(page, 'Picnic')).toBeVisible();
+  await recipeField(page).fill('bolog');
+  await recipeField(page).press('ArrowDown');
+  await recipeField(page).press('Enter');
+
+  await minceLink.click();
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog.getByText(en.meal.leave.message)).toBeVisible();
+  await expectNoAxeViolations(page);
+  await leaveDialog.getByRole('button', { name: en.meal.leave.stay }).click();
+
+  await expect(leaveDialog).toBeHidden();
+  await expect(heading(page, 'Picnic')).toBeVisible();
+  const recipe = page.getByRole('region', { name: en.meal.recipe });
+  await expect(recipe.getByText('Bolognese')).toBeVisible();
+  await expect(minceLink).toBeFocused();
+
+  // The browser's own Back, as its button does it. (After a scripted history.back(),
+  // Chromium closes the modal by itself.)
+  await page.goBack({ waitUntil: 'commit' });
+  await expect(leaveDialog).toBeVisible();
+  await leaveDialog.getByRole('button', { name: en.meal.leave.stay }).click();
+  await expect(leaveDialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/meals/${picnic.id}$`));
+  await expect(recipe.getByText('Bolognese')).toBeVisible();
+
+  await minceLink.click();
+  await leaveDialog.getByRole('button', { name: en.meal.leave.confirm }).click();
+  await expect(stockHistory).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock/${minceId}$`));
+
+  // Saved, the meal's link goes straight there.
+  await page.goBack();
+  await expect(heading(page, 'Picnic')).toBeVisible();
+  await recipeField(page).fill('bolog');
+  await recipeField(page).press('ArrowDown');
+  await recipeField(page).press('Enter');
+  await page.getByRole('button', { name: en.meal.save }).click();
+  await expect(page.getByText(en.meal.saved)).toBeVisible();
+  await minceLink.click();
+  await expect(stockHistory).toBeVisible();
+  await expect(leaveDialog).toHaveCount(0);
+});
+
+test('an unedited meal’s stock link goes straight to the history', async ({ page, api }) => {
+  const meal = api.facts(holidayId)?.meals.find((m) => m.id === picnic.id);
+  if (meal) meal.recipeId = bologneseId;
+  await page.goto(`/holidays/${holidayId}/meals/${picnic.id}`);
+  await expect(heading(page, 'Picnic')).toBeVisible();
+
+  await preview(page)
+    .getByRole('link', { name: /^Mince/ })
+    .click();
+
+  await expect(
+    heading(page, fill(en.stock.history.heading, { ingredient: 'Mince' }))
+  ).toBeVisible();
+  await expect(page.getByRole('dialog', { name: en.meal.leave.heading })).toHaveCount(0);
+});

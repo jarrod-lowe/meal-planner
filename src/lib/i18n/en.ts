@@ -372,6 +372,12 @@ export const en = {
     deleteConfirm: 'Delete meal',
     changedElsewhere: 'This meal was changed by someone else.',
     loadLatest: 'Load latest',
+    leave: {
+      heading: 'Leave without saving?',
+      message: 'Your changes to this meal will be lost.',
+      confirm: 'Leave',
+      stay: 'Stay'
+    },
     notFound: {
       heading: 'Can’t find this meal',
       message: 'This meal doesn’t exist. It may have been deleted.'

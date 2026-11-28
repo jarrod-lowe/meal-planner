@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
+  import { on } from 'svelte/events';
   import { v7 as uuidv7 } from 'uuid';
+  import { beforeNavigate, goto, type BeforeNavigate } from '$app/navigation';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
   import { plan, type LocalDateTime, type Shortfall } from '#lib/engine/index.js';
@@ -178,12 +180,27 @@
   const changedElsewhere = $derived(
     existing !== undefined && ownWrites === 0 && existing.version !== base.version
   );
+  /** What the save in flight sent: those edits are on their way, so leaving doesn't lose them. */
+  let sending = $state<string | null>(null);
+  /** Edits that leaving would lose: in a meal that's here, neither saved nor being saved. */
+  const unsaved = $derived(
+    (isNew || existing !== undefined) && dirty && saveable(draft) !== sending
+  );
 
   let submitted = $state(false);
   let saving = $state(false);
   // A create that finishes after the user has left must not pull them back.
   let gone = false;
   onDestroy(() => (gone = true));
+  /**
+   * Set on the editor's own ways out (to a created meal's page, after a
+   * delete, or to make a recipe with the draft kept) and on *Leave*: then
+   * navigating doesn't ask.
+   */
+  let leaving = false;
+  /** Asking whether to leave with unsaved changes, and where the user was headed. */
+  let confirmingLeave = $state(false);
+  let headed: { url: URL; delta: number | undefined } | undefined;
   let saved = $state(false);
   let confirmingDelete = $state(false);
   /** Going back to One day, which would remove the other days. */
@@ -334,6 +351,7 @@
     try {
       const fields = fieldsOf(draft);
       const sent = JSON.stringify(fields);
+      sending = sent;
       const result = await store.mutate({
         kind: 'meals',
         id,
@@ -345,11 +363,15 @@
         base = { version: existing?.version, fields: sent };
         saved = true;
         drafts.clear(draftKey);
-        if (isNew && !gone) oncreated?.(id);
+        if (isNew && !gone) {
+          leaving = true;
+          oncreated?.(id);
+        }
       }
     } finally {
       ownWrites--;
       saving = false;
+      sending = null;
     }
   }
 
@@ -383,6 +405,7 @@
     // Optimistic: the meal leaves the plan at once, and a failure brings it back with a toast.
     void store.mutate({ kind: 'meals', id, remove: true, label: existing?.name });
     drafts.clear(draftKey);
+    leaving = true;
     ondeleted?.();
   }
 
@@ -397,8 +420,49 @@
       timeEdited,
       base
     });
+    leaving = true;
     oncreaterecipe?.(query);
   }
+
+  beforeNavigate((navigation: BeforeNavigate) => {
+    const { from, to } = navigation;
+    if (leaving || !unsaved || !to) return;
+    // A tab close, reload or another site: the beforeunload handler asks.
+    if (navigation.willUnload) return;
+    // The same page keeps this editor, and its draft (as when it drops a returned recipe from its URL).
+    if (from && to.url.pathname === from.url.pathname) return;
+    navigation.cancel();
+    const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
+    headed = { url: to.url, delta };
+    if (!delta) {
+      confirmingLeave = true;
+      return;
+    }
+    // A cancelled Back or Forward: SvelteKit steps the history back to this
+    // entry. Chromium closes, by itself, a modal opened before that step has
+    // settled: even a frame after its popstate. So ask a moment after.
+    on(window, 'popstate', () => (asking = setTimeout(() => (confirmingLeave = true), SETTLE_MS)), {
+      once: true
+    });
+  });
+  /** How long the history takes to settle after a cancelled Back or Forward. */
+  const SETTLE_MS = 100;
+  let asking: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(asking));
+
+  function leave() {
+    if (!headed) return;
+    leaving = true;
+    // Back or Forward again, so the history stays as the browser had it.
+    if (headed.delta) history.go(headed.delta);
+    // eslint-disable-next-line svelte/no-navigation-without-resolve -- a destination SvelteKit already resolved
+    else void goto(headed.url);
+  }
+
+  // The browser's own prompt on a tab close or reload, only while there are edits to lose.
+  $effect(() => {
+    if (unsaved) return on(window, 'beforeunload', (event) => event.preventDefault());
+  });
 
   const recipe = $derived(draft.recipeId === null ? undefined : recipesById.get(draft.recipeId));
   const firstMealtime = $derived(draft.mealtimes[0]);
@@ -817,6 +881,15 @@
       />
     {/if}
   {/if}
+
+  <ConfirmDialog
+    bind:open={confirmingLeave}
+    heading={t('meal.leave.heading')}
+    message={t('meal.leave.message')}
+    confirmLabel={t('meal.leave.confirm')}
+    cancelLabel={t('meal.leave.stay')}
+    onconfirm={leave}
+  />
 </div>
 
 <style>
