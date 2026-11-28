@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -41,7 +42,36 @@ const (
 	newStock   = "01936b2e-7f1a-7c3d-8e4f-0000000000b2"
 	ingredient = "01936b2e-7f1a-7c3d-8e4f-0000000000d2"
 	stockSK    = model.StockPrefix + stock
+	trip       = "01936b2e-7f1a-7c3d-8e4f-0000000000f7"
+	newTrip    = "01936b2e-7f1a-7c3d-8e4f-0000000000f8"
+	tripSK     = model.TripPrefix + trip
 )
+
+const tripResource = "/holidays/{holidayId}/trips/{id}"
+
+// validTrip is a planned trip covering two sections, not in SHOP_SECTIONS
+// order.
+const validTrip = `{"name":"Corner dairy","at":"2026-12-23T09:00","sections":["dairy","bakery"],"status":"planned","version":0}`
+
+// tripBody returns validTrip with one field replaced by a JSON value, or
+// removed when value is empty.
+func tripBody(field, value string) string {
+	var m map[string]any
+	_ = json.Unmarshal([]byte(validTrip), &m)
+	if value == "" {
+		delete(m, field)
+	} else {
+		var v any
+		_ = json.Unmarshal([]byte(value), &v)
+		m[field] = v
+	}
+	b, _ := json.Marshal(m)
+	return string(b)
+}
+
+func putTrip(id, body string) request {
+	return request{method: "PUT", resource: tripResource, body: body, sub: me, params: mealParams(hol, id)}
+}
 
 const validHoliday = `{"name":"Summer","timeZone":"Pacific/Auckland","startDate":"2026-12-20","endDate":"2027-01-05","version":0}`
 
@@ -163,14 +193,15 @@ func decode[T any](t *testing.T, body string) T {
 }
 
 // seeded returns a store with `hol` (members me and friend, one attendee, one
-// meal at version 3, one added stock change at version 2),
-// `hol2` (me only) and `hol3` (stranger only).
+// meal at version 3, one added stock change at version 2, one trip at
+// version 2), `hol2` (me only) and `hol3` (stranger only).
 func seeded() *fakeStore {
 	f := newFakeStore()
 	f.addHoliday(hol, "Summer", "2026-12-20", "2027-01-05", me, friend)
 	f.addAttendee(hol, att, "Sam", 2)
 	f.addMeal(hol, meal, 3)
 	f.addStockChange(hol, stock, model.StockChangeAdd, 2)
+	f.addTrip(hol, trip, 2)
 	f.addHoliday(hol2, "Autumn", "2026-04-01", "2026-04-05", me)
 	f.addHoliday(hol3, "Winter", "2026-07-01", "2026-07-05", stranger)
 	return f
@@ -250,7 +281,7 @@ func TestSuccessPaths(t *testing.T) {
 			req:        request{method: "GET", resource: "/holidays/{holidayId}", params: holidayParams(hol), sub: me},
 			wantStatus: 200,
 			check: func(t *testing.T, _ *fakeStore, body string) {
-				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[]`, `"stockChanges":[{"id":"` + stock + `","kind":"add"`, `"note":"Brought from home"`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
+				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[{"id":"` + trip + `","name":"Big shop","at":"2026-12-21T10:00","sections":["produce","bakery","meat-fish","dairy","frozen","pantry","drinks","household","other"],"status":"planned","version":2`, `"stockChanges":[{"id":"` + stock + `","kind":"add"`, `"note":"Brought from home"`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("body %s lacks %s", body, want)
 					}
@@ -537,6 +568,70 @@ func TestSuccessPaths(t *testing.T) {
 			req:        request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, newStock)},
 			wantStatus: 204,
 		},
+		{
+			name:       "create a trip, keeping its sections in order",
+			req:        putTrip(newTrip, validTrip),
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				s := decode[model.ShoppingTrip](t, body)
+				want := model.ShoppingTrip{ID: newTrip, Name: "Corner dairy", At: "2026-12-23T09:00",
+					Sections: []model.ShopSection{model.ShopSectionDairy, model.ShopSectionBakery}, Status: model.TripPlanned,
+					Versioned: model.Versioned{Version: 1, UpdatedAt: fakeNow, UpdatedBy: me}}
+				if !reflect.DeepEqual(s, want) {
+					t.Errorf("trip = %+v, want %+v", s, want)
+				}
+				if strings.Contains(body, "PK") {
+					t.Errorf("body %s has storage keys", body)
+				}
+				stored, ok := f.trip(hol, newTrip)
+				if !ok || stored.Type != model.TypeTrip || stored.Version != 1 ||
+					!reflect.DeepEqual(stored.Sections, want.Sections) || stored.Status != model.TripPlanned {
+					t.Errorf("stored = %+v (%v)", stored, ok)
+				}
+			},
+		},
+		{
+			name: "update a trip",
+			req: request{method: "PUT", resource: tripResource, sub: friend, params: mealParams(hol, trip),
+				body: `{"name":"Big shop 2","at":"2026-12-22T11:30","sections":["frozen"],"status":"planned","version":2}`},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				s := decode[model.ShoppingTrip](t, body)
+				if s.Name != "Big shop 2" || s.At != "2026-12-22T11:30" || s.Version != 3 || s.UpdatedBy != friend ||
+					!reflect.DeepEqual(s.Sections, []model.ShopSection{model.ShopSectionFrozen}) {
+					t.Errorf("trip = %+v", s)
+				}
+				if stored, _ := f.trip(hol, trip); stored.Version != 3 || stored.Name != "Big shop 2" || len(stored.Sections) != 1 {
+					t.Errorf("stored = %+v", stored)
+				}
+			},
+		},
+		{
+			name: "delete a trip",
+			req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
+				params: map[string]string{"holidayId": hol, "kind": "trips", "id": trip}},
+			wantStatus: 204,
+			check: func(t *testing.T, f *fakeStore, _ string) {
+				if f.has(holPK, tripSK) || !f.has(holPK, stockSK) || !f.has(holPK, mealSK) {
+					t.Errorf("wrong item deleted")
+				}
+			},
+		},
+		{
+			name:       "delete a trip by its own resource",
+			req:        request{method: "DELETE", resource: tripResource, sub: me, params: mealParams(hol, trip)},
+			wantStatus: 204,
+			check: func(t *testing.T, f *fakeStore, _ string) {
+				if f.has(holPK, tripSK) || !f.has(holPK, stockSK) || !f.has(holPK, mealSK) {
+					t.Errorf("wrong item deleted")
+				}
+			},
+		},
+		{
+			name:       "delete a missing trip",
+			req:        request{method: "DELETE", resource: tripResource, sub: me, params: mealParams(hol, newTrip)},
+			wantStatus: 204,
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -578,6 +673,10 @@ func memberRoutes(holidayID string) map[string]request {
 		"delete stock change": {method: "DELETE", resource: stockResource, params: mealParams(holidayID, stock)},
 		"delete stock change by kind": {method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}",
 			params: map[string]string{"holidayId": holidayID, "kind": "stock-changes", "id": stock}},
+		"put trip":    {method: "PUT", resource: tripResource, body: validTrip, params: mealParams(holidayID, newTrip)},
+		"delete trip": {method: "DELETE", resource: tripResource, params: mealParams(holidayID, trip)},
+		"delete trip by kind": {method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}",
+			params: map[string]string{"holidayId": holidayID, "kind": "trips", "id": trip}},
 	}
 }
 
@@ -700,6 +799,23 @@ func TestConflicts(t *testing.T) {
 			wantCurrent: "null",
 		},
 		{
+			name:     "create an existing trip",
+			req:      putTrip(trip, validTrip),
+			wantCode: "already-exists",
+		},
+		{
+			name:        "update a trip at a stale version",
+			req:         putTrip(trip, tripBody("version", "1")),
+			wantCode:    "version-conflict",
+			wantCurrent: `"name":"Big shop"`,
+		},
+		{
+			name:        "update a deleted trip",
+			req:         putTrip(newTrip, tripBody("version", "1")),
+			wantCode:    "version-conflict",
+			wantCurrent: "null",
+		},
+		{
 			name: "remove the last member (yourself)",
 			req: request{method: "DELETE", resource: "/holidays/{holidayId}/members/{userSub}", sub: me,
 				params: map[string]string{"holidayId": hol2, "userSub": me}},
@@ -790,7 +906,7 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: negative version", req: putAttendee(newAtt, `{"name":"A","version":-2}`)},
 		{name: "attendee: not JSON", req: putAttendee(newAtt, `[]`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
-			params: map[string]string{"holidayId": hol, "kind": "trips", "id": att}}},
+			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "members", "id": att}}},
 		{name: "delete: bad id", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
@@ -826,6 +942,24 @@ func TestValidation(t *testing.T) {
 		{name: "stock change: long note", req: putStock(newStock, stockBody("note", `"`+strings.Repeat("x", 10001)+`"`))},
 		{name: "stock change: negative version", req: putStock(newStock, stockBody("version", `-1`))},
 		{name: "delete stock change: bad id", req: request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, badID)}},
+		{name: "trip: bad id", req: putTrip(badID, validTrip)},
+		{name: "trip: bad holiday id", req: request{method: "PUT", resource: tripResource, body: validTrip, sub: me, params: mealParams(badID, newTrip)}},
+		{name: "trip: not JSON", req: putTrip(newTrip, `{"name":`)},
+		{name: "trip: done", req: putTrip(newTrip, tripBody("status", `"done"`))},
+		{name: "trip: unknown status", req: putTrip(newTrip, tripBody("status", `"cancelled"`))},
+		{name: "trip: no status", req: putTrip(newTrip, tripBody("status", ""))},
+		{name: "trip: no name", req: putTrip(newTrip, tripBody("name", ""))},
+		{name: "trip: long name", req: putTrip(newTrip, tripBody("name", `"`+strings.Repeat("x", 101)+`"`))},
+		{name: "trip: date without time", req: putTrip(newTrip, tripBody("at", `"2026-12-23"`))},
+		{name: "trip: impossible time", req: putTrip(newTrip, tripBody("at", `"2026-02-30T10:00"`))},
+		{name: "trip: no sections", req: putTrip(newTrip, tripBody("sections", `[]`))},
+		{name: "trip: sections missing", req: putTrip(newTrip, tripBody("sections", ""))},
+		{name: "trip: unknown section", req: putTrip(newTrip, tripBody("sections", `["dairy","deli"]`))},
+		{name: "trip: repeated section", req: putTrip(newTrip, tripBody("sections", `["dairy","bakery","dairy"]`))},
+		{name: "trip: negative version", req: putTrip(newTrip, tripBody("version", `-1`))},
+		{name: "delete trip: bad id", req: request{method: "DELETE", resource: tripResource, sub: me, params: mealParams(hol, badID)}},
+		{name: "delete: purchases kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
+			params: map[string]string{"holidayId": hol, "kind": "purchases", "id": trip}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -868,9 +1002,28 @@ func TestStockChangeValidationMessages(t *testing.T) {
 		t.Errorf("purchase: message = %q", msg)
 	}
 	res = run(t, seeded(), request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
-		params: map[string]string{"holidayId": hol, "kind": "trips", "id": stock}})
+		params: map[string]string{"holidayId": hol, "kind": "purchases", "id": stock}})
 	if msg := errorMessage(t, res.body); !strings.Contains(msg, "stock-changes") {
 		t.Errorf("unsupported delete kind: message = %q, want it to name stock-changes", msg)
+	}
+}
+
+func TestTripValidationMessages(t *testing.T) {
+	f := seeded()
+	res := run(t, f, putTrip(newTrip, tripBody("status", `"done"`)))
+	if res.status != 400 || res.errCode != "validation" {
+		t.Fatalf("done: got %d %s, want 400 validation", res.status, res.errCode)
+	}
+	if msg := errorMessage(t, res.body); msg != "status must be planned" {
+		t.Errorf("done: message = %q", msg)
+	}
+	if _, ok := f.trip(hol, newTrip); ok {
+		t.Errorf("a done trip was stored")
+	}
+	res = run(t, seeded(), request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
+		params: map[string]string{"holidayId": hol, "kind": "purchases", "id": trip}})
+	if msg := errorMessage(t, res.body); msg != "kind must be attendees, meals, trips or stock-changes" {
+		t.Errorf("unsupported delete kind: message = %q, want it to name trips", msg)
 	}
 }
 

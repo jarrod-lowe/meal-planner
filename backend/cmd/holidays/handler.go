@@ -28,10 +28,11 @@ var (
 )
 
 // Kinds accepted by DELETE /holidays/{holidayId}/{kind}/{id}, and the sort-key
-// prefix of each. A later phase adds trips.
+// prefix of each.
 var kindPrefixes = map[string]string{
 	"attendees":     model.AttendeePrefix,
 	"meals":         model.MealPrefix,
+	"trips":         model.TripPrefix,
 	"stock-changes": model.StockPrefix,
 }
 
@@ -39,6 +40,7 @@ var kindPrefixes = map[string]string{
 var staticDeleteKinds = map[string]string{
 	"/holidays/{holidayId}/attendees/{id}":     "attendees",
 	"/holidays/{holidayId}/meals/{id}":         "meals",
+	"/holidays/{holidayId}/trips/{id}":         "trips",
 	"/holidays/{holidayId}/stock-changes/{id}": "stock-changes",
 }
 
@@ -76,6 +78,8 @@ func (h *handler) routes() map[string]route {
 		"DELETE /holidays/{holidayId}/meals/{id}":         h.deleteItem,
 		"PUT /holidays/{holidayId}/stock-changes/{id}":    h.putStockChange,
 		"DELETE /holidays/{holidayId}/stock-changes/{id}": h.deleteItem,
+		"PUT /holidays/{holidayId}/trips/{id}":            h.putTrip,
+		"DELETE /holidays/{holidayId}/trips/{id}":         h.deleteItem,
 		"DELETE /holidays/{holidayId}/{kind}/{id}":        h.deleteItem,
 	}
 }
@@ -359,7 +363,7 @@ func (h *handler) deleteItem(ctx context.Context, c call) (httpx.Response, error
 	}
 	prefix, ok := kindPrefixes[kind]
 	if !ok {
-		return httpx.Response{}, &validate.Error{Message: "kind must be attendees, meals or stock-changes"}
+		return httpx.Response{}, &validate.Error{Message: "kind must be attendees, meals, trips or stock-changes"}
 	}
 	if err := first(validate.ID("holidayId", holidayID), validate.ID("id", id)); err != nil {
 		return httpx.Response{}, err
@@ -409,4 +413,27 @@ func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, e
 		return httpx.Response{}, err
 	}
 	return ok(change)
+}
+
+// putTrip serves PUT /holidays/{holidayId}/trips/{id}. Sections are stored in
+// the order sent, and only planned trips are accepted for now (DESIGN §5.2).
+func (h *handler) putTrip(ctx context.Context, c call) (httpx.Response, error) {
+	holidayID, id := c.param("holidayId"), c.param("id")
+	var in model.TripInput
+	if err := first(validate.ID("holidayId", holidayID), validate.ID("id", id), decodeBody(c, &in)); err != nil {
+		return httpx.Response{}, err
+	}
+	if err := validate.TripInput(in); err != nil {
+		return httpx.Response{}, err
+	}
+	if err := h.requireMember(ctx, holidayID, c.caller.Sub); err != nil {
+		return httpx.Response{}, err
+	}
+	trip := &model.ShoppingTrip{ID: id, Name: in.Name, At: in.At, Sections: slices.Clone(in.Sections), Status: in.Status,
+		Versioned: model.Versioned{Version: in.Version}}
+	trip.SetKeys(holidayID)
+	if err := h.store.Put(ctx, trip, c.caller.Sub); err != nil {
+		return httpx.Response{}, err
+	}
+	return ok(trip)
 }

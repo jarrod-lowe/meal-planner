@@ -14,6 +14,7 @@ const (
 	TypeIngredient  = "ingredient"
 	TypeMeal        = "meal"
 	TypeStockChange = "stockChange"
+	TypeTrip        = "trip"
 )
 
 // Sort keys and key prefixes (DESIGN §4).
@@ -28,6 +29,7 @@ const (
 	IngredientPrefix = "INGREDIENT#"
 	MealPrefix       = "MEAL#"
 	StockPrefix      = "STOCK#"
+	TripPrefix       = "TRIP#"
 )
 
 // HolidayPK is the partition key of a holiday's items.
@@ -164,15 +166,14 @@ func (m Meal) MarshalJSON() ([]byte, error) {
 }
 
 // HolidayFacts is a whole holiday as GET /holidays/{holidayId} returns it:
-// the engine's HolidayFacts (DESIGN §3) plus the members. Trips are opaque
-// until the phase that adds them.
+// the engine's HolidayFacts (DESIGN §3) plus the members.
 type HolidayFacts struct {
-	Holiday      Holiday           `json:"holiday"`
-	Attendees    []Attendee        `json:"attendees"`
-	Meals        []Meal            `json:"meals"`
-	Trips        []json.RawMessage `json:"trips"`
-	StockChanges []StockChange     `json:"stockChanges"`
-	Members      []Member          `json:"members"`
+	Holiday      Holiday        `json:"holiday"`
+	Attendees    []Attendee     `json:"attendees"`
+	Meals        []Meal         `json:"meals"`
+	Trips        []ShoppingTrip `json:"trips"`
+	StockChanges []StockChange  `json:"stockChanges"`
+	Members      []Member       `json:"members"`
 }
 
 // MarshalJSON writes nil slices as empty arrays, never null.
@@ -381,4 +382,49 @@ type StockChangeInput struct {
 	Quantity     float64         `json:"quantity"`
 	Note         string          `json:"note"`
 	Version      int             `json:"version"`
+}
+
+// TripStatus says whether a shopping trip has happened (DESIGN §2.2). Only
+// planned is accepted until trips can be finished.
+type TripStatus string
+
+// Trip statuses.
+const (
+	TripPlanned TripStatus = "planned"
+	TripDone    TripStatus = "done"
+)
+
+// ShoppingTrip is a planned or finished shopping trip, covering the shop
+// sections listed, in the order they were sent (DESIGN §2.2).
+type ShoppingTrip struct {
+	StorageKeys
+	ID       string        `json:"id" dynamodbav:"id"`
+	Name     string        `json:"name" dynamodbav:"name"`
+	At       string        `json:"at" dynamodbav:"at"` // LocalDateTime, YYYY-MM-DDTHH:mm
+	Sections []ShopSection `json:"sections" dynamodbav:"sections"`
+	Status   TripStatus    `json:"status" dynamodbav:"status"`
+	Versioned
+}
+
+// SetKeys sets the trip's storage keys from its ID.
+func (s *ShoppingTrip) SetKeys(holidayID string) {
+	s.StorageKeys = StorageKeys{PK: HolidayPK(holidayID), SK: TripPrefix + s.ID, Type: TypeTrip}
+}
+
+// MarshalJSON writes nil sections as an empty array, never null.
+func (s ShoppingTrip) MarshalJSON() ([]byte, error) {
+	type plain ShoppingTrip
+	p := plain(s)
+	p.Sections = nonNil(p.Sections)
+	return json.Marshal(p)
+}
+
+// TripInput is the body of PUT /holidays/{holidayId}/trips/{id}. Version 0
+// creates.
+type TripInput struct {
+	Name     string        `json:"name"`
+	At       string        `json:"at"`
+	Sections []ShopSection `json:"sections"`
+	Status   TripStatus    `json:"status"`
+	Version  int           `json:"version"`
 }

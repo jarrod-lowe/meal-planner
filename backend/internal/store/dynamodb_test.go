@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -769,5 +770,46 @@ func TestLoadHolidayStockChanges(t *testing.T) {
 	}
 	if strings.Count(string(b), `"note"`) != 1 {
 		t.Errorf("JSON = %s, want one note", b)
+	}
+}
+
+func TestLoadHolidayTrips(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	h := mustCreateHoliday(t, s, "creator")
+	big := &model.ShoppingTrip{ID: newID(), Name: "Big shop", At: "2026-12-21T10:00",
+		Sections: slices.Clone(model.ShopSections), Status: model.TripPlanned}
+	big.SetKeys(h.ID)
+	corner := &model.ShoppingTrip{ID: newID(), Name: "Corner dairy", At: "2026-12-24T09:00",
+		Sections: []model.ShopSection{model.ShopSectionDairy, model.ShopSectionBakery}, Status: model.TripPlanned}
+	corner.SetKeys(h.ID)
+	mustPut(t, s, big, "creator")
+	mustPut(t, s, corner, "creator")
+	mustPut(t, s, newStockChange(h.ID, model.StockChangeAdd, 1, 0), "creator")
+
+	facts, err := s.LoadHoliday(ctx, h.ID)
+	if err != nil {
+		t.Fatalf("LoadHoliday() error = %v", err)
+	}
+	if len(facts.Trips) != 2 || len(facts.StockChanges) != 1 {
+		t.Fatalf("trips = %+v, stock changes = %+v", facts.Trips, facts.StockChanges)
+	}
+	byID := map[string]model.ShoppingTrip{}
+	for _, trip := range facts.Trips {
+		byID[trip.ID] = trip
+	}
+	for _, want := range []*model.ShoppingTrip{big, corner} {
+		got := byID[want.ID]
+		if got.Name != want.Name || got.At != want.At || got.Status != model.TripPlanned || got.Version != 1 ||
+			got.UpdatedBy != "creator" || !slices.Equal(got.Sections, want.Sections) {
+			t.Errorf("trip = %+v, want %+v", got, *want)
+		}
+	}
+	b, err := json.Marshal(facts)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(b), `"sections":["dairy","bakery"],"status":"planned"`) {
+		t.Errorf("JSON = %s", b)
 	}
 }
