@@ -117,6 +117,6 @@ This PR is stacked on PR 4.2 (#14). It's rebased onto `main` once #14 merges.
       Pixel 7.
 - [x] **9. Seed.** `make seed-test` adds a 4-day breakfast series, with one
       attendee away on one day.
-- [ ] **10. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **10. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list.
-- [ ] **11. PR and review.** Open the PR; Codex loop.
+- [x] **11. PR and review.** Open the PR; Codex loop.
