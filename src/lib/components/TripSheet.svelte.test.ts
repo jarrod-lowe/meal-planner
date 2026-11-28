@@ -127,6 +127,15 @@ describe('TripSheet', () => {
     expect(ticked()).toEqual([...SHOP_SECTIONS]);
   });
 
+  it('names All and None starting with what they show (WCAG 2.5.3, Label in Name)', async () => {
+    await setup({ mode: 'new' });
+
+    for (const name of [t('trips.sheet.allLabel'), t('trips.sheet.noneLabel')]) {
+      const button = screen.getByRole('button', { name });
+      expect(name.startsWith(button.textContent.trim())).toBe(true);
+    }
+  });
+
   it('doesn’t save without a name', async () => {
     const { user, writes } = await setup({ mode: 'new' });
 

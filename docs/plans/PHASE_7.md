@@ -298,7 +298,7 @@ merge.
       with nothing to buy leave no timeline entry, and that only ingredients
       with another event get trip events.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **19. E2E.** With the mocked API, at a Pixel 7 viewport:
+- [x] **19. E2E.** With the mocked API, at a Pixel 7 viewport:
   - with 1 can of Beans in stock and dinners needing 3 and 2 cans, Overview
     shows a shortfall card; **Add a trip before this** opens the sheet
     prefilled 2 hours before the first dinner; saving it removes the card and
