@@ -95,11 +95,17 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   await expect(page.getByLabel(en.meal.name)).toHaveValue('1–5 Jan Lunch');
   await expect(grid(page).getByRole('row')).toHaveCount(6);
   await expect(page.getByRole('table', { name: en.meal.preview.days })).toBeVisible();
-  // On phones the grid scrolls sideways inside itself, not the page.
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
+  // On phones the grid scrolls sideways inside itself, not the page: also on a
+  // narrow phone, where it's far wider than the screen whatever the fonts.
+  const viewport = page.viewportSize();
+  for (const size of [viewport, { width: 320, height: 640 }]) {
+    if (size) await page.setViewportSize(size);
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow, `page overflow at ${String(size?.width)}px`).toBeLessThanOrEqual(0);
+  }
+  if (viewport) await page.setViewportSize(viewport);
   await expectNoAxeViolations(page);
 
   await save(page, api, '1–5 Jan Lunch');

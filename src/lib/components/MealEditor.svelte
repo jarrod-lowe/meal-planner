@@ -22,6 +22,7 @@
   import { engineCatalogue, engineFacts } from '#lib/stores/plan.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
+    afterSave,
     hasErrors,
     mealErrors,
     mealFields,
@@ -339,6 +340,7 @@
         expectedVersion: base.version
       });
       if (result.outcome === 'saved') {
+        draft.removedDays = afterSave(draft, fields).removedDays;
         base = { version: existing?.version, fields: sent };
         saved = true;
         drafts.clear(draftKey);
@@ -869,13 +871,14 @@
   }
 
   fieldset {
+    /* Not its content's min-content width: wide grids scroll inside it. */
+    min-inline-size: 0;
     margin: 0;
     padding: 0;
     border: 0;
   }
 
   .draft {
-    min-inline-size: 0;
     gap: var(--space-6);
   }
 
