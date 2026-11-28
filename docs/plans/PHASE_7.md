@@ -228,7 +228,7 @@ merge.
   - Tests first: a trip the day after `endDate` warns and still counts; one
     inside the dates doesn't; a past planned trip gives no
     `trip-not-finished` (pins phase 8); output order is deterministic.
-- [ ] **7. Deploy to test.** The agent runs `make deploy-test`; then the trip
+- [x] **7. Deploy to test.** The agent runs `make deploy-test`; then the trip
       routes return `401` without a token.
 - [ ] **8. PR and review.** Open the PR; Codex loop.
 
