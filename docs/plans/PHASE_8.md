@@ -243,7 +243,7 @@ decision says so; the plan changes if the human answers differently.
     missing ingredient warns with its `stockChangeId`; a purchase of a deleted
     trip doesn't warn; output order is deterministic. Phase 7's
     "no `trip-not-finished`" test is replaced.
-- [ ] **7. Deploy to test.** The agent runs `make deploy-test`; then the
+- [x] **7. Deploy to test.** The agent runs `make deploy-test`; then the
       stock-change and trip routes still return `401` without a token.
 - [ ] **8. PR and review.** Open the PR; Codex loop.
 
