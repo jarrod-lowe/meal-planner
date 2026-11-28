@@ -453,3 +453,85 @@ func TestHolidayFactsJSONWithStockChanges(t *testing.T) {
 		t.Errorf("round trip = %+v (%v)", got, err)
 	}
 }
+
+func TestTripStatuses(t *testing.T) {
+	if TripPlanned != "planned" || TripDone != "done" {
+		t.Errorf("trip statuses = %q, %q", TripPlanned, TripDone)
+	}
+}
+
+func TestShoppingTripJSON(t *testing.T) {
+	trip := ShoppingTrip{ID: "t1", Name: "Corner dairy", At: "2027-01-02T09:00",
+		Sections: []ShopSection{ShopSectionDairy, ShopSectionBakery}, Status: TripPlanned, Versioned: versioned}
+	trip.SetKeys("h1")
+	if trip.PK != "HOLIDAY#h1" || trip.SK != "TRIP#t1" || trip.Type != "trip" {
+		t.Errorf("trip keys = %+v", trip.StorageKeys)
+	}
+	got := jsonRoundTrip(t, trip,
+		`{"id":"t1","name":"Corner dairy","at":"2027-01-02T09:00","sections":["dairy","bakery"],"status":"planned","version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	trip.StorageKeys = StorageKeys{}
+	if !reflect.DeepEqual(got, trip) {
+		t.Errorf("round trip = %+v, want %+v", got, trip)
+	}
+
+	// Nil sections are written as an empty array, never null.
+	bare := ShoppingTrip{ID: "t2", Name: "Big shop", At: "2027-01-01T10:00", Status: TripDone}
+	b, err := json.Marshal(bare)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(b), `"sections":[]`) || !strings.Contains(string(b), `"status":"done"`) {
+		t.Errorf("JSON = %s", b)
+	}
+}
+
+func TestShoppingTripDynamoDBRoundTrip(t *testing.T) {
+	trip := ShoppingTrip{ID: "t1", Name: "Big shop", At: "2027-01-01T10:00",
+		Sections: []ShopSection{ShopSectionFrozen, ShopSectionProduce, ShopSectionOther}, Status: TripPlanned, Versioned: versioned}
+	trip.SetKeys("h1")
+	av, err := attributevalue.MarshalMap(trip)
+	if err != nil {
+		t.Fatalf("MarshalMap() error = %v", err)
+	}
+	for _, attr := range []string{"PK", "SK", "type", "id", "name", "at", "sections", "status", "version", "updatedAt", "updatedBy"} {
+		if _, ok := av[attr]; !ok {
+			t.Errorf("no %s attribute in %v", attr, av)
+		}
+	}
+	var back ShoppingTrip
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatalf("UnmarshalMap() error = %v", err)
+	}
+	if !reflect.DeepEqual(back, trip) {
+		t.Errorf("DynamoDB round trip = %+v, want %+v", back, trip)
+	}
+}
+
+func TestTripInputJSON(t *testing.T) {
+	var in TripInput
+	if err := json.Unmarshal([]byte(`{"name":"Corner dairy","at":"2027-01-02T09:00","sections":["dairy","bakery"],"status":"planned","version":2}`), &in); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	want := TripInput{Name: "Corner dairy", At: "2027-01-02T09:00", Sections: []ShopSection{ShopSectionDairy, ShopSectionBakery},
+		Status: TripPlanned, Version: 2}
+	if !reflect.DeepEqual(in, want) {
+		t.Errorf("TripInput = %+v, want %+v", in, want)
+	}
+}
+
+func TestHolidayFactsJSONWithTrips(t *testing.T) {
+	f := HolidayFacts{Holiday: Holiday{ID: "h1"},
+		Trips: []ShoppingTrip{{ID: "t1", Name: "Big shop", At: "2027-01-01T10:00", Sections: []ShopSection{ShopSectionPantry}, Status: TripPlanned}}}
+	b, err := json.Marshal(f)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(b), `"trips":[{"id":"t1","name":"Big shop","at":"2027-01-01T10:00","sections":["pantry"],"status":"planned","version":0`) {
+		t.Errorf("JSON = %s", b)
+	}
+	var got HolidayFacts
+	if err := json.Unmarshal(b, &got); err != nil || len(got.Trips) != 1 || got.Trips[0].Name != "Big shop" ||
+		!reflect.DeepEqual(got.Trips[0].Sections, []ShopSection{ShopSectionPantry}) {
+		t.Errorf("round trip = %+v (%v)", got, err)
+	}
+}

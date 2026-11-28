@@ -6,13 +6,14 @@
 //   const recipe = b.recipe('Bolognese', 4, [[mince, 500]]);
 //   const meal = b.meal({ slot: 'dinner', at: '2027-01-01T18:30', recipe, eaters: [ann, bob] });
 //   b.add(mince, 500, '2027-01-01T09:00', { note: 'Brought from home' });
+//   b.trip('Corner dairy', '2027-01-02T09:00', ['bakery', 'dairy']);
 //   const { facts, catalogue } = b.build();
 //
 // Ids are deterministic and sort in the order they were minted. Use `b.id()`
 // for a reference to something that doesn't exist (a deleted attendee,
 // recipe or ingredient).
 import type { MealSlot } from '#lib/model/slots.js';
-import type { ShopSection } from '#lib/model/sections.js';
+import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 import type {
   Attendee,
   Catalogue,
@@ -22,6 +23,7 @@ import type {
   ManualStockChange,
   Meal,
   Recipe,
+  ShoppingTrip,
   StockChange
 } from '../types.js';
 
@@ -62,6 +64,7 @@ export function factsBuilder(options: HolidayOptions = {}) {
   const meals: Meal[] = [];
   const recipes: Recipe[] = [];
   const ingredients: Ingredient[] = [];
+  const trips: ShoppingTrip[] = [];
   const stockChanges: StockChange[] = [];
   const change = (
     kind: ManualStockChange['kind'],
@@ -168,19 +171,43 @@ export function factsBuilder(options: HolidayOptions = {}) {
       return change('remove', ingredientId, quantity, at, overrides);
     },
 
+    /** Adds a trip, planned and covering every section unless told; returns it (mutable, for tweaks). */
+    trip(
+      name: string,
+      at: LocalDateTime,
+      sections: ShopSection[] = [...SHOP_SECTIONS],
+      overrides: Partial<ShoppingTrip> = {}
+    ): ShoppingTrip {
+      const trip: ShoppingTrip = {
+        id: id(),
+        name,
+        at,
+        sections: [...sections],
+        status: 'planned',
+        ...meta,
+        ...overrides
+      };
+      trips.push(trip);
+      return trip;
+    },
+
     build(): {
       facts: HolidayFacts;
       catalogue: Catalogue;
-      ids: Record<'attendees' | 'meals' | 'recipes' | 'ingredients', Record<string, string>>;
+      ids: Record<
+        'attendees' | 'meals' | 'recipes' | 'ingredients' | 'trips',
+        Record<string, string>
+      >;
     } {
       return {
-        facts: { holiday, attendees, meals, trips: [], stockChanges },
+        facts: { holiday, attendees, meals, trips, stockChanges },
         catalogue: { recipes, ingredients },
         ids: {
           attendees: named(attendees),
           meals: named(meals),
           recipes: named(recipes),
-          ingredients: named(ingredients)
+          ingredients: named(ingredients),
+          trips: named(trips)
         }
       };
     }

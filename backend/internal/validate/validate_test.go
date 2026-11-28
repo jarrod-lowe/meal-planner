@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -456,5 +457,82 @@ func TestStockChangeInputMessages(t *testing.T) {
 	in := model.StockChangeInput{Kind: "purchase", At: "2027-01-01T09:00", IngredientID: "01936b2e-7f1a-7c3d-8e4f-00000000d001", Quantity: 1}
 	if err := StockChangeInput(in); err == nil || err.Error() != "kind must be add or remove" {
 		t.Errorf("error = %v, want \"kind must be add or remove\"", err)
+	}
+}
+
+func TestTripInput(t *testing.T) {
+	good := func() model.TripInput {
+		return model.TripInput{Name: "Big shop", At: "2027-01-01T10:00",
+			Sections: []model.ShopSection{model.ShopSectionBakery, model.ShopSectionDairy}, Status: model.TripPlanned}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(*model.TripInput)
+		wantErr bool
+	}{
+		{name: "planned", mutate: func(*model.TripInput) {}},
+		{name: "done", mutate: func(in *model.TripInput) { in.Status = model.TripDone }, wantErr: true},
+		{name: "unknown status", mutate: func(in *model.TripInput) { in.Status = "cancelled" }, wantErr: true},
+		{name: "empty status", mutate: func(in *model.TripInput) { in.Status = "" }, wantErr: true},
+		{name: "empty name", mutate: func(in *model.TripInput) { in.Name = "" }, wantErr: true},
+		{name: "blank name", mutate: func(in *model.TripInput) { in.Name = "  " }, wantErr: true},
+		{name: "1-character name", mutate: func(in *model.TripInput) { in.Name = "B" }},
+		{name: "100-character name", mutate: func(in *model.TripInput) { in.Name = strings.Repeat("é", 100) }},
+		{name: "101-character name", mutate: func(in *model.TripInput) { in.Name = strings.Repeat("a", 101) }, wantErr: true},
+		{name: "invalid UTF-8 name", mutate: func(in *model.TripInput) { in.Name = "a\xffb" }, wantErr: true},
+		{name: "date without time", mutate: func(in *model.TripInput) { in.At = "2027-01-01" }, wantErr: true},
+		{name: "empty at", mutate: func(in *model.TripInput) { in.At = "" }, wantErr: true},
+		{name: "impossible date", mutate: func(in *model.TripInput) { in.At = "2026-02-30T10:00" }, wantErr: true},
+		{name: "hour 24", mutate: func(in *model.TripInput) { in.At = "2027-01-01T24:00" }, wantErr: true},
+		{name: "no sections", mutate: func(in *model.TripInput) { in.Sections = []model.ShopSection{} }, wantErr: true},
+		{name: "nil sections", mutate: func(in *model.TripInput) { in.Sections = nil }, wantErr: true},
+		{name: "one section", mutate: func(in *model.TripInput) { in.Sections = []model.ShopSection{model.ShopSectionFrozen} }},
+		{name: "all nine sections", mutate: func(in *model.TripInput) { in.Sections = slices.Clone(model.ShopSections) }},
+		{name: "all nine, reversed", mutate: func(in *model.TripInput) {
+			in.Sections = slices.Clone(model.ShopSections)
+			slices.Reverse(in.Sections)
+		}},
+		{name: "unknown section", mutate: func(in *model.TripInput) {
+			in.Sections = []model.ShopSection{model.ShopSectionDairy, "deli"}
+		}, wantErr: true},
+		{name: "repeated section", mutate: func(in *model.TripInput) {
+			in.Sections = []model.ShopSection{model.ShopSectionDairy, model.ShopSectionBakery, model.ShopSectionDairy}
+		}, wantErr: true},
+		{name: "ten sections", mutate: func(in *model.TripInput) {
+			in.Sections = append(slices.Clone(model.ShopSections), model.ShopSectionOther)
+		}, wantErr: true},
+		{name: "at a version", mutate: func(in *model.TripInput) { in.Version = 4 }},
+		{name: "negative version", mutate: func(in *model.TripInput) { in.Version = -1 }, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := good()
+			tt.mutate(&in)
+			check(t, TripInput(in), tt.wantErr)
+		})
+	}
+}
+
+func TestTripInputMessages(t *testing.T) {
+	good := model.TripInput{Name: "Big shop", At: "2027-01-01T10:00", Sections: []model.ShopSection{model.ShopSectionDairy}, Status: model.TripPlanned}
+	in := good
+	in.Status = model.TripDone
+	if err := TripInput(in); err == nil || err.Error() != "status must be planned" {
+		t.Errorf("done: error = %v, want \"status must be planned\"", err)
+	}
+	in = good
+	in.Sections = []model.ShopSection{model.ShopSectionDairy, "deli"}
+	if err := TripInput(in); err == nil || !strings.Contains(err.Error(), "sections[1]") {
+		t.Errorf("unknown section: error = %v, want it to name sections[1]", err)
+	}
+	in = good
+	in.Sections = []model.ShopSection{model.ShopSectionDairy, model.ShopSectionDairy}
+	if err := TripInput(in); err == nil || !strings.Contains(err.Error(), "sections[1]") || !strings.Contains(err.Error(), "repeats") {
+		t.Errorf("repeated section: error = %v, want it to name sections[1] as a repeat", err)
+	}
+	in = good
+	in.Sections = nil
+	if err := TripInput(in); err == nil || err.Error() != "sections must have 1 to 9 entries" {
+		t.Errorf("no sections: error = %v", err)
 	}
 }

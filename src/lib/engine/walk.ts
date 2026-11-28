@@ -11,24 +11,59 @@ export interface Overdraw {
   excess: number;
 }
 
+/** What a covering trip is to buy of the ingredient; over `EPSILON`. */
+export interface Listed {
+  tripId: string;
+  listQuantity: number;
+}
+
 export interface WalkResult {
-  /** One entry per event, in event order. */
+  /**
+   * In event order: one entry per manual change and mealtime, and one per
+   * trip that buys something.
+   */
   stock: StockEntry[];
   /** In event order. */
   shortfalls: Shortfall[];
   overdraws: Overdraw[];
+  /** In event order: only trips that buy something. */
+  listed: Listed[];
+}
+
+/**
+ * The least a covering trip at `index` must buy so that its window (the
+ * events after it, up to the next covering trip) never runs short, starting
+ * from `balance`: the window's peak net outflow less the balance, or 0 when
+ * that's at most `EPSILON`.
+ */
+function listQuantity(events: StockEvent[], index: number, balance: number): number {
+  let out = 0;
+  let peak = 0;
+  for (let i = index + 1; i < events.length; i++) {
+    const event = events[i]!;
+    if (event.type === 'trip') break;
+    if (event.type === 'mealtime') out += event.quantity;
+    else if (event.change.kind === 'add') out -= event.change.quantity;
+    else out += event.change.quantity;
+    peak = Math.max(peak, out);
+  }
+  const quantity = peak - balance;
+  return quantity > EPSILON ? quantity : 0;
 }
 
 /**
  * Walks one ingredient's events from a balance of 0. A remove or a mealtime
  * takes at most the balance, so the balance never goes negative; what moved
  * is the entry's `delta`.
+ *
+ * Every trip event is a covering trip, and is walked as planned: assumed to
+ * buy its list, whatever its time or status, until phase 8 records purchases.
  */
 export function walk(ingredientId: string, events: StockEvent[], now: LocalDateTime): WalkResult {
-  const result: WalkResult = { stock: [], shortfalls: [], overdraws: [] };
+  const result: WalkResult = { stock: [], shortfalls: [], overdraws: [], listed: [] };
   let balance = 0;
 
-  for (const event of events) {
+  events.forEach((event, index) => {
     let delta: number;
     if (event.type === 'manual') {
       const { change } = event;
@@ -45,6 +80,17 @@ export function walk(ingredientId: string, events: StockEvent[], now: LocalDateT
       result.stock.push({
         at: event.at,
         source: { type: 'manual', stockChangeId: change.id },
+        delta,
+        balance
+      });
+    } else if (event.type === 'trip') {
+      delta = listQuantity(events, index, balance);
+      if (delta === 0) return;
+      balance += delta;
+      result.listed.push({ tripId: event.trip.id, listQuantity: delta });
+      result.stock.push({
+        at: event.at,
+        source: { type: 'trip', tripId: event.trip.id, assumed: true },
         delta,
         balance
       });
@@ -72,7 +118,7 @@ export function walk(ingredientId: string, events: StockEvent[], now: LocalDateT
         balance
       });
     }
-  }
+  });
 
   return result;
 }

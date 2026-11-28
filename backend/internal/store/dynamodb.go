@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -269,7 +268,7 @@ func (s *DynamoDB) LoadHoliday(ctx context.Context, holidayID string) (model.Hol
 	facts := model.HolidayFacts{
 		Attendees:    []model.Attendee{},
 		Meals:        []model.Meal{},
-		Trips:        []json.RawMessage{},
+		Trips:        []model.ShoppingTrip{},
 		StockChanges: []model.StockChange{},
 		Members:      []model.Member{},
 	}
@@ -295,6 +294,9 @@ func (s *DynamoDB) LoadHoliday(ctx context.Context, holidayID string) (model.Hol
 		case model.TypeStockChange:
 			facts.StockChanges = append(facts.StockChanges, model.StockChange{})
 			target = &facts.StockChanges[len(facts.StockChanges)-1]
+		case model.TypeTrip:
+			facts.Trips = append(facts.Trips, model.ShoppingTrip{})
+			target = &facts.Trips[len(facts.Trips)-1]
 		default:
 			continue
 		}

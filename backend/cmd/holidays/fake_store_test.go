@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,6 +136,10 @@ func (f *fakeStore) LoadHoliday(_ context.Context, id string) (model.HolidayFact
 			var s model.StockChange
 			f.get(key, &s)
 			facts.StockChanges = append(facts.StockChanges, s)
+		case strings.HasPrefix(key.SK, model.TripPrefix):
+			var s model.ShoppingTrip
+			f.get(key, &s)
+			facts.Trips = append(facts.Trips, s)
 		}
 	}
 	if !found {
@@ -279,4 +284,18 @@ func (f *fakeStore) stockChange(holidayID, id string) (model.StockChange, map[st
 	key := model.Key{PK: model.HolidayPK(holidayID), SK: model.StockPrefix + id}
 	ok := f.get(key, &s)
 	return s, f.items[key], ok
+}
+
+func (f *fakeStore) addTrip(holidayID, id string, version int) {
+	s := model.ShoppingTrip{ID: id, Name: "Big shop", At: "2026-12-21T10:00", Sections: slices.Clone(model.ShopSections),
+		Status: model.TripPlanned, Versioned: model.Versioned{Version: version, UpdatedAt: fakeNow, UpdatedBy: "seed"}}
+	s.SetKeys(holidayID)
+	f.items[model.Key{PK: s.PK, SK: s.SK}], _ = attributevalue.MarshalMap(s)
+}
+
+// trip returns a stored trip.
+func (f *fakeStore) trip(holidayID, id string) (model.ShoppingTrip, bool) {
+	var s model.ShoppingTrip
+	ok := f.get(model.Key{PK: model.HolidayPK(holidayID), SK: model.TripPrefix + id}, &s)
+	return s, ok
 }

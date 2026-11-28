@@ -316,3 +316,34 @@ func StockChangeInput(in model.StockChangeInput) error {
 		Version(in.Version),
 	)
 }
+
+// TripInput checks the body of PUT /holidays/{holidayId}/trips/{id}. A trip
+// covers 1 to 9 shop sections, none repeated, kept in the order sent. Only
+// planned trips are accepted until trips can be finished.
+func TripInput(in model.TripInput) error {
+	if err := first(
+		Name("name", in.Name),
+		LocalDateTime("at", in.At),
+		Version(in.Version),
+	); err != nil {
+		return err
+	}
+	if in.Status != model.TripPlanned {
+		return errorf("status must be planned")
+	}
+	if len(in.Sections) == 0 || len(in.Sections) > len(model.ShopSections) {
+		return errorf("sections must have 1 to %d entries", len(model.ShopSections))
+	}
+	seen := make(map[model.ShopSection]bool, len(in.Sections))
+	for i, s := range in.Sections {
+		field := fmt.Sprintf("sections[%d]", i)
+		if err := ShopSection(field, s); err != nil {
+			return err
+		}
+		if seen[s] {
+			return errorf("%s repeats a shop section", field)
+		}
+		seen[s] = true
+	}
+	return nil
+}

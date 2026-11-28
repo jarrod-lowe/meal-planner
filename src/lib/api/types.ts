@@ -147,6 +147,30 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/holidays/{holidayId}/trips/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Create (version 0) or update a shopping trip
+     * @description Only planned trips can be written this phase: the schema and the Lambda both reject done.
+     */
+    put: operations['putTrip'];
+    post?: never;
+    /**
+     * Delete a shopping trip
+     * @description The same as the generic delete with kind trips. It needs its own method, because API Gateway routes the static trips segment here rather than to {kind}.
+     */
+    delete: operations['deleteTrip'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/holidays/{holidayId}/{kind}/{id}': {
     parameters: {
       query?: never;
@@ -396,14 +420,41 @@ export interface components {
     };
     /** @description Optional free text, such as "Brought from home". An empty note is stored as no note. */
     StockNote: string;
-    /** @description A whole holiday, with its members. Trips are typed by phase 7. */
+    /**
+     * @description A trip is planned until the shopper finishes it (DESIGN §2.3).
+     * @enum {string}
+     */
+    TripStatus: 'planned' | 'done';
+    /** @description The shop sections a trip covers, in SHOP_SECTIONS order as the UI sends them. A trip covering none would never buy anything. */
+    TripSections: components['schemas']['ShopSection'][];
+    /** @description A shopping trip, at a time, covering some shop sections */
+    ShoppingTrip: {
+      id: components['schemas']['Uuid'];
+      name: components['schemas']['Name'];
+      at: components['schemas']['LocalDateTime'];
+      sections: components['schemas']['TripSections'];
+      status: components['schemas']['TripStatus'];
+      version: components['schemas']['Version'];
+      updatedAt: components['schemas']['UpdatedAt'];
+      updatedBy: components['schemas']['UpdatedBy'];
+    };
+    TripInput: {
+      name: components['schemas']['Name'];
+      at: components['schemas']['LocalDateTime'];
+      sections: components['schemas']['TripSections'];
+      /**
+       * @description Only planned this phase (the Lambda checks too). Phase 8 adds done, when a trip is finished.
+       * @enum {string}
+       */
+      status: 'planned';
+      version: components['schemas']['InputVersion'];
+    };
+    /** @description A whole holiday, with its members */
     HolidayFacts: {
       holiday: components['schemas']['Holiday'];
       attendees: components['schemas']['Attendee'][];
       meals: components['schemas']['Meal'][];
-      trips: {
-        [key: string]: unknown;
-      }[];
+      trips: components['schemas']['ShoppingTrip'][];
       stockChanges: components['schemas']['StockChange'][];
       members: components['schemas']['Member'][];
     };
@@ -1306,6 +1357,150 @@ export interface operations {
     };
   };
   deleteStockChange: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        holidayId: components['schemas']['Uuid'];
+        id: components['schemas']['Uuid'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Deleted (also when it didn't exist) */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The request failed validation (validation) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Missing or invalid token (from API Gateway) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The caller isn't a member of the holiday (not-a-member) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The holiday doesn't exist (not-found) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Anything else (internal) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  putTrip: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        holidayId: components['schemas']['Uuid'];
+        id: components['schemas']['Uuid'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TripInput'];
+      };
+    };
+    responses: {
+      /** @description The trip as stored, with its sections in the order sent */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ShoppingTrip'];
+        };
+      };
+      /** @description The request failed validation (validation) */
+      400: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description Missing or invalid token (from API Gateway) */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description The caller isn't a member of the holiday (not-a-member) */
+      403: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The holiday doesn't exist (not-found) */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+      /** @description The stored version differs (version-conflict, with the current item), or a create found the item already exists (already-exists) */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json':
+            components['schemas']['VersionConflictError'] | components['schemas']['Error'];
+        };
+      };
+      /** @description Anything else (internal) */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Error'];
+        };
+      };
+    };
+  };
+  deleteTrip: {
     parameters: {
       query?: never;
       header?: never;
