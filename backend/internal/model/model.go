@@ -338,30 +338,38 @@ type MealInput struct {
 	Version   int        `json:"version"`
 }
 
-// StockChangeKind says what a stock change does (DESIGN §2.2). Only the
-// manual kinds are accepted until purchases arrive with trips.
+// StockChangeKind says what a stock change does (DESIGN §2.2): add and
+// remove are manual changes, and a purchase is recorded on a trip.
 type StockChangeKind string
 
 // Stock change kinds.
 const (
-	StockChangeAdd    StockChangeKind = "add"
-	StockChangeRemove StockChangeKind = "remove"
+	StockChangeAdd      StockChangeKind = "add"
+	StockChangeRemove   StockChangeKind = "remove"
+	StockChangePurchase StockChangeKind = "purchase"
 )
 
 // StockChangeKinds lists the kinds the API accepts.
-var StockChangeKinds = []StockChangeKind{StockChangeAdd, StockChangeRemove}
+var StockChangeKinds = []StockChangeKind{StockChangeAdd, StockChangeRemove, StockChangePurchase}
 
-// StockKindAttribute is the stored attribute holding a stock change's kind,
-// which an update can't change (DESIGN §5.2).
-const StockKindAttribute = "kind"
+// Stored attributes an update can't change (DESIGN §5.2): a stock change's
+// kind, and a purchase's trip.
+const (
+	StockKindAttribute = "kind"
+	StockTripAttribute = "tripId"
+)
 
-// StockChange is a manual change to stock: food added or removed outside a
-// planned trip (DESIGN §2.2, ManualStockChange). An empty note is omitted.
+// StockChange is a manual change to stock (food added or removed outside a
+// planned trip, at a time of its own) or a purchase (bought on a trip, at the
+// trip's time) (DESIGN §2.2). Go has no tagged unions, so one struct holds
+// both: a manual change has no tripId, and a purchase no at or note. Empty
+// fields are omitted.
 type StockChange struct {
 	StorageKeys
 	ID           string          `json:"id" dynamodbav:"id"`
 	Kind         StockChangeKind `json:"kind" dynamodbav:"kind"`
-	At           string          `json:"at" dynamodbav:"at"` // LocalDateTime, YYYY-MM-DDTHH:mm
+	TripID       string          `json:"tripId,omitempty" dynamodbav:"tripId,omitempty"` // purchases only
+	At           string          `json:"at,omitempty" dynamodbav:"at,omitempty"`         // manual only; LocalDateTime, YYYY-MM-DDTHH:mm
 	IngredientID string          `json:"ingredientId" dynamodbav:"ingredientId"`
 	Quantity     float64         `json:"quantity" dynamodbav:"quantity"`
 	Note         string          `json:"note,omitempty" dynamodbav:"note,omitempty"`
@@ -374,18 +382,18 @@ func (s *StockChange) SetKeys(holidayID string) {
 }
 
 // StockChangeInput is the body of PUT /holidays/{holidayId}/stock-changes/{id}.
-// Version 0 creates; an update must keep the kind.
+// Version 0 creates; an update must keep the kind, and a purchase its trip.
 type StockChangeInput struct {
 	Kind         StockChangeKind `json:"kind"`
-	At           string          `json:"at"`
+	TripID       string          `json:"tripId,omitempty"`
+	At           string          `json:"at,omitempty"`
 	IngredientID string          `json:"ingredientId"`
 	Quantity     float64         `json:"quantity"`
 	Note         string          `json:"note"`
 	Version      int             `json:"version"`
 }
 
-// TripStatus says whether a shopping trip has happened (DESIGN §2.2). Only
-// planned is accepted until trips can be finished.
+// TripStatus says whether a shopping trip has happened (DESIGN §2.2).
 type TripStatus string
 
 // Trip statuses.

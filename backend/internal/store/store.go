@@ -40,6 +40,19 @@ func (e *VersionConflictError) Error() string { return ErrVersionConflict.Error(
 // Is makes errors.Is(err, ErrVersionConflict) true.
 func (e *VersionConflictError) Is(target error) bool { return target == ErrVersionConflict }
 
+// FixedAttributeError is returned when an update at the stored version would
+// change a fixed attribute. It matches ErrFixedAttribute with errors.Is.
+type FixedAttributeError struct {
+	// Attribute is the first fixed attribute, in the order given, whose
+	// value would change.
+	Attribute string
+}
+
+func (e *FixedAttributeError) Error() string { return ErrFixedAttribute.Error() + ": " + e.Attribute }
+
+// Is makes errors.Is(err, ErrFixedAttribute) true.
+func (e *FixedAttributeError) Is(target error) bool { return target == ErrFixedAttribute }
+
 // Item is a stored item: a pointer to a model struct that embeds
 // model.StorageKeys and model.Versioned.
 type Item interface {
@@ -54,7 +67,7 @@ type Store interface {
 	// must match the stored version (else a *VersionConflictError). On
 	// success the item's Version, UpdatedAt and UpdatedBy are the stored
 	// values. An update must also keep each of the fixed attributes as stored
-	// (else ErrFixedAttribute, when the version matched); a create ignores
+	// (else a *FixedAttributeError, when the version matched); a create ignores
 	// them.
 	Put(ctx context.Context, item Item, by string, fixed ...string) error
 	// Delete removes an item. Deleting a missing item succeeds.

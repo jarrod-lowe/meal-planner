@@ -196,10 +196,10 @@ func (s *DynamoDB) Put(ctx context.Context, item Item, by string, fixed ...strin
 func fixedAttributeError(fixed []string, written, stored map[string]types.AttributeValue) error {
 	for _, attr := range fixed {
 		if !reflect.DeepEqual(written[attr], stored[attr]) {
-			return fmt.Errorf("%w: %s", ErrFixedAttribute, attr)
+			return &FixedAttributeError{Attribute: attr}
 		}
 	}
-	return fmt.Errorf("%w: %s", ErrFixedAttribute, strings.Join(fixed, ", "))
+	return &FixedAttributeError{Attribute: strings.Join(fixed, ", ")}
 }
 
 // Delete implements Store.

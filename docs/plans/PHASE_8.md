@@ -177,7 +177,7 @@ decision says so; the plan changes if the human answers differently.
 
 ## PR 8.1: Purchases API and engine purchases
 
-- [ ] **1. Purchase model and validation.** `StockChangePurchase`,
+- [x] **1. Purchase model and validation.** `StockChangePurchase`,
       `TripID` and an `omitempty` `At` on `StockChange` and
       `StockChangeInput` in `backend/internal/model`; `validate.StockChangeInput`
       by kind; `validate.TripInput` accepting `done`.
@@ -186,7 +186,7 @@ decision says so; the plan changes if the human answers differently.
     quantity 0, negative and non-finite; `status` `planned` and `done` pass,
     unknown fails; JSON round trips of a purchase (no `at`, no `note`) and of
     a manual change (no `tripId`).
-- [ ] **2. Purchase routes.** `putStockChange` in
+- [x] **2. Purchase routes.** `putStockChange` in
       `backend/cmd/holidays/handler.go` stores purchases, with `kind` and
       `tripId` fixed on update; `putTrip` stores `done`.
   - Tests first, with the fake store: create, update and delete a purchase;
