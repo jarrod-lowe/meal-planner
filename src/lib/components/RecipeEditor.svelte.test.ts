@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import type { Ingredient, Recipe } from '#lib/stores/catalogue.svelte.js';
+import type { HolidayStore } from '#lib/stores/holiday.svelte.js';
 import {
   apiError,
   ingredient,
@@ -12,6 +13,7 @@ import {
   stored,
   uuidV7
 } from '#lib/test/catalogue.js';
+import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import RecipeEditor from './RecipeEditor.svelte';
 
 const flour = ingredient('Flour', 'g', { shopSection: 'pantry' });
@@ -31,7 +33,7 @@ const noContent = () => new Response(null, { status: 204 });
 async function setup(
   recipeId: string,
   recipes: Recipe[] = [pancakes],
-  more: { name?: string | null; back?: string | null } = {}
+  more: { name?: string | null; back?: string | null; holiday?: HolidayStore } = {}
 ) {
   const ingredients: Ingredient[] = [flour, eggs, milk, lard];
   const env = await loadedCatalogue({ recipes, ingredients });
@@ -406,5 +408,33 @@ describe('RecipeEditor', () => {
       meal
     );
     expect(screen.queryByRole('link', { name: t('recipe.back') })).toBeNull();
+  });
+
+  it('lists the loaded holiday’s meals that use the recipe', async () => {
+    const roast = {
+      id: '0190a0b0-0000-7000-8000-0000000000c1',
+      name: 'Boxing Day pancakes',
+      slot: 'breakfast' as const,
+      recipeId: pancakes.id,
+      mealtimes: [
+        { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2026-12-26T08:00', attendeeIds: [] }
+      ],
+      version: 1,
+      ...meta
+    };
+    const { store: holiday } = await loadedHoliday(facts({ meals: [roast] }));
+    await setup(pancakes.id, [pancakes], { holiday });
+
+    const list = screen.getByRole('list', { name: t('recipe.usedIn') });
+    expect(
+      within(list).getByRole('link', { name: 'Boxing Day pancakes' }).getAttribute('href')
+    ).toBe(`/holidays/${holidayId}/meals/${roast.id}`);
+  });
+
+  it('has no usage list on a new recipe', async () => {
+    const { store: holiday } = await loadedHoliday(facts());
+    await setup('new', [pancakes], { holiday });
+
+    expect(screen.queryByRole('heading', { name: t('recipe.usedIn') })).toBeNull();
   });
 });

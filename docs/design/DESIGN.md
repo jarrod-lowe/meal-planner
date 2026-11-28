@@ -692,7 +692,8 @@ used to show member names.
     day.
 - **Changing dates:** mealtimes for dates still in range are kept, with their
   IDs and attendees. New dates copy attendees from the nearest existing
-  mealtime, or everyone if there are none.
+  mealtime, or everyone if there are none. A day removed by a range change and
+  brought back before saving (as typing a date can do) returns as it was.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
     shortcuts

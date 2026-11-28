@@ -76,6 +76,7 @@
                   {slot}
                   chips={day.cells[slot]}
                   recipes={recipesById}
+                  joined
                 />
               </td>
             {/each}
@@ -149,6 +150,11 @@
     padding: var(--space-1);
     border: 1px solid var(--color-border);
     vertical-align: top;
+  }
+
+  /* A nominal height lets each cell's contents fill the row, for joined bars. */
+  td {
+    block-size: 1px;
   }
 
   thead th {

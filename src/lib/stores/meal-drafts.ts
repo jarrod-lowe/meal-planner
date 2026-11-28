@@ -6,8 +6,7 @@ import type { MealDraft } from '#lib/components/meal-draft.js';
 export interface MealStash {
   /** The meal's id: for a new meal, the one generated for it. */
   id: string;
-  /** The mealtime the editor edits. */
-  mealtimeId: string;
+  /** The draft, with its mealtimes and their ids, in One day or Several days. */
   draft: MealDraft;
   nameEdited: boolean;
   timeEdited: boolean;

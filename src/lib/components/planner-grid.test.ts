@@ -82,4 +82,87 @@ describe('plannerGrid', () => {
     // The mealtime inside the dates is still on the grid.
     expect(grid.days[2]?.cells.lunch.map((chip) => chip.meal.id)).toEqual([split.id]);
   });
+
+  describe('runs', () => {
+    const wide = (meals: Schemas['Meal'][]) =>
+      facts({
+        holiday: { ...facts().holiday, startDate: '2027-01-01', endDate: '2027-01-07' },
+        attendees: [ann],
+        meals
+      });
+    const runs = (grid: ReturnType<typeof plannerGrid>, slot: Schemas['MealSlot'], id: string) =>
+      grid.days.map((day) => day.cells[slot].find((chip) => chip.meal.id === id)?.run ?? null);
+
+    it('joins a meal’s mealtimes on consecutive days into one run, with positions', () => {
+      const lunch = meal('lunch', [
+        '2027-01-03T12:30',
+        '2027-01-01T12:30',
+        '2027-01-02T12:30',
+        '2027-01-05T12:30',
+        '2027-01-04T12:30'
+      ]);
+      const grid = plannerGrid(wide([lunch]));
+
+      expect(runs(grid, 'lunch', lunch.id)).toEqual([
+        { index: 1, length: 5 },
+        { index: 2, length: 5 },
+        { index: 3, length: 5 },
+        { index: 4, length: 5 },
+        { index: 5, length: 5 },
+        null,
+        null
+      ]);
+    });
+
+    it('splits a run at a gap day, and a lone mealtime is a run of 1', () => {
+      const lunch = meal('lunch', [
+        '2027-01-01T12:30',
+        '2027-01-02T12:30',
+        '2027-01-04T12:30',
+        '2027-01-05T12:30',
+        '2027-01-06T12:30',
+        '2027-01-07T12:30'
+      ]);
+      const dinner = meal('dinner', ['2027-01-03T18:30']);
+      const grid = plannerGrid(wide([lunch, dinner]));
+
+      expect(runs(grid, 'lunch', lunch.id)).toEqual([
+        { index: 1, length: 2 },
+        { index: 2, length: 2 },
+        null,
+        { index: 1, length: 4 },
+        { index: 2, length: 4 },
+        { index: 3, length: 4 },
+        { index: 4, length: 4 }
+      ]);
+      expect(runs(grid, 'dinner', dinner.id)[2]).toEqual({ index: 1, length: 1 });
+    });
+
+    it('keeps parallel meals in their own runs', () => {
+      const a = meal('dinner', ['2027-01-01T18:30', '2027-01-02T18:30', '2027-01-03T18:30']);
+      const b = meal('dinner', ['2027-01-02T18:45', '2027-01-03T18:45']);
+      const grid = plannerGrid(wide([a, b]));
+
+      expect(runs(grid, 'dinner', a.id).slice(0, 3)).toEqual([
+        { index: 1, length: 3 },
+        { index: 2, length: 3 },
+        { index: 3, length: 3 }
+      ]);
+      expect(runs(grid, 'dinner', b.id).slice(0, 3)).toEqual([
+        null,
+        { index: 1, length: 2 },
+        { index: 2, length: 2 }
+      ]);
+    });
+
+    it('counts only the days on the grid', () => {
+      const lunch = meal('lunch', ['2026-12-31T12:30', '2027-01-01T12:30', '2027-01-02T12:30']);
+      const grid = plannerGrid(wide([lunch]));
+
+      expect(runs(grid, 'lunch', lunch.id).slice(0, 2)).toEqual([
+        { index: 1, length: 2 },
+        { index: 2, length: 2 }
+      ]);
+    });
+  });
 });

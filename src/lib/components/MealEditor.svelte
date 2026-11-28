@@ -4,10 +4,12 @@
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
   import { plan, type LocalDateTime } from '#lib/engine/index.js';
+  import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import { isLocalDate } from '#lib/model/dates.js';
   import { servings as servingsOf } from '#lib/model/meals.js';
+  import type { Mealtime } from '#lib/model/mealtimes.js';
   import { MEAL_SLOTS, SLOT_DEFAULT_TIMES, type MealSlot } from '#lib/model/slots.js';
   import {
     catalogue as appCatalogue,
@@ -23,12 +25,16 @@
     hasErrors,
     mealErrors,
     mealFields,
+    severalDays,
     suggestName,
+    suggestedName,
+    withRange,
     type MealDraft,
     type MealErrors
   } from './meal-draft.js';
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
+  import WhoIsEating from './WhoIsEating.svelte';
 
   type Meal = Schemas['Meal'];
 
@@ -83,45 +89,57 @@
 
   const facts = $derived(store.facts);
   const attendees = $derived(facts?.attendees ?? []);
+  const everyone = () => attendees.map((attendee) => attendee.id);
   const existing = $derived(isNew ? undefined : facts?.meals.find((meal) => meal.id === id));
   const recipesById = $derived(new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe])));
   const ingredientsById = $derived(new Map(catalogue.ingredients.map((item) => [item.id, item])));
-
-  /** The first mealtime is the one this editor edits; its id stays the same across edits. */
-  const mealtimeId = restored?.mealtimeId ?? untrack(() => existing?.mealtimes[0]?.id) ?? uuidv7();
 
   function isSlot(value: string | null): value is MealSlot {
     return MEAL_SLOTS.some((slot) => slot === value);
   }
 
+  const copy = (mealtime: Mealtime): Mealtime => ({
+    ...mealtime,
+    attendeeIds: [...mealtime.attendeeIds]
+  });
+
+  /** The draft for a stored meal, in Several days when it has more than one mealtime, or for a new one. */
   function seed(meal: Meal | undefined): MealDraft {
     if (meal) {
+      const kept = { name: meal.name, slot: meal.slot, recipeId: meal.recipeId, removedDays: [] };
+      if (meal.mealtimes.length > 1) {
+        return { ...kept, ...severalDays(meal.mealtimes, everyone(), uuidv7) };
+      }
       const [first] = meal.mealtimes;
+      const date = first?.at.slice(0, 10) ?? '';
       return {
-        name: meal.name,
-        slot: meal.slot,
-        date: first?.at.slice(0, 10) ?? '',
+        ...kept,
+        several: false,
+        date,
+        to: date,
         time: first?.at.slice(11, 16) ?? '',
-        recipeId: meal.recipeId,
-        attendeeIds: [...(first?.attendeeIds ?? [])]
+        mealtimes: [first ? copy(first) : { id: uuidv7(), at: '', attendeeIds: [] }]
       };
     }
     const slot: MealSlot = isSlot(querySlot) ? querySlot : 'dinner';
     const date =
       queryDate !== null && isLocalDate(queryDate) ? queryDate : (facts?.holiday.startDate ?? '');
+    const time = SLOT_DEFAULT_TIMES[slot];
     return {
       name: suggestName(date, slot),
       slot,
-      date,
-      time: SLOT_DEFAULT_TIMES[slot],
       recipeId: null,
-      attendeeIds: attendees.map((attendee) => attendee.id)
+      several: false,
+      date,
+      to: date,
+      time,
+      mealtimes: [{ id: uuidv7(), at: `${date}T${time}`, attendeeIds: everyone() }],
+      removedDays: []
     };
   }
 
   /** What a draft would save, for telling whether it has edits. */
-  const fieldsOf = (from: MealDraft) =>
-    mealFields(from, { id: mealtimeId, rest: existing?.mealtimes.slice(1) ?? [] }, attendees);
+  const fieldsOf = (from: MealDraft) => mealFields(from, attendees);
   const saveable = (from: MealDraft) => JSON.stringify(fieldsOf(from));
 
   /**
@@ -135,9 +153,9 @@
       return made ? { ...start, recipeId: made.id } : { ...start };
     })
   );
-  /** The name and time follow the date and slot until the user edits them. */
+  /** The name and time follow the dates and slot until the user edits them. */
   let nameEdited = $state(
-    untrack(() => restored?.nameEdited ?? draft.name !== suggestName(draft.date, draft.slot))
+    untrack(() => restored?.nameEdited ?? draft.name !== suggestedName(draft))
   );
   let timeEdited = $state(
     untrack(() => restored?.timeEdited ?? draft.time !== SLOT_DEFAULT_TIMES[draft.slot])
@@ -166,6 +184,9 @@
   onDestroy(() => (gone = true));
   let saved = $state(false);
   let confirmingDelete = $state(false);
+  /** Going back to One day, which would remove the other days. */
+  let confirmingOneDay = $state(false);
+  let severalRadio = $state<HTMLInputElement>();
   /** Choosing a recipe in place of the one the meal has. */
   let changingRecipe = $state(false);
   let changeButton = $state<HTMLButtonElement>();
@@ -180,17 +201,38 @@
     saved = false;
   }
 
+  function rename() {
+    if (!nameEdited) draft.name = suggestedName(draft);
+  }
+
+  /** In Several days, one mealtime per day of the range, once it's valid. */
+  function regenerate() {
+    if (!draft.several) return;
+    const next = withRange($state.snapshot(draft), everyone(), uuidv7);
+    draft.mealtimes = next.mealtimes;
+    draft.removedDays = next.removedDays;
+  }
+
   function setSlot(slot: MealSlot) {
     edited();
     draft.slot = slot;
     if (!timeEdited) draft.time = SLOT_DEFAULT_TIMES[slot];
-    if (!nameEdited) draft.name = suggestName(draft.date, slot);
+    regenerate();
+    rename();
   }
 
   function setDate(date: string) {
     edited();
     draft.date = date;
-    if (!nameEdited) draft.name = suggestName(date, draft.slot);
+    regenerate();
+    rename();
+  }
+
+  function setTo(to: string) {
+    edited();
+    draft.to = to;
+    regenerate();
+    rename();
   }
 
   function setName(name: string) {
@@ -203,11 +245,49 @@
     edited();
     draft.time = time;
     timeEdited = true;
+    regenerate();
+  }
+
+  /** One day keeps the first mealtime; Several days starts with it, to the same date. */
+  function chooseDays(several: boolean, radio: HTMLInputElement) {
+    if (several === draft.several) return;
+    if (several) {
+      edited();
+      const [first] = draft.mealtimes;
+      draft.several = true;
+      draft.to = draft.date;
+      draft.mealtimes = first ? [{ ...first, at: `${draft.date}T${draft.time}` }] : [];
+      regenerate();
+      rename();
+    } else if (draft.mealtimes.length > 1) {
+      // Still Several days unless the confirm says otherwise.
+      radio.checked = false;
+      if (severalRadio) severalRadio.checked = true;
+      confirmingOneDay = true;
+    } else toOneDay();
+  }
+
+  function toOneDay() {
+    edited();
+    draft.several = false;
+    draft.mealtimes = draft.mealtimes.slice(0, 1);
+    draft.to = draft.date;
+    rename();
+  }
+
+  function setAttendee(attendeeId: string, eating: boolean) {
+    const [first] = draft.mealtimes;
+    if (!first) return;
+    edited();
+    const was = first.attendeeIds;
+    first.attendeeIds = everyone().filter((attendee) =>
+      attendee === attendeeId ? eating : was.includes(attendee)
+    );
   }
 
   function setEveryone(all: boolean) {
     edited();
-    draft.attendeeIds = all ? attendees.map((attendee) => attendee.id) : [];
+    for (const mealtime of draft.mealtimes) mealtime.attendeeIds = all ? everyone() : [];
   }
 
   async function chooseRecipe(recipe: Recipe) {
@@ -244,8 +324,8 @@
     saved = false;
     const found = mealErrors(draft);
     if (hasErrors(found)) {
-      const first = found.name ? 'name' : found.date ? 'date' : 'time';
-      return void focusElement(fieldId(first));
+      const first = (['name', 'date', 'to', 'time'] as const).find((name) => found[name]);
+      return void focusElement(fieldId(first ?? 'name'));
     }
     saving = true;
     ownWrites++;
@@ -273,7 +353,7 @@
   /** Reseeds the draft from the stored meal, dropping its edits. */
   function reseed() {
     draft = seed(existing);
-    nameEdited = draft.name !== suggestName(draft.date, draft.slot);
+    nameEdited = draft.name !== suggestedName(draft);
     timeEdited = draft.time !== SLOT_DEFAULT_TIMES[draft.slot];
     base = { version: existing?.version, fields: saveable(draft) };
     changingRecipe = false;
@@ -309,7 +389,6 @@
     if (busy) return;
     drafts.put(draftKey, {
       id,
-      mealtimeId,
       draft: $state.snapshot(draft),
       nameEdited,
       timeEdited,
@@ -319,11 +398,12 @@
   }
 
   const recipe = $derived(draft.recipeId === null ? undefined : recipesById.get(draft.recipeId));
-  const servings = $derived(servingsOf(draft, attendees));
+  const firstMealtime = $derived(draft.mealtimes[0]);
+  const servings = $derived(servingsOf(firstMealtime ?? { attendeeIds: [] }, attendees));
 
-  /** The engine's consumption for the draft's mealtime, with the draft in place of the stored meal. */
-  const consumption = $derived.by(() => {
-    if (!facts || !recipe || servings === 0) return [];
+  /** The engine's consumption for the draft's mealtimes, with the draft in place of the stored meal. */
+  const planned = $derived.by(() => {
+    if (!facts || !recipe) return new Map<string, { ingredientId: string; quantity: number }[]>();
     const meal: Meal = {
       ...fieldsOf(draft),
       id,
@@ -337,9 +417,39 @@
       engineCatalogue(catalogue),
       now.current ?? ''
     );
-    return result.consumption.get(mealtimeId) ?? [];
+    return result.consumption;
+  });
+  const consumption = $derived(planned.get(firstMealtime?.id ?? '') ?? []);
+
+  /** Several days' preview: a row per day, a column per ingredient, and the totals. */
+  const series = $derived.by(() => {
+    if (!draft.several || !recipe) return undefined;
+    const days = draft.mealtimes.map((mealtime) => {
+      const eating = servingsOf(mealtime, attendees);
+      // The engine gives one line per ingredient.
+      const lines = new Map(
+        (planned.get(mealtime.id) ?? []).map((line) => [line.ingredientId, line.quantity])
+      );
+      return {
+        id: mealtime.id,
+        day: formatDay(mealtime.at.slice(0, 10)),
+        servings: eating,
+        factor: eating / recipe.servings,
+        lines
+      };
+    });
+    const ingredientIds = [...new Set(days.flatMap((day) => [...day.lines.keys()]))];
+    const sum = (of: (day: (typeof days)[number]) => number) =>
+      days.reduce((total, day) => total + of(day), 0);
+    return {
+      days,
+      ingredientIds,
+      servings: sum((day) => day.servings),
+      totals: ingredientIds.map((ingredientId) => sum((day) => day.lines.get(ingredientId) ?? 0))
+    };
   });
 
+  const otherDays = $derived(draft.mealtimes.length - 1);
   const holidayId = $derived(facts?.holiday.id ?? '');
   const holidayName = $derived(facts?.holiday.name ?? '');
 </script>
@@ -403,33 +513,75 @@
             {/each}
           </select>
         </div>
-        <div class="field">
-          <label for={fieldId('date')}>{t('meal.date')}</label>
-          <input
-            id={fieldId('date')}
-            type="date"
-            bind:value={() => draft.date, setDate}
-            aria-invalid={errors.date ? true : undefined}
-            aria-describedby={errors.date ? fieldId('date-error') : undefined}
-          />
-          {#if errors.date}
-            <p id={fieldId('date-error')} class="error">{t(`meal.errors.${errors.date}`)}</p>
-          {/if}
-        </div>
-        <div class="field">
-          <label for={fieldId('time')}>{t('meal.time')}</label>
-          <input
-            id={fieldId('time')}
-            type="time"
-            bind:value={() => draft.time, setTime}
-            aria-invalid={errors.time ? true : undefined}
-            aria-describedby={errors.time ? fieldId('time-error') : undefined}
-          />
-          {#if errors.time}
-            <p id={fieldId('time-error')} class="error">{t(`meal.errors.${errors.time}`)}</p>
-          {/if}
-        </div>
       </div>
+
+      <fieldset class="when">
+        <legend class="label">{t('meal.when')}</legend>
+        <div class="choices">
+          <label class="choice">
+            <input
+              type="radio"
+              name={fieldId('days')}
+              checked={!draft.several}
+              onchange={(event) => chooseDays(false, event.currentTarget)}
+            />
+            {t('meal.oneDay')}
+          </label>
+          <label class="choice">
+            <input
+              bind:this={severalRadio}
+              type="radio"
+              name={fieldId('days')}
+              checked={draft.several}
+              onchange={(event) => chooseDays(true, event.currentTarget)}
+            />
+            {t('meal.severalDays')}
+          </label>
+        </div>
+        <div class="fields">
+          <div class="field">
+            <label for={fieldId('date')}>{draft.several ? t('meal.from') : t('meal.date')}</label>
+            <input
+              id={fieldId('date')}
+              type="date"
+              bind:value={() => draft.date, setDate}
+              aria-invalid={errors.date ? true : undefined}
+              aria-describedby={errors.date ? fieldId('date-error') : undefined}
+            />
+            {#if errors.date}
+              <p id={fieldId('date-error')} class="error">{t(`meal.errors.${errors.date}`)}</p>
+            {/if}
+          </div>
+          {#if draft.several}
+            <div class="field">
+              <label for={fieldId('to')}>{t('meal.to')}</label>
+              <input
+                id={fieldId('to')}
+                type="date"
+                bind:value={() => draft.to, setTo}
+                aria-invalid={errors.to ? true : undefined}
+                aria-describedby={errors.to ? fieldId('to-error') : undefined}
+              />
+              {#if errors.to}
+                <p id={fieldId('to-error')} class="error">{t(`meal.errors.${errors.to}`)}</p>
+              {/if}
+            </div>
+          {/if}
+          <div class="field">
+            <label for={fieldId('time')}>{t('meal.time')}</label>
+            <input
+              id={fieldId('time')}
+              type="time"
+              bind:value={() => draft.time, setTime}
+              aria-invalid={errors.time ? true : undefined}
+              aria-describedby={errors.time ? fieldId('time-error') : undefined}
+            />
+            {#if errors.time}
+              <p id={fieldId('time-error')} class="error">{t(`meal.errors.${errors.time}`)}</p>
+            {/if}
+          </div>
+        </div>
+      </fieldset>
 
       <section class="recipe" aria-labelledby={fieldId('recipe')}>
         <h2 id={fieldId('recipe')}>{t('meal.recipe')}</h2>
@@ -477,20 +629,23 @@
             <button type="button" onclick={() => setEveryone(true)}>{t('meal.everyone')}</button>
             <button type="button" onclick={() => setEveryone(false)}>{t('meal.noOne')}</button>
           </div>
-          <ul>
-            {#each attendees as attendee (attendee.id)}
-              <li>
-                <input
-                  id={fieldId(`attendee-${attendee.id}`)}
-                  type="checkbox"
-                  value={attendee.id}
-                  bind:group={draft.attendeeIds}
-                  onchange={edited}
-                />
-                <label for={fieldId(`attendee-${attendee.id}`)}>{attendee.name}</label>
-              </li>
-            {/each}
-          </ul>
+          {#if draft.several}
+            <WhoIsEating {attendees} bind:mealtimes={draft.mealtimes} onchange={edited} />
+          {:else}
+            <ul>
+              {#each attendees as attendee (attendee.id)}
+                <li>
+                  <input
+                    id={fieldId(`attendee-${attendee.id}`)}
+                    type="checkbox"
+                    checked={firstMealtime?.attendeeIds.includes(attendee.id)}
+                    onchange={(event) => setAttendee(attendee.id, event.currentTarget.checked)}
+                  />
+                  <label for={fieldId(`attendee-${attendee.id}`)}>{attendee.name}</label>
+                </li>
+              {/each}
+            </ul>
+          {/if}
         {/if}
       </fieldset>
 
@@ -498,6 +653,59 @@
         <h2 id={fieldId('preview')}>{t('meal.preview.heading')}</h2>
         {#if !recipe}
           <p class="note">{t('meal.preview.noRecipe')}</p>
+        {:else if series}
+          {#if series.servings === 0}
+            <p class="note">{t('meal.preview.noOne')}</p>
+          {:else}
+            {#if series.ingredientIds.length === 0}
+              <p class="note">{t('meal.preview.empty')}</p>
+            {/if}
+            <div class="scroll">
+              <table>
+                <caption class="visually-hidden">{t('meal.preview.days')}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('meal.preview.day')}</th>
+                    <th scope="col" class="number">{t('meal.preview.servings')}</th>
+                    <th scope="col" class="number">{t('meal.preview.scale')}</th>
+                    {#each series.ingredientIds as ingredientId (ingredientId)}
+                      {@const item = ingredientsById.get(ingredientId)}
+                      <th scope="col" class="number">
+                        {t('meal.preview.column', {
+                          name: item?.name ?? '',
+                          unit: item?.unit ?? ''
+                        })}
+                      </th>
+                    {/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each series.days as day (day.id)}
+                    <tr>
+                      <th scope="row">{day.day}</th>
+                      <td class="number">{day.servings}</td>
+                      <td class="number">
+                        {t('meal.preview.factor', { factor: formatQuantity(day.factor) })}
+                      </td>
+                      {#each series.ingredientIds as ingredientId (ingredientId)}
+                        <td class="number">{formatQuantity(day.lines.get(ingredientId) ?? 0)}</td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th scope="row">{t('meal.preview.total')}</th>
+                    <td class="number">{series.servings}</td>
+                    <td></td>
+                    {#each series.totals as total, column (series.ingredientIds[column])}
+                      <td class="number">{formatQuantity(total)}</td>
+                    {/each}
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          {/if}
         {:else if servings === 0}
           <p class="note">{t('meal.preview.noOne')}</p>
         {:else}
@@ -541,6 +749,16 @@
       </button>
       <p role="status" class="saved">{saved ? t('meal.saved') : ''}</p>
     </div>
+
+    <ConfirmDialog
+      bind:open={confirmingOneDay}
+      heading={t('meal.toOneDay.heading')}
+      message={otherDays === 1
+        ? t('meal.toOneDay.otherDay')
+        : t('meal.toOneDay.otherDays', { count: otherDays })}
+      confirmLabel={t('meal.toOneDay.confirm')}
+      onconfirm={toOneDay}
+    />
 
     {#if existing}
       <ConfirmDialog
@@ -688,6 +906,66 @@
     padding: 0 var(--space-2);
   }
 
+  .when {
+    gap: var(--space-2);
+  }
+
+  legend.label {
+    font-size: var(--font-size-base);
+    margin-block-end: var(--space-2);
+  }
+
+  .choices {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .choice {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    font-weight: var(--font-weight-normal);
+    cursor: pointer;
+  }
+
+  input[type='radio'] {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+    accent-color: var(--color-primary);
+  }
+
+  .scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+
+  .scroll table {
+    inline-size: auto;
+    min-inline-size: min(100%, 32rem);
+  }
+
+  th[scope='row'] {
+    white-space: nowrap;
+  }
+
+  tfoot th,
+  tfoot td {
+    font-weight: var(--font-weight-bold);
+    border-block-end: 0;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .eating ul {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
@@ -714,7 +992,7 @@
     accent-color: var(--color-primary);
   }
 
-  input:not([type='checkbox']),
+  input:not([type='checkbox'], [type='radio']),
   select {
     min-block-size: 2.75rem;
     font: inherit;

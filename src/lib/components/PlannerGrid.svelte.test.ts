@@ -188,4 +188,60 @@ describe('PlannerGrid', () => {
       `${editor('new')}?date=2026-12-31&slot=dinner`
     );
   });
+
+  describe('joined bars', () => {
+    const series = meal('c4', '31 Dec–2 Jan Lunch', 'lunch', '2026-12-31T12:30', {
+      recipeId: bolognese.id,
+      mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
+        id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
+        at: `${date}T12:30`,
+        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+      }))
+    });
+    const chips = (scope: HTMLElement) =>
+      within(scope).getAllByRole('link', { name: /31 Dec–2 Jan Lunch/ });
+
+    it('labels each chip with its day of the run, and servings per day', () => {
+      setup([series]);
+
+      const day = (index: number) => t('plan.runDay', { index, length: 3 });
+      const eating = (count: number) => t('plan.servings', { count });
+      const names = [
+        `31 Dec–2 Jan Lunch, ${day(1)}, Bolognese, ${eating(2)}`,
+        `31 Dec–2 Jan Lunch, ${day(2)}, ${eating(1)}`,
+        `31 Dec–2 Jan Lunch, ${day(3)}, ${eating(2)}`
+      ];
+      expect(chips(table())).toEqual(
+        names.map((name) => within(table()).getByRole('link', { name }))
+      );
+    });
+
+    it('marks continuations, which don’t repeat the recipe', () => {
+      setup([series]);
+
+      const [first, second, third] = chips(table());
+      expect(first?.dataset.run).toBe('start');
+      expect(first?.textContent).toContain('Bolognese');
+      for (const chip of [second, third]) {
+        expect(chip?.dataset.run).toBe('continued');
+        expect(chip?.textContent).not.toContain('Bolognese');
+      }
+    });
+
+    it('leaves a lone chip unmarked, without a day of the run', () => {
+      setup();
+
+      const chip = within(table()).getByRole('link', { name: /Dinner A/ });
+      expect(chip.dataset.run).toBeUndefined();
+      expect(chip.textContent).not.toContain(t('plan.runDay', { index: 1, length: 1 }));
+    });
+
+    it('shows the day of the run in the phone layout too', () => {
+      setup([series]);
+
+      const [, second] = chips(phone());
+      expect(second?.textContent).toContain(t('plan.runDay', { index: 2, length: 3 }));
+      expect(second?.textContent).not.toContain('Bolognese');
+    });
+  });
 });

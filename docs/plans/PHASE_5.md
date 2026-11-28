@@ -74,47 +74,47 @@ This PR is stacked on PR 4.2 (#14). It's rebased onto `main` once #14 merges.
 
 ## PR 5.1: Multi-day meals
 
-- [ ] **1. Range rules.** `src/lib/model/mealtimes.ts`: `regenerate()`,
+- [x] **1. Range rules.** `src/lib/model/mealtimes.ts`: `regenerate()`,
       `rangeOf()` and the range checks above; `suggestName()` takes a range.
   - Tests first: extend and shrink at both ends keep IDs and attendees; new
     days copy the nearest day (earlier on a tie); everyone when empty; time
     change applies to all; 100 vs 101 days; to before from; uneven meals;
     names within a month, across months, across years.
-- [ ] **2. One day / Several days.** The toggle in `MealEditor.svelte` and
+- [x] **2. One day / Several days.** The toggle in `MealEditor.svelte` and
       `meal-draft.ts`: from and to dates and the time; switching keeps the
       mealtime ID; switching back confirms when days would be removed; stored
       multi-day meals open in Several days; save sends every mealtime.
   - Tests first: switch one → several → one with the ID kept; the confirm
     and its cancel; a 5-day meal saves 5 mealtimes; the name follows the
     range until edited.
-- [ ] **3. Who's-eating grid.** A `WhoIsEating.svelte` table for several days,
+- [x] **3. Who's-eating grid.** A `WhoIsEating.svelte` table for several days,
       with row and column toggles and grid-wide *Everyone* / *No one*.
   - Tests first: tick and untick one cell; the column toggle takes someone
     off every day; the row toggle; `aria-pressed` states; accessible names;
     keyboard use.
-- [ ] **4. Range changes keep attendees.** Changing the dates in the editor
+- [x] **4. Range changes keep attendees.** Changing the dates in the editor
       regenerates the mealtimes through item 1.
   - Tests first: away on day 3, extend to 7 days, day 3 still has them away
     and the new days copy day 5; shrinking drops days; IDs are stable.
-- [ ] **5. Per-day preview.** The series preview table from the engine's
+- [x] **5. Per-day preview.** The series preview table from the engine's
       consumption for the draft.
   - Tests first: a row per day with its servings and scale; totals; a day
     with no one eating shows zero.
-- [ ] **6. Joined bars.** `planner-grid.ts` marks each chip with its run
+- [x] **6. Joined bars.** `planner-grid.ts` marks each chip with its run
       position, and `PlannerCell.svelte` styles continuations; the phone
       layout shows the same.
   - Tests first: a 5-day meal gives one run of 5 with positions; a gap day
     gives two runs; parallel meals keep their own runs; labels.
-- [ ] **7. "Used in".** A list on the recipe editor from the loaded holiday's
+- [x] **7. "Used in".** A list on the recipe editor from the loaded holiday's
       meals, with links.
   - Tests first: lists the meals using the recipe, sorted by first mealtime;
     none when no holiday is loaded; a meal with no recipe isn't listed.
-- [ ] **8. E2E.** With the mocked API: create a 5-day lunch, take someone off
+- [x] **8. E2E.** With the mocked API: create a 5-day lunch, take someone off
       day 3, extend the range to 7 days and check day 3 is kept; the planner
       shows one bar of 7; take someone off every day with the column toggle.
       Axe on the editor in Several days mode and on the planner, desktop and
       Pixel 7.
-- [ ] **9. Seed.** `make seed-test` adds a 4-day breakfast series, with one
+- [x] **9. Seed.** `make seed-test` adds a 4-day breakfast series, with one
       attendee away on one day.
 - [ ] **10. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list.

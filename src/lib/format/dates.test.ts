@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { formatDate, formatDateRange, formatDay, formatShortDate } from './dates';
+import {
+  formatDate,
+  formatDateRange,
+  formatDay,
+  formatShortDate,
+  formatShortDateRange
+} from './dates';
 
 describe('formatDate', () => {
   it('formats a LocalDate without shifting it by the time zone', () => {
@@ -31,5 +37,23 @@ describe('formatShortDate', () => {
 describe('formatDay', () => {
   it('gives the weekday, day and short month', () => {
     expect(formatDay('2026-12-26')).toBe('Sat 26 Dec');
+  });
+});
+
+describe('formatShortDateRange', () => {
+  it('shows one date for one day', () => {
+    expect(formatShortDateRange('2027-01-01', '2027-01-01')).toBe('1 Jan');
+  });
+
+  it('shares the month within one month', () => {
+    expect(formatShortDateRange('2027-01-01', '2027-01-05')).toBe('1–5 Jan');
+  });
+
+  it('shows both months across months', () => {
+    expect(formatShortDateRange('2027-01-30', '2027-02-03')).toBe('30 Jan–3 Feb');
+  });
+
+  it('shows the years only when they differ', () => {
+    expect(formatShortDateRange('2026-12-30', '2027-01-03')).toBe('30 Dec 2026–3 Jan 2027');
   });
 });

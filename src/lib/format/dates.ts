@@ -42,6 +42,19 @@ export function formatShortDate(localDate: string): string {
   return shortDateFormat.format(toDate(localDate));
 }
 
+/**
+ * A range for suggested meal names: `"1–5 Jan"`, `"30 Jan–3 Feb"`, or
+ * `"30 Dec 2026–3 Jan 2027"` when the years differ; `"1 Jan"` for one day.
+ */
+export function formatShortDateRange(start: string, end: string): string {
+  if (start === end) return formatShortDate(start);
+  const [startYear, startMonth] = start.split('-');
+  const [endYear, endMonth] = end.split('-');
+  if (startYear !== endYear) return `${formatDate(start)}–${formatDate(end)}`;
+  if (startMonth !== endMonth) return `${formatShortDate(start)}–${formatShortDate(end)}`;
+  return `${String(toDate(start).getUTCDate())}–${formatShortDate(end)}`;
+}
+
 /** `"2026-12-26"` → `"Sat 26 Dec"`, for the planner's rows. */
 export function formatDay(localDate: string): string {
   return dayFormat.format(toDate(localDate)).replace(',', '');

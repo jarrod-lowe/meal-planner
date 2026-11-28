@@ -11,8 +11,10 @@
     type Ingredient,
     type Recipe
   } from '#lib/stores/catalogue.svelte.js';
+  import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import type { MutationResult } from '#lib/stores/mutation-queue.js';
   import IngredientPicker from './IngredientPicker.svelte';
+  import RecipeUsage from './RecipeUsage.svelte';
   import { maxNameLength } from './names.js';
   import {
     hasErrors,
@@ -25,6 +27,7 @@
 
   let {
     store = appCatalogue,
+    holiday = appHoliday,
     recipeId,
     common = COMMON_INGREDIENTS,
     name: startName = null,
@@ -32,6 +35,8 @@
     oncreated
   }: {
     store?: CatalogueStore;
+    /** The open holiday, for the "Used in" list. */
+    holiday?: HolidayStore;
     /** The recipe to edit, or `new`. The route remounts the editor when it changes. */
     recipeId: string;
     common?: readonly CommonIngredient[];
@@ -478,6 +483,10 @@
       </button>
       <p role="status" class="saved">{saved ? t('recipe.saved') : ''}</p>
     </div>
+
+    {#if existing}
+      <RecipeUsage {holiday} recipeId={id} />
+    {/if}
   {/if}
 </div>
 

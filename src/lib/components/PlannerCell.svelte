@@ -11,13 +11,16 @@
     date,
     slot,
     chips,
-    recipes
+    recipes,
+    joined = false
   }: {
     holidayId: string;
     date: string;
     slot: MealSlot;
     chips: readonly Chip[];
     recipes: ReadonlyMap<string, Schemas['Recipe']>;
+    /** Draw runs as joined bars across rows (the desktop table). */
+    joined?: boolean;
   } = $props();
 
   const editor = (mealId: string) =>
@@ -31,16 +34,31 @@
   }
 </script>
 
-<div class="cell">
+<div class={['cell', joined && 'joined']}>
   {#if chips.length > 0}
     <ul>
-      {#each chips as { meal, mealtime, servings } (mealtime.id)}
+      {#each chips as { meal, mealtime, servings, run } (mealtime.id)}
+        {@const continued = run.index > 1}
         <li>
-          <a class="chip" href={editor(meal.id)}>
-            <span class="name">{meal.name}</span><span class="visually-hidden">, </span>
-            <span class={['recipe', meal.recipeId === null && 'none']}>
-              {recipeText(meal.recipeId)}
+          <!-- A run's chips after the first continue its bar, and don't repeat the recipe. -->
+          <a
+            class={['chip', run.index < run.length && 'continues']}
+            href={editor(meal.id)}
+            data-run={run.length > 1 ? (continued ? 'continued' : 'start') : undefined}
+          >
+            <span class={['name', continued && 'visually-hidden']}>
+              {meal.name}
             </span><span class="visually-hidden">, </span>
+            {#if run.length > 1}
+              <span class="day">
+                {t('plan.runDay', { index: run.index, length: run.length })}
+              </span><span class="visually-hidden">, </span>
+            {/if}
+            {#if !continued}
+              <span class={['recipe', meal.recipeId === null && 'none']}>
+                {recipeText(meal.recipeId)}
+              </span><span class="visually-hidden">, </span>
+            {/if}
             <span class="servings">{t('plan.servings', { count: servings })}</span>
           </a>
         </li>
@@ -97,10 +115,52 @@
     text-decoration: underline;
   }
 
+  /*
+   * Joined bars (the desktop table): the cell fills its table cell, so a chip
+   * that continues on the next row can carry its bar down past the cell's
+   * "+ Add another" and the table cell's padding, and the next row's chip
+   * pulls up into its table cell's padding to meet it.
+   */
+  .joined {
+    block-size: 100%;
+  }
+
+  .joined ul {
+    flex: 1 1 auto;
+  }
+
+  .joined .chip {
+    position: relative;
+  }
+
+  .joined .chip.continues {
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  .joined .chip.continues::after {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: calc(-1 * var(--space-1));
+    inline-size: var(--space-1);
+    /* The cell's gap, "+ Add another", and the table cell's padding and border. */
+    block-size: calc(var(--space-1) + 2rem + var(--space-1) + 1px);
+    background: var(--color-primary);
+    content: '';
+  }
+
+  .joined .chip[data-run='continued'] {
+    margin-block-start: calc(-1 * var(--space-1));
+    border-block-start: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
   .name {
     font-weight: var(--font-weight-bold);
   }
 
+  .day,
   .recipe,
   .servings {
     font-size: var(--font-size-sm);
@@ -111,6 +171,7 @@
     color: var(--color-text-muted);
   }
 
+  .day,
   .servings {
     color: var(--color-text-muted);
   }
