@@ -7,7 +7,6 @@ import {
   type Catalogue,
   type HolidayFacts as EngineFacts,
   type LocalDateTime,
-  type ManualStockChange,
   type Plan,
   type ShoppingTrip
 } from '#lib/engine/index.js';
@@ -17,13 +16,11 @@ import { now as appNow } from './now.svelte.js';
 
 type ApiFacts = Schemas['HolidayFacts'];
 
-// The API leaves trips and stock changes loosely typed until phases 6 and 7,
-// and this phase's engine doesn't read them, so `engineFacts()` passes none.
-// These fail to compile once the API types them: then pass them through.
+// The API leaves trips loosely typed until phase 7, and this phase's engine
+// doesn't read them, so `engineFacts()` passes none. This fails to compile
+// once the API types them: then pass them through.
 const tripsUntyped: ApiFacts['trips'] extends ShoppingTrip[] ? never : true = true;
-const stockUntyped: ApiFacts['stockChanges'] extends ManualStockChange[] ? never : true = true;
 void tripsUntyped;
-void stockUntyped;
 
 /** The engine's facts from the API's: the members aren't part of the plan. */
 export function engineFacts(facts: ApiFacts): EngineFacts {
@@ -32,7 +29,7 @@ export function engineFacts(facts: ApiFacts): EngineFacts {
     attendees: facts.attendees,
     meals: facts.meals,
     trips: [],
-    stockChanges: []
+    stockChanges: facts.stockChanges
   };
 }
 

@@ -241,10 +241,66 @@ components:
         version:
           $ref: '#/components/schemas/InputVersion'
 
+    StockChangeKind:
+      description: >-
+        A manual stock change (DESIGN §2.2). Phase 8 adds purchase. The kind
+        of a stored change is fixed (the Lambda checks).
+      type: string
+      enum:
+        - add
+        - remove
+
+    StockChange:
+      description: Food added to or removed from stock by hand, at a time
+      type: object
+      required: [id, kind, ingredientId, quantity, at, version, updatedAt, updatedBy]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/StockChangeKind'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/PositiveNumber'
+        at:
+          $ref: '#/components/schemas/LocalDateTime'
+        note:
+          $ref: '#/components/schemas/StockNote'
+        version:
+          $ref: '#/components/schemas/Version'
+        updatedAt:
+          $ref: '#/components/schemas/UpdatedAt'
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+
+    StockChangeInput:
+      type: object
+      required: [kind, ingredientId, quantity, at, version]
+      properties:
+        kind:
+          $ref: '#/components/schemas/StockChangeKind'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/PositiveNumber'
+        at:
+          $ref: '#/components/schemas/LocalDateTime'
+        note:
+          $ref: '#/components/schemas/StockNote'
+        version:
+          $ref: '#/components/schemas/InputVersion'
+
+    StockNote:
+      description: >-
+        Optional free text, such as "Brought from home". An empty note is
+        stored as no note.
+      type: string
+      maxLength: 10000
+
     HolidayFacts:
       description: >-
-        A whole holiday, with its members. Trips and stock changes are typed by
-        the phases that add them.
+        A whole holiday, with its members. Trips are typed by phase 7.
       type: object
       required: [holiday, attendees, meals, trips, stockChanges, members]
       properties:
@@ -266,8 +322,7 @@ components:
         stockChanges:
           type: array
           items:
-            type: object
-            additionalProperties: true
+            $ref: '#/components/schemas/StockChange'
         members:
           type: array
           items:
@@ -818,6 +873,58 @@ paths:
         method, because API Gateway routes the static meals segment here
         rather than to {kind}.
       operationId: deleteMeal
+      security: *signed-in
+      x-amazon-apigateway-request-validator: all
+      x-amazon-apigateway-integration: *holidays-integration
+      parameters:
+        - *holiday-id
+        - *item-id
+      responses:
+        '204': *deleted
+        '400': *bad-request
+        '401': *unauthorised
+        '403': *not-a-member
+        '404': *not-found
+        '500': *internal
+
+  /holidays/{holidayId}/stock-changes/{id}:
+    put:
+      summary: Create (version 0) or update a manual stock change
+      description: >-
+        An update can't change the kind: that's a 400 validation error.
+      operationId: putStockChange
+      security: *signed-in
+      x-amazon-apigateway-request-validator: all
+      x-amazon-apigateway-integration: *holidays-integration
+      parameters:
+        - *holiday-id
+        - *item-id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StockChangeInput'
+      responses:
+        '200':
+          description: The stock change as stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StockChange'
+        '400': *bad-request
+        '401': *unauthorised
+        '403': *not-a-member
+        '404': *not-found
+        '409': *conflict
+        '500': *internal
+    delete:
+      summary: Delete a stock change
+      description: >-
+        The same as the generic delete with kind stock-changes. It needs its
+        own method, because API Gateway routes the static stock-changes
+        segment here rather than to {kind}.
+      operationId: deleteStockChange
       security: *signed-in
       x-amazon-apigateway-request-validator: all
       x-amazon-apigateway-integration: *holidays-integration
