@@ -200,4 +200,142 @@ describe('plan: warnings', () => {
       );
     });
   });
+
+  describe('removed-more-than-stock', () => {
+    it('clamps the balance to 0 and warns with the excess', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      b.add(beans, 2, '2027-01-02T09:00');
+      const gave = b.remove(beans, 5, '2027-01-02T10:00');
+      const { facts, catalogue } = b.build();
+      const result = plan(facts, catalogue, NOW);
+
+      expect(result.warnings).toEqual([
+        { code: 'removed-more-than-stock', stockChangeId: gave.id, ingredientId: beans, excess: 3 }
+      ]);
+      expect(result.stock.get(beans)?.at(-1)).toMatchObject({ delta: -2, balance: 0 });
+    });
+
+    it("doesn't warn when removing exactly the balance", () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      b.add(beans, 0.1, '2027-01-02T09:00');
+      b.add(beans, 0.2, '2027-01-02T09:00');
+      b.remove(beans, 0.3, '2027-01-02T10:00');
+      expect(warningsOf(b)).toEqual([]);
+    });
+  });
+
+  describe('outside-holiday-dates', () => {
+    const cooked = (b: ReturnType<typeof factsBuilder>) => {
+      const people = b.attendees('Ann');
+      const recipe = b.recipe('Soup', 1, []);
+      return { recipe, eaters: people };
+    };
+
+    it('warns once about a meal with a mealtime after endDate', () => {
+      const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
+      const meal = b.meal({ slot: 'dinner', at: '2027-01-08T18:30', ...cooked(b) });
+      expect(warningsOf(b)).toEqual([{ code: 'outside-holiday-dates', mealId: meal.id }]);
+    });
+
+    it('warns once for a meal with several mealtimes outside the dates', () => {
+      const b = factsBuilder({ startDate: '2027-01-02', endDate: '2027-01-07' });
+      const meal = b.meal({
+        slot: 'lunch',
+        ats: ['2027-01-01T12:30', '2027-01-03T12:30', '2027-01-08T12:30'],
+        ...cooked(b)
+      });
+      expect(warningsOf(b)).toEqual([{ code: 'outside-holiday-dates', mealId: meal.id }]);
+    });
+
+    it("doesn't warn about meals inside the dates, first and last days included", () => {
+      const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
+      b.meal({ slot: 'breakfast', ats: ['2027-01-01T00:00', '2027-01-07T23:59'], ...cooked(b) });
+      expect(warningsOf(b)).toEqual([]);
+    });
+
+    it('warns about a stock change before startDate, which still counts', () => {
+      const b = factsBuilder({ startDate: '2027-01-02', endDate: '2027-01-07' });
+      const beans = b.ingredient('Beans', 'can');
+      const early = b.add(beans, 3, '2027-01-01T09:00');
+      b.add(beans, 1, '2027-01-02T09:00');
+      const { facts, catalogue } = b.build();
+      const result = plan(facts, catalogue, NOW);
+
+      expect(result.warnings).toEqual([{ code: 'outside-holiday-dates', stockChangeId: early.id }]);
+      expect(result.stock.get(beans)?.map((e) => e.balance)).toEqual([3, 4]);
+    });
+  });
+
+  describe('missing-ingredient from a stock change', () => {
+    it('skips the change and warns', () => {
+      const b = factsBuilder();
+      const gone = b.id();
+      const change = b.add(gone, 3, '2027-01-02T09:00');
+      const { facts, catalogue } = b.build();
+      const result = plan(facts, catalogue, NOW);
+
+      expect(result.warnings).toEqual([
+        { code: 'missing-ingredient', ingredientId: gone, stockChangeId: change.id }
+      ]);
+      expect(result.stock.size).toBe(0);
+    });
+  });
+
+  describe('stock warnings together', () => {
+    function stockHoliday() {
+      const b = factsBuilder({ startDate: '2027-01-02', endDate: '2027-01-07' });
+      const [ann] = b.attendees('Ann');
+      const beans = b.ingredient('Beans', 'can');
+      const rice = b.ingredient('Rice', 'g');
+      const gone = b.id();
+      const recipe = b.recipe('Beans and rice', 1, [
+        [beans, 1],
+        [rice, 100]
+      ]);
+      const late = b.meal({ slot: 'dinner', at: '2027-01-09T18:30', recipe, eaters: [ann] });
+      const r1 = b.remove(rice, 50, '2027-01-02T08:00');
+      const r2 = b.remove(beans, 2, '2027-01-02T08:00');
+      const ghost = b.add(gone, 1, '2027-01-01T08:00');
+      const early = b.add(beans, 1, '2027-01-01T07:00');
+      const { facts, catalogue } = b.build();
+      return { facts, catalogue, beans, rice, gone, late, r1, r2, ghost, early };
+    }
+
+    it('sorts by code, then ids', () => {
+      const h = stockHoliday();
+      expect(plan(h.facts, h.catalogue, NOW).warnings).toEqual([
+        { code: 'missing-ingredient', ingredientId: h.gone, stockChangeId: h.ghost.id },
+        {
+          code: 'removed-more-than-stock',
+          stockChangeId: h.r1.id,
+          ingredientId: h.rice,
+          excess: 50
+        },
+        {
+          code: 'removed-more-than-stock',
+          stockChangeId: h.r2.id,
+          ingredientId: h.beans,
+          excess: 1
+        },
+        { code: 'outside-holiday-dates', stockChangeId: h.ghost.id },
+        { code: 'outside-holiday-dates', stockChangeId: h.early.id },
+        { code: 'outside-holiday-dates', mealId: h.late.id }
+      ]);
+    });
+
+    it("doesn't depend on the order of the facts", () => {
+      const forward = stockHoliday();
+      const backward = stockHoliday();
+      backward.facts.stockChanges.reverse();
+      backward.facts.meals.reverse();
+      backward.catalogue.ingredients.reverse();
+      const a = plan(backward.facts, backward.catalogue, NOW);
+      const b = plan(forward.facts, forward.catalogue, NOW);
+      expect(a.warnings).toEqual(b.warnings);
+      expect([...a.stock]).toEqual([...b.stock]);
+      expect(a.shortfalls).toEqual(b.shortfalls);
+    });
+  });
 });

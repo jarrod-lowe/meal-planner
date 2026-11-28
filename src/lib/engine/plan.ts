@@ -1,24 +1,29 @@
+import { compareIds, compareIngredients, compareText, stockEvents } from './events.js';
 import type {
   Catalogue,
   ConsumptionLine,
   HolidayFacts,
   Ingredient,
   LocalDateTime,
+  Meal,
   Plan,
   Recipe,
+  Shortfall,
+  StockEntry,
   Warning,
   WarningCode
 } from './types.js';
+import { walk } from './walk.js';
 
-/** Differences smaller than this are treated as zero (DESIGN §1). */
-export const EPSILON = 1e-9;
+export { EPSILON } from './walk.js';
 
 /**
  * Works out the plan from the facts (DESIGN §3). Pure: it doesn't change its
  * inputs. `now` is holiday-local.
  *
- * This slice fills `consumption` and the meal and recipe warnings; shopping
- * lists, shortfalls and stock come with phases 6 and 7.
+ * This slice fills `consumption`, `shortfalls`, `stock` and the warnings that
+ * don't need trips. Trips, purchases and shopping lists come with phases 7
+ * and 8: until then they're ignored.
  *
  * - `consumption` has an entry only for a mealtime with a resolvable recipe
  *   and servings > 0 (the entry may be empty if no line resolves).
@@ -26,6 +31,15 @@ export const EPSILON = 1e-9;
  *   `meal-without-recipe` looks at `now`.
  * - `missing-ingredient` is given once per used recipe and ingredient, whether
  *   or not anyone eats the meal.
+ * - `stock` has a timeline for each ingredient with at least one event, in
+ *   ingredient order (name, unit, id), including entries that moved nothing.
+ * - Shortfalls are sorted by `at`, then ingredient (name, unit, id), then
+ *   meal name and mealtime id. `past` is `at < now`.
+ * - A manual stock change whose ingredient is missing is skipped, with
+ *   `missing-ingredient`.
+ * - `outside-holiday-dates` is given once per meal with a mealtime dated
+ *   outside the holiday, and once per manual stock change dated outside it
+ *   (which still counts).
  * - Warnings are sorted by code (in `Warning` union order), then by their ids.
  */
 export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTime): Plan {
@@ -71,11 +85,47 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
     }
   }
 
+  const { startDate, endDate } = facts.holiday;
+  const outside = (at: LocalDateTime) => {
+    const date = at.slice(0, 10);
+    return date < startDate || date > endDate;
+  };
+  for (const meal of facts.meals) {
+    if (meal.mealtimes.some((m) => outside(m.at))) {
+      warnings.push({ code: 'outside-holiday-dates', mealId: meal.id });
+    }
+  }
+  for (const change of facts.stockChanges) {
+    if (change.kind === 'purchase') continue;
+    if (!ingredients.has(change.ingredientId)) {
+      warnings.push({
+        code: 'missing-ingredient',
+        ingredientId: change.ingredientId,
+        stockChangeId: change.id
+      });
+    }
+    if (outside(change.at)) {
+      warnings.push({ code: 'outside-holiday-dates', stockChangeId: change.id });
+    }
+  }
+
+  const stock = new Map<string, StockEntry[]>();
+  const shortfalls: Shortfall[] = [];
+  for (const [ingredientId, events] of stockEvents(facts, consumption, ingredients)) {
+    const result = walk(ingredientId, events, now);
+    stock.set(ingredientId, result.stock);
+    shortfalls.push(...result.shortfalls);
+    for (const { stockChangeId, excess } of result.overdraws) {
+      warnings.push({ code: 'removed-more-than-stock', stockChangeId, ingredientId, excess });
+    }
+  }
+
+  const meals = new Map<string, Meal>(facts.meals.map((m) => [m.id, m]));
   return {
     consumption,
     shoppingLists: new Map(),
-    shortfalls: [],
-    stock: new Map(),
+    shortfalls: shortfalls.sort(compareShortfalls(ingredients, meals)),
+    stock,
     warnings: warnings.sort(compareWarnings)
   };
 }
@@ -93,6 +143,23 @@ function scale(
     quantities.set(line.ingredientId, (quantities.get(line.ingredientId) ?? 0) + quantity);
   }
   return [...quantities].map(([ingredientId, quantity]) => ({ ingredientId, quantity }));
+}
+
+/** By `at`, then ingredient, then the meal tie-break of DESIGN §3.4. */
+function compareShortfalls(
+  ingredients: ReadonlyMap<string, Ingredient>,
+  meals: ReadonlyMap<string, Meal>
+): (a: Shortfall, b: Shortfall) => number {
+  return (a, b) => {
+    if (a.at !== b.at) return a.at < b.at ? -1 : 1;
+    const ia = ingredients.get(a.ingredientId);
+    const ib = ingredients.get(b.ingredientId);
+    return (
+      (ia && ib ? compareIngredients(ia, ib) : compareIds(a.ingredientId, b.ingredientId)) ||
+      compareText(meals.get(a.mealId)?.name ?? '', meals.get(b.mealId)?.name ?? '') ||
+      compareIds(a.mealtimeId, b.mealtimeId)
+    );
+  };
 }
 
 const WARNING_ORDER: readonly WarningCode[] = [

@@ -128,4 +128,25 @@ describe('factsBuilder', () => {
     for (const id of all)
       expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-8[0-9a-f]{3}-\d{12}$/);
   });
+
+  it('adds manual stock changes, in order', () => {
+    const b = factsBuilder();
+    const beans = b.ingredient('Beans', 'can');
+    const brought = b.add(beans, 3, '2027-01-01T09:00', { note: 'Brought from home' });
+    const gave = b.remove(beans, 1, '2027-01-02T10:00');
+    const { facts } = b.build();
+
+    expect(facts.stockChanges).toEqual([brought, gave]);
+    expect(brought).toMatchObject({
+      kind: 'add',
+      ingredientId: beans,
+      quantity: 3,
+      at: '2027-01-01T09:00',
+      note: 'Brought from home',
+      version: 1
+    });
+    expect(gave).toMatchObject({ kind: 'remove', ingredientId: beans, quantity: 1 });
+    expect(gave).not.toHaveProperty('note');
+    expect(brought.id < gave.id).toBe(true);
+  });
 });
