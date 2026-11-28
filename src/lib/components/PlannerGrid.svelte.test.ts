@@ -46,12 +46,14 @@ const early = meal('c3', 'Early lunch', 'lunch', '2026-12-30T12:30');
 function setup(
   meals: Schemas['Meal'][] = [dinnerB, dinnerA],
   shortfalls: Shortfall[] = [],
-  endDate = '2027-01-02'
+  endDate = '2027-01-02',
+  trips: Schemas['ShoppingTrip'][] = []
 ) {
   const input = facts({
     holiday: { ...facts().holiday, startDate: '2026-12-31', endDate },
     attendees: [ann, bob],
-    meals
+    meals,
+    trips
   });
   render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese], shortfalls });
   return { user: userEvent.setup() };
@@ -402,5 +404,70 @@ describe('shortfall dots', () => {
     expect(chip.dataset.run).toBe('continued');
     const first = within(table()).getByRole('link', { name: new RegExp(day(1)) });
     expect(dot(first)).toBeNull();
+  });
+});
+
+describe('trip markers', () => {
+  const trip = (id: string, name: string, at: string): Schemas['ShoppingTrip'] => ({
+    id: `0190a0b0-0000-7000-8000-0000000000${id}`,
+    name,
+    at,
+    sections: ['pantry'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  const bigShop = trip('f1', 'Big shop', '2027-01-01T10:00');
+  const topUp = trip('f2', 'Top-up', '2027-01-01T17:00');
+  const tripPage = (id: string) => `/holidays/${holidayId}/trips/${id}`;
+  const label = (time: string, name: string) => t('plan.tripLabel', { time, name });
+
+  it('lists a day’s trips in its row header, in time order, linking to each trip', () => {
+    setup([dinnerA], [], '2027-01-02', [topUp, bigShop]);
+
+    const friday = within(table()).getAllByRole('rowheader')[1] as HTMLElement;
+    expect(friday.textContent).toContain('Fri 1 Jan');
+    const links = within(friday).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      tripPage(bigShop.id),
+      tripPage(topUp.id)
+    ]);
+    const big = within(friday).getByRole('link', { name: label('10:00', 'Big shop') });
+    expect(big.textContent?.replace(/\s+/g, ' ').trim()).toContain('10:00 Big shop');
+    // The basket glyph is decoration.
+    const glyph = big.querySelector('[aria-hidden="true"]');
+    expect(glyph?.textContent?.trim()).toBe(t('plan.tripGlyph'));
+    expect(within(table()).getAllByRole('rowheader')[0]?.querySelector('a')).toBeNull();
+    // The header is named by its date alone; the trip links keep their own names.
+    // (A string name must match the whole accessible name.)
+    expect(within(table()).getByRole('rowheader', { name: 'Fri 1 Jan' })).toBe(friday);
+  });
+
+  it('shows the same markers at the top of each day in the phone layout', () => {
+    setup([dinnerA], [], '2027-01-02', [topUp, bigShop]);
+
+    const friday = within(phone()).getAllByRole('listitem', { name: /./ })[1] as HTMLElement;
+    const links = within(friday).getAllByRole('link');
+    expect(links.slice(0, 2).map((a) => a.getAttribute('href'))).toEqual([
+      tripPage(bigShop.id),
+      tripPage(topUp.id)
+    ]);
+    expect(within(friday).getByRole('link', { name: label('17:00', 'Top-up') })).toBe(links[1]);
+  });
+
+  it('lists trips outside the holiday dates with the meals, linking to the trip’s sheet', () => {
+    const away = trip('f3', 'Airport shop', '2026-12-30T16:00');
+    setup([dinnerA, early], [], '2027-01-02', [away]);
+
+    const outside = screen.getByRole('region', { name: t('plan.outside.heading') });
+    const links = within(outside).getAllByRole('link');
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      editor(early.id),
+      `/holidays/${holidayId}/trips?edit=${away.id}`
+    ]);
+    expect(links[1]?.textContent).toBe(
+      t('plan.outside.trip', { name: 'Airport shop', date: '30 Dec 2026', time: '16:00' })
+    );
+    expect(within(table()).queryByRole('link', { name: /Airport shop/ })).toBeNull();
   });
 });

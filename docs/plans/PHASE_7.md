@@ -234,19 +234,19 @@ merge.
 
 ## PR 7.2: Trips UI
 
-- [ ] **9. `mutate()` trips.** The `trips` kind in
+- [x] **9. `mutate()` trips.** The `trips` kind in
       `src/lib/stores/holiday.svelte.ts`, on the `trips` paths, with `trips`
       in the i18n item names; the mock API in `tests/e2e/mock-api.ts` handles
       trip `PUT` and `DELETE`.
   - Tests first: create, update with `expectedVersion`, delete and conflict
     through `mutate()`; the plan re-derives with the optimistic trip and its
     list.
-- [ ] **10. Shared sheet.** `src/lib/components/Sheet.svelte`, extracted from
+- [x] **10. Shared sheet.** `src/lib/components/Sheet.svelte`, extracted from
       `StockChangeSheet.svelte`, which then uses it.
   - Tests first: `Sheet` component tests for `showModal()`, Escape, focus
     return and the title; the existing `StockChangeSheet` tests pass
     unchanged.
-- [ ] **11. Trip sheet.** `src/lib/components/TripSheet.svelte` and a pure
+- [x] **11. Trip sheet.** `src/lib/components/TripSheet.svelte` and a pure
       `trip-draft.ts`: the fields, *All* and *None*, the defaults, the checks,
       save and delete.
   - Tests first: draft tests for the next whole hour from a given now (and
@@ -255,7 +255,7 @@ merge.
     `status` `planned`; component tests for all sections ticked by default,
     *None* then one section, edit sending the opened version, and the delete
     confirm.
-- [ ] **12. Trips list.** `/holidays/[holidayId]/trips` with a pure
+- [x] **12. Trips list.** `/holidays/[holidayId]/trips` with a pure
       `trip-rows.ts`: the rows, the *Now* marker, **Add trip**, `?new=` and
       `?edit=`, and the empty state; Trips enabled in `HolidayNav.svelte`,
       and the layout's `current` for both trip routes.
@@ -263,42 +263,42 @@ merge.
     size with "1 item" and "Nothing to buy"); the *Now* marker's place;
     `?new=` and `?edit=` open the sheet, an unknown ID is ignored, and the
     parameter is cleared; the nav test for an enabled Trips link.
-- [ ] **13. Trip page.** `/holidays/[holidayId]/trips/[tripId]` with a pure
+- [x] **13. Trip page.** `/holidays/[holidayId]/trips/[tripId]` with a pure
       `shopping-list.ts` grouping lines by section: the header, the grouped
       list, the empty and not-found states.
   - Tests first: lines grouped in `SHOP_SECTIONS` order, empty sections left
     out; "Cereal · box" and "Cereal · kg" side by side; quantities in the
     display format with units; the header's sections; "Nothing to buy on
     this trip"; "Can't find this trip".
-- [ ] **14. Planner trip markers.** `planner-grid.ts` gives each day its trips
+- [x] **14. Planner trip markers.** `planner-grid.ts` gives each day its trips
       and adds outside trips to `outside`; `PlannerGrid.svelte` shows them in
       the row headers and the phone list.
   - Tests first: trips on their day in time order; a trip outside the dates
     is listed as outside; the marker's link and accessible name; the phone
     layout shows it too.
-- [ ] **15. Stock history trip entries.** `StockHistory.svelte` names the
+- [x] **15. Stock history trip entries.** `StockHistory.svelte` names the
       trip and links to its page.
   - Tests first: "Big shop (planned)" with its link, its change and the
     balance after.
-- [ ] **16. Add a trip before this.** A pure helper for the prefilled time and
+- [x] **16. Add a trip before this.** A pure helper for the prefilled time and
       the action on upcoming cards in `ShortfallList.svelte`.
   - Tests first: 18:30 gives 16:30 the same day; 01:00 gives 00:00 the same
     day; the link's `?new=`; no action on past cards.
-- [ ] **17. Overview upcoming trips and warning links.** An
+- [x] **17. Overview upcoming trips and warning links.** An
       `UpcomingTrips.svelte` section on the Overview page, replacing the trips
       part of the placeholder; `WarningList.svelte` links a trip's
       `outside-holiday-dates`.
   - Tests first: the next three trips at or after now, in order, with links
     and list sizes; a trip at exactly now is upcoming; the empty state; the
     warning's text and `?edit=` link.
-- [ ] **18. DESIGN.md.** §5.2 gains the trip checks and the `planned`-only
+- [x] **18. DESIGN.md.** §5.2 gains the trip checks and the `planned`-only
       status; §7.2 the trips list's `?new=` and `?edit=`; §7.4 the planner's
       trip markers in the row headers, the read-only trip page, history trip
       entries, and Overview's upcoming trips; §3.1 or §3.5 notes that trips
       with nothing to buy leave no timeline entry, and that only ingredients
       with another event get trip events.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **19. E2E.** With the mocked API, at a Pixel 7 viewport:
+- [x] **19. E2E.** With the mocked API, at a Pixel 7 viewport:
   - with 1 can of Beans in stock and dinners needing 3 and 2 cans, Overview
     shows a shortfall card; **Add a trip before this** opens the sheet
     prefilled 2 hours before the first dinner; saving it removes the card and
@@ -312,8 +312,8 @@ merge.
     (desktop)
   - axe on the trips list, the open trip sheet, the trip page and Overview,
     at Pixel 7 and desktop, and on the planner with markers at desktop
-- [ ] **20. Seed.** `make seed-test` adds the two trips above, in
+- [x] **20. Seed.** `make seed-test` adds the two trips above, in
       `scripts/seed-test.jq`, with enough random digits for their IDs.
-- [ ] **21. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **21. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.
-- [ ] **22. PR and review.** Open the PR; Codex loop.
+- [x] **22. PR and review.** Open the PR; Codex loop.

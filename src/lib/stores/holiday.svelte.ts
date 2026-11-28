@@ -17,12 +17,13 @@ export {
 
 export type HolidayFacts = Schemas['HolidayFacts'];
 
-/** The kinds of item `mutate()` writes, and their stored types. Phase 7 adds trips. */
+/** The kinds of item `mutate()` writes, and their stored types. */
 export interface ItemTypes {
   holiday: Schemas['Holiday'];
   attendees: Schemas['Attendee'];
   members: Schemas['Member'];
   meals: Schemas['Meal'];
+  trips: Schemas['ShoppingTrip'];
   stockChanges: Schemas['StockChange'];
 }
 
@@ -31,11 +32,14 @@ export type ItemKind = keyof ItemTypes;
 /** Kinds that live in a list on the facts (everything but the holiday's META). */
 type ListKind = Exclude<ItemKind, 'holiday'>;
 
-/** An item's own fields: what the caller sets. The key and the version metadata are the store's job. */
-export type Fields<K extends ItemKind> = Omit<
-  ItemTypes[K],
-  'id' | 'userSub' | 'version' | 'updatedAt' | 'updatedBy'
->;
+/**
+ * An item's own fields: what the caller sets. The key and the version metadata
+ * are the store's job. A trip's are its `TripInput`'s, since only `planned`
+ * can be written this phase (PHASE_7 "Decisions").
+ */
+export type Fields<K extends ItemKind> = K extends 'trips'
+  ? Omit<Schemas['TripInput'], 'version'>
+  : Omit<ItemTypes[K], 'id' | 'userSub' | 'version' | 'updatedAt' | 'updatedBy'>;
 
 interface Common {
   /** Names the item in toasts. Defaults to its `name`, or a generic name for the kind. */
@@ -93,6 +97,7 @@ const keyField: Readonly<Record<ListKind, 'id' | 'userSub'>> = {
   attendees: 'id',
   members: 'userSub',
   meals: 'id',
+  trips: 'id',
   stockChanges: 'id'
 };
 
@@ -306,6 +311,8 @@ export class HolidayStore {
         await api.del('/holidays/{holidayId}/meals/{id}', { holidayId, id });
       } else if (mutation.kind === 'stockChanges') {
         await api.del('/holidays/{holidayId}/stock-changes/{id}', { holidayId, id });
+      } else if (mutation.kind === 'trips') {
+        await api.del('/holidays/{holidayId}/trips/{id}', { holidayId, id });
       } else {
         await api.del('/holidays/{holidayId}/members/{userSub}', { holidayId, userSub: id });
       }
@@ -335,6 +342,12 @@ export class HolidayStore {
       case 'stockChanges':
         return api.put(
           '/holidays/{holidayId}/stock-changes/{id}',
+          { holidayId, id },
+          { ...mutation.fields, version }
+        );
+      case 'trips':
+        return api.put(
+          '/holidays/{holidayId}/trips/{id}',
           { holidayId, id },
           { ...mutation.fields, version }
         );

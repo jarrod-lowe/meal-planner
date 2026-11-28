@@ -53,15 +53,30 @@ const spilt: Schemas['StockChange'] = {
   at: '2026-12-27T09:15',
   note: undefined
 };
+const bigShop: Schemas['ShoppingTrip'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000f1',
+  name: 'Big shop',
+  at: '2026-12-28T10:00',
+  sections: ['pantry'],
+  status: 'planned',
+  version: 1,
+  ...meta
+};
 
 async function setup(
-  options: { stockChanges?: Schemas['StockChange'][]; change?: string | null; id?: string } = {}
+  options: {
+    stockChanges?: Schemas['StockChange'][];
+    trips?: Schemas['ShoppingTrip'][];
+    change?: string | null;
+    id?: string;
+  } = {}
 ) {
   const holiday = await loadedHoliday(
     facts({
       attendees: [ann],
       meals: [firstDinner, laterDinner],
-      stockChanges: options.stockChanges ?? [brought, spilt]
+      stockChanges: options.stockChanges ?? [brought, spilt],
+      trips: options.trips ?? []
     })
   );
   const catalogue = await loadedCatalogue({ recipes: [beanStew], ingredients: [beans, salt] });
@@ -165,6 +180,22 @@ describe('StockHistory', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onchangeshown).toHaveBeenCalledOnce();
+  });
+
+  it('names a planned trip’s entry, links it to the trip page, with its change and balance', async () => {
+    await setup({ trips: [bigShop] });
+
+    const rows = items().map(text);
+    // 1 left after the spill; Big shop buys the 2 more that Later dinner needs.
+    expect(rows[4]).toContain(t('stock.at', { day: 'Mon 28 Dec', time: '10:00' }));
+    expect(rows[4]).toContain(t('stock.history.plannedTrip', { trip: 'Big shop' }));
+    expect(rows[4]).toContain('+2 can');
+    expect(rows[4]).toContain(t('stock.history.balance', { quantity: '3', unit: 'can' }));
+    expect(rows[5]).toContain('Later dinner');
+    expect(rows[5]).toContain('−3 can');
+    expect(screen.getByRole('link', { name: 'Big shop (planned)' }).getAttribute('href')).toBe(
+      `/holidays/${holidayId}/trips/${bigShop.id}`
+    );
   });
 
   it('says when nothing has touched the ingredient', async () => {

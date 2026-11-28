@@ -2,7 +2,8 @@
 // cell per meal slot, and a chip per mealtime in its date's row and its
 // meal's slot. A meal's chips on consecutive rows form a run. Where the run's
 // chips are alone in their cells on consecutive rows, they're drawn as one
-// joined bar; a day the cell shares with another meal breaks the bar.
+// joined bar; a day the cell shares with another meal breaks the bar. Each
+// row also lists its date's shopping trips, in time order.
 import type { Schemas } from '#lib/api/client.js';
 import type { Shortfall } from '#lib/engine/index.js';
 import { datesFrom } from '#lib/model/dates.js';
@@ -11,6 +12,7 @@ import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 
 type Meal = Schemas['Meal'];
 type Mealtime = Schemas['Mealtime'];
+type Trip = Schemas['ShoppingTrip'];
 
 /** A chip's place in its run: `index` is 1-based; `length` 1 is a lone chip. */
 export interface Run {
@@ -41,15 +43,20 @@ export interface PlannerDay {
   readonly date: string;
   /** Per slot, in `MEAL_SLOTS` order; parallel meals sorted by time, then meal id. */
   readonly cells: Readonly<Record<MealSlot, readonly Chip[]>>;
+  /** The trips on this date, in time order, then by id. */
+  readonly trips: readonly Trip[];
 }
 
 export interface PlannerGrid {
   readonly days: readonly PlannerDay[];
-  /** Meals with a mealtime outside the holiday's dates, in the facts' order. */
-  readonly outside: readonly Meal[];
+  /**
+   * Meals with a mealtime outside the holiday's dates, in the facts' order,
+   * then trips outside them, in time order. A meal has `mealtimes`; a trip doesn't.
+   */
+  readonly outside: readonly (Meal | Trip)[];
 }
 
-type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals'> & {
+type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals' | 'trips'> & {
   /** The plan's shortfalls; none if left out. */
   readonly shortfalls?: readonly Pick<Shortfall, 'mealtimeId' | 'ingredientId'>[];
 };
@@ -65,6 +72,8 @@ interface Placed {
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
 }
+
+const tripsByTime = (a: Trip, b: Trip) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id);
 
 const byTimeThenId = (a: Chip, b: Chip) =>
   a.mealtime.at.localeCompare(b.mealtime.at) ||
@@ -110,17 +119,17 @@ function shortCounts(shortfalls: Facts['shortfalls'] = []): Map<string, number> 
   return new Map([...short].map(([id, ingredients]) => [id, ingredients.size]));
 }
 
-export function plannerGrid({ holiday, attendees, meals, shortfalls }: Facts): PlannerGrid {
+export function plannerGrid({ holiday, attendees, meals, trips, shortfalls }: Facts): PlannerGrid {
   const short = shortCounts(shortfalls);
   const cells = new Map<string, { row: number; chips: Chip[] }>();
   const days = datesFrom(holiday.startDate, holiday.endDate).map((date, row) => {
     const cellsOfDay = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, [] as Chip[]]));
     for (const slot of MEAL_SLOTS)
       cells.set(`${date} ${slot}`, { row, chips: cellsOfDay[slot] ?? [] });
-    return { date, cells: cellsOfDay as Record<MealSlot, Chip[]> };
+    return { date, cells: cellsOfDay as Record<MealSlot, Chip[]>, trips: [] as Trip[] };
   });
 
-  const outside: Meal[] = [];
+  const outside: (Meal | Trip)[] = [];
   const byMeal: Placed[][] = [];
   for (const meal of meals) {
     const placed: Placed[] = [];
@@ -151,5 +160,11 @@ export function plannerGrid({ holiday, attendees, meals, shortfalls }: Facts): P
   // Once every cell is filled, so a chip knows whether it's alone.
   for (const placed of byMeal) markJoins(placed);
   for (const { chips } of cells.values()) chips.sort(byTimeThenId);
+  const daysByDate = new Map(days.map((day) => [day.date, day]));
+  for (const trip of [...trips].sort(tripsByTime)) {
+    const day = daysByDate.get(trip.at.slice(0, 10));
+    if (day) day.trips.push(trip);
+    else outside.push(trip);
+  }
   return { days, outside };
 }

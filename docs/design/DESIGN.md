@@ -643,8 +643,8 @@ backend/
 | `/holidays/[holidayId]`                      | Overview: next 48 h, shortfalls, warnings, upcoming trips | Both           |
 | `/holidays/[holidayId]/plan`                 | Planner grid                                              | Desktop        |
 | `/holidays/[holidayId]/meals/[mealId]`       | Meal editor (`new` creates)                               | Desktop        |
-| `/holidays/[holidayId]/trips`                | Trips list; create/edit trip                              | Both           |
-| `/holidays/[holidayId]/trips/[tripId]`       | Shopping mode                                             | **Mobile**     |
+| `/holidays/[holidayId]/trips`                | Trips list; add and edit trips in a sheet                 | Both           |
+| `/holidays/[holidayId]/trips/[tripId]`       | Trip page; shopping mode from phase 8                     | **Mobile**     |
 | `/holidays/[holidayId]/stock`                | Stock now; add/remove                                     | **Mobile**     |
 | `/holidays/[holidayId]/stock/[ingredientId]` | One ingredient's stock history; add/remove; edit changes  | **Mobile**     |
 | `/holidays/[holidayId]/people`               | Attendees and members                                     | Both           |
@@ -653,6 +653,12 @@ backend/
 
 Both stock routes take `?change=<id>`, which opens that stock change's sheet,
 so warnings can link to it. An unknown ID is ignored.
+
+The trips list takes `?new=<LocalDateTime>`, which opens the add sheet at that
+time (for *Add a trip before this*), and `?edit=<tripId>`, which opens that
+trip's sheet (for warnings, the trip page and the planner). An unknown ID is
+ignored. Either parameter is removed from the URL once the sheet opens, so a
+reload doesn't reopen it.
 
 The holiday layout (`/holidays/[holidayId]/+layout`) loads the holiday and the
 catalogue, and shows:
@@ -728,7 +734,16 @@ used to show member names.
   prefilled with the slot, that date and the slot's default time. A cell with
   chips has *+ Add another* below them; in a cell that's part of a joined bar
   it's a compact **+** beside the chips, so the bar stays unbroken.
-- **Trips** are shown as markers between rows at their time.
+- **Trips:** a day's row header lists its trips under the date, in time
+  order, each a link to the trip page: "10:00 Big shop", with an `aria-hidden`
+  basket glyph. The link's name is "Shopping trip, 10:00 Big shop". (Rows are
+  whole days and the slot columns aren't in time order, so a trip can't sit
+  between rows at its time.) The phone list of days shows the same markers at
+  the top of each day.
+- **Outside the dates:** below the grid, a list of the meals with a mealtime
+  before or after the holiday, then the trips dated outside it, in time order.
+  A meal links to its editor; a trip links to its sheet on the trips list
+  (`?edit=`), to move it.
 
 #### Meal editor
 
@@ -806,7 +821,37 @@ used to show member names.
   suggestions are units already used for that name, then common units.
 - **Duplicates:** creating a name + unit that already exists shows a warning.
 
+#### Trips list (`/trips`)
+
+- **List:** trips in time order, then name, then ID, for phone and desktop.
+  Each row shows the name, linking to the trip page; the day and time ("Sat 2
+  Jan 10:00"); the sections ("All sections", or "Bakery, Dairy"); and the
+  list's size ("4 items", "1 item", "Nothing to buy"). A *Now* marker sits
+  between past and upcoming trips, as on the stock history.
+- **Actions:** **Add trip** at the top, and an **Edit** button on each row.
+  With no trips, the list says so and offers **Add trip**.
+- **Sheet:** the same `Sheet.svelte` as the stock-change sheet (below). Its
+  fields are the name; the date and time; and a checkbox per shop section, in
+  `SHOP_SECTIONS` order, with *All* and *None* shortcuts.
+  - A new trip is named "Shopping trip", covers every section, and is at the
+    next whole hour after now, taken when the sheet opens, unless `?new=`
+    gives a time.
+  - A name and at least one section are required.
+  - **Save** is one `PUT` with `status: 'planned'`. Editing sends the version
+    the sheet was opened at; **Delete** confirms first ("Delete Big shop?").
+
 #### Shopping mode (`/trips/[tripId]`, mobile-first)
+
+Until phase 8 the trip page is read-only:
+
+- the header shows the name, day and time, and the covered sections, with an
+  *Edit trip* link to the trip's sheet (`?edit=`)
+- the list is grouped and sorted as below, each line showing the name and the
+  list quantity with its unit, as a plain list item
+- with no lines it says "Nothing to buy on this trip"; an unknown trip ID shows
+  "Can't find this trip", with a link back to the trips list
+
+From phase 8:
 
 - **Header:** the trip's name, time and covered sections, and a **Finish trip**
   button (or **Reopen trip** when done).
@@ -851,9 +896,11 @@ used to show member names.
   closes on Escape and returns focus to the button that opened it.
 - **History** (`/stock/[ingredientId]`): the ingredient's timeline from
   `plan.stock`, in order, with assumed trip entries marked *planned*.
-  - Each entry shows the time, what it was (*Added*, *Removed* or the meal's
-    name), the change and the balance after. A *Now* marker sits between past
+  - Each entry shows the time, what it was (*Added*, *Removed*, the meal's
+    name, or the trip's name, such as "Big shop (planned)"), the change and
+    the balance after. A *Now* marker sits between past
     and upcoming entries.
+  - A meal's entry links to its editor, and a trip's to its trip page.
   - Manual entries open the sheet to edit or delete the change. Editing keeps
     the kind (*Edit added stock*, *Edit removed stock*) and sends the version
     it was opened at; deleting confirms first.
@@ -870,15 +917,22 @@ used to show member names.
   - each short ingredient is a line, "Short 2 can Beans (need 3, have 1)",
     with units as stored and no plurals, and a link to its history ("Beans
     stock")
-  - each card has an *Add a trip before this* action that prefills a trip at
-    the same date, 2 hours earlier
+  - each upcoming card has an *Add a trip before this* action. It opens the
+    trips list's add sheet (`?new=`) at the mealtime's date, 2 hours earlier
+    but no earlier than 00:00 that day. Saving stays on the trips list.
   - past shortfalls are grouped the same way in a closed `<details>`, "Past
     shortfalls (4)", left out when there are none
   - with no upcoming shortfalls, the section says so
 - **Warnings:** each warning has a direct link to fix it. A stock change's
   warnings (`removed-more-than-stock`, `outside-holiday-dates`,
-  `missing-ingredient`) link to its sheet with `?change=`.
-- **Next 48 hours:** a combined list of mealtimes and trips.
+  `missing-ingredient`) link to its sheet with `?change=`. A trip's
+  `outside-holiday-dates` links to its sheet on the trips list with `?edit=`.
+- **Upcoming trips:** the next three trips at or after now, each with its
+  name (linking to the trip page), day and time, and list size, then an *All
+  trips* link. With none, it says "No upcoming trips" and links to the trips
+  list.
+- **Next 48 hours:** a combined list of mealtimes and trips. Until it arrives
+  in phase 8, a placeholder says "The next 48 hours will show here."
 
 #### People (`/people`)
 

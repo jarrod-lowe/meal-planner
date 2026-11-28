@@ -146,6 +146,32 @@ describe('ShortfallList', () => {
     expect(upcoming[0]?.textContent).toContain('Sun 3 Jan');
   });
 
+  it('offers Add a trip before this on an upcoming card, 2 hours before the mealtime', () => {
+    show([shortOf(feast, 0, beans), shortOf(lunches, 0, beans)]);
+
+    const [first, second] = cards();
+    if (!first || !second) throw new Error('no cards');
+    const link = within(first).getByRole('link', { name: t('overview.shortfalls.addTrip') });
+    expect(link.getAttribute('href')).toBe(`/holidays/${holidayId}/trips?new=2027-01-01T16:30`);
+    expect(
+      within(second)
+        .getByRole('link', { name: t('overview.shortfalls.addTrip') })
+        .getAttribute('href')
+    ).toBe(`/holidays/${holidayId}/trips?new=2027-01-02T10:00`);
+  });
+
+  it('offers no trip on a past card', () => {
+    show([shortOf(feast, 0, beans, { past: true })]);
+
+    const section = details();
+    if (!section) throw new Error('no past section');
+    section.open = true;
+    expect(within(section).getAllByRole('article')).toHaveLength(1);
+    expect(
+      within(section).queryByRole('link', { name: t('overview.shortfalls.addTrip') })
+    ).toBeNull();
+  });
+
   it('says there are no upcoming shortfalls when all are past', () => {
     show([shortOf(feast, 0, beans, { past: true })]);
 

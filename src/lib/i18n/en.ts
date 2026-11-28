@@ -102,7 +102,12 @@ export const en = {
     title: '{name} · Meal planner',
     dates: 'Dates',
     timeZone: 'Time zone',
-    laterPlaceholder: 'The next 48 hours and upcoming trips will show here.',
+    laterPlaceholder: 'The next 48 hours will show here.',
+    trips: {
+      heading: 'Upcoming trips',
+      none: 'No upcoming trips',
+      all: 'All trips'
+    },
     shortfalls: {
       heading: 'Shortfalls',
       none: 'No upcoming shortfalls.',
@@ -111,7 +116,8 @@ export const en = {
       unknownMeal: 'A meal',
       unknownIngredient: 'An ingredient',
       line: 'Short {missing} {unit} {ingredient} (need {needed}, have {available})',
-      stock: '{ingredient} stock'
+      stock: '{ingredient} stock',
+      addTrip: 'Add a trip before this'
     },
     warnings: {
       heading: 'Warnings',
@@ -140,7 +146,11 @@ export const en = {
       editStockChange: 'Edit the stock change',
       editStockChangeLabel: 'Edit the stock change to {ingredient} on {day}',
       fixStockChange: 'Fix the stock change',
-      fixStockChangeLabel: 'Fix the stock change on {day}'
+      fixStockChangeLabel: 'Fix the stock change on {day}',
+      unknownTrip: 'A trip',
+      tripOutsideDates: '{trip} is outside the holiday’s dates.',
+      editTrip: 'Edit the trip',
+      editTripLabel: 'Edit the trip {trip}'
     }
   },
   mutate: {
@@ -157,6 +167,7 @@ export const en = {
       members: 'a member',
       meals: 'a meal',
       stockChanges: 'a stock change',
+      trips: 'a shopping trip',
       recipes: 'a recipe',
       ingredients: 'an ingredient'
     }
@@ -296,10 +307,15 @@ export const en = {
     runDay: 'day {index} of {length}',
     short: 'short of {count} ingredients',
     shortOne: 'short of 1 ingredient',
+    trip: '{time} {name}',
+    tripLabel: 'Shopping trip, {time} {name}',
+    tripGlyph: '🧺',
+    trips: 'Shopping trips',
     outside: {
       heading: 'Outside the holiday dates',
-      intro: 'These meals have mealtimes before or after the holiday. Open one to move it.',
-      meal: '{name} · {date}'
+      intro: 'These meals and trips are before or after the holiday. Open one to move it.',
+      meal: '{name} · {date}',
+      trip: '{name} · {date} {time}'
     }
   },
   meal: {
@@ -446,8 +462,9 @@ export const en = {
       caption: 'Stock changes and meals, in order',
       added: 'Added',
       removed: 'Removed',
-      trip: 'Trip',
-      plannedTrip: 'Trip (planned)',
+      trip: '{trip}',
+      plannedTrip: '{trip} (planned)',
+      unknownTrip: 'A trip',
       unknownMeal: 'A meal',
       edit: 'Edit',
       entryLabel: 'Edit {what} on {at}',
@@ -456,6 +473,61 @@ export const en = {
       plus: '+',
       minus: '−'
     }
+  },
+  trips: {
+    title: 'Trips · {name}',
+    heading: 'Trips',
+    add: 'Add trip',
+    empty: 'No shopping trips yet.',
+    caption: 'Shopping trips, in order',
+    now: 'Now',
+    edit: 'Edit',
+    editLabel: 'Edit {trip}',
+    sheet: {
+      addTitle: 'Add trip',
+      editTitle: 'Edit trip',
+      defaultName: 'Shopping trip',
+      name: 'Name',
+      date: 'Date',
+      time: 'Time',
+      sections: 'Sections',
+      all: 'All',
+      allLabel: 'All: tick every section',
+      none: 'None',
+      noneLabel: 'None: untick every section',
+      save: 'Save',
+      cancel: 'Cancel',
+      delete: 'Delete',
+      deleteHeading: 'Delete {trip}?',
+      deleteMessage: 'This removes the trip and its shopping list. It can’t be undone.',
+      deleteConfirm: 'Delete trip',
+      errors: {
+        nameRequired: 'Enter a name.',
+        nameTooLong: 'Use 100 characters or fewer.',
+        dateRequired: 'Enter a date.',
+        timeRequired: 'Enter a time.',
+        sectionsRequired: 'Choose at least one section'
+      }
+    }
+  },
+  trip: {
+    title: '{trip} · {name}',
+    notFoundTitle: 'Trip · {name}',
+    back: 'Back to trips',
+    edit: 'Edit trip',
+    when: 'When',
+    at: '{day} {time}',
+    sections: 'Sections',
+    allSections: 'All sections',
+    sectionSeparator: ', ',
+    listHeading: 'Shopping list',
+    quantity: '{quantity} {unit}',
+    empty: 'Nothing to buy on this trip',
+    nothingToBuy: 'Nothing to buy',
+    oneItem: '1 item',
+    itemCount: '{count} items',
+    notFoundHeading: 'Can’t find this trip',
+    notFound: 'This trip doesn’t exist. It may have been deleted.'
   },
 
   ingredients: {

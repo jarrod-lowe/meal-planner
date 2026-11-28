@@ -12,7 +12,8 @@
     meals,
     recipes,
     ingredients,
-    stockChanges
+    stockChanges,
+    trips
   }: {
     holidayId: string;
     /** In the plan's order. */
@@ -21,6 +22,7 @@
     recipes: readonly Schemas['Recipe'][];
     ingredients: readonly Schemas['Ingredient'][];
     stockChanges: readonly Schemas['StockChange'][];
+    trips: readonly Schemas['ShoppingTrip'][];
   } = $props();
 
   interface Item {
@@ -34,6 +36,7 @@
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const ingredientsById = $derived(new Map(ingredients.map((item) => [item.id, item])));
   const changesById = $derived(new Map(stockChanges.map((change) => [change.id, change])));
+  const tripsById = $derived(new Map(trips.map((trip) => [trip.id, trip])));
 
   const mealEditor = (mealId: string) =>
     resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId });
@@ -41,6 +44,10 @@
   /** The change's sheet, on the Stock page (`?change=`). */
   const stockSheet = (stockChangeId: string) =>
     `${resolve('/holidays/[holidayId]/stock', { holidayId })}?change=${encodeURIComponent(stockChangeId)}`;
+
+  /** The trip's sheet, on the trips list (`?edit=`). */
+  const tripSheet = (tripId: string) =>
+    `${resolve('/holidays/[holidayId]/trips', { holidayId })}?edit=${encodeURIComponent(tripId)}`;
 
   /** The stock change's ingredient and day, for its text and link. */
   function changeParts(stockChangeId: string) {
@@ -137,7 +144,15 @@
             label: t('overview.warnings.editStockChangeLabel', parts)
           };
         }
-        // Trips come in phase 7.
+        if (warning.tripId !== undefined) {
+          const trip = tripsById.get(warning.tripId)?.name ?? t('overview.warnings.unknownTrip');
+          return {
+            text: t('overview.warnings.tripOutsideDates', { trip }),
+            href: tripSheet(warning.tripId),
+            link: t('overview.warnings.editTrip'),
+            label: t('overview.warnings.editTripLabel', { trip })
+          };
+        }
         return null;
       }
       default:
