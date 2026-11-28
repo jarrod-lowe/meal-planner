@@ -316,4 +316,4 @@ merge.
       `scripts/seed-test.jq`, with enough random digits for their IDs.
 - [x] **21. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.
-- [ ] **22. PR and review.** Open the PR; Codex loop.
+- [x] **22. PR and review.** Open the PR; Codex loop.
