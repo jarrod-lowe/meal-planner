@@ -38,6 +38,13 @@ interface ForcedConflict {
   readonly current: unknown;
 }
 
+/** A stock change to seed, without its version metadata, per kind. */
+type SeedStockChange = StockChange extends infer C
+  ? C extends StockChange
+    ? Omit<C, 'version' | 'updatedAt' | 'updatedBy'> & Partial<C>
+    : never
+  : never;
+
 export interface SeedHoliday {
   readonly holiday: Pick<Holiday, 'id' | 'name' | 'timeZone' | 'startDate' | 'endDate'> &
     Partial<Holiday>;
@@ -45,8 +52,8 @@ export interface SeedHoliday {
   readonly meals?: readonly (Omit<Meal, 'version' | 'updatedAt' | 'updatedBy'> & Partial<Meal>)[];
   readonly trips?: readonly (Omit<ShoppingTrip, 'version' | 'updatedAt' | 'updatedBy'> &
     Partial<ShoppingTrip>)[];
-  readonly stockChanges?: readonly (Omit<StockChange, 'version' | 'updatedAt' | 'updatedBy'> &
-    Partial<StockChange>)[];
+  /** A manual change or a purchase, each with its own fields. */
+  readonly stockChanges?: readonly SeedStockChange[];
   /** Member subs. */
   readonly members: readonly string[];
 }
@@ -288,19 +295,21 @@ export class MockApi {
     if (kind === 'stock-changes' && parts.length === 4) {
       const existing = stored.stockChanges.get(id);
       if (method === 'PUT') {
-        const { version, note, ...input } = body as Schemas['StockChangeInput'];
+        const input = body as Schemas['StockChangeInput'];
+        const { version } = input;
         if (version === 0 && existing) return fail(route, 409, 'already-exists');
         if (version !== (existing?.version ?? 0)) {
           return fail(route, 409, 'version-conflict', { current: existing ?? null });
         }
-        // The Lambda stores an empty note as no note.
-        const change: StockChange = {
-          ...input,
-          ...(note ? { note } : {}),
-          id,
-          version: version + 1,
-          ...now
-        };
+        const written = { id, version: version + 1, ...now };
+        let change: StockChange;
+        if (input.kind === 'purchase') {
+          change = { ...input, ...written };
+        } else {
+          // The Lambda stores an empty note as no note.
+          const { note, ...manual } = input;
+          change = { ...manual, ...(note ? { note } : {}), ...written };
+        }
         stored.stockChanges.set(id, change);
         return json(route, 200, change);
       }

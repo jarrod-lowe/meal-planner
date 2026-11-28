@@ -20,6 +20,17 @@ export interface TripEvent {
   type: 'trip';
   at: LocalDateTime;
   trip: ShoppingTrip;
+  /** The sum of the trip's purchases of the ingredient; 0 when there are none. */
+  recorded: number;
+}
+
+/** A trip that doesn't cover the ingredient's section, but has purchases of it. */
+export interface ExtraPurchaseEvent {
+  type: 'extra';
+  at: LocalDateTime;
+  trip: ShoppingTrip;
+  /** The sum of the trip's purchases of the ingredient; over 0. */
+  recorded: number;
 }
 
 export interface MealtimeEvent {
@@ -33,7 +44,7 @@ export interface MealtimeEvent {
   quantity: number;
 }
 
-export type StockEvent = ManualEvent | TripEvent | MealtimeEvent;
+export type StockEvent = ManualEvent | TripEvent | ExtraPurchaseEvent | MealtimeEvent;
 
 /** Text order that doesn't depend on the runtime's locale. */
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
@@ -53,39 +64,45 @@ export function compareIngredients(a: Ingredient, b: Ingredient): number {
   return compareText(a.name, b.name) || compareText(a.unit, b.unit) || compareIds(a.id, b.id);
 }
 
-/** Manual changes, then trips, then mealtimes at the same time. */
-const RANK: Record<StockEvent['type'], number> = { manual: 0, trip: 1, mealtime: 2 };
+/** Manual changes, then trips (covering or extra purchases), then mealtimes at the same time. */
+const RANK: Record<StockEvent['type'], number> = { manual: 0, trip: 1, extra: 1, mealtime: 2 };
+
+const isTrip = (e: StockEvent): e is TripEvent | ExtraPurchaseEvent =>
+  e.type === 'trip' || e.type === 'extra';
 
 /**
- * By `at`, then type rank, then manual changes and trips by id, mealtimes by
- * meal name and mealtime id.
+ * By `at`, then type rank, then manual changes and trips (covering or extra
+ * purchases, together) by id, mealtimes by meal name and mealtime id.
  */
 export function compareEvents(a: StockEvent, b: StockEvent): number {
   if (a.at !== b.at) return a.at < b.at ? -1 : 1;
-  if (a.type !== b.type) return RANK[a.type] - RANK[b.type];
+  if (RANK[a.type] !== RANK[b.type]) return RANK[a.type] - RANK[b.type];
   if (a.type === 'manual' && b.type === 'manual') return compareIds(a.change.id, b.change.id);
-  if (a.type === 'trip' && b.type === 'trip') return compareIds(a.trip.id, b.trip.id);
+  if (isTrip(a) && isTrip(b)) return compareIds(a.trip.id, b.trip.id);
   if (a.type === 'mealtime' && b.type === 'mealtime') {
     return compareText(a.mealName, b.mealName) || compareIds(a.mealtimeId, b.mealtimeId);
   }
   return 0;
 }
 
-const isManual = (change: StockChange): change is ManualStockChange => change.kind !== 'purchase';
+export const isManual = (change: StockChange): change is ManualStockChange =>
+  change.kind !== 'purchase';
 
 /**
  * Each ingredient's events, sorted (DESIGN §3.4). Only ingredients with at
- * least one manual change or mealtime are present, in ingredient order
- * (`compareIngredients`).
+ * least one manual change, mealtime or recorded purchase are present, in
+ * ingredient order (`compareIngredients`).
  *
- * - Manual changes count when their ingredient exists (soft-deleted or not).
+ * - Manual changes and purchases count when their ingredient exists
+ *   (soft-deleted or not). A purchase whose trip doesn't exist is ignored.
  * - Mealtimes come from `consumption`, which already skips missing
  *   ingredients.
- * - A trip is an event for each of those ingredients whose shop section it
- *   covers, whatever its status (a `done` trip is walked as planned until
- *   phase 8). An ingredient with no need and no stock gets no events just
- *   because a trip could buy it.
- * - Purchases make no events until phase 8.
+ * - A trip is a covering event for each of those ingredients whose shop
+ *   section it covers, whatever its status, carrying what it recorded of the
+ *   ingredient (0 when nothing). An ingredient with no need, stock or purchase
+ *   gets no events just because a trip could buy it.
+ * - A trip that doesn't cover the section but recorded purchases of the
+ *   ingredient is an extra purchase event.
  */
 export function stockEvents(
   facts: HolidayFacts,
@@ -93,15 +110,26 @@ export function stockEvents(
   ingredients: ReadonlyMap<string, Ingredient>
 ): Map<string, StockEvent[]> {
   const byIngredient = new Map<string, StockEvent[]>();
-  const push = (ingredientId: string, event: StockEvent) => {
+  const push = (ingredientId: string, event?: StockEvent) => {
     const events = byIngredient.get(ingredientId);
-    if (events) events.push(event);
-    else byIngredient.set(ingredientId, [event]);
+    if (!events) byIngredient.set(ingredientId, event ? [event] : []);
+    else if (event) events.push(event);
   };
 
+  const tripIds = new Set(facts.trips.map((t) => t.id));
+  /** By trip id, then ingredient id: the sum of its purchases. */
+  const bought = new Map<string, Map<string, number>>();
+
   for (const change of facts.stockChanges) {
-    if (!isManual(change) || !ingredients.has(change.ingredientId)) continue;
-    push(change.ingredientId, { type: 'manual', at: change.at, change });
+    if (!ingredients.has(change.ingredientId)) continue;
+    if (isManual(change)) {
+      push(change.ingredientId, { type: 'manual', at: change.at, change });
+    } else if (tripIds.has(change.tripId)) {
+      const byTrip = bought.get(change.tripId) ?? new Map<string, number>();
+      bought.set(change.tripId, byTrip);
+      byTrip.set(change.ingredientId, (byTrip.get(change.ingredientId) ?? 0) + change.quantity);
+      push(change.ingredientId);
+    }
   }
 
   for (const meal of facts.meals) {
@@ -126,9 +154,13 @@ export function stockEvents(
 
   for (const trip of facts.trips) {
     const sections = new Set(trip.sections);
+    const byTrip = bought.get(trip.id);
     for (const ingredient of ordered) {
+      const recorded = byTrip?.get(ingredient.id) ?? 0;
       if (sections.has(ingredient.shopSection)) {
-        push(ingredient.id, { type: 'trip', at: trip.at, trip });
+        push(ingredient.id, { type: 'trip', at: trip.at, trip, recorded });
+      } else if (byTrip?.has(ingredient.id)) {
+        push(ingredient.id, { type: 'extra', at: trip.at, trip, recorded });
       }
     }
   }

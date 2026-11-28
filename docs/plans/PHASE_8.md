@@ -195,7 +195,7 @@ decision says so; the plan changes if the human answers differently.
     finishing and reopening a trip; a store test, against DynamoDB Local,
     that a purchase round-trips and a loaded holiday includes it, and that a
     changed `tripId` fails the condition as a fixed attribute.
-- [ ] **3. OpenAPI and the engine's types.** `ManualStockChange`, `Purchase`,
+- [x] **3. OpenAPI and the engine's types.** `ManualStockChange`, `Purchase`,
       the `oneOf` `StockChange`, the inputs and `TripInput.status` in
       `terraform/module/meal-planner/openapi.yaml`; `make api-types`;
       `src/lib/engine/types.ts` takes `Purchase` from the generated types;
@@ -206,7 +206,7 @@ decision says so; the plan changes if the human answers differently.
     takes `done`; a `terraform test` in
     `terraform/module/meal-planner/tests/` that the imported model keeps both
     `oneOf` branches; a type test that a purchase's `Fields` rejects `at`.
-- [ ] **4. Builder and purchase events.** `factsBuilder()` gains
+- [x] **4. Builder and purchase events.** `factsBuilder()` gains
       `purchase()` (trip, ingredient, quantity); `src/lib/engine/events.ts`
       sums purchases per trip and ingredient, carries `recorded` on covering
       trip events, and adds extra purchase events.
@@ -216,7 +216,7 @@ decision says so; the plan changes if the human answers differently.
     trips by ID; a purchase of a deleted trip gives nothing; one of a missing
     ingredient gives nothing; one of a soft-deleted ingredient counts.
     Phase 7's "purchases give no events" test is replaced.
-- [ ] **5. Recorded purchases in the walk.** `src/lib/engine/walk.ts` and
+- [x] **5. Recorded purchases in the walk.** `src/lib/engine/walk.ts` and
       `src/lib/engine/plan.ts`: planned trips contribute `max(list,
       recorded)`, done trips only `recorded`, extra purchases exactly
       `recorded`; lines with `recordedQuantity`; `assumed` on timeline
@@ -236,7 +236,7 @@ decision says so; the plan changes if the human answers differently.
       once recorded covers the list, for a done trip and for an extra
       purchase
     - phase 7's "a `done` trip is treated as planned" test is replaced
-- [ ] **6. Purchase warnings.** `trip-not-finished`, and `missing-ingredient`
+- [x] **6. Purchase warnings.** `trip-not-finished`, and `missing-ingredient`
       for a purchase, in `src/lib/engine/plan.ts`.
   - Tests first: a planned trip at < now warns, with or without purchases;
     one at exactly now doesn't; a done past trip doesn't; a purchase of a

@@ -11,30 +11,34 @@ export interface Overdraw {
   excess: number;
 }
 
-/** What a covering trip is to buy of the ingredient; over `EPSILON`. */
+/** A trip's shopping list line for the ingredient: one quantity is over `EPSILON`. */
 export interface Listed {
   tripId: string;
   listQuantity: number;
+  recordedQuantity: number;
 }
 
 export interface WalkResult {
   /**
    * In event order: one entry per manual change and mealtime, and one per
-   * trip that buys something.
+   * trip event that moves stock.
    */
   stock: StockEntry[];
   /** In event order. */
   shortfalls: Shortfall[];
   overdraws: Overdraw[];
-  /** In event order: only trips that buy something. */
+  /** In event order: only trips with something to buy or bought. */
   listed: Listed[];
 }
+
+const over = (quantity: number) => (quantity > EPSILON ? quantity : 0);
 
 /**
  * The least a covering trip at `index` must buy so that its window (the
  * events after it, up to the next covering trip) never runs short, starting
  * from `balance`: the window's peak net outflow less the balance, or 0 when
- * that's at most `EPSILON`.
+ * that's at most `EPSILON`. An extra purchase in the window reduces the
+ * outflow by what was recorded, and doesn't end it.
  */
 function listQuantity(events: StockEvent[], index: number, balance: number): number {
   let out = 0;
@@ -43,12 +47,12 @@ function listQuantity(events: StockEvent[], index: number, balance: number): num
     const event = events[i]!;
     if (event.type === 'trip') break;
     if (event.type === 'mealtime') out += event.quantity;
+    else if (event.type === 'extra') out -= event.recorded;
     else if (event.change.kind === 'add') out -= event.change.quantity;
     else out += event.change.quantity;
     peak = Math.max(peak, out);
   }
-  const quantity = peak - balance;
-  return quantity > EPSILON ? quantity : 0;
+  return over(peak - balance);
 }
 
 /**
@@ -56,8 +60,14 @@ function listQuantity(events: StockEvent[], index: number, balance: number): num
  * takes at most the balance, so the balance never goes negative; what moved
  * is the entry's `delta`.
  *
- * Every trip event is a covering trip, and is walked as planned: assumed to
- * buy its list, whatever its time or status, until phase 8 records purchases.
+ * - A planned covering trip contributes `max(listQuantity, recorded)`: buying
+ *   more than listed counts at once, and less is assumed made up until the
+ *   trip is finished. Its entry is `assumed` only when it contributes more
+ *   than was recorded.
+ * - A done covering trip contributes only `recorded`; its list quantity is
+ *   still worked out from the balance, for the line.
+ * - An extra purchase contributes exactly `recorded`, whatever the trip's
+ *   status, with the line `{ listQuantity: 0, recordedQuantity }`.
  */
 export function walk(ingredientId: string, events: StockEvent[], now: LocalDateTime): WalkResult {
   const result: WalkResult = { stock: [], shortfalls: [], overdraws: [], listed: [] };
@@ -83,14 +93,23 @@ export function walk(ingredientId: string, events: StockEvent[], now: LocalDateT
         delta,
         balance
       });
-    } else if (event.type === 'trip') {
-      delta = listQuantity(events, index, balance);
+    } else if (event.type === 'trip' || event.type === 'extra') {
+      const recorded = over(event.recorded);
+      const list = event.type === 'trip' ? listQuantity(events, index, balance) : 0;
+      const planned = event.type === 'trip' && event.trip.status === 'planned';
+      delta = planned ? Math.max(list, recorded) : recorded;
+      if (list > 0 || recorded > 0) {
+        result.listed.push({
+          tripId: event.trip.id,
+          listQuantity: list,
+          recordedQuantity: event.recorded
+        });
+      }
       if (delta === 0) return;
       balance += delta;
-      result.listed.push({ tripId: event.trip.id, listQuantity: delta });
       result.stock.push({
         at: event.at,
-        source: { type: 'trip', tripId: event.trip.id, assumed: true },
+        source: { type: 'trip', tripId: event.trip.id, assumed: delta - recorded > EPSILON },
         delta,
         balance
       });

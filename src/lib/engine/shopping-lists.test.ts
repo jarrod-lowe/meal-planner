@@ -203,23 +203,6 @@ describe('plan: shopping lists', () => {
     expect(result.shortfalls).toEqual([]);
   });
 
-  // Phase 8 walks a done trip by what was recorded. Until then it's walked as
-  // planned, and nothing is ever recorded.
-  it('treats a done trip as planned, with nothing recorded', () => {
-    const { b, beans, need, run } = setup();
-    const trip = b.trip('Big shop', '2027-01-01T10:00', undefined, { status: 'done' });
-    need(beans, 2, '2027-01-01T18:30');
-    const result = run();
-
-    expect(result.shoppingLists.get(trip.id)).toEqual([line(beans, 2)]);
-    expect(result.shortfalls).toEqual([]);
-    expect(result.stock.get(beans)?.[0]?.source).toEqual({
-      type: 'trip',
-      tripId: trip.id,
-      assumed: true
-    });
-  });
-
   it("changes a trip's list when a mealtime is added before the next trip", () => {
     const { b, beans, need, run } = setup();
     const first = b.trip('First', '2027-01-01T10:00');

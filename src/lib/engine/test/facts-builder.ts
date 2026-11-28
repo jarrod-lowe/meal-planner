@@ -6,7 +6,8 @@
 //   const recipe = b.recipe('Bolognese', 4, [[mince, 500]]);
 //   const meal = b.meal({ slot: 'dinner', at: '2027-01-01T18:30', recipe, eaters: [ann, bob] });
 //   b.add(mince, 500, '2027-01-01T09:00', { note: 'Brought from home' });
-//   b.trip('Corner dairy', '2027-01-02T09:00', ['bakery', 'dairy']);
+//   const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['bakery', 'dairy']);
+//   b.purchase(dairy.id, mince, 250);
 //   const { facts, catalogue } = b.build();
 //
 // Ids are deterministic and sort in the order they were minted. Use `b.id()`
@@ -22,6 +23,7 @@ import type {
   LocalDateTime,
   ManualStockChange,
   Meal,
+  Purchase,
   Recipe,
   ShoppingTrip,
   StockChange
@@ -73,7 +75,15 @@ export function factsBuilder(options: HolidayOptions = {}) {
     at: LocalDateTime,
     overrides: Partial<ManualStockChange>
   ): ManualStockChange => {
-    const stockChange = { id: id(), kind, ingredientId, quantity, at, ...meta, ...overrides };
+    const stockChange: ManualStockChange = {
+      id: id(),
+      kind,
+      ingredientId,
+      quantity,
+      at,
+      ...meta,
+      ...overrides
+    };
     stockChanges.push(stockChange);
     return stockChange;
   };
@@ -169,6 +179,26 @@ export function factsBuilder(options: HolidayOptions = {}) {
       overrides: Partial<ManualStockChange> = {}
     ): ManualStockChange {
       return change('remove', ingredientId, quantity, at, overrides);
+    },
+
+    /** Adds a purchase recorded on a trip; returns it (mutable, for tweaks). */
+    purchase(
+      tripId: string,
+      ingredientId: string,
+      quantity: number,
+      overrides: Partial<Purchase> = {}
+    ): Purchase {
+      const purchase: Purchase = {
+        id: id(),
+        kind: 'purchase',
+        tripId,
+        ingredientId,
+        quantity,
+        ...meta,
+        ...overrides
+      };
+      stockChanges.push(purchase);
+      return purchase;
     },
 
     /** Adds a trip, planned and covering every section unless told; returns it (mutable, for tweaks). */

@@ -56,7 +56,7 @@
     return {
       ingredient: found?.name ?? t('overview.warnings.unknownIngredient'),
       unit: found?.unit ?? '',
-      day: change ? formatDay(change.at.slice(0, 10)) : ''
+      day: change && change.kind !== 'purchase' ? formatDay(change.at.slice(0, 10)) : ''
     };
   }
 

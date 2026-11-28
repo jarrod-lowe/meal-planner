@@ -54,7 +54,7 @@
 
   let id = $state('');
   /** The stored change being edited, as it was when the sheet opened. */
-  let editing = $state.raw<Schemas['StockChange'] | undefined>();
+  let editing = $state.raw<Schemas['ManualStockChange'] | undefined>();
   let draft = $state<StockChangeDraft>(newDraft('add', ''));
   /** Holiday-local now when the sheet opened; it doesn't tick while open. */
   let openedAt = $state<LocalDateTime>('');
@@ -72,8 +72,9 @@
     changingIngredient = false;
     confirmingDelete = false;
     if (next.mode === 'edit') {
+      // A purchase isn't edited here (PHASE_8): it opens nothing, like an unknown id.
       const found = facts?.stockChanges.find((change) => change.id === next.changeId);
-      if (!found) return false;
+      if (!found || found.kind === 'purchase') return false;
       id = found.id;
       editing = found;
       draft = draftFromChange(found);

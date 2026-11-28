@@ -364,17 +364,119 @@ describe('plan: warnings', () => {
       const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
       b.trip('First', '2027-01-01T00:00');
       b.trip('Last', '2027-01-07T23:59');
-      expect(warningsOf(b)).toEqual([]);
+      expect(warningsOf(b, '2027-01-01T00:00')).toEqual([]);
     });
 
-    // Phase 8 warns about planned trips whose time has passed; until then
-    // there's no way to finish one.
-    it("doesn't give trip-not-finished for a past planned trip", () => {
-      const b = factsBuilder();
-      const beans = b.ingredient('Beans', 'can');
-      b.trip('Big shop', '2027-01-02T10:00');
-      b.add(beans, 1, '2027-01-02T09:00');
-      expect(warningsOf(b, '2027-01-03T12:00')).toEqual([]);
+    describe('trip-not-finished', () => {
+      it('warns about a planned trip whose time has passed, with or without purchases', () => {
+        const b = factsBuilder();
+        const beans = b.ingredient('Beans', 'can');
+        const bought = b.trip('Big shop', '2027-01-02T10:00');
+        const empty = b.trip('Top-up', '2027-01-03T11:59');
+        b.purchase(bought.id, beans, 2);
+        expect(warningsOf(b, '2027-01-03T12:00')).toEqual([
+          { code: 'trip-not-finished', tripId: bought.id },
+          { code: 'trip-not-finished', tripId: empty.id }
+        ]);
+      });
+
+      it("doesn't warn about a trip at exactly now, or later", () => {
+        const b = factsBuilder();
+        b.trip('Big shop', '2027-01-03T12:00');
+        b.trip('Top-up', '2027-01-04T10:00');
+        expect(warningsOf(b, '2027-01-03T12:00')).toEqual([]);
+      });
+
+      it("doesn't warn about a done trip whose time has passed", () => {
+        const b = factsBuilder();
+        b.trip('Big shop', '2027-01-02T10:00', undefined, { status: 'done' });
+        expect(warningsOf(b, '2027-01-03T12:00')).toEqual([]);
+      });
+
+      it('still walks an unfinished trip as planned', () => {
+        const b = factsBuilder();
+        const [ann] = b.attendees('Ann');
+        const beans = b.ingredient('Beans', 'can');
+        const recipe = b.recipe('Beans on toast', 1, [[beans, 2]]);
+        const trip = b.trip('Big shop', '2027-01-02T10:00');
+        b.meal({ slot: 'dinner', at: '2027-01-02T18:30', recipe, eaters: [ann] });
+        const { facts, catalogue } = b.build();
+        const result = plan(facts, catalogue, '2027-01-03T12:00');
+
+        expect(result.warnings).toEqual([{ code: 'trip-not-finished', tripId: trip.id }]);
+        expect(result.shoppingLists.get(trip.id)).toEqual([
+          { ingredientId: beans, listQuantity: 2, recordedQuantity: 0 }
+        ]);
+        expect(result.shortfalls).toEqual([]);
+      });
+    });
+
+    describe('purchases', () => {
+      it('warns about a purchase of a missing ingredient, with its stockChangeId', () => {
+        const b = factsBuilder();
+        const gone = b.id();
+        const trip = b.trip('Big shop', '2027-01-04T10:00');
+        const purchase = b.purchase(trip.id, gone, 2);
+        const { facts, catalogue } = b.build();
+        const result = plan(facts, catalogue, NOW);
+
+        expect(result.warnings).toEqual([
+          { code: 'missing-ingredient', ingredientId: gone, stockChangeId: purchase.id }
+        ]);
+        expect(result.stock.size).toBe(0);
+        expect(result.shoppingLists.get(trip.id)).toEqual([]);
+      });
+
+      it("doesn't warn about a purchase on a deleted trip", () => {
+        const b = factsBuilder();
+        const beans = b.ingredient('Beans', 'can');
+        b.purchase(b.id(), beans, 2);
+        const { facts, catalogue } = b.build();
+        const result = plan(facts, catalogue, NOW);
+
+        expect(result.warnings).toEqual([]);
+        expect(result.stock.size).toBe(0);
+      });
+
+      it('sorts purchase and trip warnings deterministically, whatever the facts order', () => {
+        const build = () => {
+          const b = factsBuilder({ startDate: '2027-01-02', endDate: '2027-01-07' });
+          const beans = b.ingredient('Beans', 'can');
+          const first = b.trip('First', '2027-01-01T10:00');
+          const second = b.trip('Second', '2027-01-02T10:00', ['dairy']);
+          const ghostA = b.purchase(second.id, b.id(), 1);
+          const ghostB = b.purchase(first.id, b.id(), 1);
+          b.purchase(second.id, beans, 1);
+          b.purchase(first.id, beans, 1);
+          const { facts, catalogue } = b.build();
+          return { facts, catalogue, first, second, ghostA, ghostB };
+        };
+        const forward = build();
+        const backward = build();
+        backward.facts.trips.reverse();
+        backward.facts.stockChanges.reverse();
+        const a = plan(backward.facts, backward.catalogue, NOW);
+        const f = plan(forward.facts, forward.catalogue, NOW);
+
+        expect(f.warnings).toEqual([
+          {
+            code: 'missing-ingredient',
+            ingredientId: forward.ghostA.ingredientId,
+            stockChangeId: forward.ghostA.id
+          },
+          {
+            code: 'missing-ingredient',
+            ingredientId: forward.ghostB.ingredientId,
+            stockChangeId: forward.ghostB.id
+          },
+          { code: 'trip-not-finished', tripId: forward.first.id },
+          { code: 'trip-not-finished', tripId: forward.second.id },
+          { code: 'outside-holiday-dates', tripId: forward.first.id }
+        ]);
+        expect(a.warnings).toEqual(f.warnings);
+        expect([...a.shoppingLists]).toEqual([...f.shoppingLists]);
+        expect([...a.stock]).toEqual([...f.stock]);
+      });
     });
 
     function tripHoliday() {
@@ -396,9 +498,11 @@ describe('plan: warnings', () => {
       return { facts, catalogue, late, early, after, before, inside };
     }
 
-    it('sorts outside-holiday-dates by stock change, then trip, then meal ids', () => {
+    it('sorts trip-not-finished by trip, and outside-holiday-dates by stock change, then trip, then meal ids', () => {
       const h = tripHoliday();
       expect(plan(h.facts, h.catalogue, NOW).warnings).toEqual([
+        { code: 'trip-not-finished', tripId: h.before.id },
+        { code: 'trip-not-finished', tripId: h.inside.id },
         { code: 'outside-holiday-dates', stockChangeId: h.early.id },
         { code: 'outside-holiday-dates', tripId: h.after.id },
         { code: 'outside-holiday-dates', tripId: h.before.id },
