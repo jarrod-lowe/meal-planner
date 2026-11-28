@@ -7,12 +7,13 @@ import "encoding/json"
 
 // Item types, stored in the `type` attribute (DESIGN §4).
 const (
-	TypeHoliday    = "holiday"
-	TypeMember     = "member"
-	TypeAttendee   = "attendee"
-	TypeRecipe     = "recipe"
-	TypeIngredient = "ingredient"
-	TypeMeal       = "meal"
+	TypeHoliday     = "holiday"
+	TypeMember      = "member"
+	TypeAttendee    = "attendee"
+	TypeRecipe      = "recipe"
+	TypeIngredient  = "ingredient"
+	TypeMeal        = "meal"
+	TypeStockChange = "stockChange"
 )
 
 // Sort keys and key prefixes (DESIGN §4).
@@ -26,6 +27,7 @@ const (
 	RecipePrefix     = "RECIPE#"
 	IngredientPrefix = "INGREDIENT#"
 	MealPrefix       = "MEAL#"
+	StockPrefix      = "STOCK#"
 )
 
 // HolidayPK is the partition key of a holiday's items.
@@ -162,14 +164,14 @@ func (m Meal) MarshalJSON() ([]byte, error) {
 }
 
 // HolidayFacts is a whole holiday as GET /holidays/{holidayId} returns it:
-// the engine's HolidayFacts (DESIGN §3) plus the members. Trips and stock
-// changes are opaque until the phases that add them.
+// the engine's HolidayFacts (DESIGN §3) plus the members. Trips are opaque
+// until the phase that adds them.
 type HolidayFacts struct {
 	Holiday      Holiday           `json:"holiday"`
 	Attendees    []Attendee        `json:"attendees"`
 	Meals        []Meal            `json:"meals"`
 	Trips        []json.RawMessage `json:"trips"`
-	StockChanges []json.RawMessage `json:"stockChanges"`
+	StockChanges []StockChange     `json:"stockChanges"`
 	Members      []Member          `json:"members"`
 }
 
@@ -333,4 +335,50 @@ type MealInput struct {
 	RecipeID  *string    `json:"recipeId"`
 	Mealtimes []Mealtime `json:"mealtimes"`
 	Version   int        `json:"version"`
+}
+
+// StockChangeKind says what a stock change does (DESIGN §2.2). Only the
+// manual kinds are accepted until purchases arrive with trips.
+type StockChangeKind string
+
+// Stock change kinds.
+const (
+	StockChangeAdd    StockChangeKind = "add"
+	StockChangeRemove StockChangeKind = "remove"
+)
+
+// StockChangeKinds lists the kinds the API accepts.
+var StockChangeKinds = []StockChangeKind{StockChangeAdd, StockChangeRemove}
+
+// StockKindAttribute is the stored attribute holding a stock change's kind,
+// which an update can't change (DESIGN §5.2).
+const StockKindAttribute = "kind"
+
+// StockChange is a manual change to stock: food added or removed outside a
+// planned trip (DESIGN §2.2, ManualStockChange). An empty note is omitted.
+type StockChange struct {
+	StorageKeys
+	ID           string          `json:"id" dynamodbav:"id"`
+	Kind         StockChangeKind `json:"kind" dynamodbav:"kind"`
+	At           string          `json:"at" dynamodbav:"at"` // LocalDateTime, YYYY-MM-DDTHH:mm
+	IngredientID string          `json:"ingredientId" dynamodbav:"ingredientId"`
+	Quantity     float64         `json:"quantity" dynamodbav:"quantity"`
+	Note         string          `json:"note,omitempty" dynamodbav:"note,omitempty"`
+	Versioned
+}
+
+// SetKeys sets the stock change's storage keys from its ID.
+func (s *StockChange) SetKeys(holidayID string) {
+	s.StorageKeys = StorageKeys{PK: HolidayPK(holidayID), SK: StockPrefix + s.ID, Type: TypeStockChange}
+}
+
+// StockChangeInput is the body of PUT /holidays/{holidayId}/stock-changes/{id}.
+// Version 0 creates; an update must keep the kind.
+type StockChangeInput struct {
+	Kind         StockChangeKind `json:"kind"`
+	At           string          `json:"at"`
+	IngredientID string          `json:"ingredientId"`
+	Quantity     float64         `json:"quantity"`
+	Note         string          `json:"note"`
+	Version      int             `json:"version"`
 }

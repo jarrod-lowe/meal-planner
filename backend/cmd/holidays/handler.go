@@ -28,16 +28,18 @@ var (
 )
 
 // Kinds accepted by DELETE /holidays/{holidayId}/{kind}/{id}, and the sort-key
-// prefix of each. Later phases add trips and stock-changes.
+// prefix of each. A later phase adds trips.
 var kindPrefixes = map[string]string{
-	"attendees": model.AttendeePrefix,
-	"meals":     model.MealPrefix,
+	"attendees":     model.AttendeePrefix,
+	"meals":         model.MealPrefix,
+	"stock-changes": model.StockPrefix,
 }
 
 // Static resources that DELETE may also arrive on, and the kind each means.
 var staticDeleteKinds = map[string]string{
-	"/holidays/{holidayId}/attendees/{id}": "attendees",
-	"/holidays/{holidayId}/meals/{id}":     "meals",
+	"/holidays/{holidayId}/attendees/{id}":     "attendees",
+	"/holidays/{holidayId}/meals/{id}":         "meals",
+	"/holidays/{holidayId}/stock-changes/{id}": "stock-changes",
 }
 
 type handler struct {
@@ -62,17 +64,19 @@ type route func(ctx context.Context, c call) (httpx.Response, error)
 
 func (h *handler) routes() map[string]route {
 	return map[string]route{
-		"GET /holidays":                                  h.listHolidays,
-		"PUT /holidays/{holidayId}":                      h.putHoliday,
-		"GET /holidays/{holidayId}":                      h.getHoliday,
-		"DELETE /holidays/{holidayId}":                   h.deleteHoliday,
-		"PUT /holidays/{holidayId}/members/{userSub}":    h.putMember,
-		"DELETE /holidays/{holidayId}/members/{userSub}": h.deleteMember,
-		"PUT /holidays/{holidayId}/attendees/{id}":       h.putAttendee,
-		"DELETE /holidays/{holidayId}/attendees/{id}":    h.deleteItem,
-		"PUT /holidays/{holidayId}/meals/{id}":           h.putMeal,
-		"DELETE /holidays/{holidayId}/meals/{id}":        h.deleteItem,
-		"DELETE /holidays/{holidayId}/{kind}/{id}":       h.deleteItem,
+		"GET /holidays":                                   h.listHolidays,
+		"PUT /holidays/{holidayId}":                       h.putHoliday,
+		"GET /holidays/{holidayId}":                       h.getHoliday,
+		"DELETE /holidays/{holidayId}":                    h.deleteHoliday,
+		"PUT /holidays/{holidayId}/members/{userSub}":     h.putMember,
+		"DELETE /holidays/{holidayId}/members/{userSub}":  h.deleteMember,
+		"PUT /holidays/{holidayId}/attendees/{id}":        h.putAttendee,
+		"DELETE /holidays/{holidayId}/attendees/{id}":     h.deleteItem,
+		"PUT /holidays/{holidayId}/meals/{id}":            h.putMeal,
+		"DELETE /holidays/{holidayId}/meals/{id}":         h.deleteItem,
+		"PUT /holidays/{holidayId}/stock-changes/{id}":    h.putStockChange,
+		"DELETE /holidays/{holidayId}/stock-changes/{id}": h.deleteItem,
+		"DELETE /holidays/{holidayId}/{kind}/{id}":        h.deleteItem,
 	}
 }
 
@@ -355,7 +359,7 @@ func (h *handler) deleteItem(ctx context.Context, c call) (httpx.Response, error
 	}
 	prefix, ok := kindPrefixes[kind]
 	if !ok {
-		return httpx.Response{}, &validate.Error{Message: "kind must be attendees or meals"}
+		return httpx.Response{}, &validate.Error{Message: "kind must be attendees, meals or stock-changes"}
 	}
 	if err := first(validate.ID("holidayId", holidayID), validate.ID("id", id)); err != nil {
 		return httpx.Response{}, err
@@ -377,4 +381,32 @@ func first(errs ...error) error {
 		}
 	}
 	return nil
+}
+
+// putStockChange serves PUT /holidays/{holidayId}/stock-changes/{id}. An
+// empty note is stored as no note, and an update can't change the kind
+// (DESIGN §5.2).
+func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, error) {
+	holidayID, id := c.param("holidayId"), c.param("id")
+	var in model.StockChangeInput
+	if err := first(validate.ID("holidayId", holidayID), validate.ID("id", id), decodeBody(c, &in)); err != nil {
+		return httpx.Response{}, err
+	}
+	if err := validate.StockChangeInput(in); err != nil {
+		return httpx.Response{}, err
+	}
+	if err := h.requireMember(ctx, holidayID, c.caller.Sub); err != nil {
+		return httpx.Response{}, err
+	}
+	change := &model.StockChange{ID: id, Kind: in.Kind, At: in.At, IngredientID: in.IngredientID, Quantity: in.Quantity,
+		Note: in.Note, Versioned: model.Versioned{Version: in.Version}}
+	change.SetKeys(holidayID)
+	err := h.store.Put(ctx, change, c.caller.Sub, model.StockKindAttribute)
+	if errors.Is(err, store.ErrFixedAttribute) {
+		return httpx.Response{}, &validate.Error{Message: "a stock change's kind can't be changed"}
+	}
+	if err != nil {
+		return httpx.Response{}, err
+	}
+	return ok(change)
 }

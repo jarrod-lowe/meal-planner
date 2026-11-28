@@ -364,3 +364,92 @@ func TestHolidayFactsJSONWithMeals(t *testing.T) {
 		t.Errorf("round trip = %+v (%v)", got, err)
 	}
 }
+
+func TestStockChangeKinds(t *testing.T) {
+	want := []StockChangeKind{"add", "remove"}
+	if !reflect.DeepEqual(StockChangeKinds, want) {
+		t.Errorf("StockChangeKinds = %v, want %v", StockChangeKinds, want)
+	}
+}
+
+func TestStockChangeJSON(t *testing.T) {
+	s := StockChange{ID: "s1", Kind: StockChangeAdd, At: "2027-01-01T09:00", IngredientID: "i1", Quantity: 2.5,
+		Note: "Brought from home", Versioned: versioned}
+	s.SetKeys("h1")
+	if s.PK != "HOLIDAY#h1" || s.SK != "STOCK#s1" || s.Type != "stockChange" {
+		t.Errorf("stock change keys = %+v", s.StorageKeys)
+	}
+	got := jsonRoundTrip(t, s,
+		`{"id":"s1","kind":"add","at":"2027-01-01T09:00","ingredientId":"i1","quantity":2.5,"note":"Brought from home","version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	s.StorageKeys = StorageKeys{}
+	if !reflect.DeepEqual(got, s) {
+		t.Errorf("round trip = %+v, want %+v", got, s)
+	}
+
+	// No note is left out.
+	none := StockChange{ID: "s2", Kind: StockChangeRemove, At: "2027-01-02T10:00", IngredientID: "i1", Quantity: 1, Versioned: versioned}
+	got = jsonRoundTrip(t, none,
+		`{"id":"s2","kind":"remove","at":"2027-01-02T10:00","ingredientId":"i1","quantity":1,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	if !reflect.DeepEqual(got, none) {
+		t.Errorf("round trip = %+v, want %+v", got, none)
+	}
+}
+
+func TestStockChangeDynamoDBRoundTrip(t *testing.T) {
+	for _, s := range []StockChange{
+		{ID: "s1", Kind: StockChangeAdd, At: "2027-01-01T09:00", IngredientID: "i1", Quantity: 2, Note: "n", Versioned: versioned},
+		{ID: "s2", Kind: StockChangeRemove, At: "2027-01-01T09:00", IngredientID: "i1", Quantity: 1, Versioned: versioned},
+	} {
+		s.SetKeys("h1")
+		av, err := attributevalue.MarshalMap(s)
+		if err != nil {
+			t.Fatalf("MarshalMap() error = %v", err)
+		}
+		for _, attr := range []string{"PK", "SK", "type", "id", "kind", "at", "ingredientId", "quantity", "version"} {
+			if _, ok := av[attr]; !ok {
+				t.Errorf("%s: no %s attribute in %v", s.ID, attr, av)
+			}
+		}
+		if _, ok := av["note"]; ok != (s.Note != "") {
+			t.Errorf("%s: note attribute present = %v, want %v", s.ID, ok, s.Note != "")
+		}
+		var back StockChange
+		if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+			t.Fatalf("UnmarshalMap() error = %v", err)
+		}
+		if !reflect.DeepEqual(back, s) {
+			t.Errorf("DynamoDB round trip = %+v, want %+v", back, s)
+		}
+	}
+}
+
+func TestStockChangeInputJSON(t *testing.T) {
+	var in StockChangeInput
+	if err := json.Unmarshal([]byte(`{"kind":"remove","at":"2027-01-01T18:00","ingredientId":"i1","quantity":3,"note":"spilt","version":2}`), &in); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	want := StockChangeInput{Kind: StockChangeRemove, At: "2027-01-01T18:00", IngredientID: "i1", Quantity: 3, Note: "spilt", Version: 2}
+	if in != want {
+		t.Errorf("StockChangeInput = %+v, want %+v", in, want)
+	}
+	var bare StockChangeInput
+	if err := json.Unmarshal([]byte(`{"kind":"add","at":"2027-01-01T18:00","ingredientId":"i1","quantity":1,"version":0}`), &bare); err != nil || bare.Note != "" {
+		t.Errorf("StockChangeInput without note = %+v (%v)", bare, err)
+	}
+}
+
+func TestHolidayFactsJSONWithStockChanges(t *testing.T) {
+	f := HolidayFacts{Holiday: Holiday{ID: "h1"},
+		StockChanges: []StockChange{{ID: "s1", Kind: StockChangeAdd, At: "2027-01-01T09:00", IngredientID: "i1", Quantity: 1}}}
+	b, err := json.Marshal(f)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if !strings.Contains(string(b), `"stockChanges":[{"id":"s1","kind":"add","at":"2027-01-01T09:00","ingredientId":"i1","quantity":1,"version":0`) {
+		t.Errorf("JSON = %s", b)
+	}
+	var got HolidayFacts
+	if err := json.Unmarshal(b, &got); err != nil || len(got.StockChanges) != 1 || got.StockChanges[0].Kind != StockChangeAdd {
+		t.Errorf("round trip = %+v (%v)", got, err)
+	}
+}

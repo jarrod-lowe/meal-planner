@@ -126,7 +126,7 @@ func (s *DynamoDB) Get(ctx context.Context, key model.Key, out any) error {
 }
 
 // Put implements Store.
-func (s *DynamoDB) Put(ctx context.Context, item Item, by string) error {
+func (s *DynamoDB) Put(ctx context.Context, item Item, by string, fixed ...string) error {
 	k := item.Keys()
 	if k.PK == "" || k.SK == "" || k.Type == "" {
 		return errors.New("item has no storage keys")
@@ -145,11 +145,23 @@ func (s *DynamoDB) Put(ctx context.Context, item Item, by string) error {
 	if expected == 0 {
 		in.ConditionExpression = aws.String("attribute_not_exists(PK)")
 	} else {
-		in.ConditionExpression = aws.String("#version = :expected")
+		condition := "#version = :expected"
 		in.ExpressionAttributeNames = map[string]string{"#version": "version"}
 		in.ExpressionAttributeValues = map[string]types.AttributeValue{
 			":expected": &types.AttributeValueMemberN{Value: fmt.Sprint(expected)},
 		}
+		for i, attr := range fixed {
+			value, ok := av[attr]
+			if !ok {
+				*item.Versioning() = old
+				return fmt.Errorf("putting %s %s: fixed attribute %s isn't in the item", k.PK, k.SK, attr)
+			}
+			name, placeholder := fmt.Sprintf("#fixed%d", i), fmt.Sprintf(":fixed%d", i)
+			condition += fmt.Sprintf(" AND %s = %s", name, placeholder)
+			in.ExpressionAttributeNames[name] = attr
+			in.ExpressionAttributeValues[placeholder] = value
+		}
+		in.ConditionExpression = aws.String(condition)
 		in.ReturnValuesOnConditionCheckFailure = types.ReturnValuesOnConditionCheckFailureAllOld
 	}
 	_, err = s.client.PutItem(ctx, in)
@@ -170,9 +182,25 @@ func (s *DynamoDB) Put(ctx context.Context, item Item, by string) error {
 		if err := attributevalue.UnmarshalMap(failed.Item, current); err != nil {
 			return fmt.Errorf("decoding current %s %s: %w", k.PK, k.SK, err)
 		}
+		// At the expected version, only a fixed attribute can have failed
+		// the condition.
+		if current.Versioning().Version == expected {
+			return fixedAttributeError(fixed, av, failed.Item)
+		}
 		conflict.Current = current
 	}
 	return conflict
+}
+
+// fixedAttributeError names the first fixed attribute whose written value
+// differs from the stored one.
+func fixedAttributeError(fixed []string, written, stored map[string]types.AttributeValue) error {
+	for _, attr := range fixed {
+		if !reflect.DeepEqual(written[attr], stored[attr]) {
+			return fmt.Errorf("%w: %s", ErrFixedAttribute, attr)
+		}
+	}
+	return fmt.Errorf("%w: %s", ErrFixedAttribute, strings.Join(fixed, ", "))
 }
 
 // Delete implements Store.
@@ -242,7 +270,7 @@ func (s *DynamoDB) LoadHoliday(ctx context.Context, holidayID string) (model.Hol
 		Attendees:    []model.Attendee{},
 		Meals:        []model.Meal{},
 		Trips:        []json.RawMessage{},
-		StockChanges: []json.RawMessage{},
+		StockChanges: []model.StockChange{},
 		Members:      []model.Member{},
 	}
 	found := false
@@ -264,6 +292,9 @@ func (s *DynamoDB) LoadHoliday(ctx context.Context, holidayID string) (model.Hol
 		case model.TypeMeal:
 			facts.Meals = append(facts.Meals, model.Meal{})
 			target = &facts.Meals[len(facts.Meals)-1]
+		case model.TypeStockChange:
+			facts.StockChanges = append(facts.StockChanges, model.StockChange{})
+			target = &facts.StockChanges[len(facts.StockChanges)-1]
 		default:
 			continue
 		}

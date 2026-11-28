@@ -292,3 +292,27 @@ func attendeeIDs(field string, ids []string) error {
 	}
 	return nil
 }
+
+// StockChangeKind checks k is a kind the API accepts: add or remove until
+// purchases arrive with trips.
+func StockChangeKind(field string, k model.StockChangeKind) error {
+	if !slices.Contains(model.StockChangeKinds, k) {
+		return errorf("%s must be add or remove", field)
+	}
+	return nil
+}
+
+// StockChangeInput checks the body of PUT
+// /holidays/{holidayId}/stock-changes/{id}. Whether the ingredient exists
+// isn't checked (DESIGN §5.2), nor whether an update keeps the kind: the
+// store's condition does that.
+func StockChangeInput(in model.StockChangeInput) error {
+	return first(
+		StockChangeKind("kind", in.Kind),
+		LocalDateTime("at", in.At),
+		ID("ingredientId", in.IngredientID),
+		Positive("quantity", in.Quantity),
+		text("note", in.Note, false, MaxNotesLength),
+		Version(in.Version),
+	)
+}

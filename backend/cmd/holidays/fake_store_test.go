@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"reflect"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func (f *fakeStore) call(name string) error {
 	return f.err
 }
 
-func (f *fakeStore) Put(_ context.Context, item store.Item, by string) error {
+func (f *fakeStore) Put(_ context.Context, item store.Item, by string, fixed ...string) error {
 	if err := f.call("Put"); err != nil {
 		return err
 	}
@@ -58,6 +59,15 @@ func (f *fakeStore) Put(_ context.Context, item store.Item, by string) error {
 			current := reflect.New(reflect.TypeOf(item).Elem()).Interface().(store.Item)
 			_ = attributevalue.UnmarshalMap(existing, current)
 			return &store.VersionConflictError{Current: current}
+		}
+		written, err := attributevalue.MarshalMap(item)
+		if err != nil {
+			return err
+		}
+		for _, attr := range fixed {
+			if !reflect.DeepEqual(written[attr], existing[attr]) {
+				return fmt.Errorf("%w: %s", store.ErrFixedAttribute, attr)
+			}
 		}
 	}
 	*v = model.Versioned{Version: v.Version + 1, UpdatedAt: fakeNow, UpdatedBy: by}
@@ -121,6 +131,10 @@ func (f *fakeStore) LoadHoliday(_ context.Context, id string) (model.HolidayFact
 			var m model.Meal
 			f.get(key, &m)
 			facts.Meals = append(facts.Meals, m)
+		case strings.HasPrefix(key.SK, model.StockPrefix):
+			var s model.StockChange
+			f.get(key, &s)
+			facts.StockChanges = append(facts.StockChanges, s)
 		}
 	}
 	if !found {
@@ -250,4 +264,19 @@ func (f *fakeStore) meal(holidayID, id string) (model.Meal, bool) {
 	var m model.Meal
 	ok := f.get(model.Key{PK: model.HolidayPK(holidayID), SK: model.MealPrefix + id}, &m)
 	return m, ok
+}
+
+func (f *fakeStore) addStockChange(holidayID, id string, kind model.StockChangeKind, version int) {
+	s := model.StockChange{ID: id, Kind: kind, At: "2026-12-20T09:00", IngredientID: "01936b2e-7f1a-7c3d-8e4f-0000000000d2",
+		Quantity: 2, Note: "Brought from home", Versioned: model.Versioned{Version: version, UpdatedAt: fakeNow, UpdatedBy: "seed"}}
+	s.SetKeys(holidayID)
+	f.items[model.Key{PK: s.PK, SK: s.SK}], _ = attributevalue.MarshalMap(s)
+}
+
+// stockChange returns a stored stock change, and its raw attributes.
+func (f *fakeStore) stockChange(holidayID, id string) (model.StockChange, map[string]types.AttributeValue, bool) {
+	var s model.StockChange
+	key := model.Key{PK: model.HolidayPK(holidayID), SK: model.StockPrefix + id}
+	ok := f.get(key, &s)
+	return s, f.items[key], ok
 }
