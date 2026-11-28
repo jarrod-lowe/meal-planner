@@ -220,9 +220,9 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
     stock change before `startDate` warns and still counts; a stock change
     for a missing ingredient is skipped and warns; output order is
     deterministic.
-- [ ] **9. Deploy to test.** The agent runs `make deploy-test`; then the
+- [x] **9. Deploy to test.** The agent runs `make deploy-test`; then the
       stock-change routes return `401` without a token.
-- [ ] **10. PR and review.** Open the PR; Codex loop.
+- [x] **10. PR and review.** Open the PR; Codex loop.
 
 ## PR 6.2: Stock and shortfall UI
 
@@ -289,6 +289,6 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
       desktop.
 - [x] **21. Seed.** `make seed-test` adds the stock changes above, in
       `scripts/seed-test.jq`.
-- [ ] **22. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **22. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.
-- [ ] **23. PR and review.** Open the PR; Codex loop.
+- [x] **23. PR and review.** Open the PR; Codex loop.
