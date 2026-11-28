@@ -83,6 +83,9 @@ run "every_route_is_signed_in_and_proxied_to_its_lambda" {
         ["/holidays/{holidayId}/stock-changes/{id}", "put", "holidays"],
         # Likewise for the static stock-changes segment.
         ["/holidays/{holidayId}/stock-changes/{id}", "delete", "holidays"],
+        ["/holidays/{holidayId}/trips/{id}", "put", "holidays"],
+        # Likewise for the static trips segment.
+        ["/holidays/{holidayId}/trips/{id}", "delete", "holidays"],
         ["/holidays/{holidayId}/{kind}/{id}", "delete", "holidays"],
         ["/users", "get", "users"],
         ["/catalogue", "get", "catalogue"],
@@ -362,5 +365,79 @@ run "stock_change_schemas_follow_design" {
   assert {
     condition     = yamldecode(aws_api_gateway_rest_api.api.body).paths["/holidays/{holidayId}/stock-changes/{id}"].put.requestBody.content["application/json"].schema["$ref"] == "#/components/schemas/StockChangeInput"
     error_message = "PUT stock-changes must take a StockChangeInput"
+  }
+}
+
+run "trip_schemas_follow_design" {
+  command = plan
+
+  # PHASE_7: the API accepts only planned trips; phase 8 widens TripInput to
+  # done. A stored trip may be either.
+  assert {
+    condition = [
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripStatus.enum,
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripInput.properties.status.enum,
+    ] == [["planned", "done"], ["planned"]]
+    error_message = "TripStatus must be planned or done, and TripInput.status planned alone"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.ShoppingTrip.properties.status["$ref"] == "#/components/schemas/TripStatus"
+    error_message = "ShoppingTrip.status must be a TripStatus"
+  }
+
+  assert {
+    condition = [
+      for s in ["ShoppingTrip", "TripInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
+      ] == [
+      sort(["id", "name", "at", "sections", "status", "version", "updatedAt", "updatedBy"]),
+      sort(["name", "at", "sections", "status", "version"]),
+    ]
+    error_message = "ShoppingTrip and TripInput must require all their fields"
+  }
+
+  assert {
+    condition = [
+      for s in ["ShoppingTrip", "TripInput"] : [
+        for p in ["name", "at", "sections"] :
+        yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties[p]["$ref"]
+      ]
+      ] == [for i in range(2) : [
+        "#/components/schemas/Name",
+        "#/components/schemas/LocalDateTime",
+        "#/components/schemas/TripSections",
+    ]]
+    error_message = "Trip fields must use Name, LocalDateTime and TripSections"
+  }
+
+  # DESIGN §5.2: 1–9 shop sections, none repeated.
+  assert {
+    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripSections == {
+      description = local.openapi.components.schemas.TripSections.description
+      type        = "array"
+      minItems    = 1
+      maxItems    = 9
+      uniqueItems = true
+      items       = { "$ref" = "#/components/schemas/ShopSection" }
+    }
+    error_message = "TripSections must be 1 to 9 unique ShopSections"
+  }
+
+  assert {
+    condition = [
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.ShoppingTrip.properties.version["$ref"],
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripInput.properties.version["$ref"],
+    ] == ["#/components/schemas/Version", "#/components/schemas/InputVersion"]
+    error_message = "ShoppingTrip.version must be a Version, and TripInput.version an InputVersion"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.HolidayFacts.properties.trips.items["$ref"] == "#/components/schemas/ShoppingTrip"
+    error_message = "HolidayFacts.trips must be a list of ShoppingTrips"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).paths["/holidays/{holidayId}/trips/{id}"].put.requestBody.content["application/json"].schema["$ref"] == "#/components/schemas/TripInput"
+    error_message = "PUT trips must take a TripInput"
   }
 }

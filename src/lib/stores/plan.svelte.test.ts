@@ -126,7 +126,7 @@ describe('engineFacts', () => {
     });
   });
 
-  it('passes stock changes through, and trips as empty', () => {
+  it('passes stock changes and trips through', () => {
     const brought: Schemas['StockChange'] = {
       id: '0190a0b0-0000-7000-8000-0000000000e1',
       kind: 'add',
@@ -137,8 +137,17 @@ describe('engineFacts', () => {
       version: 1,
       ...meta
     };
-    const input = facts({ stockChanges: [brought], trips: [{ id: 'ignored' }] });
+    const bigShop: Schemas['ShoppingTrip'] = {
+      id: '0190a0b0-0000-7000-8000-0000000000f1',
+      name: 'Big shop',
+      at: '2027-01-01T10:00',
+      sections: ['bakery', 'dairy'],
+      status: 'planned',
+      version: 1,
+      ...meta
+    };
+    const input = facts({ stockChanges: [brought], trips: [bigShop] });
 
-    expect(engineFacts(input)).toMatchObject({ trips: [], stockChanges: [brought] });
+    expect(engineFacts(input)).toMatchObject({ trips: [bigShop], stockChanges: [brought] });
   });
 });
