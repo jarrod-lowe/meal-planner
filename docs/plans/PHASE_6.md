@@ -226,7 +226,7 @@ ingredient picker, stock, overview), §7.6, §10 (engine tests).
 
 ## PR 6.2: Stock and shortfall UI
 
-- [ ] **11. `mutate()` stock changes.** The `stockChanges` kind in
+- [x] **11. `mutate()` stock changes.** The `stockChanges` kind in
       `src/lib/stores/holiday.svelte.ts`, on the `stock-changes` paths, with
       `stockChanges` in the i18n item names.
   - Tests first: create, update with `expectedVersion`, delete and conflict
