@@ -286,3 +286,40 @@ describe('plannerGrid shortfalls', () => {
     expect(grid.days[1]?.cells.dinner[0]?.shortCount).toBe(0);
   });
 });
+
+describe('plannerGrid trips', () => {
+  const trip = (id: string, name: string, at: string): Schemas['ShoppingTrip'] => ({
+    id: `0190a0b0-0000-7000-8000-0000000000${id}`,
+    name,
+    at,
+    sections: ['pantry'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  const withTrips = (trips: Schemas['ShoppingTrip'][]) => ({ ...holiday([]), trips });
+
+  it('gives each day its trips, in time order', () => {
+    const late = trip('f1', 'Top-up', '2027-01-01T17:00');
+    const big = trip('f2', 'Big shop', '2027-01-01T10:00');
+    const early = trip('f3', 'Bakery', '2026-12-31T08:00');
+    const grid = plannerGrid(withTrips([late, big, early]));
+
+    expect(grid.days.map((day) => day.trips.map((t) => t.id))).toEqual([
+      [early.id],
+      [big.id, late.id],
+      []
+    ]);
+    expect(grid.outside).toEqual([]);
+  });
+
+  it('lists a trip outside the dates as outside, after the meals', () => {
+    const before = trip('f1', 'Airport shop', '2026-12-30T16:00');
+    const after = trip('f2', 'Last shop', '2027-01-03T09:00');
+    const early = meal('lunch', ['2026-12-30T12:30']);
+    const grid = plannerGrid({ ...holiday([early]), trips: [after, before] });
+
+    expect(grid.outside.map((item) => item.id)).toEqual([early.id, before.id, after.id]);
+    expect(grid.days.every((day) => day.trips.length === 0)).toBe(true);
+  });
+});

@@ -307,10 +307,15 @@ export const en = {
     runDay: 'day {index} of {length}',
     short: 'short of {count} ingredients',
     shortOne: 'short of 1 ingredient',
+    trip: '{time} {name}',
+    tripLabel: 'Shopping trip, {time} {name}',
+    tripGlyph: '🧺',
+    trips: 'Shopping trips',
     outside: {
       heading: 'Outside the holiday dates',
-      intro: 'These meals have mealtimes before or after the holiday. Open one to move it.',
-      meal: '{name} · {date}'
+      intro: 'These meals and trips are before or after the holiday. Open one to move it.',
+      meal: '{name} · {date}',
+      trip: '{name} · {date} {time}'
     }
   },
   meal: {

@@ -53,7 +53,33 @@
   }
 
   const firstDate = (meal: Schemas['Meal']) => formatDate(meal.mealtimes[0]?.at.slice(0, 10) ?? '');
+
+  const tripHref = (trip: Schemas['ShoppingTrip']) =>
+    resolve('/holidays/[holidayId]/trips/[tripId]', { holidayId, tripId: trip.id });
+
+  /** The trips list; a trip outside the dates opens its sheet there (`?edit=`), to move it. */
+  const tripsHref = $derived(resolve('/holidays/[holidayId]/trips', { holidayId }));
+
+  const time = (trip: Schemas['ShoppingTrip']) => trip.at.slice(11, 16);
 </script>
+
+{#snippet tripMarkers(trips: readonly Schemas['ShoppingTrip'][])}
+  {#if trips.length > 0}
+    <ul class="trips" aria-label={t('plan.trips')}>
+      {#each trips as trip (trip.id)}
+        <li>
+          <a
+            href={tripHref(trip)}
+            aria-label={t('plan.tripLabel', { time: time(trip), name: trip.name })}
+          >
+            <span class="glyph" aria-hidden="true">{t('plan.tripGlyph')}</span>
+            {t('plan.trip', { time: time(trip), name: trip.name })}
+          </a>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
 
 <div class="planner">
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
@@ -71,7 +97,10 @@
       <tbody>
         {#each grid.days as day, row (day.date)}
           <tr>
-            <th scope="row">{formatDay(day.date)}</th>
+            <th scope="row" aria-labelledby="{uid}-row-{day.date}">
+              <span class="date" id="{uid}-row-{day.date}">{formatDay(day.date)}</span>
+              {@render tripMarkers(day.trips)}
+            </th>
             {#each MEAL_SLOTS as slot, col (slot)}
               <td data-row={row} data-col={col}>
                 <PlannerCell
@@ -95,6 +124,7 @@
     {#each grid.days as day (day.date)}
       <li aria-labelledby="{uid}-day-{day.date}">
         <h2 id="{uid}-day-{day.date}">{formatDay(day.date)}</h2>
+        {@render tripMarkers(day.trips)}
         <div class="slots">
           {#each MEAL_SLOTS as slot (slot)}
             <div class="slot">
@@ -118,13 +148,26 @@
       <h2 id="{uid}-outside">{t('plan.outside.heading')}</h2>
       <p>{t('plan.outside.intro')}</p>
       <ul>
-        {#each grid.outside as meal (meal.id)}
+        {#each grid.outside as item (item.id)}
           <li>
-            <a
-              href={resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId: meal.id })}
-            >
-              {t('plan.outside.meal', { name: meal.name, date: firstDate(meal) })}
-            </a>
+            {#if 'mealtimes' in item}
+              <a
+                href={resolve('/holidays/[holidayId]/meals/[mealId]', {
+                  holidayId,
+                  mealId: item.id
+                })}
+              >
+                {t('plan.outside.meal', { name: item.name, date: firstDate(item) })}
+              </a>
+            {:else}
+              <a href="{tripsHref}?edit={encodeURIComponent(item.id)}">
+                {t('plan.outside.trip', {
+                  name: item.name,
+                  date: formatDate(item.at.slice(0, 10)),
+                  time: time(item)
+                })}
+              </a>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -184,6 +227,32 @@
   th[scope='row'] {
     text-align: start;
     white-space: nowrap;
+  }
+
+  .trips {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: var(--font-size-sm);
+    font-weight: normal;
+  }
+
+  th .trips {
+    margin-block-start: var(--space-1);
+    white-space: normal;
+  }
+
+  .trips a {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: baseline;
+  }
+
+  .date {
+    display: block;
   }
 
   .days {

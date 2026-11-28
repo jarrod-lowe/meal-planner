@@ -270,7 +270,7 @@ merge.
     out; "Cereal · box" and "Cereal · kg" side by side; quantities in the
     display format with units; the header's sections; "Nothing to buy on
     this trip"; "Can't find this trip".
-- [ ] **14. Planner trip markers.** `planner-grid.ts` gives each day its trips
+- [x] **14. Planner trip markers.** `planner-grid.ts` gives each day its trips
       and adds outside trips to `outside`; `PlannerGrid.svelte` shows them in
       the row headers and the phone list.
   - Tests first: trips on their day in time order; a trip outside the dates
@@ -291,7 +291,7 @@ merge.
   - Tests first: the next three trips at or after now, in order, with links
     and list sizes; a trip at exactly now is upcoming; the empty state; the
     warning's text and `?edit=` link.
-- [ ] **18. DESIGN.md.** §5.2 gains the trip checks and the `planned`-only
+- [x] **18. DESIGN.md.** §5.2 gains the trip checks and the `planned`-only
       status; §7.2 the trips list's `?new=` and `?edit=`; §7.4 the planner's
       trip markers in the row headers, the read-only trip page, history trip
       entries, and Overview's upcoming trips; §3.1 or §3.5 notes that trips
