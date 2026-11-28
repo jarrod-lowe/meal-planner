@@ -288,12 +288,18 @@ describe('PlannerGrid', () => {
       expect(days[4]?.textContent).toContain(t('plan.runDay', { index: 5, length: 6 }));
     });
 
-    it('shows the day of the run in the phone layout too', () => {
+    it('in the phone layout, names every day of the run, with its day of the run', () => {
       setup([series]);
 
-      const [, second] = chips(phone());
+      const [, second, third] = chips(phone());
       expect(second?.textContent).toContain(t('plan.runDay', { index: 2, length: 3 }));
-      expect(second?.textContent).not.toContain('Bolognese');
+      for (const chip of [second, third]) {
+        expect(chip?.querySelector('.name')?.classList.contains('visually-hidden')).toBe(false);
+        expect(chip?.textContent).toContain('Bolognese');
+        // Standalone cards, not a bar.
+        expect(chip?.dataset.run).toBeUndefined();
+        expect(chip?.classList.contains('continues')).toBe(false);
+      }
     });
   });
 });

@@ -173,6 +173,11 @@ test('phone: each day lists its chips, with the run’s day labels', async ({ pa
   await expect(list).toBeVisible();
   for (let day = 1; day <= 5; day++)
     await expect(list.getByText(`day ${String(day)} of 5`, { exact: true })).toBeVisible();
+  // Each day's card stands alone, so each shows the name and recipe.
+  await expect(list.getByText('1–5 Jan Lunch', { exact: true })).toHaveCount(5);
+  for (const name of await list.getByText('1–5 Jan Lunch', { exact: true }).all())
+    await expect(name).toBeVisible();
+  await expect(list.locator('a.chip', { hasText: 'Bolognese' })).toHaveCount(5);
   if (shots) await page.screenshot({ path: `${shots}/planner-phone.png`, fullPage: true });
 
   // No chip overlaps the next one down the page.

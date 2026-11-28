@@ -675,6 +675,8 @@ used to show member names.
   joined into one vertical bar, so "1–5 Jan Lunch" reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
   shows the name and recipe, and the rest continue it without repeating them.
+  The phone list of days draws no bar: each day's card stands alone, with the
+  name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
   side by side in the cell, sharing its width. A day where a bar's cell also
   holds another meal breaks the bar: that day's chip stands alone beside the

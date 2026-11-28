@@ -63,7 +63,8 @@ This PR is stacked on PR 4.2 (#14). It's rebased onto `main` once #14 merges.
   - Chips after the first are styled as a continuation: no top border or
     radius, and no repeated recipe. Each is labelled "1–5 Jan Lunch, day 3
     of 5".
-  - The phone list layout shows "day 3 of 5" in the same way.
+  - The phone list layout shows "day 3 of 5" in the same way, but draws no
+    bar: each day's card stands alone and keeps the name and recipe.
   - A gap day breaks the bar into separate runs.
 - **"Used in"** on the recipe editor, deferred from phase 3 and missed in
   phase 4:

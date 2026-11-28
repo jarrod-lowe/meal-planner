@@ -39,7 +39,10 @@
 <div class={['cell', hasRun && 'run']}>
   {#if chips.length > 0}
     <ul>
-      {#each chips as { meal, mealtime, servings, run, join } (mealtime.id)}
+      {#each chips as chip (chip.mealtime.id)}
+        {@const { meal, servings, run } = chip}
+        <!-- Only the table draws bars; the phone list's cards each stand alone. -->
+        {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
         <li>
           <!--

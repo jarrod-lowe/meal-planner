@@ -141,7 +141,9 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
       new RegExp(`^1–7 Jan Lunch\\s*, day ${day} of 7\\s*,`)
     );
   }
-  await expect(page.locator('[data-run="continued"]:visible')).toHaveCount(6);
+  // Joined in the desktop table; the phone list's cards stand alone, each named.
+  const desktop = await page.getByRole('table', { name: en.plan.caption }).isVisible();
+  await expect(page.locator('[data-run="continued"]:visible')).toHaveCount(desktop ? 6 : 0);
   await expectNoAxeViolations(page);
 
   // Cat is away for all of them.
