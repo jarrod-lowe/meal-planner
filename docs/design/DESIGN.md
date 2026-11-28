@@ -194,9 +194,9 @@ interface Catalogue { recipes: Recipe[]; ingredients: Ingredient[] }
 ```ts
 interface Plan {
   consumption: Map<string /* mealtimeId */, ConsumptionLine[]>;
-  shoppingLists: Map<string /* tripId */, ShoppingListLine[]>;
+  shoppingLists: Map<string /* tripId */, ShoppingListLine[]>;  // an entry for every trip, empty when it buys nothing
   shortfalls: Shortfall[];                    // sorted by time, then ingredient name, unit and id, then §3.4's mealtime tie-break
-  stock: Map<string /* ingredientId */, StockEntry[]>;   // full timeline per ingredient with any event
+  stock: Map<string /* ingredientId */, StockEntry[]>;   // timeline per ingredient with a manual change, mealtime or recorded purchase
   warnings: Warning[];
 }
 
@@ -258,7 +258,10 @@ independently**. For one ingredient, the events are:
 
 - **manual stock changes** (`add` / `remove`) at their `at`
 - **covering trips**: trips whose sections include the ingredient's shop
-  section, at the trip's `at`
+  section, at the trip's `at`. A trip is an event only for an ingredient that
+  already has another event (a manual change, a mealtime or a recorded
+  purchase), so an ingredient nobody needs or holds gets no timeline just
+  because a trip could buy it.
 - **extra purchases**: trips that don't cover the section but have recorded
   purchases of the ingredient, at the trip's `at`. For example, a shopper might
   buy ice cream on a "no freezer" trip. **Recorded purchases always count**,
@@ -344,7 +347,10 @@ shopper sees the extra item they recorded.
    buying more than listed counts at once. Buying less is still assumed to be
    made up until the trip is finished.
 4. **Shopping list line:** emit `{ listQuantity, recordedQuantity: recorded }`
-   if either is greater than zero.
+   if either is greater than zero. Lines are in ingredient order (name, unit, ID).
+5. **Timeline entry:** a `trip` entry is added only when the trip moves stock
+   (its contribution is over `EPSILON`), so the history isn't padded with every
+   covering trip.
 
 For a `done` covering trip, the line is `{ listQuantity: <computed as above>,
 recordedQuantity }`. The finished list still shows what was planned against
@@ -534,6 +540,11 @@ All paths are under `/api`, served through CloudFront.
   `409 version-conflict`.
 - **Stock-change kinds:** until purchases arrive (phase 8), the schema's
   `kind` enum and the Lambda accept only `add` and `remove`.
+- **Trips:** a name of 1–100 characters, a real `at`, and 1–9 shop sections
+  with none repeated, stored in the order sent. A trip covering no sections is
+  rejected, since it would never take part in any walk. Until purchases arrive
+  (phase 8), `TripInput.status` accepts only `planned` (`400 validation`:
+  "status must be planned").
 
 The Lambda deliberately doesn't check that referenced IDs exist. The engine
 handles dangling references.
