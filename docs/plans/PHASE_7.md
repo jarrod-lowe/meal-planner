@@ -314,6 +314,6 @@ merge.
     at Pixel 7 and desktop, and on the planner with markers at desktop
 - [x] **20. Seed.** `make seed-test` adds the two trips above, in
       `scripts/seed-test.jq`, with enough random digits for their IDs.
-- [ ] **21. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **21. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone.
 - [ ] **22. PR and review.** Open the PR; Codex loop.
