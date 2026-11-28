@@ -241,12 +241,12 @@ merge.
   - Tests first: create, update with `expectedVersion`, delete and conflict
     through `mutate()`; the plan re-derives with the optimistic trip and its
     list.
-- [ ] **10. Shared sheet.** `src/lib/components/Sheet.svelte`, extracted from
+- [x] **10. Shared sheet.** `src/lib/components/Sheet.svelte`, extracted from
       `StockChangeSheet.svelte`, which then uses it.
   - Tests first: `Sheet` component tests for `showModal()`, Escape, focus
     return and the title; the existing `StockChangeSheet` tests pass
     unchanged.
-- [ ] **11. Trip sheet.** `src/lib/components/TripSheet.svelte` and a pure
+- [x] **11. Trip sheet.** `src/lib/components/TripSheet.svelte` and a pure
       `trip-draft.ts`: the fields, *All* and *None*, the defaults, the checks,
       save and delete.
   - Tests first: draft tests for the next whole hour from a given now (and
@@ -255,7 +255,7 @@ merge.
     `status` `planned`; component tests for all sections ticked by default,
     *None* then one section, edit sending the opened version, and the delete
     confirm.
-- [ ] **12. Trips list.** `/holidays/[holidayId]/trips` with a pure
+- [x] **12. Trips list.** `/holidays/[holidayId]/trips` with a pure
       `trip-rows.ts`: the rows, the *Now* marker, **Add trip**, `?new=` and
       `?edit=`, and the empty state; Trips enabled in `HolidayNav.svelte`,
       and the layout's `current` for both trip routes.

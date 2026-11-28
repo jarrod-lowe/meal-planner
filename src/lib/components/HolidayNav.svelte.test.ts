@@ -24,14 +24,25 @@ describe('HolidayNav', () => {
     expect(people.getAttribute('href')).toBe(`/holidays/${holidayId}/people`);
   });
 
-  it('shows Trips disabled and out of the tab order', () => {
-    render(HolidayNav, { holidayId, current: 'overview' });
+  it('links Trips, enabled, between Plan and Stock', () => {
+    render(HolidayNav, { holidayId, current: 'trips' });
 
-    const item = within(nav()).getByRole('link', { name: new RegExp(t('holiday.nav.trips')) });
-    expect(item.getAttribute('aria-disabled')).toBe('true');
-    expect(item.hasAttribute('href')).toBe(false);
-    expect(item.tabIndex).toBe(-1);
-    expect(item.textContent).toContain(t('holiday.nav.comingSoon'));
+    const trips = within(nav()).getByRole('link', { name: t('holiday.nav.trips') });
+    expect(trips.getAttribute('href')).toBe(`/holidays/${holidayId}/trips`);
+    expect(trips.hasAttribute('aria-disabled')).toBe(false);
+    expect(trips.getAttribute('aria-current')).toBe('page');
+    expect(
+      within(nav())
+        .getAllByRole('link')
+        .map((link) => link.textContent?.trim())
+    ).toEqual([
+      t('holiday.nav.overview'),
+      t('holiday.nav.plan'),
+      t('holiday.nav.trips'),
+      t('holiday.nav.stock'),
+      t('holiday.nav.people')
+    ]);
+    expect(nav().textContent).not.toContain(t('holiday.nav.comingSoon'));
   });
 
   it('marks the current section with aria-current', () => {

@@ -18,6 +18,7 @@
   const hrefs = $derived<Partial<Record<HolidaySection, string>>>({
     overview: resolve('/holidays/[holidayId]', { holidayId }),
     plan: resolve('/holidays/[holidayId]/plan', { holidayId }),
+    trips: resolve('/holidays/[holidayId]/trips', { holidayId }),
     stock: resolve('/holidays/[holidayId]/stock', { holidayId }),
     people: resolve('/holidays/[holidayId]/people', { holidayId })
   });

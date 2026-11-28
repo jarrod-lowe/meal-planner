@@ -15,6 +15,7 @@
   import { engineCatalogue, engineFacts } from '#lib/stores/plan.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import IngredientPicker from './IngredientPicker.svelte';
+  import Sheet from './Sheet.svelte';
   import {
     draftAt,
     draftFromChange,
@@ -48,8 +49,8 @@
 
   /** The request the sheet was last opened for, so a new one reseeds it. */
   let shownFor: SheetRequest | null = null;
-  /** Where focus was when the sheet opened, to give it back. */
-  let opener: HTMLElement | null = null;
+  /** Whether the sheet is shown: set once it's seeded for a request. */
+  let open = $state(false);
 
   let id = $state('');
   /** The stored change being edited, as it was when the sheet opened. */
@@ -90,11 +91,9 @@
     else quantityInput?.focus();
   }
 
-  /**
-   * Opens the native modal dialog, which keeps focus inside it, and closes it
-   * when the request goes. A new request while open reseeds it.
-   */
-  function modal(dialog: HTMLDialogElement) {
+  // Seed the sheet for each new request, then show it. A new request while
+  // it's open reseeds it; an unknown change is dropped without opening.
+  $effect.pre(() => {
     const next = request;
     untrack(() => {
       if (next && next !== shownFor) {
@@ -103,29 +102,21 @@
           return;
         }
         shownFor = next;
-        if (!dialog.open) {
-          opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-          dialog.showModal();
-        }
+        open = true;
         void focusFirst();
-      } else if (!next && dialog.open) dialog.close();
+      } else if (!next) open = false;
     });
-  }
+  });
 
+  /**
+   * The sheet has closed (Escape, Cancel, Save or Delete) and given focus
+   * back. An Escape that the picker or its new-ingredient form has used (to
+   * close its list) doesn't close it.
+   */
   function closed() {
     request = null;
     shownFor = null;
     confirmingDelete = false;
-    if (opener?.isConnected) opener.focus();
-    opener = null;
-  }
-
-  // Escape closes the sheet. One the picker or its new-ingredient form has
-  // used (to close its list) is left to them.
-  function onkeydown(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    event.preventDefault();
-    request = null;
   }
 
   const ingredient = $derived(
@@ -217,155 +208,139 @@
   }
 </script>
 
-<dialog
-  class="sheet"
-  {@attach modal}
-  aria-labelledby={fieldId('title')}
-  onclose={closed}
-  {onkeydown}
->
-  {#if request}
-    <!-- The ingredient sits outside the form: the picker's new-ingredient form
-         mustn't be nested in it, or submitting that would submit this too. -->
-    <div class="content">
-      <h2 id={fieldId('title')}>{title}</h2>
+<Sheet bind:open {title} onclose={closed}>
+  <!-- The ingredient sits outside the form: the picker's new-ingredient form
+       mustn't be nested in it, or submitting that would submit this too. -->
+  <div class="field">
+    {#if draft.ingredientId === null || changingIngredient}
+      <IngredientPicker
+        bind:this={picker}
+        store={catalogue}
+        label={t('stock.sheet.ingredient')}
+        invalid={Boolean(errors.ingredient)}
+        describedby={errors.ingredient && fieldId('ingredient-error')}
+        onselect={choose}
+      />
+    {:else}
+      <span class="label" id={fieldId('ingredient-label')}>{t('stock.sheet.ingredient')}</span>
+      <div class="chosen" role="group" aria-labelledby={fieldId('ingredient-label')}>
+        <span class="chosen-name">{label}</span>
+        <button type="button" aria-label={t('stock.sheet.changeLabel')} onclick={changeIngredient}>
+          {t('stock.sheet.change')}
+        </button>
+      </div>
+    {/if}
+    {#if errors.ingredient}
+      <p id={fieldId('ingredient-error')} class="error">
+        {t(`stock.sheet.errors.${errors.ingredient}`)}
+      </p>
+    {/if}
+  </div>
 
-      <div class="field">
-        {#if draft.ingredientId === null || changingIngredient}
-          <IngredientPicker
-            bind:this={picker}
-            store={catalogue}
-            label={t('stock.sheet.ingredient')}
-            invalid={Boolean(errors.ingredient)}
-            describedby={errors.ingredient && fieldId('ingredient-error')}
-            onselect={choose}
-          />
-        {:else}
-          <span class="label" id={fieldId('ingredient-label')}>{t('stock.sheet.ingredient')}</span>
-          <div class="chosen" role="group" aria-labelledby={fieldId('ingredient-label')}>
-            <span class="chosen-name">{label}</span>
-            <button
-              type="button"
-              aria-label={t('stock.sheet.changeLabel')}
-              onclick={changeIngredient}
-            >
-              {t('stock.sheet.change')}
-            </button>
-          </div>
+  <form novalidate onsubmit={save}>
+    <div class="field">
+      <label for={fieldId('quantity')}>{t('stock.sheet.quantity')}</label>
+      <div class="quantity">
+        <input
+          id={fieldId('quantity')}
+          bind:this={quantityInput}
+          type="number"
+          inputmode="decimal"
+          min="0"
+          step="any"
+          bind:value={draft.quantity}
+          aria-invalid={errors.quantity ? true : undefined}
+          aria-describedby={describedBy(
+            ingredient && fieldId('unit'),
+            errors.quantity && fieldId('quantity-error'),
+            inStock !== null && fieldId('in-stock')
+          )}
+        />
+        {#if ingredient}
+          <span id={fieldId('unit')} class="unit">{ingredient.unit}</span>
         {/if}
-        {#if errors.ingredient}
-          <p id={fieldId('ingredient-error')} class="error">
-            {t(`stock.sheet.errors.${errors.ingredient}`)}
+      </div>
+      {#if errors.quantity}
+        <p id={fieldId('quantity-error')} class="error">
+          {t(`stock.sheet.errors.${errors.quantity}`)}
+        </p>
+      {/if}
+      <!-- Always present on Remove, so a change to it is announced. -->
+      {#if draft.kind === 'remove'}
+        <div id={fieldId('in-stock')} class="hint" role="status">
+          {#if inStock !== null}
+            <p>
+              {t('stock.sheet.inStock', {
+                quantity: formatQuantity(inStock),
+                unit: ingredient?.unit ?? ''
+              })}
+            </p>
+            {#if moreThanStock}
+              <p class="warning">{t('stock.sheet.moreThanStock')}</p>
+            {/if}
+          {/if}
+        </div>
+      {/if}
+    </div>
+
+    <div class="when">
+      <div class="field">
+        <label for={fieldId('date')}>{t('stock.sheet.date')}</label>
+        <input
+          id={fieldId('date')}
+          type="date"
+          bind:value={draft.date}
+          aria-invalid={errors.date ? true : undefined}
+          aria-describedby={errors.date ? fieldId('date-error') : undefined}
+        />
+        {#if errors.date}
+          <p id={fieldId('date-error')} class="error">
+            {t(`stock.sheet.errors.${errors.date}`)}
           </p>
         {/if}
       </div>
-
-      <form novalidate onsubmit={save}>
-        <div class="field">
-          <label for={fieldId('quantity')}>{t('stock.sheet.quantity')}</label>
-          <div class="quantity">
-            <input
-              id={fieldId('quantity')}
-              bind:this={quantityInput}
-              type="number"
-              inputmode="decimal"
-              min="0"
-              step="any"
-              bind:value={draft.quantity}
-              aria-invalid={errors.quantity ? true : undefined}
-              aria-describedby={describedBy(
-                ingredient && fieldId('unit'),
-                errors.quantity && fieldId('quantity-error'),
-                inStock !== null && fieldId('in-stock')
-              )}
-            />
-            {#if ingredient}
-              <span id={fieldId('unit')} class="unit">{ingredient.unit}</span>
-            {/if}
-          </div>
-          {#if errors.quantity}
-            <p id={fieldId('quantity-error')} class="error">
-              {t(`stock.sheet.errors.${errors.quantity}`)}
-            </p>
-          {/if}
-          <!-- Always present on Remove, so a change to it is announced. -->
-          {#if draft.kind === 'remove'}
-            <div id={fieldId('in-stock')} class="hint" role="status">
-              {#if inStock !== null}
-                <p>
-                  {t('stock.sheet.inStock', {
-                    quantity: formatQuantity(inStock),
-                    unit: ingredient?.unit ?? ''
-                  })}
-                </p>
-                {#if moreThanStock}
-                  <p class="warning">{t('stock.sheet.moreThanStock')}</p>
-                {/if}
-              {/if}
-            </div>
-          {/if}
-        </div>
-
-        <div class="when">
-          <div class="field">
-            <label for={fieldId('date')}>{t('stock.sheet.date')}</label>
-            <input
-              id={fieldId('date')}
-              type="date"
-              bind:value={draft.date}
-              aria-invalid={errors.date ? true : undefined}
-              aria-describedby={errors.date ? fieldId('date-error') : undefined}
-            />
-            {#if errors.date}
-              <p id={fieldId('date-error')} class="error">
-                {t(`stock.sheet.errors.${errors.date}`)}
-              </p>
-            {/if}
-          </div>
-          <div class="field">
-            <label for={fieldId('time')}>{t('stock.sheet.time')}</label>
-            <input
-              id={fieldId('time')}
-              type="time"
-              bind:value={draft.time}
-              aria-invalid={errors.time ? true : undefined}
-              aria-describedby={errors.time ? fieldId('time-error') : undefined}
-            />
-            {#if errors.time}
-              <p id={fieldId('time-error')} class="error">
-                {t(`stock.sheet.errors.${errors.time}`)}
-              </p>
-            {/if}
-          </div>
-        </div>
-
-        <div class="field">
-          <label for={fieldId('note')}>{t('stock.sheet.note')}</label>
-          <textarea
-            id={fieldId('note')}
-            rows="2"
-            bind:value={draft.note}
-            aria-invalid={errors.note ? true : undefined}
-            aria-describedby={errors.note ? fieldId('note-error') : undefined}></textarea>
-          {#if errors.note}
-            <p id={fieldId('note-error')} class="error">{t(`stock.sheet.errors.${errors.note}`)}</p>
-          {/if}
-        </div>
-
-        <div class="buttons">
-          {#if editing}
-            <button type="button" class="danger" onclick={() => (confirmingDelete = true)}>
-              {t('stock.sheet.delete')}
-            </button>
-          {/if}
-          <span class="spacer"></span>
-          <button type="button" onclick={() => (request = null)}>{t('stock.sheet.cancel')}</button>
-          <button type="submit" class="primary">{t('stock.sheet.save')}</button>
-        </div>
-      </form>
+      <div class="field">
+        <label for={fieldId('time')}>{t('stock.sheet.time')}</label>
+        <input
+          id={fieldId('time')}
+          type="time"
+          bind:value={draft.time}
+          aria-invalid={errors.time ? true : undefined}
+          aria-describedby={errors.time ? fieldId('time-error') : undefined}
+        />
+        {#if errors.time}
+          <p id={fieldId('time-error')} class="error">
+            {t(`stock.sheet.errors.${errors.time}`)}
+          </p>
+        {/if}
+      </div>
     </div>
-  {/if}
-</dialog>
+
+    <div class="field">
+      <label for={fieldId('note')}>{t('stock.sheet.note')}</label>
+      <textarea
+        id={fieldId('note')}
+        rows="2"
+        bind:value={draft.note}
+        aria-invalid={errors.note ? true : undefined}
+        aria-describedby={errors.note ? fieldId('note-error') : undefined}></textarea>
+      {#if errors.note}
+        <p id={fieldId('note-error')} class="error">{t(`stock.sheet.errors.${errors.note}`)}</p>
+      {/if}
+    </div>
+
+    <div class="buttons">
+      {#if editing}
+        <button type="button" class="danger" onclick={() => (confirmingDelete = true)}>
+          {t('stock.sheet.delete')}
+        </button>
+      {/if}
+      <span class="spacer"></span>
+      <button type="button" onclick={() => (request = null)}>{t('stock.sheet.cancel')}</button>
+      <button type="submit" class="primary">{t('stock.sheet.save')}</button>
+    </div>
+  </form>
+</Sheet>
 
 <!-- A sibling, not a child: its Escape mustn't reach the sheet. -->
 <ConfirmDialog
@@ -377,47 +352,10 @@
 />
 
 <style>
-  .sheet {
-    box-sizing: border-box;
-    inline-size: min(32rem, calc(100vw - 2 * var(--space-4)));
-    max-inline-size: none;
-    max-block-size: calc(100dvh - 2 * var(--space-4));
-    padding: var(--space-6);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface-raised);
-    color: var(--color-text);
-  }
-
-  .sheet::backdrop {
-    background: var(--color-text);
-    opacity: 0.4;
-  }
-
-  /* A bottom sheet on phones. */
-  @media (max-width: 47.99rem) {
-    .sheet {
-      inline-size: 100%;
-      max-block-size: 90dvh;
-      margin: auto 0 0;
-      padding: var(--space-4);
-      border-end-start-radius: 0;
-      border-end-end-radius: 0;
-      border-block-end: none;
-    }
-  }
-
-  .content,
   form {
     display: flex;
     flex-direction: column;
     gap: var(--space-4);
-  }
-
-  h2 {
-    font-size: var(--font-size-lg);
-    line-height: var(--line-height-tight);
-    margin: 0;
   }
 
   .field {

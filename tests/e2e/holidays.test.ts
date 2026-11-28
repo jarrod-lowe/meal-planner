@@ -70,9 +70,9 @@ test('creating a holiday lands on its overview', async ({ page, api }) => {
     'href',
     /\/plan$/
   );
-  await expect(nav.getByRole('link', { name: new RegExp(en.holiday.nav.trips) })).toHaveAttribute(
-    'aria-disabled',
-    'true'
+  await expect(nav.getByRole('link', { name: en.holiday.nav.trips })).toHaveAttribute(
+    'href',
+    /\/trips$/
   );
   await expectNoAxeViolations(page);
 

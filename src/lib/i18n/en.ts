@@ -471,7 +471,39 @@ export const en = {
   },
   trips: {
     title: 'Trips · {name}',
-    heading: 'Trips'
+    heading: 'Trips',
+    add: 'Add trip',
+    empty: 'No shopping trips yet.',
+    caption: 'Shopping trips, in order',
+    now: 'Now',
+    edit: 'Edit',
+    editLabel: 'Edit {trip}',
+    sheet: {
+      addTitle: 'Add trip',
+      editTitle: 'Edit trip',
+      defaultName: 'Shopping trip',
+      name: 'Name',
+      date: 'Date',
+      time: 'Time',
+      sections: 'Sections',
+      all: 'All',
+      allLabel: 'Tick every section',
+      none: 'None',
+      noneLabel: 'Untick every section',
+      save: 'Save',
+      cancel: 'Cancel',
+      delete: 'Delete',
+      deleteHeading: 'Delete {trip}?',
+      deleteMessage: 'This removes the trip and its shopping list. It can’t be undone.',
+      deleteConfirm: 'Delete trip',
+      errors: {
+        nameRequired: 'Enter a name.',
+        nameTooLong: 'Use 100 characters or fewer.',
+        dateRequired: 'Enter a date.',
+        timeRequired: 'Enter a time.',
+        sectionsRequired: 'Choose at least one section'
+      }
+    }
   },
   trip: {
     title: '{trip} · {name}',

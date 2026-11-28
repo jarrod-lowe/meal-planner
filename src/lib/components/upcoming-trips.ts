@@ -9,7 +9,8 @@ type Trip = Schemas['ShoppingTrip'];
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 const byCode = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-const compare = (a: Trip, b: Trip) =>
+/** Trips by time, then name, then ID. */
+export const compareTrips = (a: Trip, b: Trip) =>
   byCode(a.at, b.at) ||
   collator.compare(a.name, b.name) ||
   byCode(a.name, b.name) ||
@@ -19,6 +20,6 @@ const compare = (a: Trip, b: Trip) =>
 export function upcomingTrips(trips: readonly Trip[], now: LocalDateTime, limit = 3): Trip[] {
   return trips
     .filter((trip) => trip.at >= now)
-    .sort(compare)
+    .sort(compareTrips)
     .slice(0, limit);
 }
