@@ -550,7 +550,7 @@ describe('MealEditor, creating a recipe on the way', () => {
       recipeId: curry.id,
       mealtimes: [
         {
-          id: stash?.mealtimeId,
+          id: stash?.draft.mealtimes[0]?.id,
           at: '2027-01-01T19:15',
           attendeeIds: everyone.filter((person) => person !== everyone[1])
         }
@@ -628,5 +628,417 @@ describe('MealEditor, creating a recipe on the way', () => {
     expect(
       screen.queryByRole('option', { name: t('recipePicker.create', { query: 'Stew' }) })
     ).toBeNull();
+  });
+});
+
+const oneDay = () => screen.getByRole<HTMLInputElement>('radio', { name: t('meal.oneDay') });
+const severalDays = () =>
+  screen.getByRole<HTMLInputElement>('radio', { name: t('meal.severalDays') });
+const fromField = () => field(t('meal.from'));
+const toField = () => field(t('meal.to'));
+const setFrom = (value: string) => fireEvent.input(fromField(), { target: { value } });
+const setTo = (value: string) => fireEvent.input(toField(), { target: { value } });
+const cell = (name: string, day: string) =>
+  screen.getByRole<HTMLInputElement>('checkbox', { name: t('meal.grid.cell', { name, day }) });
+/** Who's ticked on each day of the grid, by name. */
+const grid = () =>
+  within(screen.getByRole('table', { name: t('meal.grid.caption') }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) =>
+      within(row)
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .filter((box) => box.checked)
+        .map((box) => box.getAttribute('aria-label')?.split(',')[0])
+    );
+const body = (write: { body?: unknown } | undefined) => write?.body as Schemas['MealInput'];
+const series = (dates: string[], attendeeIds = everyone): Schemas['Meal']['mealtimes'] =>
+  dates.map((date, n) => ({
+    id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
+    at: `${date}T12:30`,
+    attendeeIds
+  }));
+
+describe('MealEditor, several days', () => {
+  it('switches one day → several → one, keeping the mealtime’s id', async () => {
+    const { user, reply, writes } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored, stored);
+    expect(oneDay().checked).toBe(true);
+
+    await user.click(severalDays());
+    expect(fromField().value).toBe('2026-12-27');
+    expect(toField().value).toBe('2026-12-27');
+    expect(grid()).toEqual([['Ann', 'Bob']]);
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes).toEqual([
+      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+    ]);
+
+    // Nothing to remove, so no confirm.
+    await user.click(oneDay());
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(dateField().value).toBe('2026-12-27');
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[1]).mealtimes).toEqual([
+      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+    ]);
+  });
+
+  it('confirms before going back to one day would remove days, and cancel keeps them', async () => {
+    const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    await user.click(severalDays());
+    await setTo('2027-01-05');
+    await user.click(cell('Bob', 'Fri 1 Jan'));
+
+    await user.click(oneDay());
+    const dialog = screen.getByRole('dialog', { name: t('meal.toOneDay.heading') });
+    expect(
+      within(dialog).getByText('The other 4 days will be removed when you save.')
+    ).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('confirm.cancel') }));
+    expect(severalDays().checked).toBe(true);
+    expect(oneDay().checked).toBe(false);
+    expect(grid()).toHaveLength(5);
+
+    await user.click(oneDay());
+    await user.click(
+      within(screen.getByRole('dialog', { name: t('meal.toOneDay.heading') })).getByRole('button', {
+        name: t('meal.toOneDay.confirm')
+      })
+    );
+    expect(oneDay().checked).toBe(true);
+    expect(dateField().value).toBe('2027-01-01');
+    expect(nameField().value).toBe('1 Jan Lunch');
+    expect(checked()).toEqual(['Ann', 'Cat', 'Dan', 'Eve', 'Fay']);
+    reply('PUT', stored);
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes).toHaveLength(1);
+  });
+
+  it('says “the other day” when one other day would be removed', async () => {
+    const { user } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    await user.click(severalDays());
+    await setTo('2027-01-02');
+
+    await user.click(oneDay());
+
+    expect(screen.getByText(t('meal.toOneDay.otherDay'))).toBeTruthy();
+  });
+
+  it('saves a 5-day meal as 5 mealtimes, with the name following the range', async () => {
+    const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    reply('PUT', stored);
+    await user.click(severalDays());
+    await setTo('2027-01-05');
+    expect(nameField().value).toBe('1–5 Jan Lunch');
+    await chooseRecipe(user, 'bolog');
+
+    await user.click(button(t('meal.save')));
+
+    const sent = body(writes()[0]);
+    expect(sent.name).toBe('1–5 Jan Lunch');
+    expect(sent.recipeId).toBe(bolognese.id);
+    expect(sent.mealtimes.map((m) => m.at)).toEqual([
+      '2027-01-01T12:30',
+      '2027-01-02T12:30',
+      '2027-01-03T12:30',
+      '2027-01-04T12:30',
+      '2027-01-05T12:30'
+    ]);
+    expect(sent.mealtimes.every((m) => uuidV7.test(m.id))).toBe(true);
+    expect(new Set(sent.mealtimes.map((m) => m.id)).size).toBe(5);
+    expect(sent.mealtimes.every((m) => m.attendeeIds.length === 6)).toBe(true);
+  });
+
+  it('names the range until the name is edited', async () => {
+    const { user } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    await user.click(severalDays());
+    expect(nameField().value).toBe('1 Jan Lunch');
+    await setTo('2027-02-03');
+    expect(nameField().value).toBe('1 Jan–3 Feb Lunch');
+    await setFrom('2027-01-30');
+    expect(nameField().value).toBe('30 Jan–3 Feb Lunch');
+
+    await user.clear(nameField());
+    await user.type(nameField(), 'Picnics');
+    await setTo('2027-02-05');
+    await user.selectOptions(slotField(), 'dinner');
+    expect(nameField().value).toBe('Picnics');
+  });
+
+  it('opens a stored meal with several mealtimes in Several days, and saves them all', async () => {
+    const mealtimes = series(['2026-12-27', '2026-12-28', '2026-12-29']);
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', stored);
+
+    expect(severalDays().checked).toBe(true);
+    expect(fromField().value).toBe('2026-12-27');
+    expect(toField().value).toBe('2026-12-29');
+    expect(timeField().value).toBe('12:30');
+    expect(grid()).toHaveLength(3);
+
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes).toEqual(mealtimes);
+  });
+
+  it('applies a time change to every day', async () => {
+    const mealtimes = series(['2026-12-27', '2026-12-28']);
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', stored);
+
+    await fireEvent.input(timeField(), { target: { value: '13:15' } });
+    await user.click(button(t('meal.save')));
+
+    expect(body(writes()[0]).mealtimes.map((m) => [m.id, m.at])).toEqual([
+      [mealtimes[0]?.id, '2026-12-27T13:15'],
+      [mealtimes[1]?.id, '2026-12-28T13:15']
+    ]);
+  });
+
+  it('checks the range before saving, and focuses the first bad field', async () => {
+    const { user, writes } = await setup({ date: '2027-01-05', slot: 'lunch' });
+    await user.click(severalDays());
+    await setTo('2027-01-01');
+
+    await user.click(button(t('meal.save')));
+
+    expect(writes()).toEqual([]);
+    expect(screen.getByText(t('meal.errors.toBeforeFrom'))).toBeTruthy();
+    expect(document.activeElement).toBe(toField());
+
+    await setTo('2027-04-15');
+    expect(screen.getByText(t('meal.errors.tooManyDays'))).toBeTruthy();
+  });
+
+  it('ticks everyone and no one on every day', async () => {
+    const { user } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    await user.click(severalDays());
+    await setTo('2027-01-02');
+
+    await user.click(button(t('meal.noOne')));
+    expect(grid()).toEqual([[], []]);
+    await user.click(button(t('meal.everyone')));
+    expect(grid()).toEqual([
+      ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'],
+      ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay']
+    ]);
+  });
+
+  it('keeps a series through the trip to make a recipe', async () => {
+    const env = await setup({ date: '2027-01-01', slot: 'lunch', oncreaterecipe: vi.fn() });
+    const { user } = env;
+    await user.click(severalDays());
+    await setTo('2027-01-03');
+    await user.click(cell('Cat', 'Sat 2 Jan'));
+    await user.click(screen.getByRole('combobox', { name: t('meal.findRecipe') }));
+    await user.keyboard('Soup');
+    await user.click(
+      screen.getByRole('option', { name: t('recipePicker.create', { query: 'Soup' }) })
+    );
+
+    env.remount({ recipe: curry.id });
+
+    expect(severalDays().checked).toBe(true);
+    expect(toField().value).toBe('2027-01-03');
+    expect(nameField().value).toBe('1–3 Jan Lunch');
+    expect(grid()[1]).toEqual(['Ann', 'Bob', 'Dan', 'Eve', 'Fay']);
+    // The name still follows the range.
+    await setTo('2027-01-04');
+    expect(nameField().value).toBe('1–4 Jan Lunch');
+  });
+});
+
+describe('MealEditor, unfinished dates', () => {
+  it('goes to Several days with the date cleared, keeping the last valid day until the range is done', async () => {
+    const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
+    reply('PUT', stored);
+    await chooseRecipe(user, 'Bolog');
+    await user.click(screen.getByLabelText('Cat'));
+    await setDate('');
+
+    await user.click(severalDays());
+
+    expect(severalDays().checked).toBe(true);
+    // The last valid day, with who's eating, in the grid and the preview.
+    expect(grid()).toEqual([['Ann', 'Bob', 'Dan', 'Eve', 'Fay']]);
+    expect(cell('Cat', 'Fri 1 Jan').checked).toBe(false);
+    expect(within(preview()).getByText('Fri 1 Jan')).toBeTruthy();
+    expect(nameField().value).toBe('Lunch');
+
+    await setFrom('2027-01-02');
+    await setTo('2027-01-03');
+    expect(grid()).toEqual([
+      ['Ann', 'Bob', 'Dan', 'Eve', 'Fay'],
+      ['Ann', 'Bob', 'Dan', 'Eve', 'Fay']
+    ]);
+    expect(cell('Cat', 'Sat 2 Jan').checked).toBe(false);
+    expect(cell('Cat', 'Sun 3 Jan').checked).toBe(false);
+    expect(nameField().value).toBe('2–3 Jan Lunch');
+
+    // Clearing a date again keeps the days, and the save is refused until it's back.
+    await setFrom('');
+    expect(grid()).toHaveLength(2);
+    await setTo('');
+    expect(grid()).toHaveLength(2);
+    await user.click(button(t('meal.save')));
+    expect(writes()).toEqual([]);
+
+    await setFrom('2027-01-02');
+    await setTo('2027-01-03');
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes.map((m) => m.at)).toEqual([
+      '2027-01-02T12:30',
+      '2027-01-03T12:30'
+    ]);
+  });
+});
+
+describe('MealEditor, changing the range', () => {
+  async function fiveDays() {
+    const env = await setup({ date: '2027-01-01', slot: 'lunch' });
+    await env.user.click(severalDays());
+    await setTo('2027-01-05');
+    return env;
+  }
+
+  it('keeps who’s away when the range grows, and new days copy the nearest day', async () => {
+    const { user, reply, writes } = await fiveDays();
+    reply('PUT', stored, stored);
+    await user.click(cell('Bob', 'Sun 3 Jan'));
+    await user.click(cell('Cat', 'Tue 5 Jan'));
+    await user.click(button(t('meal.save')));
+    const before = body(writes()[0]).mealtimes.map((m) => m.id);
+
+    await setTo('2027-01-07');
+
+    expect(grid()).toHaveLength(7);
+    expect(cell('Bob', 'Sun 3 Jan').checked).toBe(false);
+    expect(cell('Cat', 'Wed 6 Jan').checked).toBe(false);
+    expect(cell('Cat', 'Thu 7 Jan').checked).toBe(false);
+    expect(cell('Bob', 'Thu 7 Jan').checked).toBe(true);
+    await user.click(button(t('meal.save')));
+    const after = body(writes()[1]).mealtimes.map((m) => m.id);
+    expect(after.slice(0, 5)).toEqual(before);
+    expect(after).toHaveLength(7);
+  });
+
+  it('drops days when the range shrinks, keeping the rest’s ids', async () => {
+    const { user, reply, writes } = await fiveDays();
+    reply('PUT', stored, stored);
+    await user.click(button(t('meal.save')));
+    const before = body(writes()[0]).mealtimes.map((m) => m.id);
+
+    await setFrom('2027-01-02');
+    await setTo('2027-01-03');
+
+    expect(grid()).toHaveLength(2);
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[1]).mealtimes.map((m) => m.id)).toEqual(before.slice(1, 3));
+  });
+
+  it('keeps every day while a date is mid-edit', async () => {
+    const { user } = await fiveDays();
+    await user.click(cell('Bob', 'Sun 3 Jan'));
+
+    await setTo('');
+    expect(grid()).toHaveLength(5);
+    // A to date passing through a shorter range on its way loses nothing.
+    await setTo('2027-01-01');
+    expect(grid()).toHaveLength(1);
+    await setTo('2027-01-05');
+    expect(grid()).toHaveLength(5);
+    expect(cell('Bob', 'Sun 3 Jan').checked).toBe(false);
+  });
+
+  /** A stored series of three days, with Ann away on the third. */
+  const annAwayOnDayThree = () =>
+    series(['2026-12-27', '2026-12-28', '2026-12-29']).map((mealtime, n) =>
+      n === 2 ? { ...mealtime, attendeeIds: everyone.slice(1) } : mealtime
+    );
+
+  it('adds a day back after a save as a new day, copying the nearest day', async () => {
+    const mealtimes = annAwayOnDayThree();
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', stored, stored);
+
+    await setTo('2026-12-28');
+    await user.click(button(t('meal.save')));
+    expect(await screen.findByText(t('meal.saved'))).toBeTruthy();
+
+    await setTo('2026-12-29');
+    expect(cell('Ann', 'Tue 29 Dec').checked).toBe(true);
+    await user.click(button(t('meal.save')));
+    const days = body(writes()[1]).mealtimes;
+    expect(days).toHaveLength(3);
+    expect(days[2]?.id).not.toBe(mealtimes[2]?.id);
+    expect(days[2]?.attendeeIds).toEqual(everyone);
+  });
+
+  it('still brings a removed day back as it was after a failed save', async () => {
+    const mealtimes = annAwayOnDayThree();
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', apiError(400, 'invalid'));
+
+    await setTo('2026-12-28');
+    await user.click(button(t('meal.save')));
+    expect(writes()).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(button(t('meal.save')).getAttribute('aria-disabled')).toBe('false')
+    );
+    expect(screen.queryByText(t('meal.saved'))).toBeNull();
+
+    await setTo('2026-12-29');
+    expect(cell('Ann', 'Tue 29 Dec').checked).toBe(false);
+  });
+});
+
+describe('MealEditor, several days’ preview', () => {
+  it('shows a row per day with its servings and scale, the scaled lines, and totals', async () => {
+    const mealtimes = [
+      ...series(['2027-01-01']),
+      ...series(['2027-01-02'], everyone.slice(0, 3)).map((m) => ({ ...m, id: `${m.id}x` })),
+      ...series(['2027-01-03'], []).map((m) => ({ ...m, id: `${m.id}y` }))
+    ];
+    await setup({ mealId, meals: [saved({ mealtimes })] });
+
+    const table = within(preview()).getByRole('table', { name: t('meal.preview.days') });
+    const text = (row: HTMLElement) =>
+      [...row.querySelectorAll('th, td')].map((c) => c.textContent?.trim());
+    const rows = within(table).getAllByRole('row').map(text);
+    expect(rows).toEqual([
+      [
+        t('meal.preview.day'),
+        t('meal.preview.servings'),
+        t('meal.preview.scale'),
+        'Mince (g)',
+        'Onion (each)'
+      ],
+      ['Fri 1 Jan', '6', '×1.5', '750', '1.5'],
+      ['Sat 2 Jan', '3', '×0.75', '375', '0.75'],
+      ['Sun 3 Jan', '0', '×0', '0', '0'],
+      [t('meal.preview.total'), '9', '', '1125', '2.25']
+    ]);
+  });
+
+  it('updates as people are taken off a day', async () => {
+    const mealtimes = series(['2027-01-01', '2027-01-02']);
+    const { user } = await setup({ mealId, meals: [saved({ mealtimes })] });
+
+    await user.click(button(t('meal.grid.everyoneLabel', { day: 'Sat 2 Jan' })));
+
+    const table = within(preview()).getByRole('table', { name: t('meal.preview.days') });
+    const last = within(table).getAllByRole('row').at(-1) as HTMLElement;
+    expect(
+      within(last)
+        .getAllByRole('cell')
+        .map((c) => c.textContent?.trim())
+    ).toEqual(['6', '', '750', '1.5']);
+  });
+
+  it('says so when no one is eating on any day', async () => {
+    const mealtimes = series(['2027-01-01', '2027-01-02'], []);
+    await setup({ mealId, meals: [saved({ mealtimes })] });
+
+    expect(within(preview()).getByText(t('meal.preview.noOne'))).toBeTruthy();
   });
 });

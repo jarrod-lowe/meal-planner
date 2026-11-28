@@ -3,14 +3,19 @@ import { MealDrafts, mealDraftKey, type MealStash } from './meal-drafts.js';
 
 const stash: MealStash = {
   id: 'meal-1',
-  mealtimeId: 'mealtime-1',
   draft: {
     name: 'Feast',
     slot: 'dinner',
+    several: true,
     date: '2027-01-01',
+    to: '2027-01-02',
     time: '19:00',
     recipeId: null,
-    attendeeIds: ['a']
+    mealtimes: [
+      { id: 'mealtime-1', at: '2027-01-01T19:00', attendeeIds: ['a'] },
+      { id: 'mealtime-2', at: '2027-01-02T19:00', attendeeIds: [] }
+    ],
+    removedDays: []
   },
   nameEdited: true,
   timeEdited: true,
@@ -27,9 +32,10 @@ describe('MealDrafts', () => {
 
   it('keeps a copy, so later edits to the draft don’t change it', () => {
     const drafts = new MealDrafts();
-    const draft = { ...stash.draft, attendeeIds: ['a'] };
+    const mealtimes = stash.draft.mealtimes.map((m) => ({ ...m, attendeeIds: [...m.attendeeIds] }));
+    const draft = { ...stash.draft, mealtimes };
     drafts.put('k', { ...stash, draft });
-    draft.attendeeIds.push('b');
+    mealtimes[1]?.attendeeIds.push('b');
     draft.name = 'Changed';
     expect(drafts.take('k')?.draft).toEqual(stash.draft);
   });

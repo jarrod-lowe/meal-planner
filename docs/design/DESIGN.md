@@ -672,11 +672,21 @@ used to show member names.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), servings, and a red dot if it has a shortfall.
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
-  joined into one vertical bar, so "1–5 Jan Lunch" reads as one thing.
+  joined into one vertical bar, so "1–5 Jan Lunch" reads as one thing. Each
+  chip says which day of the run it is ("day 3 of 5"); the bar's first chip
+  shows the name and recipe, and the rest continue it without repeating them.
+  The phone list of days draws no bar: each day's card stands alone, with the
+  name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
-  side by side in the cell.
+  side by side in the cell, sharing its width. A day where a bar's cell also
+  holds another meal breaks the bar: that day's chip stands alone beside the
+  other meal, with the name, recipe and its "day 4 of 5", and the next days
+  start a new piece of the bar, named again. The day count is always of the
+  whole run, not of the piece.
 - **Adding meals:** an empty cell has a **+** that opens the meal editor
-  prefilled with the slot, that date and the slot's default time.
+  prefilled with the slot, that date and the slot's default time. A cell with
+  chips has *+ Add another* below them; in a cell that's part of a joined bar
+  it's a compact **+** beside the chips, so the bar stays unbroken.
 - **Trips** are shown as markers between rows at their time.
 
 #### Meal editor
@@ -692,7 +702,12 @@ used to show member names.
     day.
 - **Changing dates:** mealtimes for dates still in range are kept, with their
   IDs and attendees. New dates copy attendees from the nearest existing
-  mealtime, or everyone if there are none.
+  mealtime, or everyone if there are none. A day removed by a range change and
+  brought back before saving (as typing a date can do) returns as it was. The
+  editor forgets removed days once a save succeeds, so a day brought back after
+  that is a new date, as above. While a date or the time is unfinished (empty
+  or impossible), the mealtimes stay as they were, so the grid shows the last
+  valid days.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
     shortcuts

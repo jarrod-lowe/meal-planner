@@ -231,6 +231,9 @@ export const en = {
     hiddenNote: 'This recipe is hidden, so it isn’t offered when planning meals.',
     changedElsewhere: 'This recipe was changed by someone else.',
     loadLatest: 'Load latest',
+    usedIn: 'Used in',
+    usedInHoliday: 'in {holiday}',
+    notUsed: 'Not used in {holiday}.',
     notFound: {
       heading: 'Can’t find this recipe',
       message: 'This recipe doesn’t exist.'
@@ -264,6 +267,7 @@ export const en = {
     addLabel: 'Add {slot} on {date}',
     addAnother: '+ Add another',
     addAnotherLabel: 'Add another {slot} on {date}',
+    runDay: 'day {index} of {length}',
     outside: {
       heading: 'Outside the holiday dates',
       intro: 'These meals have mealtimes before or after the holiday. Open one to move it.',
@@ -279,7 +283,18 @@ export const en = {
     name: 'Name',
     slot: 'Meal slot',
     date: 'Date',
+    from: 'From',
+    to: 'To',
     time: 'Time',
+    when: 'When',
+    oneDay: 'One day',
+    severalDays: 'Several days',
+    toOneDay: {
+      heading: 'Change to one day?',
+      otherDay: 'The other day will be removed when you save.',
+      otherDays: 'The other {count} days will be removed when you save.',
+      confirm: 'Change to one day'
+    },
     recipe: 'Recipe',
     findRecipe: 'Find a recipe',
     noRecipe: 'No recipe yet',
@@ -293,6 +308,15 @@ export const en = {
     everyone: 'Everyone',
     noOne: 'No one',
     noAttendees: 'This holiday has no attendees yet. Add them on People.',
+    grid: {
+      caption: 'Who’s eating each day',
+      day: 'Day',
+      cell: '{name}, {day}',
+      everyone: 'Everyone',
+      everyoneLabel: 'Everyone, {day}',
+      everyDay: 'Every day',
+      everyDayLabel: '{name}, every day'
+    },
     preview: {
       heading: 'Ingredients',
       serves: 'Serves {servings} (recipe for {recipeServings}, ×{factor})',
@@ -301,7 +325,14 @@ export const en = {
       empty: 'The recipe has no ingredients.',
       ingredient: 'Ingredient',
       quantity: 'Quantity',
-      unit: 'Unit'
+      unit: 'Unit',
+      days: 'Ingredients for each day',
+      day: 'Day',
+      servings: 'Servings',
+      scale: 'Scale',
+      factor: '×{factor}',
+      column: '{name} ({unit})',
+      total: 'Total'
     },
     save: 'Save meal',
     saving: 'Saving…',
@@ -320,7 +351,9 @@ export const en = {
       nameRequired: 'Enter a name.',
       nameTooLong: 'Use 100 characters or fewer.',
       dateRequired: 'Enter a date.',
-      timeRequired: 'Enter a time.'
+      timeRequired: 'Enter a time.',
+      toBeforeFrom: 'Choose a to date on or after the from date.',
+      tooManyDays: 'Choose 100 days or fewer.'
     }
   },
 

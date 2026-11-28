@@ -82,4 +82,166 @@ describe('plannerGrid', () => {
     // The mealtime inside the dates is still on the grid.
     expect(grid.days[2]?.cells.lunch.map((chip) => chip.meal.id)).toEqual([split.id]);
   });
+
+  describe('runs', () => {
+    const wide = (meals: Schemas['Meal'][]) =>
+      facts({
+        holiday: { ...facts().holiday, startDate: '2027-01-01', endDate: '2027-01-07' },
+        attendees: [ann],
+        meals
+      });
+    const runs = (grid: ReturnType<typeof plannerGrid>, slot: Schemas['MealSlot'], id: string) =>
+      grid.days.map((day) => day.cells[slot].find((chip) => chip.meal.id === id)?.run ?? null);
+
+    it('joins a meal’s mealtimes on consecutive days into one run, with positions', () => {
+      const lunch = meal('lunch', [
+        '2027-01-03T12:30',
+        '2027-01-01T12:30',
+        '2027-01-02T12:30',
+        '2027-01-05T12:30',
+        '2027-01-04T12:30'
+      ]);
+      const grid = plannerGrid(wide([lunch]));
+
+      expect(runs(grid, 'lunch', lunch.id)).toEqual([
+        { index: 1, length: 5 },
+        { index: 2, length: 5 },
+        { index: 3, length: 5 },
+        { index: 4, length: 5 },
+        { index: 5, length: 5 },
+        null,
+        null
+      ]);
+    });
+
+    it('splits a run at a gap day, and a lone mealtime is a run of 1', () => {
+      const lunch = meal('lunch', [
+        '2027-01-01T12:30',
+        '2027-01-02T12:30',
+        '2027-01-04T12:30',
+        '2027-01-05T12:30',
+        '2027-01-06T12:30',
+        '2027-01-07T12:30'
+      ]);
+      const dinner = meal('dinner', ['2027-01-03T18:30']);
+      const grid = plannerGrid(wide([lunch, dinner]));
+
+      expect(runs(grid, 'lunch', lunch.id)).toEqual([
+        { index: 1, length: 2 },
+        { index: 2, length: 2 },
+        null,
+        { index: 1, length: 4 },
+        { index: 2, length: 4 },
+        { index: 3, length: 4 },
+        { index: 4, length: 4 }
+      ]);
+      expect(runs(grid, 'dinner', dinner.id)[2]).toEqual({ index: 1, length: 1 });
+    });
+
+    it('keeps parallel meals in their own runs', () => {
+      const a = meal('dinner', ['2027-01-01T18:30', '2027-01-02T18:30', '2027-01-03T18:30']);
+      const b = meal('dinner', ['2027-01-02T18:45', '2027-01-03T18:45']);
+      const grid = plannerGrid(wide([a, b]));
+
+      expect(runs(grid, 'dinner', a.id).slice(0, 3)).toEqual([
+        { index: 1, length: 3 },
+        { index: 2, length: 3 },
+        { index: 3, length: 3 }
+      ]);
+      expect(runs(grid, 'dinner', b.id).slice(0, 3)).toEqual([
+        null,
+        { index: 1, length: 2 },
+        { index: 2, length: 2 }
+      ]);
+    });
+
+    it('counts only the days on the grid', () => {
+      const lunch = meal('lunch', ['2026-12-31T12:30', '2027-01-01T12:30', '2027-01-02T12:30']);
+      const grid = plannerGrid(wide([lunch]));
+
+      expect(runs(grid, 'lunch', lunch.id).slice(0, 2)).toEqual([
+        { index: 1, length: 2 },
+        { index: 2, length: 2 }
+      ]);
+    });
+  });
+});
+
+describe('joins', () => {
+  const wide = (meals: Schemas['Meal'][]) =>
+    facts({
+      holiday: { ...facts().holiday, startDate: '2027-01-01', endDate: '2027-01-07' },
+      attendees: [ann],
+      meals
+    });
+  const at = (day: number, time = '12:30') => `2027-01-0${String(day)}T${time}`;
+  const series = (days: number[]) =>
+    meal(
+      'lunch',
+      days.map((day) => at(day))
+    );
+  /** Per day, the meal's run position and visual join, or null where it has no chip. */
+  const places = (grid: ReturnType<typeof plannerGrid>, id: string) =>
+    grid.days.map((day) => {
+      const chip = day.cells.lunch.find((c) => c.meal.id === id);
+      return chip ? [chip.run.index, chip.run.length, chip.join] : null;
+    });
+
+  it('joins a series with no parallel meals throughout', () => {
+    const lunch = series([1, 2, 3]);
+    expect(places(plannerGrid(wide([lunch])), lunch.id).slice(0, 4)).toEqual([
+      [1, 3, 'start'],
+      [2, 3, 'middle'],
+      [3, 3, 'end'],
+      null
+    ]);
+  });
+
+  it('breaks the bar on a day the cell shares, keeping the run’s positions', () => {
+    const lunch = series([1, 2, 3, 4, 5]);
+    const picnic = meal('lunch', [at(4, '12:00')]);
+    const grid = plannerGrid(wide([lunch, picnic]));
+
+    expect(places(grid, lunch.id).slice(0, 5)).toEqual([
+      [1, 5, 'start'],
+      [2, 5, 'middle'],
+      [3, 5, 'end'],
+      [4, 5, 'none'],
+      // Alone again, but nothing follows to join.
+      [5, 5, 'none']
+    ]);
+    expect(places(grid, picnic.id)[3]).toEqual([1, 1, 'none']);
+  });
+
+  it('starts a new segment after a shared day', () => {
+    const lunch = series([1, 2, 3, 4, 5, 6]);
+    const picnic = meal('lunch', [at(3, '13:00')]);
+    const grid = plannerGrid(wide([lunch, picnic]));
+
+    expect(places(grid, lunch.id).slice(0, 6)).toEqual([
+      [1, 6, 'start'],
+      [2, 6, 'end'],
+      [3, 6, 'none'],
+      [4, 6, 'start'],
+      [5, 6, 'middle'],
+      [6, 6, 'end']
+    ]);
+  });
+
+  it('starts the bar on the day after a shared first day', () => {
+    const lunch = series([1, 2, 3]);
+    const picnic = meal('lunch', [at(1, '13:00')]);
+    const grid = plannerGrid(wide([lunch, picnic]));
+
+    expect(places(grid, lunch.id).slice(0, 3)).toEqual([
+      [1, 3, 'none'],
+      [2, 3, 'start'],
+      [3, 3, 'end']
+    ]);
+  });
+
+  it('leaves a lone chip unjoined', () => {
+    const lunch = series([2]);
+    expect(places(plannerGrid(wide([lunch])), lunch.id)[1]).toEqual([1, 1, 'none']);
+  });
 });

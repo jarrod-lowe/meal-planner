@@ -239,7 +239,7 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 	aws cognito-idp admin-get-user \
 		--user-pool-id $(call tf-output,user_pool_id) \
 		--username "$(EMAIL)" > build/seed-test-user.json
-	od -An -N240 -tx1 /dev/urandom > build/seed-test-random.txt
+	od -An -N320 -tx1 /dev/urandom > build/seed-test-random.txt
 	jq -n --arg table "$(call tf-output,table_name)" \
 		--slurpfile user build/seed-test-user.json \
 		--rawfile random build/seed-test-random.txt \

@@ -11,19 +11,24 @@
     date,
     slot,
     chips,
-    recipes
+    recipes,
+    joined = false
   }: {
     holidayId: string;
     date: string;
     slot: MealSlot;
     chips: readonly Chip[];
     recipes: ReadonlyMap<string, Schemas['Recipe']>;
+    /** Draw runs as joined bars across rows (the desktop table). */
+    joined?: boolean;
   } = $props();
 
   const editor = (mealId: string) =>
     resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId });
   const addHref = $derived(`${editor('new')}?${new URLSearchParams({ date, slot }).toString()}`);
   const where = $derived({ slot: t(`slots.${slot}`), date: formatDay(date) });
+  /** In the table, a cell in a joined bar puts "+" beside its chip, so the bar can reach the next row. */
+  const hasRun = $derived(joined && chips.some((chip) => chip.join !== 'none'));
 
   function recipeText(recipeId: string | null): string {
     if (recipeId === null) return t('plan.noRecipe');
@@ -31,16 +36,37 @@
   }
 </script>
 
-<div class="cell">
+<div class={['cell', hasRun && 'run']}>
   {#if chips.length > 0}
     <ul>
-      {#each chips as { meal, mealtime, servings } (mealtime.id)}
+      {#each chips as chip (chip.mealtime.id)}
+        {@const { meal, servings, run } = chip}
+        <!-- Only the table draws bars; the phone list's cards each stand alone. -->
+        {@const join = joined ? chip.join : 'none'}
+        {@const continued = join === 'middle' || join === 'end'}
         <li>
-          <a class="chip" href={editor(meal.id)}>
-            <span class="name">{meal.name}</span><span class="visually-hidden">, </span>
-            <span class={['recipe', meal.recipeId === null && 'none']}>
-              {recipeText(meal.recipeId)}
+          <!--
+            A bar's chips after its first continue it, and don't repeat the name
+            or recipe. A run's chip on a day it shares its cell stands alone, named.
+          -->
+          <a
+            class={['chip', (join === 'start' || join === 'middle') && 'continues']}
+            href={editor(meal.id)}
+            data-run={join === 'none' ? undefined : continued ? 'continued' : 'start'}
+          >
+            <span class={['name', continued && 'visually-hidden']}>
+              {meal.name}
             </span><span class="visually-hidden">, </span>
+            {#if run.length > 1}
+              <span class="day">
+                {t('plan.runDay', { index: run.index, length: run.length })}
+              </span><span class="visually-hidden">, </span>
+            {/if}
+            {#if !continued}
+              <span class={['recipe', meal.recipeId === null && 'none']}>
+                {recipeText(meal.recipeId)}
+              </span><span class="visually-hidden">, </span>
+            {/if}
             <span class="servings">{t('plan.servings', { count: servings })}</span>
           </a>
         </li>
@@ -48,7 +74,7 @@
     </ul>
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus a query -->
     <a class="another" href={addHref} aria-label={t('plan.addAnotherLabel', where)}>
-      {t('plan.addAnother')}
+      {hasRun ? t('plan.add') : t('plan.addAnother')}
     </a>
   {:else}
     <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved, plus a query -->
@@ -97,10 +123,71 @@
     text-decoration: underline;
   }
 
+  /*
+   * Joined bars (the desktop table): a cell holding a run fills its table cell
+   * (PlannerGrid lets cells take their row's height, which still grows to fit
+   * the tallest cell), with "+" beside the chips rather than below them. So a
+   * chip stretches to its row's foot, and reaches through the table cell's
+   * padding to meet the next row's chip, which reaches up to meet it.
+   */
+  .run {
+    flex-direction: row;
+    block-size: 100%;
+  }
+
+  .run ul {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .run li {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .run .chip {
+    position: relative;
+    flex: 1 1 auto;
+    block-size: auto;
+  }
+
+  .run .chip.continues {
+    margin-block-end: calc(-1 * var(--space-1));
+    border-block-end: 0;
+    border-end-start-radius: 0;
+    border-end-end-radius: 0;
+  }
+
+  /* Carries the bar's edge over the table's 1px line between the rows. */
+  .run .chip.continues::after {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline-start: calc(-1 * var(--space-1));
+    inline-size: var(--space-1);
+    block-size: 1px;
+    background: var(--color-primary);
+    content: '';
+  }
+
+  .run .chip[data-run='continued'] {
+    margin-block-start: calc(-1 * var(--space-1));
+    border-block-start: 0;
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+  }
+
+  .run .another {
+    flex: 0 0 auto;
+    min-inline-size: 1.75rem;
+    font-size: var(--font-size-lg);
+    text-decoration: none;
+  }
+
   .name {
     font-weight: var(--font-weight-bold);
   }
 
+  .day,
   .recipe,
   .servings {
     font-size: var(--font-size-sm);
@@ -111,6 +198,7 @@
     color: var(--color-text-muted);
   }
 
+  .day,
   .servings {
     color: var(--color-text-muted);
   }

@@ -1,6 +1,8 @@
 // The planner grid's layout (DESIGN §7.4): a row per day of the holiday, a
 // cell per meal slot, and a chip per mealtime in its date's row and its
-// meal's slot.
+// meal's slot. A meal's chips on consecutive rows form a run. Where the run's
+// chips are alone in their cells on consecutive rows, they're drawn as one
+// joined bar; a day the cell shares with another meal breaks the bar.
 import type { Schemas } from '#lib/api/client.js';
 import { datesFrom } from '#lib/model/dates.js';
 import { servings } from '#lib/model/meals.js';
@@ -9,10 +11,26 @@ import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 type Meal = Schemas['Meal'];
 type Mealtime = Schemas['Mealtime'];
 
+/** A chip's place in its run: `index` is 1-based; `length` 1 is a lone chip. */
+export interface Run {
+  readonly index: number;
+  readonly length: number;
+}
+
+/**
+ * A chip's place in its joined bar: one of a segment of a run's chips, each
+ * alone in its cell, on consecutive rows. `none` is a chip drawn on its own.
+ */
+export type Join = 'none' | 'start' | 'middle' | 'end';
+
 export interface Chip {
   readonly meal: Meal;
   readonly mealtime: Mealtime;
   readonly servings: number;
+  /** Its place in the meal's consecutive days, for the "day 3 of 5" label. */
+  readonly run: Run;
+  /** How it's drawn: joined to the chips above and below, or not. */
+  readonly join: Join;
 }
 
 export interface PlannerDay {
@@ -30,29 +48,88 @@ export interface PlannerGrid {
 
 type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals'>;
 
+interface Placed {
+  meal: Meal;
+  mealtime: Mealtime;
+  servings: number;
+  run: Run;
+  join: Join;
+  row: number;
+  /** Its cell's chips, itself included. */
+  cell: readonly Chip[];
+}
+
 const byTimeThenId = (a: Chip, b: Chip) =>
   a.mealtime.at.localeCompare(b.mealtime.at) ||
   a.meal.id.localeCompare(b.meal.id) ||
   a.mealtime.id.localeCompare(b.mealtime.id);
 
+/** Splits a meal's chips into runs of consecutive rows, and sets each chip's place. */
+function markRuns(placed: Placed[]): void {
+  placed.sort((a, b) => a.row - b.row || a.mealtime.at.localeCompare(b.mealtime.at));
+  let start = 0;
+  for (let n = 1; n <= placed.length; n++) {
+    const prev = placed[n - 1];
+    const here = placed[n];
+    if (here && prev && here.row === prev.row + 1) continue;
+    const length = n - start;
+    for (let i = start; i < n; i++) {
+      const chip = placed[i];
+      if (chip) chip.run = { index: i - start + 1, length };
+    }
+    start = n;
+  }
+}
+
+/** Joins a meal's chips, in row order, where each is alone in its cell on consecutive rows. */
+function markJoins(placed: readonly Placed[]): void {
+  const joins = (a: Placed | undefined, b: Placed | undefined) =>
+    !!a && !!b && b.row === a.row + 1 && a.cell.length === 1 && b.cell.length === 1;
+  placed.forEach((chip, n) => {
+    const prev = joins(placed[n - 1], chip);
+    const next = joins(chip, placed[n + 1]);
+    chip.join = prev ? (next ? 'middle' : 'end') : next ? 'start' : 'none';
+  });
+}
+
 export function plannerGrid({ holiday, attendees, meals }: Facts): PlannerGrid {
-  const cells = new Map<string, Chip[]>();
-  const days = datesFrom(holiday.startDate, holiday.endDate).map((date) => {
-    const row = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, [] as Chip[]]));
-    for (const slot of MEAL_SLOTS) cells.set(`${date} ${slot}`, row[slot] ?? []);
-    return { date, cells: row as Record<MealSlot, Chip[]> };
+  const cells = new Map<string, { row: number; chips: Chip[] }>();
+  const days = datesFrom(holiday.startDate, holiday.endDate).map((date, row) => {
+    const cellsOfDay = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, [] as Chip[]]));
+    for (const slot of MEAL_SLOTS)
+      cells.set(`${date} ${slot}`, { row, chips: cellsOfDay[slot] ?? [] });
+    return { date, cells: cellsOfDay as Record<MealSlot, Chip[]> };
   });
 
   const outside: Meal[] = [];
+  const byMeal: Placed[][] = [];
   for (const meal of meals) {
+    const placed: Placed[] = [];
     let isOutside = false;
     for (const mealtime of meal.mealtimes) {
       const cell = cells.get(`${mealtime.at.slice(0, 10)} ${meal.slot}`);
-      if (cell) cell.push({ meal, mealtime, servings: servings(mealtime, attendees) });
-      else isOutside = true;
+      if (!cell) {
+        isOutside = true;
+        continue;
+      }
+      const chip: Placed = {
+        meal,
+        mealtime,
+        servings: servings(mealtime, attendees),
+        run: { index: 1, length: 1 },
+        join: 'none',
+        row: cell.row,
+        cell: cell.chips
+      };
+      placed.push(chip);
+      cell.chips.push(chip);
     }
+    markRuns(placed);
+    byMeal.push(placed);
     if (isOutside) outside.push(meal);
   }
-  for (const cell of cells.values()) cell.sort(byTimeThenId);
+  // Once every cell is filled, so a chip knows whether it's alone.
+  for (const placed of byMeal) markJoins(placed);
+  for (const { chips } of cells.values()) chips.sort(byTimeThenId);
   return { days, outside };
 }

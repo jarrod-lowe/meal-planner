@@ -1,8 +1,8 @@
 # Builds the `make seed-test` TransactWriteItems request: one sample holiday,
-# the user as its member, four attendees, and a few one-off meals that use the
-# sample catalogue's recipes (DESIGN §4). Run with
+# the user as its member, four attendees, a few one-off meals and a multi-day
+# meal that use the sample catalogue's recipes (DESIGN §4). Run with
 #   jq -n --arg table <table> --slurpfile user <admin-get-user JSON>
-#      --rawfile random <480+ hex digits from /dev/urandom>
+#      --rawfile random <640+ hex digits from /dev/urandom>
 #      --slurpfile catalogue scripts/seed-catalogue.json -f scripts/seed-test.jq
 # Dates and timestamps come from jq's clock, so it works the same on macOS
 # and Linux.
@@ -27,17 +27,39 @@ def s: {S: .};
 # Default mealtime times per slot (DESIGN §2.1).
 def slotTime: {breakfast: "08:00", lunch: "12:30", dinner: "18:30"}[.];
 
-# The sample meals: day of the holiday (0 is the start date), slot, a suffix
-# for parallel meals, the catalogue recipe (null for none), and which
-# attendees eat it. Dinner A and Dinner B on the second day show parallel
-# meals; the third day's lunch has no recipe and no attendees, so it shows
-# warnings.
+# The app's date style for Unix seconds: day without a leading zero, and month.
+def dayOfMonth: strftime("%d") | tonumber | tostring;
+def month: strftime("%b");
+
+# The app's name for a meal over the days from $first to $last (Unix seconds):
+# "1 Jan", "1–4 Jan", or "30 Jan–2 Feb" across months.
+def dateRange($first; $last):
+  if ($first | strftime("%Y-%m-%d")) == ($last | strftime("%Y-%m-%d")) then
+    ($first | dayOfMonth) + " " + ($first | month)
+  elif ($first | month) == ($last | month) then
+    ($first | dayOfMonth) + "–" + ($last | dayOfMonth) + " " + ($last | month)
+  else
+    ($first | dayOfMonth) + " " + ($first | month) + "–" + ($last | dayOfMonth) + " " + ($last | month)
+  end;
+
+# The sample meals: slot, a suffix for parallel meals, the catalogue recipe
+# (null for none), and its mealtimes, each a day of the holiday (0 is the start
+# date) and which attendees eat it. Dinner A and Dinner B on the second day
+# show parallel meals; the third day's lunch has no recipe and no attendees, so
+# it shows warnings; the breakfast on days 4 to 7 is a multi-day meal with one
+# attendee away on day 5.
 def sampleMeals: [
-  {day: 0, slot: "dinner", suffix: "", recipe: "Spaghetti bolognese", attendees: [0, 1, 2, 3]},
-  {day: 1, slot: "breakfast", suffix: "", recipe: "Pancakes", attendees: [0, 1, 2, 3]},
-  {day: 1, slot: "dinner", suffix: " A", recipe: "Chicken stir-fry", attendees: [0, 1, 2]},
-  {day: 1, slot: "dinner", suffix: " B", recipe: null, attendees: [3]},
-  {day: 2, slot: "lunch", suffix: "", recipe: null, attendees: []}
+  {slot: "dinner", suffix: "", recipe: "Spaghetti bolognese", mealtimes: [{day: 0, attendees: [0, 1, 2, 3]}]},
+  {slot: "breakfast", suffix: "", recipe: "Pancakes", mealtimes: [{day: 1, attendees: [0, 1, 2, 3]}]},
+  {slot: "dinner", suffix: " A", recipe: "Chicken stir-fry", mealtimes: [{day: 1, attendees: [0, 1, 2]}]},
+  {slot: "dinner", suffix: " B", recipe: null, mealtimes: [{day: 1, attendees: [3]}]},
+  {slot: "lunch", suffix: "", recipe: null, mealtimes: [{day: 2, attendees: []}]},
+  {slot: "breakfast", suffix: "", recipe: "Big breakfast", mealtimes: [
+    {day: 3, attendees: [0, 1, 2, 3]},
+    {day: 4, attendees: [0, 1, 2]},
+    {day: 5, attendees: [0, 1, 2, 3]},
+    {day: 6, attendees: [0, 1, 2, 3]}
+  ]}
 ];
 
 ($random | gsub("[^0-9a-f]"; "")) as $hex
@@ -46,9 +68,11 @@ def sampleMeals: [
 | ($catalogue[0].recipes | map({key: .name, value: .id}) | from_entries) as $recipeIds
 | (now * 1000 | floor) as $millis
 | (sampleMeals | length) as $mealCount
+# Where each meal's mealtime IDs start, after the meal IDs.
+| (sampleMeals | reduce .[].mealtimes as $m ([5 + $mealCount]; . + [.[-1] + ($m | length)])) as $mealtimeStarts
 # Each ID's timestamp is one millisecond after the last, so the IDs sort in
 # the order below: holiday, attendees, meals, then mealtimes.
-| (5 + 2 * $mealCount) as $idCount
+| ($mealtimeStarts[-1]) as $idCount
 | if ($hex | length) < $idCount * 32 then error("need \($idCount * 32) random hex digits") else . end
 | [range($idCount) | uuid7($millis + .; $hex[. * 32:(. + 1) * 32])] as $ids
 | ($ids[0]) as $holidayId
@@ -81,19 +105,18 @@ def sampleMeals: [
       } | put),
   (sampleMeals | to_entries[] | .key as $i | .value
     | ($ids[5 + $i]) as $mealId
-    | ($startSeconds + .day * 86400) as $daySeconds
-    # The app's date style, "1 Jan": the day without a leading zero.
-    | ($daySeconds | (strftime("%d") | tonumber | tostring) + " " + strftime("%b")) as $date
+    | (.slot | slotTime) as $time
+    | (.mealtimes | map(.day) | [min, max] | map($startSeconds + . * 86400)) as [$first, $last]
     | {
         PK: ($pk | s), SK: ("MEAL#" + $mealId | s), type: ("meal" | s),
         id: ($mealId | s),
-        name: ($date + " " + (.slot | .[0:1] | ascii_upcase) + .slot[1:] + .suffix | s),
+        name: (dateRange($first; $last) + " " + (.slot | .[0:1] | ascii_upcase) + .slot[1:] + .suffix | s),
         slot: (.slot | s),
         recipeId: (if .recipe == null then {NULL: true}
           else ($recipeIds[.recipe] // error("no catalogue recipe \(.recipe)")) | s end),
-        mealtimes: {L: [{M: {
-          id: ($ids[5 + $mealCount + $i] | s),
-          at: (($daySeconds | strftime("%Y-%m-%d")) + "T" + (.slot | slotTime) | s),
+        mealtimes: {L: [.mealtimes | to_entries[] | .key as $j | .value | {M: {
+          id: ($ids[$mealtimeStarts[$i] + $j] | s),
+          at: (($startSeconds + .day * 86400 | strftime("%Y-%m-%d")) + "T" + $time | s),
           attendeeIds: {L: [.attendees[] | $attendeeIds[.] | s]}
         }}]}
       } | put)
