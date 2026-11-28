@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  afterSave,
   mealErrors,
   mealFields,
   severalDays,
@@ -187,5 +188,37 @@ describe('mealFields', () => {
     expect(mealFields(one, [{ id: 'a' }, { id: 'b' }]).mealtimes).toEqual([
       { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['a', 'b'] }
     ]);
+  });
+});
+
+describe('afterSave', () => {
+  it('forgets the days removed before the save', () => {
+    const shorter = {
+      ...series,
+      ...withRange({ ...series, to: '2027-01-02' }, ['a', 'b'], newId)
+    };
+    expect(shorter.removedDays.map((m) => m.id)).toEqual(['m3']);
+
+    const next = { ...shorter, ...afterSave(shorter, mealFields(shorter, [])) };
+    expect(next.removedDays).toEqual([]);
+
+    // A day added back after the save is a new one, from the nearest day.
+    const longer = withRange({ ...next, to: '2027-01-03' }, ['a', 'b'], newId);
+    expect(longer.mealtimes.map((m) => m.id)).toEqual([
+      'm1',
+      'm2',
+      expect.stringMatching(/^new-/u)
+    ]);
+    expect(longer.mealtimes[2]?.attendeeIds).toEqual(['a']);
+  });
+
+  it('keeps the days removed while the save was in flight', () => {
+    const sent = mealFields(series, []);
+    const shorter = {
+      ...series,
+      ...withRange({ ...series, to: '2027-01-01' }, ['a', 'b'], newId)
+    };
+
+    expect(afterSave(shorter, sent).removedDays.map((m) => m.id)).toEqual(['m2', 'm3']);
   });
 });

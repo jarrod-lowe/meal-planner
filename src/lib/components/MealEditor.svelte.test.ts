@@ -904,6 +904,47 @@ describe('MealEditor, changing the range', () => {
     expect(grid()).toHaveLength(5);
     expect(cell('Bob', 'Sun 3 Jan').checked).toBe(false);
   });
+
+  /** A stored series of three days, with Ann away on the third. */
+  const annAwayOnDayThree = () =>
+    series(['2026-12-27', '2026-12-28', '2026-12-29']).map((mealtime, n) =>
+      n === 2 ? { ...mealtime, attendeeIds: everyone.slice(1) } : mealtime
+    );
+
+  it('adds a day back after a save as a new day, copying the nearest day', async () => {
+    const mealtimes = annAwayOnDayThree();
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', stored, stored);
+
+    await setTo('2026-12-28');
+    await user.click(button(t('meal.save')));
+    expect(await screen.findByText(t('meal.saved'))).toBeTruthy();
+
+    await setTo('2026-12-29');
+    expect(cell('Ann', 'Tue 29 Dec').checked).toBe(true);
+    await user.click(button(t('meal.save')));
+    const days = body(writes()[1]).mealtimes;
+    expect(days).toHaveLength(3);
+    expect(days[2]?.id).not.toBe(mealtimes[2]?.id);
+    expect(days[2]?.attendeeIds).toEqual(everyone);
+  });
+
+  it('still brings a removed day back as it was after a failed save', async () => {
+    const mealtimes = annAwayOnDayThree();
+    const { user, reply, writes } = await setup({ mealId, meals: [saved({ mealtimes })] });
+    reply('PUT', apiError(400, 'invalid'));
+
+    await setTo('2026-12-28');
+    await user.click(button(t('meal.save')));
+    expect(writes()).toHaveLength(1);
+    await vi.waitFor(() =>
+      expect(button(t('meal.save')).getAttribute('aria-disabled')).toBe('false')
+    );
+    expect(screen.queryByText(t('meal.saved'))).toBeNull();
+
+    await setTo('2026-12-29');
+    expect(cell('Ann', 'Tue 29 Dec').checked).toBe(false);
+  });
 });
 
 describe('MealEditor, several days’ preview', () => {

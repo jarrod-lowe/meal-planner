@@ -125,6 +125,20 @@ export function withRange(
   };
 }
 
+/**
+ * The removed days once `sent` has saved. Days removed before the save are
+ * gone for good, so a day added back later is a new one, from the nearest
+ * day. Days the save still sent were removed while it was in flight: that's
+ * an unsaved edit, so they can still come back as they were.
+ */
+export function afterSave(
+  draft: Pick<MealDraft, 'removedDays'>,
+  sent: Pick<MealFields, 'mealtimes'>
+): Pick<MealDraft, 'removedDays'> {
+  const saved = new Set(sent.mealtimes.map((mealtime) => mealtime.id));
+  return { removedDays: draft.removedDays.filter((mealtime) => saved.has(mealtime.id)) };
+}
+
 export function mealErrors(draft: MealDraft): MealErrors {
   const errors: MealErrors = {};
   const name = nameError(draft.name);
