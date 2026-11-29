@@ -86,7 +86,6 @@ run "holidays_may_use_only_the_table_and_gsi1" {
         Action = [
           "dynamodb:BatchGetItem",
           "dynamodb:BatchWriteItem",
-          "dynamodb:ConditionCheckItem",
           "dynamodb:DeleteItem",
           "dynamodb:GetItem",
           "dynamodb:PutItem",

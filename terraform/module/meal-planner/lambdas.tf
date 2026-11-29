@@ -18,7 +18,8 @@ module "holidays" {
   api_execution_arn     = aws_api_gateway_rest_api.api.execution_arn
 
   # TransactWriteItems isn't an IAM action: DynamoDB authorises each item in a
-  # transaction as its own PutItem, DeleteItem or ConditionCheckItem.
+  # transaction as its own PutItem or DeleteItem. No transaction uses a
+  # ConditionCheck, so ConditionCheckItem isn't granted.
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -28,7 +29,6 @@ module "holidays" {
         Action = [
           "dynamodb:BatchGetItem",
           "dynamodb:BatchWriteItem",
-          "dynamodb:ConditionCheckItem",
           "dynamodb:DeleteItem",
           "dynamodb:GetItem",
           "dynamodb:PutItem",

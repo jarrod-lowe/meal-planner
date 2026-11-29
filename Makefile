@@ -1,4 +1,4 @@
-.PHONY: help install dev build lint check test test-unit test-go test-e2e format validate gofmt-check clean \
+.PHONY: help install dev build lint check test test-unit test-go test-e2e test-smoke format validate gofmt-check clean \
 	terraform-fmt-check terraform-version-check test-terraform trivy lock setup-state setup-aws setup-github \
 	env-local build-ui push-ui deploy-test create-user seed-test build-lambdas deploy-lambdas
 
@@ -201,13 +201,26 @@ push-ui: $(env-output-json)
 	aws cloudfront create-invalidation \
 		--distribution-id $(call tf-output,cloudfront_distribution_id) --paths '/*'
 
-# Apply test, write .env.local, deploy the Lambda code, then build and upload
-# the UI. Each step is a separate make, so they run in order.
+# Apply test, write .env.local, deploy the Lambda code, build and upload the
+# UI, then run the smoke test. Each step is a separate make, so they run in
+# order.
 deploy-test: terraform/environment/test/.apply
 	$(MAKE) .env.local
 	$(MAKE) deploy-lambdas ENV=test
 	$(MAKE) build-ui ENV=test
 	$(MAKE) push-ui ENV=test
+	$(MAKE) test-smoke
+
+# A read-only Playwright pass through the test environment as the smoke user
+# (playwright.smoke.config.ts, tests/smoke/). Its credentials are in the
+# gitignored .env.smoke; without it the smoke test is skipped, not failed.
+SMOKE_ENV := .env.smoke
+test-smoke: install
+	@if [ ! -f $(SMOKE_ENV) ]; then \
+		echo "Skipping the smoke test: no $(SMOKE_ENV). Copy .env.smoke.example to $(SMOKE_ENV) and fill in the smoke user."; \
+	else \
+		pnpm exec playwright test --config playwright.smoke.config.ts; \
+	fi
 
 # Admin-create a Cognito user. Cognito emails them a temporary password.
 create-user: $(if $(and $(EMAIL),$(NAME)),$(env-output-json))
@@ -503,7 +516,7 @@ help:
 	@echo "  make setup-github    Apply the GitHub environments, variables and secrets"
 	@echo ""
 	@echo "Deploy (admin credentials locally, or credentials from the environment in CI):"
-	@echo "  make deploy-test     Apply test, write .env.local, deploy the Lambdas, build and upload the UI"
+	@echo "  make deploy-test     Apply test, write .env.local, deploy the Lambdas and UI, run the smoke test"
 	@echo "  make deploy-lambdas ENV=  Build the Lambda zips and update ENV's functions"
 	@echo "  make env-local       Write .env.local from the test environment's outputs"
 	@echo "  make build-ui ENV=   Build the UI with ENV's (test or prod) Cognito settings"
@@ -522,6 +535,7 @@ help:
 	@echo "  make test-go         Run Go tests"
 	@echo "  make test-terraform  Run terraform test (mocked providers, no AWS)"
 	@echo "  make test-e2e        Run Playwright E2E tests"
+	@echo "  make test-smoke      Run the read-only smoke test against test (needs .env.smoke)"
 	@echo ""
 	@echo "API:"
 	@echo "  make api-types       Regenerate src/lib/api/types.ts from openapi.yaml"
