@@ -813,3 +813,80 @@ func TestLoadHolidayTrips(t *testing.T) {
 		t.Errorf("JSON = %s", b)
 	}
 }
+
+func newPurchase(holidayID, tripID string, quantity float64) *model.StockChange {
+	s := &model.StockChange{ID: newID(), Kind: model.StockChangePurchase, TripID: tripID, IngredientID: newID(), Quantity: quantity}
+	s.SetKeys(holidayID)
+	return s
+}
+
+func TestLoadHolidayPurchases(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	h := mustCreateHoliday(t, s, "creator")
+	tripID := newID()
+	p := newPurchase(h.ID, tripID, 4)
+	mustPut(t, s, p, "creator")
+	mustPut(t, s, newStockChange(h.ID, model.StockChangeAdd, 1, 0), "creator")
+
+	var stored model.StockChange
+	if err := s.Get(ctx, model.Key{PK: p.PK, SK: p.SK}, &stored); err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if stored != *p {
+		t.Errorf("stored = %+v, want %+v", stored, *p)
+	}
+
+	facts, err := s.LoadHoliday(ctx, h.ID)
+	if err != nil {
+		t.Fatalf("LoadHoliday() error = %v", err)
+	}
+	if len(facts.StockChanges) != 2 {
+		t.Fatalf("stock changes = %+v", facts.StockChanges)
+	}
+	i := slices.IndexFunc(facts.StockChanges, func(c model.StockChange) bool { return c.ID == p.ID })
+	if i < 0 {
+		t.Fatalf("stock changes = %+v, want the purchase", facts.StockChanges)
+	}
+	if got := facts.StockChanges[i]; got.Kind != model.StockChangePurchase || got.TripID != tripID || got.At != "" ||
+		got.Quantity != 4 || got.Version != 1 {
+		t.Errorf("purchase = %+v", got)
+	}
+}
+
+func TestPutPurchaseTripIsFixed(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	holidayID := newID()
+	orig := newPurchase(holidayID, newID(), 2)
+	mustPut(t, s, orig, "setup")
+
+	moved := *orig
+	moved.TripID, moved.Quantity, moved.Versioned = newID(), 5, model.Versioned{Version: 1}
+	err := s.Put(ctx, &moved, "caller", model.StockKindAttribute, model.StockTripAttribute)
+	if !errors.Is(err, ErrFixedAttribute) || errors.Is(err, ErrVersionConflict) {
+		t.Fatalf("Put() error = %v, want ErrFixedAttribute", err)
+	}
+	var fixed *FixedAttributeError
+	if !errors.As(err, &fixed) || fixed.Attribute != model.StockTripAttribute {
+		t.Errorf("error = %#v, want a *FixedAttributeError naming %s", err, model.StockTripAttribute)
+	}
+
+	// A manual change made a purchase names the kind, the first to differ.
+	manual := newStockChange(holidayID, model.StockChangeAdd, 1, 0)
+	mustPut(t, s, manual, "setup")
+	asPurchase := *manual
+	asPurchase.Kind, asPurchase.TripID, asPurchase.At, asPurchase.Versioned = model.StockChangePurchase, newID(), "", model.Versioned{Version: 1}
+	err = s.Put(ctx, &asPurchase, "caller", model.StockKindAttribute, model.StockTripAttribute)
+	if !errors.As(err, &fixed) || fixed.Attribute != model.StockKindAttribute {
+		t.Errorf("manual to purchase: error = %v, want a *FixedAttributeError naming %s", err, model.StockKindAttribute)
+	}
+
+	var stored model.StockChange
+	if err := s.Get(ctx, model.Key{PK: orig.PK, SK: orig.SK}, &stored); err != nil {
+		t.Fatalf("Get() error = %v", err)
+	}
+	if stored.TripID != orig.TripID || stored.Quantity != 2 || stored.Version != 1 {
+		t.Errorf("stored = %+v, want it unchanged", stored)
+	}
+}

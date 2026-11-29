@@ -1,4 +1,4 @@
-import { compareIds, compareIngredients, compareText, stockEvents } from './events.js';
+import { compareIds, compareIngredients, compareText, isManual, stockEvents } from './events.js';
 import type {
   Catalogue,
   ConsumptionLine,
@@ -23,33 +23,34 @@ export { EPSILON } from './walk.js';
  * Works out the plan from the facts (DESIGN §3). Pure: it doesn't change its
  * inputs. `now` is holiday-local.
  *
- * This slice walks manual stock changes, mealtimes and covering trips. Every
- * trip is walked as planned, assumed to buy its list even once its time has
- * passed, and a `done` one too. Purchases, extra purchases and
- * `trip-not-finished` come with phase 8: until then purchases are ignored and
- * every `recordedQuantity` is 0.
- *
  * - `consumption` has an entry only for a mealtime with a resolvable recipe
  *   and servings > 0 (the entry may be empty if no line resolves).
  * - `mealtime-without-attendees` is given for past mealtimes too; only
- *   `meal-without-recipe` looks at `now`.
+ *   `meal-without-recipe` and `trip-not-finished` look at `now`.
  * - `missing-ingredient` is given once per used recipe and ingredient, whether
  *   or not anyone eats the meal.
- * - `stock` has a timeline for each ingredient with at least one manual change
- *   or mealtime, in ingredient order (name, unit, id). Manual changes and
- *   mealtimes always have an entry, even when they moved nothing; a trip has
- *   one only when it buys something.
- * - A trip is an event only for ingredients that already have one, and whose
- *   shop section it covers. Its list quantity is the peak net outflow of its
- *   window (up to the next covering trip) less the balance, or 0 when that's
- *   at most `EPSILON`.
+ * - `stock` has a timeline for each ingredient with at least one manual
+ *   change, mealtime or recorded purchase, in ingredient order (name, unit,
+ *   id). Manual changes and mealtimes always have an entry, even when they
+ *   moved nothing; a trip has one only when it moves stock.
+ * - A trip is a covering event only for ingredients that already have one,
+ *   and whose shop section it covers. Its list quantity is the peak net
+ *   outflow of its window (up to the next covering trip; an extra purchase
+ *   reduces it by what was recorded) less the balance, or 0 when that's at
+ *   most `EPSILON`. Purchases are summed per trip and ingredient.
+ * - A planned covering trip adds `max(listQuantity, recorded)`, a done one
+ *   only `recorded`, and an extra purchase (a trip that doesn't cover the
+ *   section) exactly `recorded`. A trip entry is `assumed` only when it adds
+ *   more than was recorded. Being past doesn't change how a trip is walked.
  * - `shoppingLists` has an entry for every trip, by `at` then id, empty when
- *   it has nothing to buy. Its lines are the ingredients with a list quantity
- *   over `EPSILON`, in ingredient order.
+ *   it has nothing to buy or bought. Its lines are the ingredients with a list
+ *   or recorded quantity over `EPSILON`, in ingredient order.
  * - Shortfalls are sorted by `at`, then ingredient (name, unit, id), then
  *   meal name and mealtime id. `past` is `at < now`.
- * - A manual stock change whose ingredient is missing is skipped, with
- *   `missing-ingredient`.
+ * - A stock change or purchase whose ingredient is missing is skipped, with
+ *   `missing-ingredient`. A purchase whose trip is missing is ignored, with
+ *   no warning.
+ * - `trip-not-finished` is given once per planned trip with `at < now`.
  * - `outside-holiday-dates` is given once per meal with a mealtime dated
  *   outside the holiday, and once per trip or manual stock change dated
  *   outside it (which still counts).
@@ -108,11 +109,17 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
       warnings.push({ code: 'outside-holiday-dates', mealId: meal.id });
     }
   }
+  const tripIds = new Set<string>();
   for (const trip of facts.trips) {
+    tripIds.add(trip.id);
+    if (trip.status === 'planned' && trip.at < now) {
+      warnings.push({ code: 'trip-not-finished', tripId: trip.id });
+    }
     if (outside(trip.at)) warnings.push({ code: 'outside-holiday-dates', tripId: trip.id });
   }
   for (const change of facts.stockChanges) {
-    if (change.kind === 'purchase') continue;
+    // A purchase of a deleted trip is ignored, with no warning of its own.
+    if (change.kind === 'purchase' && !tripIds.has(change.tripId)) continue;
     if (!ingredients.has(change.ingredientId)) {
       warnings.push({
         code: 'missing-ingredient',
@@ -120,7 +127,7 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
         stockChangeId: change.id
       });
     }
-    if (outside(change.at)) {
+    if (isManual(change) && outside(change.at)) {
       warnings.push({ code: 'outside-holiday-dates', stockChangeId: change.id });
     }
   }
@@ -134,8 +141,8 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
     const result = walk(ingredientId, events, now);
     stock.set(ingredientId, result.stock);
     shortfalls.push(...result.shortfalls);
-    for (const { tripId, listQuantity } of result.listed) {
-      shoppingLists.get(tripId)?.push({ ingredientId, listQuantity, recordedQuantity: 0 });
+    for (const { tripId, listQuantity, recordedQuantity } of result.listed) {
+      shoppingLists.get(tripId)?.push({ ingredientId, listQuantity, recordedQuantity });
     }
     for (const { stockChangeId, excess } of result.overdraws) {
       warnings.push({ code: 'removed-more-than-stock', stockChangeId, ingredientId, excess });

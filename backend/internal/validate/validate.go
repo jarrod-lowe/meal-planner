@@ -293,33 +293,61 @@ func attendeeIDs(field string, ids []string) error {
 	return nil
 }
 
-// StockChangeKind checks k is a kind the API accepts: add or remove until
-// purchases arrive with trips.
+// StockChangeKind checks k is a kind the API accepts: add, remove or
+// purchase.
 func StockChangeKind(field string, k model.StockChangeKind) error {
 	if !slices.Contains(model.StockChangeKinds, k) {
-		return errorf("%s must be add or remove", field)
+		return errorf("%s must be add, remove or purchase", field)
 	}
 	return nil
 }
 
 // StockChangeInput checks the body of PUT
-// /holidays/{holidayId}/stock-changes/{id}. Whether the ingredient exists
-// isn't checked (DESIGN §5.2), nor whether an update keeps the kind: the
-// store's condition does that.
+// /holidays/{holidayId}/stock-changes/{id}, by kind. A manual change has a
+// real `at`, an optional note and no tripId; a purchase has a tripId and
+// takes its trip's time, so it has no `at` or note. Whether the ingredient
+// or trip exists isn't checked (DESIGN §5.2), nor whether an update keeps
+// the kind or trip: the store's condition does that.
 func StockChangeInput(in model.StockChangeInput) error {
+	if err := StockChangeKind("kind", in.Kind); err != nil {
+		return err
+	}
+	var byKind error
+	if in.Kind == model.StockChangePurchase {
+		byKind = purchaseFields(in)
+	} else {
+		byKind = manualStockChangeFields(in)
+	}
 	return first(
-		StockChangeKind("kind", in.Kind),
-		LocalDateTime("at", in.At),
+		byKind,
 		ID("ingredientId", in.IngredientID),
 		Positive("quantity", in.Quantity),
-		text("note", in.Note, false, MaxNotesLength),
 		Version(in.Version),
 	)
 }
 
+// manualStockChangeFields checks the fields only a manual change has.
+func manualStockChangeFields(in model.StockChangeInput) error {
+	if in.TripID != "" {
+		return errorf("tripId is only for purchases")
+	}
+	return first(
+		LocalDateTime("at", in.At),
+		text("note", in.Note, false, MaxNotesLength),
+	)
+}
+
+// purchaseFields checks the fields only a purchase has.
+func purchaseFields(in model.StockChangeInput) error {
+	if in.At != "" || in.Note != "" {
+		return errorf("a purchase takes its trip's time")
+	}
+	return ID("tripId", in.TripID)
+}
+
 // TripInput checks the body of PUT /holidays/{holidayId}/trips/{id}. A trip
-// covers 1 to 9 shop sections, none repeated, kept in the order sent. Only
-// planned trips are accepted until trips can be finished.
+// covers 1 to 9 shop sections, none repeated, kept in the order sent, and
+// is planned or done.
 func TripInput(in model.TripInput) error {
 	if err := first(
 		Name("name", in.Name),
@@ -328,8 +356,8 @@ func TripInput(in model.TripInput) error {
 	); err != nil {
 		return err
 	}
-	if in.Status != model.TripPlanned {
-		return errorf("status must be planned")
+	if in.Status != model.TripPlanned && in.Status != model.TripDone {
+		return errorf("status must be planned or done")
 	}
 	if len(in.Sections) == 0 || len(in.Sections) > len(model.ShopSections) {
 		return errorf("sections must have 1 to %d entries", len(model.ShopSections))

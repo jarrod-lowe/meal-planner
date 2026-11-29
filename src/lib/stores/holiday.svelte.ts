@@ -32,14 +32,18 @@ export type ItemKind = keyof ItemTypes;
 /** Kinds that live in a list on the facts (everything but the holiday's META). */
 type ListKind = Exclude<ItemKind, 'holiday'>;
 
+/** `Omit` over each member of a union, so a stock change keeps its kind's fields. */
+type DistributiveOmit<T, Keys extends PropertyKey> = T extends unknown ? Omit<T, Keys> : never;
+
 /**
  * An item's own fields: what the caller sets. The key and the version metadata
- * are the store's job. A trip's are its `TripInput`'s, since only `planned`
- * can be written this phase (PHASE_7 "Decisions").
+ * are the store's job. A stock change's are a manual change's or a
+ * purchase's: a purchase needs its `tripId` and takes no `at`.
  */
-export type Fields<K extends ItemKind> = K extends 'trips'
-  ? Omit<Schemas['TripInput'], 'version'>
-  : Omit<ItemTypes[K], 'id' | 'userSub' | 'version' | 'updatedAt' | 'updatedBy'>;
+export type Fields<K extends ItemKind> = DistributiveOmit<
+  ItemTypes[K],
+  'id' | 'userSub' | 'version' | 'updatedAt' | 'updatedBy'
+>;
 
 interface Common {
   /** Names the item in toasts. Defaults to its `name`, or a generic name for the kind. */

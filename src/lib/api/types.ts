@@ -394,12 +394,22 @@ export interface components {
       version: components['schemas']['InputVersion'];
     };
     /**
-     * @description A manual stock change (DESIGN §2.2). Phase 8 adds purchase. The kind of a stored change is fixed (the Lambda checks).
+     * @description A manual stock change's kind (DESIGN §2.2). The kind of a stored change is fixed (the Lambda checks).
      * @enum {string}
      */
     StockChangeKind: 'add' | 'remove';
+    /**
+     * @description A purchase's kind. It doesn't overlap StockChangeKind, so exactly one of a stock change's oneOf branches matches.
+     * @enum {string}
+     */
+    PurchaseKind: 'purchase';
+    /** @description A manual stock change or a purchase (DESIGN §2.2) */
+    StockChange: components['schemas']['ManualStockChange'] | components['schemas']['Purchase'];
+    /** @description A manual stock change or a purchase, to write */
+    StockChangeInput:
+      components['schemas']['ManualStockChangeInput'] | components['schemas']['PurchaseInput'];
     /** @description Food added to or removed from stock by hand, at a time */
-    StockChange: {
+    ManualStockChange: {
       id: components['schemas']['Uuid'];
       kind: components['schemas']['StockChangeKind'];
       ingredientId: components['schemas']['Uuid'];
@@ -410,12 +420,31 @@ export interface components {
       updatedAt: components['schemas']['UpdatedAt'];
       updatedBy: components['schemas']['UpdatedBy'];
     };
-    StockChangeInput: {
+    ManualStockChangeInput: {
       kind: components['schemas']['StockChangeKind'];
       ingredientId: components['schemas']['Uuid'];
       quantity: components['schemas']['PositiveNumber'];
       at: components['schemas']['LocalDateTime'];
       note?: components['schemas']['StockNote'];
+      version: components['schemas']['InputVersion'];
+    };
+    /** @description Food bought on a trip. It happens at its trip's time, so it has no at of its own, and no note. The trip isn't checked to exist: the engine ignores a purchase of a deleted trip. */
+    Purchase: {
+      id: components['schemas']['Uuid'];
+      kind: components['schemas']['PurchaseKind'];
+      tripId: components['schemas']['Uuid'];
+      ingredientId: components['schemas']['Uuid'];
+      quantity: components['schemas']['PositiveNumber'];
+      version: components['schemas']['Version'];
+      updatedAt: components['schemas']['UpdatedAt'];
+      updatedBy: components['schemas']['UpdatedBy'];
+    };
+    /** @description A purchase's trip is fixed once stored, as its kind is (the Lambda checks), and it takes no at or note. */
+    PurchaseInput: {
+      kind: components['schemas']['PurchaseKind'];
+      tripId: components['schemas']['Uuid'];
+      ingredientId: components['schemas']['Uuid'];
+      quantity: components['schemas']['PositiveNumber'];
       version: components['schemas']['InputVersion'];
     };
     /** @description Optional free text, such as "Brought from home". An empty note is stored as no note. */
@@ -442,11 +471,7 @@ export interface components {
       name: components['schemas']['Name'];
       at: components['schemas']['LocalDateTime'];
       sections: components['schemas']['TripSections'];
-      /**
-       * @description Only planned this phase (the Lambda checks too). Phase 8 adds done, when a trip is finished.
-       * @enum {string}
-       */
-      status: 'planned';
+      status: components['schemas']['TripStatus'];
       version: components['schemas']['InputVersion'];
     };
     /** @description A whole holiday, with its members */

@@ -20,7 +20,7 @@ export interface StockChangeDraft {
   note: string;
 }
 
-export type StockChangeFields = Omit<Schemas['StockChangeInput'], 'version'>;
+export type StockChangeFields = Omit<Schemas['ManualStockChangeInput'], 'version'>;
 
 export interface StockChangeErrors {
   ingredient?: 'ingredientRequired';
@@ -47,7 +47,7 @@ export function newDraft(
 }
 
 /** The working copy of a stored change, for editing it. */
-export function draftFromChange(change: Schemas['StockChange']): StockChangeDraft {
+export function draftFromChange(change: Schemas['ManualStockChange']): StockChangeDraft {
   return {
     kind: change.kind,
     ingredientId: change.ingredientId,

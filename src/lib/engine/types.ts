@@ -1,6 +1,5 @@
 // The engine's inputs and outputs (DESIGN §3). Stored facts come from the
-// generated API types; purchases are written here until the API types them
-// (phase 8).
+// generated API types.
 import type { components } from '#lib/api/types.js';
 
 type Schemas = components['schemas'];
@@ -14,24 +13,16 @@ export type Recipe = Schemas['Recipe'];
 export type RecipeLine = Schemas['RecipeLine'];
 export type Ingredient = Schemas['Ingredient'];
 
-type Versioned = Pick<Holiday, 'version' | 'updatedAt' | 'updatedBy'>;
-
 /** A trip at a time, covering some shop sections; planned until it's finished. */
 export type ShoppingTrip = Schemas['ShoppingTrip'];
 
 /** An `add` or `remove` at its own time. */
-export type ManualStockChange = Schemas['StockChange'];
+export type ManualStockChange = Schemas['ManualStockChange'];
 
 /** Happens at its trip's `at`; it has no time of its own. */
-export interface Purchase extends Versioned {
-  id: string;
-  kind: 'purchase';
-  tripId: string;
-  ingredientId: string;
-  quantity: number;
-}
+export type Purchase = Schemas['Purchase'];
 
-export type StockChange = ManualStockChange | Purchase;
+export type StockChange = Schemas['StockChange'];
 
 export interface HolidayFacts {
   holiday: Holiday;
@@ -74,7 +65,7 @@ export interface Shortfall {
 
 export type StockSource =
   | { type: 'manual'; stockChangeId: string }
-  /** `assumed`: a planned trip. */
+  /** `assumed`: a planned covering trip adding more than was recorded. */
   | { type: 'trip'; tripId: string; assumed: boolean }
   | { type: 'mealtime'; mealtimeId: string; mealId: string };
 

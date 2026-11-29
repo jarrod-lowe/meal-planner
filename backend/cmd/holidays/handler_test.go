@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"reflect"
 	"strings"
@@ -931,7 +932,12 @@ func TestValidation(t *testing.T) {
 		{name: "stock change: bad id", req: putStock(badID, validStockChange)},
 		{name: "stock change: bad holiday id", req: request{method: "PUT", resource: stockResource, body: validStockChange, sub: me, params: mealParams(badID, newStock)}},
 		{name: "stock change: not JSON", req: putStock(newStock, `{"kind":`)},
-		{name: "stock change: purchase", req: putStock(newStock, stockBody("kind", `"purchase"`))},
+		{name: "stock change: purchase with an at", req: putStock(newStock, stockBody("kind", `"purchase"`))},
+		{name: "stock change: manual with a tripId", req: putStock(newStock, stockBody("tripId", `"`+trip+`"`))},
+		{name: "purchase: no tripId", req: putStock(newStock, `{"kind":"purchase","ingredientId":"`+ingredient+`","quantity":4,"version":0}`)},
+		{name: "purchase: bad tripId", req: putStock(newStock, purchaseBody("big-shop", 0))},
+		{name: "purchase: quantity 0", req: putStock(newStock, strings.Replace(purchaseBody(trip, 0), `"quantity":4`, `"quantity":0`, 1))},
+		{name: "trip: unknown status", req: putTrip(newTrip, tripBody("status", `"cancelled"`))},
 		{name: "stock change: unknown kind", req: putStock(newStock, stockBody("kind", `"spill"`))},
 		{name: "stock change: no kind", req: putStock(newStock, stockBody("kind", ""))},
 		{name: "stock change: date without time", req: putStock(newStock, stockBody("at", `"2026-12-20"`))},
@@ -945,7 +951,6 @@ func TestValidation(t *testing.T) {
 		{name: "trip: bad id", req: putTrip(badID, validTrip)},
 		{name: "trip: bad holiday id", req: request{method: "PUT", resource: tripResource, body: validTrip, sub: me, params: mealParams(badID, newTrip)}},
 		{name: "trip: not JSON", req: putTrip(newTrip, `{"name":`)},
-		{name: "trip: done", req: putTrip(newTrip, tripBody("status", `"done"`))},
 		{name: "trip: unknown status", req: putTrip(newTrip, tripBody("status", `"cancelled"`))},
 		{name: "trip: no status", req: putTrip(newTrip, tripBody("status", ""))},
 		{name: "trip: no name", req: putTrip(newTrip, tripBody("name", ""))},
@@ -998,8 +1003,12 @@ func TestStockChangeKindIsFixed(t *testing.T) {
 
 func TestStockChangeValidationMessages(t *testing.T) {
 	res := run(t, seeded(), putStock(newStock, stockBody("kind", `"purchase"`)))
-	if msg := errorMessage(t, res.body); msg != "kind must be add or remove" {
-		t.Errorf("purchase: message = %q", msg)
+	if msg := errorMessage(t, res.body); msg != "a purchase takes its trip's time" {
+		t.Errorf("purchase with an at: message = %q", msg)
+	}
+	res = run(t, seeded(), putStock(newStock, stockBody("tripId", `"`+trip+`"`)))
+	if msg := errorMessage(t, res.body); msg != "tripId is only for purchases" {
+		t.Errorf("manual change with a tripId: message = %q", msg)
 	}
 	res = run(t, seeded(), request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 		params: map[string]string{"holidayId": hol, "kind": "purchases", "id": stock}})
@@ -1010,15 +1019,15 @@ func TestStockChangeValidationMessages(t *testing.T) {
 
 func TestTripValidationMessages(t *testing.T) {
 	f := seeded()
-	res := run(t, f, putTrip(newTrip, tripBody("status", `"done"`)))
+	res := run(t, f, putTrip(newTrip, tripBody("status", `"cancelled"`)))
 	if res.status != 400 || res.errCode != "validation" {
-		t.Fatalf("done: got %d %s, want 400 validation", res.status, res.errCode)
+		t.Fatalf("unknown status: got %d %s, want 400 validation", res.status, res.errCode)
 	}
-	if msg := errorMessage(t, res.body); msg != "status must be planned" {
-		t.Errorf("done: message = %q", msg)
+	if msg := errorMessage(t, res.body); msg != "status must be planned or done" {
+		t.Errorf("unknown status: message = %q", msg)
 	}
 	if _, ok := f.trip(hol, newTrip); ok {
-		t.Errorf("a done trip was stored")
+		t.Errorf("a cancelled trip was stored")
 	}
 	res = run(t, seeded(), request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 		params: map[string]string{"holidayId": hol, "kind": "purchases", "id": trip}})
@@ -1088,5 +1097,144 @@ func TestLogLine(t *testing.T) {
 		if strings.Contains(string(line), leak) {
 			t.Errorf("log line %s contains %q", line, leak)
 		}
+	}
+}
+
+const (
+	purchase    = "01936b2e-7f1a-7c3d-8e4f-0000000000b3"
+	newPurchase = "01936b2e-7f1a-7c3d-8e4f-0000000000b4"
+	purchaseSK  = model.StockPrefix + purchase
+)
+
+// purchaseBody is a purchase of 4 of `ingredient` on tripID at version.
+func purchaseBody(tripID string, version int) string {
+	return fmt.Sprintf(`{"kind":"purchase","tripId":%q,"ingredientId":%q,"quantity":4,"version":%d}`, tripID, ingredient, version)
+}
+
+// seededWithPurchase is seeded() plus a purchase on `trip` at version 2.
+func seededWithPurchase() *fakeStore {
+	f := seeded()
+	f.addPurchase(hol, purchase, trip, 2)
+	return f
+}
+
+func TestPurchases(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putStock(newPurchase, purchaseBody(trip, 0)))
+		if res.status != 200 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		want := `{"id":"` + newPurchase + `","kind":"purchase","tripId":"` + trip + `","ingredientId":"` + ingredient +
+			`","quantity":4,"version":1,"updatedAt":"` + fakeNow + `","updatedBy":"` + me + `"}`
+		if res.body != want {
+			t.Errorf("body = %s, want %s", res.body, want)
+		}
+		stored, av, ok := f.stockChange(hol, newPurchase)
+		if !ok || stored.Type != model.TypeStockChange || stored.Kind != model.StockChangePurchase || stored.TripID != trip || stored.Version != 1 {
+			t.Errorf("stored = %+v", stored)
+		}
+		if av["at"] != nil || av["note"] != nil {
+			t.Errorf("stored attributes = %v, want no at or note", av)
+		}
+	})
+	t.Run("update", func(t *testing.T) {
+		f := seededWithPurchase()
+		res := run(t, f, request{method: "PUT", resource: stockResource, sub: friend, params: mealParams(hol, purchase),
+			body: purchaseBody(trip, 2)})
+		if res.status != 200 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		if stored, _, _ := f.stockChange(hol, purchase); stored.Version != 3 || stored.Quantity != 4 || stored.TripID != trip || stored.UpdatedBy != friend {
+			t.Errorf("stored = %+v", stored)
+		}
+	})
+	t.Run("delete", func(t *testing.T) {
+		f := seededWithPurchase()
+		res := run(t, f, request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, purchase)})
+		if res.status != 204 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		if f.has(holPK, purchaseSK) || !f.has(holPK, stockSK) || !f.has(holPK, tripSK) {
+			t.Errorf("wrong items deleted")
+		}
+	})
+	t.Run("stale update", func(t *testing.T) {
+		f := seededWithPurchase()
+		res := run(t, f, putStock(purchase, purchaseBody(trip, 1)))
+		if res.status != 409 || res.errCode != "version-conflict" {
+			t.Fatalf("got %d %s, want 409 version-conflict (body %s)", res.status, res.errCode, res.body)
+		}
+		current := string(decode[map[string]json.RawMessage](t, res.body)["current"])
+		for _, want := range []string{`"kind":"purchase"`, `"tripId":"` + trip + `"`, `"version":2`} {
+			if !strings.Contains(current, want) {
+				t.Errorf("current = %s, want it to contain %s", current, want)
+			}
+		}
+	})
+}
+
+func TestPurchaseFixedAttributes(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+		body string
+		want string
+	}{
+		{name: "change a purchase's trip", id: purchase, body: purchaseBody(newTrip, 2),
+			want: "a purchase's trip can't be changed"},
+		{name: "make a purchase a manual change", id: purchase,
+			body: `{"kind":"add","at":"2026-12-21T10:00","ingredientId":"` + ingredient + `","quantity":4,"version":2}`,
+			want: "a stock change's kind can't be changed"},
+		{name: "make a manual change a purchase", id: stock, body: purchaseBody(trip, 2),
+			want: "a stock change's kind can't be changed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := seededWithPurchase()
+			_, before, _ := f.stockChange(hol, tt.id)
+			res := run(t, f, putStock(tt.id, tt.body))
+			if res.status != 400 || res.errCode != "validation" {
+				t.Fatalf("got %d %s, want 400 validation (body %s)", res.status, res.errCode, res.body)
+			}
+			if msg := errorMessage(t, res.body); msg != tt.want {
+				t.Errorf("message = %q, want %q", msg, tt.want)
+			}
+			if _, after, _ := f.stockChange(hol, tt.id); !reflect.DeepEqual(after, before) {
+				t.Errorf("stored = %v, want it unchanged from %v", after, before)
+			}
+		})
+	}
+}
+
+func TestFinishAndReopenTrip(t *testing.T) {
+	f := seeded()
+	body := func(status string, version int) string {
+		return fmt.Sprintf(`{"name":"Big shop","at":"2026-12-21T10:00","sections":["pantry"],"status":%q,"version":%d}`, status, version)
+	}
+	res := run(t, f, putTrip(trip, body("done", 2)))
+	if res.status != 200 {
+		t.Fatalf("finish: status = %d (body %s)", res.status, res.body)
+	}
+	if s := decode[model.ShoppingTrip](t, res.body); s.Status != model.TripDone || s.Version != 3 {
+		t.Errorf("finished trip = %+v", s)
+	}
+	if stored, _ := f.trip(hol, trip); stored.Status != model.TripDone {
+		t.Errorf("stored = %+v, want done", stored)
+	}
+	res = run(t, f, putTrip(trip, body("planned", 3)))
+	if res.status != 200 {
+		t.Fatalf("reopen: status = %d (body %s)", res.status, res.body)
+	}
+	if stored, _ := f.trip(hol, trip); stored.Status != model.TripPlanned || stored.Version != 4 {
+		t.Errorf("stored = %+v, want planned at version 4", stored)
+	}
+	res = run(t, f, putTrip(trip, body("done", 3)))
+	if res.status != 409 || res.errCode != "version-conflict" {
+		t.Errorf("stale finish: got %d %s, want 409 version-conflict", res.status, res.errCode)
+	}
+	res = run(t, f, putTrip(newTrip, body("done", 0)))
+	if res.status != 200 {
+		t.Errorf("create a done trip: status = %d (body %s)", res.status, res.body)
 	}
 }

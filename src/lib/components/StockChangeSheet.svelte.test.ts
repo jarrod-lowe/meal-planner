@@ -37,7 +37,9 @@ const dinner: Schemas['Meal'] = {
   ...meta
 };
 
-const change = (overrides: Partial<Schemas['StockChange']> = {}): Schemas['StockChange'] => ({
+const change = (
+  overrides: Partial<Schemas['ManualStockChange']> = {}
+): Schemas['ManualStockChange'] => ({
   id: '0190a0b0-0000-7000-8000-0000000000e1',
   kind: 'add',
   ingredientId: beans.id,
@@ -282,7 +284,8 @@ describe('StockChangeSheet', () => {
     await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
 
     await expect.poll(writes).toHaveLength(1);
-    expect(store.facts?.stockChanges.find((c) => c.id === spilt.id)?.note).toBe('');
+    const saved = store.facts?.stockChanges.find((c) => c.id === spilt.id);
+    expect(saved?.kind === 'purchase' ? undefined : saved?.note).toBe('');
   });
 
   it('titles an added change’s edit', async () => {

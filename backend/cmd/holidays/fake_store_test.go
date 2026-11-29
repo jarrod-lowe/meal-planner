@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -67,7 +66,7 @@ func (f *fakeStore) Put(_ context.Context, item store.Item, by string, fixed ...
 		}
 		for _, attr := range fixed {
 			if !reflect.DeepEqual(written[attr], existing[attr]) {
-				return fmt.Errorf("%w: %s", store.ErrFixedAttribute, attr)
+				return &store.FixedAttributeError{Attribute: attr}
 			}
 		}
 	}
@@ -298,4 +297,12 @@ func (f *fakeStore) trip(holidayID, id string) (model.ShoppingTrip, bool) {
 	var s model.ShoppingTrip
 	ok := f.get(model.Key{PK: model.HolidayPK(holidayID), SK: model.TripPrefix + id}, &s)
 	return s, ok
+}
+
+// addPurchase stores a purchase of 2 of `ingredient` on tripID.
+func (f *fakeStore) addPurchase(holidayID, id, tripID string, version int) {
+	s := model.StockChange{ID: id, Kind: model.StockChangePurchase, TripID: tripID, IngredientID: "01936b2e-7f1a-7c3d-8e4f-0000000000d2",
+		Quantity: 2, Versioned: model.Versioned{Version: version, UpdatedAt: fakeNow, UpdatedBy: "seed"}}
+	s.SetKeys(holidayID)
+	f.items[model.Key{PK: s.PK, SK: s.SK}], _ = attributevalue.MarshalMap(s)
 }

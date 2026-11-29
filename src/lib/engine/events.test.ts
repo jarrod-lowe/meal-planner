@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { stockEvents, type StockEvent } from './events.js';
-import { plan, type Purchase } from './index.js';
+import { plan } from './index.js';
 import { factsBuilder } from './test/facts-builder.js';
 
 const NOW = '2027-01-01T00:00';
@@ -16,8 +16,8 @@ function eventsOf(b: ReturnType<typeof factsBuilder>) {
 const brief = (e: StockEvent) =>
   e.type === 'manual'
     ? ['manual', e.at, e.change.id]
-    : e.type === 'trip'
-      ? ['trip', e.at, e.trip.id]
+    : e.type === 'trip' || e.type === 'extra'
+      ? [e.type, e.at, e.trip.id]
       : ['mealtime', e.at, e.mealtimeId];
 
 describe('stockEvents', () => {
@@ -172,7 +172,7 @@ describe('stockEvents', () => {
       ['trip', '2027-01-01T10:00', trip.id],
       ['mealtime', '2027-01-02T18:30', meal.mealtimes[0]!.id]
     ]);
-    expect(events.get(beans)?.[0]).toEqual({ type: 'trip', at: trip.at, trip });
+    expect(events.get(beans)?.[0]).toEqual({ type: 'trip', at: trip.at, trip, recorded: 0 });
     expect(events.get(milk)?.map(brief)).toEqual([
       ['manual', '2027-01-01T09:00', brought.id],
       ['trip', '2027-01-01T10:00', trip.id]
@@ -213,26 +213,129 @@ describe('stockEvents', () => {
     ]);
   });
 
-  // Purchases (which take their trip's time) join the walk in phase 8. Until
-  // then they make no events, and a done trip is walked as planned.
-  it('gives no events for purchases', () => {
-    const b = factsBuilder();
-    const beans = b.ingredient('Beans', 'can');
-    const trip = b.trip('Big shop', '2027-01-01T10:00', ['pantry'], { status: 'done' });
-    const { facts, catalogue } = b.build();
-    const purchase: Purchase = {
-      id: b.id(),
-      kind: 'purchase',
-      tripId: trip.id,
-      ingredientId: beans,
-      quantity: 4,
-      version: 1,
-      updatedAt: '2027-01-01T00:00:00Z',
-      updatedBy: 'test-user'
+  // DESIGN §3.4: recorded purchases always count, whatever the trip's sections.
+  describe('purchases', () => {
+    /** Each trip event as `[type, trip name, recorded]`. */
+    const recorded = (b: ReturnType<typeof factsBuilder>, ingredientId: string) => {
+      const { ids } = b.build();
+      const names = new Map(Object.entries(ids.trips).map(([name, id]) => [id, name]));
+      return (eventsOf(b).get(ingredientId) ?? []).flatMap((e) =>
+        e.type === 'trip' || e.type === 'extra'
+          ? [[e.type, names.get(e.trip.id), e.recorded] as const]
+          : []
+      );
     };
-    facts.stockChanges.push(purchase);
-    const ingredients = new Map(catalogue.ingredients.map((i) => [i.id, i]));
 
-    expect(stockEvents(facts, new Map(), ingredients).size).toBe(0);
+    it('gives a bought ingredient events, with its covering trips', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      const big = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      b.trip('Top-up', '2027-01-03T10:00', ['pantry']);
+      b.purchase(big.id, beans, 4);
+
+      expect(recorded(b, beans)).toEqual([
+        ['trip', 'Big shop', 4],
+        ['trip', 'Top-up', 0]
+      ]);
+    });
+
+    it('sums purchases of one ingredient on one trip', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      const big = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      b.purchase(big.id, beans, 4);
+      b.purchase(big.id, beans, 1.5);
+
+      expect(recorded(b, beans)).toEqual([['trip', 'Big shop', 5.5]]);
+    });
+
+    it('counts purchases only on their own trip and ingredient', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      const rice = b.ingredient('Rice', 'bag');
+      const big = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      const top = b.trip('Top-up', '2027-01-03T10:00', ['pantry']);
+      b.purchase(big.id, beans, 4);
+      b.purchase(top.id, beans, 2);
+      b.purchase(top.id, rice, 1);
+
+      expect(recorded(b, beans)).toEqual([
+        ['trip', 'Big shop', 4],
+        ['trip', 'Top-up', 2]
+      ]);
+      expect(recorded(b, rice)).toEqual([
+        ['trip', 'Big shop', 0],
+        ['trip', 'Top-up', 1]
+      ]);
+    });
+
+    it("makes a purchase on a trip that doesn't cover the section an extra purchase", () => {
+      const b = factsBuilder();
+      const people = b.attendees('Ann');
+      const beans = b.ingredient('Beans', 'can');
+      const recipe = b.recipe('Beans on toast', 1, [[beans, 1]]);
+      const meal = b.meal({ slot: 'dinner', at: '2027-01-02T09:00', recipe, eaters: people });
+      const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['dairy']);
+      const change = b.add(beans, 1, '2027-01-02T09:00');
+      b.purchase(dairy.id, beans, 1);
+
+      expect(eventsOf(b).get(beans)?.map(brief)).toEqual([
+        ['manual', '2027-01-02T09:00', change.id],
+        ['extra', '2027-01-02T09:00', dairy.id],
+        ['mealtime', '2027-01-02T09:00', meal.mealtimes[0]!.id]
+      ]);
+      expect(recorded(b, beans)).toEqual([['extra', 'Corner dairy', 1]]);
+    });
+
+    it('sorts an extra purchase with trips at the same time, by id', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      const covering = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      const dairy = b.trip('Corner dairy', '2027-01-01T10:00', ['dairy'], {
+        id: b.id().replace(/^0/, '/')
+      });
+      b.purchase(dairy.id, beans, 1);
+      b.purchase(covering.id, beans, 2);
+
+      expect(eventsOf(b).get(beans)?.map(brief)).toEqual([
+        ['extra', '2027-01-01T10:00', dairy.id],
+        ['trip', '2027-01-01T10:00', covering.id]
+      ]);
+    });
+
+    it('gives nothing for a purchase on a deleted trip', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      b.purchase(b.id(), beans, 4);
+
+      expect(eventsOf(b).size).toBe(0);
+    });
+
+    it('gives nothing for a purchase of a missing ingredient', () => {
+      const b = factsBuilder();
+      const big = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      b.purchase(big.id, b.id(), 4);
+
+      expect(eventsOf(b).size).toBe(0);
+    });
+
+    it('counts a purchase of a soft-deleted ingredient', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can', 'pantry', { deleted: true });
+      const big = b.trip('Big shop', '2027-01-01T10:00', ['pantry']);
+      b.purchase(big.id, beans, 4);
+
+      expect(recorded(b, beans)).toEqual([['trip', 'Big shop', 4]]);
+    });
+
+    it('gives a done trip with no purchases a covering event that recorded nothing', () => {
+      const b = factsBuilder();
+      const beans = b.ingredient('Beans', 'can');
+      b.add(beans, 1, '2027-01-01T09:00');
+      b.trip('Big shop', '2027-01-01T10:00', ['pantry'], { status: 'done' });
+
+      expect(recorded(b, beans)).toEqual([['trip', 'Big shop', 0]]);
+    });
   });
 });

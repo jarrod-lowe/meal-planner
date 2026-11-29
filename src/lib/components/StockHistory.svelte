@@ -40,7 +40,12 @@
   const ingredient = $derived(catalogue.ingredients.find((item) => item.id === ingredientId));
   const unit = $derived(ingredient?.unit ?? '');
   const entries = $derived(plan.plan?.stock.get(ingredientId) ?? []);
-  const changesById = $derived(new Map(facts?.stockChanges.map((item) => [item.id, item])));
+  /** Manual changes only: a purchase shows through its trip's entry. */
+  const changesById = $derived(
+    new Map(
+      facts?.stockChanges.filter((item) => item.kind !== 'purchase').map((item) => [item.id, item])
+    )
+  );
   const mealsById = $derived(new Map(facts?.meals.map((meal) => [meal.id, meal])));
   const tripsById = $derived(new Map(facts?.trips.map((trip) => [trip.id, trip])));
   const balanceNow = $derived(

@@ -311,25 +311,50 @@ run "catalogue_schemas_keep_section_order_and_positive_quantities" {
 run "stock_change_schemas_follow_design" {
   command = plan
 
-  # PHASE_6: only manual changes this phase; phase 8 adds purchase.
+  # DESIGN §2.2: a stock change is a manual change or a purchase. The kind
+  # enums don't overlap, so exactly one branch matches, with no discriminator.
   assert {
-    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeKind.enum == ["add", "remove"]
-    error_message = "StockChangeKind must be add or remove"
+    condition = [
+      for s in ["StockChange", "StockChangeInput"] :
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].oneOf
+      ] == [
+      [{ "$ref" = "#/components/schemas/ManualStockChange" }, { "$ref" = "#/components/schemas/Purchase" }],
+      [{ "$ref" = "#/components/schemas/ManualStockChangeInput" }, { "$ref" = "#/components/schemas/PurchaseInput" }],
+    ]
+    error_message = "StockChange and StockChangeInput must be a oneOf of the manual change and the purchase"
+  }
+
+  # The nullable rewrite only touches properties, so it leaves the unions as
+  # they are: nothing beside the oneOf for draft-04 to misread.
+  assert {
+    condition = [
+      for s in ["StockChange", "StockChangeInput"] :
+      join(",", sort(keys(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s])))
+    ] == ["description,oneOf", "description,oneOf"]
+    error_message = "StockChange and StockChangeInput must keep only their description and oneOf in the imported body"
   }
 
   assert {
     condition = [
-      for s in ["StockChange", "StockChangeInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeKind.enum,
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.PurchaseKind.enum,
+    ] == [["add", "remove"], ["purchase"]]
+    error_message = "StockChangeKind must be add or remove, and PurchaseKind purchase alone"
+  }
+
+  assert {
+    condition = [
+      for s in ["ManualStockChange", "ManualStockChangeInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
       ] == [
       sort(["id", "kind", "ingredientId", "quantity", "at", "version", "updatedAt", "updatedBy"]),
       sort(["kind", "ingredientId", "quantity", "at", "version"]),
     ]
-    error_message = "StockChange and StockChangeInput must require every field but note"
+    error_message = "ManualStockChange and ManualStockChangeInput must require every field but note"
   }
 
   assert {
     condition = [
-      for s in ["StockChange", "StockChangeInput"] : [
+      for s in ["ManualStockChange", "ManualStockChangeInput"] : [
         for p in ["kind", "ingredientId", "quantity", "at", "note"] :
         yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties[p]["$ref"]
       ]
@@ -340,15 +365,54 @@ run "stock_change_schemas_follow_design" {
         "#/components/schemas/LocalDateTime",
         "#/components/schemas/StockNote",
     ]]
-    error_message = "Stock change fields must use StockChangeKind, Uuid, PositiveNumber, LocalDateTime and StockNote"
+    error_message = "Manual stock change fields must use StockChangeKind, Uuid, PositiveNumber, LocalDateTime and StockNote"
+  }
+
+  # DESIGN §2.2: a purchase happens at its trip's time, so it has no at and
+  # no note; it needs its trip.
+  assert {
+    condition = [
+      for s in ["Purchase", "PurchaseInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
+      ] == [
+      sort(["id", "kind", "tripId", "ingredientId", "quantity", "version", "updatedAt", "updatedBy"]),
+      sort(["kind", "tripId", "ingredientId", "quantity", "version"]),
+    ]
+    error_message = "Purchase and PurchaseInput must require every field, tripId included"
   }
 
   assert {
     condition = [
-      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChange.properties.version["$ref"],
-      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeInput.properties.version["$ref"],
-    ] == ["#/components/schemas/Version", "#/components/schemas/InputVersion"]
-    error_message = "StockChange.version must be a Version, and StockChangeInput.version an InputVersion"
+      for s in ["Purchase", "PurchaseInput"] : [
+        for p in ["kind", "tripId", "ingredientId", "quantity"] :
+        yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties[p]["$ref"]
+      ]
+      ] == [for i in range(2) : [
+        "#/components/schemas/PurchaseKind",
+        "#/components/schemas/Uuid",
+        "#/components/schemas/Uuid",
+        "#/components/schemas/PositiveNumber",
+    ]]
+    error_message = "Purchase fields must use PurchaseKind, Uuid and PositiveNumber"
+  }
+
+  assert {
+    condition = [
+      for s in ["Purchase", "PurchaseInput"] : s
+      if can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.at) ||
+      can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.note)
+    ] == []
+    error_message = "A purchase takes no at and no note"
+  }
+
+  assert {
+    condition = [
+      for s in ["ManualStockChange", "ManualStockChangeInput", "Purchase", "PurchaseInput"] :
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.version["$ref"]
+      ] == [
+      "#/components/schemas/Version", "#/components/schemas/InputVersion",
+      "#/components/schemas/Version", "#/components/schemas/InputVersion",
+    ]
+    error_message = "Stored stock changes must have a Version, and inputs an InputVersion"
   }
 
   # DESIGN §5.2: notes are at most 10,000 characters.
@@ -371,19 +435,18 @@ run "stock_change_schemas_follow_design" {
 run "trip_schemas_follow_design" {
   command = plan
 
-  # PHASE_7: the API accepts only planned trips; phase 8 widens TripInput to
-  # done. A stored trip may be either.
+  # A trip is finished (done) and reopened (planned) by a PUT (PHASE_8).
   assert {
-    condition = [
-      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripStatus.enum,
-      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripInput.properties.status.enum,
-    ] == [["planned", "done"], ["planned"]]
-    error_message = "TripStatus must be planned or done, and TripInput.status planned alone"
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripStatus.enum == ["planned", "done"]
+    error_message = "TripStatus must be planned or done"
   }
 
   assert {
-    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.ShoppingTrip.properties.status["$ref"] == "#/components/schemas/TripStatus"
-    error_message = "ShoppingTrip.status must be a TripStatus"
+    condition = [
+      for s in ["ShoppingTrip", "TripInput"] :
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.status["$ref"]
+    ] == ["#/components/schemas/TripStatus", "#/components/schemas/TripStatus"]
+    error_message = "ShoppingTrip.status and TripInput.status must be TripStatuses"
   }
 
   assert {

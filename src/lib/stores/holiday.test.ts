@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createApiClient, type Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
-import { CancelledError, HolidayStore, withRetry, type MutationResult } from './holiday.svelte.js';
+import {
+  CancelledError,
+  HolidayStore,
+  withRetry,
+  type Fields,
+  type MutationResult
+} from './holiday.svelte.js';
 import { Toasts } from './toast.svelte.js';
 
 type Facts = Schemas['HolidayFacts'];
@@ -10,6 +16,10 @@ const holidayId = '0190a0b0-0000-7000-8000-000000000001';
 const annId = '0190a0b0-0000-7000-8000-0000000000a1';
 const newId = '0190a0b0-0000-7000-8000-0000000000b2';
 const meta = { updatedAt: '2026-11-28T00:00:00Z', updatedBy: 'sub-1' };
+
+/** A stock change narrowed to a manual one, for reading its note. */
+const manual = (change: Schemas['StockChange'] | undefined) =>
+  change?.kind === 'purchase' ? undefined : change;
 
 const facts = (): Facts => ({
   holiday: {
@@ -987,15 +997,33 @@ describe('HolidayStore.mutate with stock changes', () => {
         fields: noteless,
         label: 'Beans'
       });
-      expect(env.store.facts?.stockChanges[0]?.note).toBe('');
+      expect(manual(env.store.facts?.stockChanges[0])?.note).toBe('');
       saving.resolve(json(200, { ...storedNoteless, version: 2 }));
 
       await expect(result).resolves.toEqual({ outcome: 'saved' });
       expect(env.requests[1]?.body).toEqual({ ...noteless, version: 1 });
-      expect(env.store.facts?.stockChanges[0]?.note).toBeUndefined();
+      expect(manual(env.store.facts?.stockChanges[0])?.note).toBeUndefined();
     });
   });
 
+  it("types a purchase's fields apart from a manual change's", () => {
+    type StockFields = Fields<'stockChanges'>;
+    const tripId = '0190a0b0-0000-7000-8000-0000000000c1';
+    const { ingredientId, at } = fields;
+    const purchase: StockFields = { kind: 'purchase', tripId, ingredientId, quantity: 2 };
+    const added: StockFields = fields;
+    const typeChecksOnly = () => {
+      // @ts-expect-error: a purchase takes its trip's time, so it has no at
+      const timed: StockFields = { kind: 'purchase', tripId, ingredientId, quantity: 2, at };
+      // @ts-expect-error: a purchase needs its trip
+      const tripless: StockFields = { kind: 'purchase', ingredientId, quantity: 2 };
+      // @ts-expect-error: a manual change needs its time
+      const timeless: StockFields = { kind: 'add', ingredientId, quantity: 2 };
+      return [timed, tripless, timeless];
+    };
+    expect([purchase.kind, added.kind]).toEqual(['purchase', 'add']);
+    expect(typeChecksOnly).toBeTypeOf('function');
+  });
   it('names a stock change by a generic label when none is given', () => {
     expect(t('mutate.items.stockChanges')).toBe('a stock change');
   });

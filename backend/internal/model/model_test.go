@@ -366,7 +366,7 @@ func TestHolidayFactsJSONWithMeals(t *testing.T) {
 }
 
 func TestStockChangeKinds(t *testing.T) {
-	want := []StockChangeKind{"add", "remove"}
+	want := []StockChangeKind{"add", "remove", "purchase"}
 	if !reflect.DeepEqual(StockChangeKinds, want) {
 		t.Errorf("StockChangeKinds = %v, want %v", StockChangeKinds, want)
 	}
@@ -409,6 +409,9 @@ func TestStockChangeDynamoDBRoundTrip(t *testing.T) {
 			if _, ok := av[attr]; !ok {
 				t.Errorf("%s: no %s attribute in %v", s.ID, attr, av)
 			}
+		}
+		if _, ok := av["tripId"]; ok {
+			t.Errorf("%s: a manual change has a tripId attribute: %v", s.ID, av)
 		}
 		if _, ok := av["note"]; ok != (s.Note != "") {
 			t.Errorf("%s: note attribute present = %v, want %v", s.ID, ok, s.Note != "")
@@ -533,5 +536,49 @@ func TestHolidayFactsJSONWithTrips(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil || len(got.Trips) != 1 || got.Trips[0].Name != "Big shop" ||
 		!reflect.DeepEqual(got.Trips[0].Sections, []ShopSection{ShopSectionPantry}) {
 		t.Errorf("round trip = %+v (%v)", got, err)
+	}
+}
+
+func TestPurchaseJSON(t *testing.T) {
+	p := StockChange{ID: "s3", Kind: StockChangePurchase, TripID: "t1", IngredientID: "i1", Quantity: 4, Versioned: versioned}
+	got := jsonRoundTrip(t, p,
+		`{"id":"s3","kind":"purchase","tripId":"t1","ingredientId":"i1","quantity":4,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	if !reflect.DeepEqual(got, p) {
+		t.Errorf("round trip = %+v, want %+v", got, p)
+	}
+}
+
+func TestPurchaseDynamoDBRoundTrip(t *testing.T) {
+	p := StockChange{ID: "s3", Kind: StockChangePurchase, TripID: "t1", IngredientID: "i1", Quantity: 4, Versioned: versioned}
+	p.SetKeys("h1")
+	av, err := attributevalue.MarshalMap(p)
+	if err != nil {
+		t.Fatalf("MarshalMap() error = %v", err)
+	}
+	if _, ok := av[StockTripAttribute]; !ok {
+		t.Errorf("no %s attribute in %v", StockTripAttribute, av)
+	}
+	for _, attr := range []string{"at", "note"} {
+		if _, ok := av[attr]; ok {
+			t.Errorf("purchase has a %s attribute: %v", attr, av)
+		}
+	}
+	var back StockChange
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatalf("UnmarshalMap() error = %v", err)
+	}
+	if !reflect.DeepEqual(back, p) {
+		t.Errorf("DynamoDB round trip = %+v, want %+v", back, p)
+	}
+}
+
+func TestPurchaseInputJSON(t *testing.T) {
+	var in StockChangeInput
+	if err := json.Unmarshal([]byte(`{"kind":"purchase","tripId":"t1","ingredientId":"i1","quantity":4,"version":0}`), &in); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	want := StockChangeInput{Kind: StockChangePurchase, TripID: "t1", IngredientID: "i1", Quantity: 4}
+	if in != want {
+		t.Errorf("StockChangeInput = %+v, want %+v", in, want)
 	}
 }

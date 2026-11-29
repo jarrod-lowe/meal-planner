@@ -387,9 +387,9 @@ func first(errs ...error) error {
 	return nil
 }
 
-// putStockChange serves PUT /holidays/{holidayId}/stock-changes/{id}. An
-// empty note is stored as no note, and an update can't change the kind
-// (DESIGN §5.2).
+// putStockChange serves PUT /holidays/{holidayId}/stock-changes/{id}, for
+// manual changes and purchases. An empty note is stored as no note, and an
+// update can't change the kind, nor a purchase's trip (DESIGN §5.2).
 func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, error) {
 	holidayID, id := c.param("holidayId"), c.param("id")
 	var in model.StockChangeInput
@@ -402,11 +402,20 @@ func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, e
 	if err := h.requireMember(ctx, holidayID, c.caller.Sub); err != nil {
 		return httpx.Response{}, err
 	}
-	change := &model.StockChange{ID: id, Kind: in.Kind, At: in.At, IngredientID: in.IngredientID, Quantity: in.Quantity,
-		Note: in.Note, Versioned: model.Versioned{Version: in.Version}}
+	change := &model.StockChange{ID: id, Kind: in.Kind, TripID: in.TripID, At: in.At, IngredientID: in.IngredientID,
+		Quantity: in.Quantity, Note: in.Note, Versioned: model.Versioned{Version: in.Version}}
 	change.SetKeys(holidayID)
-	err := h.store.Put(ctx, change, c.caller.Sub, model.StockKindAttribute)
-	if errors.Is(err, store.ErrFixedAttribute) {
+	// The kind comes first, so a manual change made a purchase names the kind.
+	fixed := []string{model.StockKindAttribute}
+	if in.Kind == model.StockChangePurchase {
+		fixed = append(fixed, model.StockTripAttribute)
+	}
+	err := h.store.Put(ctx, change, c.caller.Sub, fixed...)
+	var changed *store.FixedAttributeError
+	if errors.As(err, &changed) {
+		if changed.Attribute == model.StockTripAttribute {
+			return httpx.Response{}, &validate.Error{Message: "a purchase's trip can't be changed"}
+		}
 		return httpx.Response{}, &validate.Error{Message: "a stock change's kind can't be changed"}
 	}
 	if err != nil {
@@ -416,7 +425,8 @@ func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, e
 }
 
 // putTrip serves PUT /holidays/{holidayId}/trips/{id}. Sections are stored in
-// the order sent, and only planned trips are accepted for now (DESIGN §5.2).
+// the order sent. Finishing (done) and reopening (planned) are ordinary
+// updates at the version the client holds (DESIGN §5.2).
 func (h *handler) putTrip(ctx context.Context, c call) (httpx.Response, error) {
 	holidayID, id := c.param("holidayId"), c.param("id")
 	var in model.TripInput

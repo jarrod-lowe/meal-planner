@@ -243,14 +243,34 @@ components:
 
     StockChangeKind:
       description: >-
-        A manual stock change (DESIGN §2.2). Phase 8 adds purchase. The kind
-        of a stored change is fixed (the Lambda checks).
+        A manual stock change's kind (DESIGN §2.2). The kind of a stored
+        change is fixed (the Lambda checks).
       type: string
       enum:
         - add
         - remove
 
+    PurchaseKind:
+      description: >-
+        A purchase's kind. It doesn't overlap StockChangeKind, so exactly one
+        of a stock change's oneOf branches matches.
+      type: string
+      enum:
+        - purchase
+
     StockChange:
+      description: A manual stock change or a purchase (DESIGN §2.2)
+      oneOf:
+        - $ref: '#/components/schemas/ManualStockChange'
+        - $ref: '#/components/schemas/Purchase'
+
+    StockChangeInput:
+      description: A manual stock change or a purchase, to write
+      oneOf:
+        - $ref: '#/components/schemas/ManualStockChangeInput'
+        - $ref: '#/components/schemas/PurchaseInput'
+
+    ManualStockChange:
       description: Food added to or removed from stock by hand, at a time
       type: object
       required: [id, kind, ingredientId, quantity, at, version, updatedAt, updatedBy]
@@ -274,7 +294,7 @@ components:
         updatedBy:
           $ref: '#/components/schemas/UpdatedBy'
 
-    StockChangeInput:
+    ManualStockChangeInput:
       type: object
       required: [kind, ingredientId, quantity, at, version]
       properties:
@@ -288,6 +308,49 @@ components:
           $ref: '#/components/schemas/LocalDateTime'
         note:
           $ref: '#/components/schemas/StockNote'
+        version:
+          $ref: '#/components/schemas/InputVersion'
+
+    Purchase:
+      description: >-
+        Food bought on a trip. It happens at its trip's time, so it has no at
+        of its own, and no note. The trip isn't checked to exist: the engine
+        ignores a purchase of a deleted trip.
+      type: object
+      required: [id, kind, tripId, ingredientId, quantity, version, updatedAt, updatedBy]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/PurchaseKind'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/PositiveNumber'
+        version:
+          $ref: '#/components/schemas/Version'
+        updatedAt:
+          $ref: '#/components/schemas/UpdatedAt'
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+
+    PurchaseInput:
+      description: >-
+        A purchase's trip is fixed once stored, as its kind is (the Lambda
+        checks), and it takes no at or note.
+      type: object
+      required: [kind, tripId, ingredientId, quantity, version]
+      properties:
+        kind:
+          $ref: '#/components/schemas/PurchaseKind'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
+        quantity:
+          $ref: '#/components/schemas/PositiveNumber'
         version:
           $ref: '#/components/schemas/InputVersion'
 
@@ -350,12 +413,7 @@ components:
         sections:
           $ref: '#/components/schemas/TripSections'
         status:
-          description: >-
-            Only planned this phase (the Lambda checks too). Phase 8 adds
-            done, when a trip is finished.
-          type: string
-          enum:
-            - planned
+          $ref: '#/components/schemas/TripStatus'
         version:
           $ref: '#/components/schemas/InputVersion'
 
