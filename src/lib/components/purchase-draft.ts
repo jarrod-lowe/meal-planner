@@ -18,15 +18,25 @@ export interface PurchaseErrors {
   quantity?: 'quantityRequired' | 'quantityPositive';
 }
 
-/** What the Got it sheet opens for: a new purchase (of a line, or something else), or a stored one. */
+/**
+ * What the Got it sheet opens for: a new purchase (of a line, or something
+ * else, with `ingredientId: null` to pick it first), a stored one, or a
+ * recorded line's purchases.
+ */
 export type PurchaseRequest =
   | {
       readonly mode: 'new';
       readonly tripId: string;
-      readonly ingredientId: string;
+      readonly ingredientId: string | null;
       readonly line?: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>;
     }
-  | { readonly mode: 'edit'; readonly purchaseId: string };
+  | { readonly mode: 'edit'; readonly purchaseId: string }
+  | {
+      readonly mode: 'line';
+      readonly tripId: string;
+      readonly ingredientId: string;
+      readonly line: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>;
+    };
 
 /** Rounds to the display format (at most 2 decimal places). */
 const display = (quantity: number) => Number(formatQuantity(quantity));

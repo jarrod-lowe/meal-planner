@@ -1,0 +1,124 @@
+import { render, screen, within } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import type { Schemas } from '#lib/api/client.js';
+import type { LocalDateTime, ShoppingListLine, Shortfall } from '#lib/engine/index.js';
+import { recipe } from '#lib/test/catalogue.js';
+import { holidayId, meta } from '#lib/test/holiday.js';
+import Next48Hours from './Next48Hours.svelte';
+
+const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
+const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+const pie = recipe('Pie');
+
+const meal = (id: string, name: string, at: string, recipeId: string | null): Schemas['Meal'] => ({
+  id: `0190a0b0-0000-7000-8000-0000000c00${id}`,
+  name,
+  slot: 'dinner',
+  recipeId,
+  mealtimes: [{ id: `0190a0b0-0000-7000-8000-0000000d00${id}`, at, attendeeIds: [ann.id, bob.id] }],
+  version: 1,
+  ...meta
+});
+const feast = meal('01', 'Feast', '2026-12-30T18:00', pie.id);
+const lunch = meal('02', 'Picnic', '2026-12-31T12:00', null);
+const bigShop: Schemas['ShoppingTrip'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000b1',
+  name: 'Big shop',
+  at: '2026-12-31T09:00',
+  sections: ['pantry'],
+  status: 'planned',
+  version: 1,
+  ...meta
+};
+
+const line = (n: number): ShoppingListLine => ({
+  ingredientId: `0190a0b0-0000-7000-8000-00000000010${n}`,
+  listQuantity: 1,
+  recordedQuantity: 0
+});
+const short = (ingredient: number): Shortfall => ({
+  mealtimeId: feast.mealtimes[0]?.id ?? '',
+  mealId: feast.id,
+  ingredientId: `0190a0b0-0000-7000-8000-00000000010${ingredient}`,
+  at: '2026-12-30T18:00',
+  needed: 2,
+  available: 1,
+  missing: 1,
+  past: false
+});
+
+function show(now: LocalDateTime | null = '2026-12-30T12:00') {
+  render(Next48Hours, {
+    holidayId,
+    meals: [lunch, feast],
+    trips: [bigShop],
+    attendees: [ann, bob],
+    recipes: [pie],
+    shortfalls: [short(1), short(2)],
+    shoppingLists: new Map([[bigShop.id, [line(1), line(2), line(3)]]]),
+    now
+  });
+}
+
+const text = (element: HTMLElement) => element.textContent.replace(/\s+/g, ' ').trim();
+
+describe('Next48Hours', () => {
+  it('lists mealtimes and trips in order', () => {
+    show();
+
+    const rows = screen.getAllByRole('listitem');
+    expect(rows.map((row) => within(row).getByRole('link').textContent.trim())).toEqual([
+      'Feast',
+      'Big shop',
+      'Picnic'
+    ]);
+  });
+
+  it('shows a mealtime’s time, recipe, servings and shortfall mark, linking to its editor', () => {
+    show();
+
+    const row = screen.getAllByRole('listitem')[0] as HTMLElement;
+    expect(text(row)).toContain('Wed 30 Dec 18:00');
+    expect(text(row)).toContain('Pie');
+    expect(text(row)).toContain('2 eating');
+    expect(text(row)).toContain('short of 2 ingredients');
+    expect(within(row).getByText('!').getAttribute('aria-hidden')).toBe('true');
+    expect(within(row).getByRole('link').getAttribute('href')).toBe(
+      `/holidays/${holidayId}/meals/${feast.id}`
+    );
+  });
+
+  it('says when a mealtime has no recipe yet, and gives no mark when nothing is short', () => {
+    show();
+
+    const row = screen.getAllByRole('listitem')[2] as HTMLElement;
+    expect(text(row)).toContain('Thu 31 Dec 12:00');
+    expect(text(row)).toContain('No recipe yet');
+    expect(text(row)).not.toContain('short of');
+    expect(within(row).queryByText('!')).toBeNull();
+  });
+
+  it('shows a trip’s time and list size, linking to its page', () => {
+    show();
+
+    const row = screen.getAllByRole('listitem')[1] as HTMLElement;
+    expect(text(row)).toContain('Thu 31 Dec 09:00');
+    expect(text(row)).toContain('3 items');
+    expect(within(row).getByRole('link').getAttribute('href')).toBe(
+      `/holidays/${holidayId}/trips/${bigShop.id}`
+    );
+  });
+
+  it('says when nothing is in the next 48 hours', () => {
+    show('2027-01-05T12:00');
+
+    expect(screen.getByText('Nothing in the next 48 hours')).toBeTruthy();
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('shows nothing upcoming without a now', () => {
+    show(null);
+
+    expect(screen.getByText('Nothing in the next 48 hours')).toBeTruthy();
+  });
+});

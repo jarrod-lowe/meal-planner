@@ -155,6 +155,18 @@
         }
         return null;
       }
+      case 'trip-not-finished': {
+        const trip = tripsById.get(warning.tripId)?.name ?? t('overview.warnings.unknownTrip');
+        return {
+          text: t('overview.warnings.tripNotFinished', { trip }),
+          href: resolve('/holidays/[holidayId]/trips/[tripId]', {
+            holidayId,
+            tripId: warning.tripId
+          }),
+          link: t('overview.warnings.openTrip'),
+          label: t('overview.warnings.openTripLabel', { trip })
+        };
+      }
       default:
         // The engine doesn't raise the others until the phases that need them.
         return null;

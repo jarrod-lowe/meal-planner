@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDateRange } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
+  import Next48Hours from '#lib/components/Next48Hours.svelte';
   import ShortfallList from '#lib/components/ShortfallList.svelte';
   import UpcomingTrips from '#lib/components/UpcomingTrips.svelte';
   import WarningList from '#lib/components/WarningList.svelte';
@@ -63,7 +64,19 @@
         now={now.current}
       />
     </section>
-    <p class="muted">{t('overview.laterPlaceholder')}</p>
+    <section aria-labelledby="overview-next48">
+      <h2 id="overview-next48">{t('overview.next48.heading')}</h2>
+      <Next48Hours
+        holidayId={meta.id}
+        meals={holiday.facts?.meals ?? []}
+        trips={holiday.facts?.trips ?? []}
+        attendees={holiday.facts?.attendees ?? []}
+        recipes={catalogue.recipes}
+        {shortfalls}
+        {shoppingLists}
+        now={now.current}
+      />
+    </section>
   </main>
 {/if}
 
@@ -105,13 +118,5 @@
 
   dd {
     margin: 0;
-  }
-
-  p {
-    margin: 0;
-  }
-
-  .muted {
-    color: var(--color-text-muted);
   }
 </style>

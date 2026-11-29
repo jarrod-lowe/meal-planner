@@ -282,7 +282,7 @@ decision says so; the plan changes if the human answers differently.
     at 1 or less, a zero or empty quantity rejected, the `PUT` body (kind
     `purchase`, the trip, no `at`); component tests for save, editing with
     the opened version, and remove.
-- [ ] **14. Trip page shopping mode.** `TripPage.svelte`: **Got it** on each
+- [x] **14. Trip page shopping mode.** `TripPage.svelte`: **Got it** on each
       unrecorded line, recorded lines opening the sheet, the per-line spinner
       and disabled **Got it** while a write is pending, and the read-only
       done trip.
@@ -291,12 +291,12 @@ decision says so; the plan changes if the human answers differently.
     disabled button, and a second tap sends nothing; a recorded line opens
     its purchases; a done trip has no **Got it** and shows "Not bought";
     every target is at least 44 px.
-- [ ] **15. Add something else.** The button and the picker step in
+- [x] **15. Add something else.** The button and the picker step in
       `PurchaseSheet.svelte`.
   - Tests first: picking an uncovered ingredient records an extra purchase
     and its line appears; picking one on the list adds to its line; the
     picker's keyboard flow.
-- [ ] **16. Finish and reopen.** `finish-summary.ts`, the summary sheet, and
+- [x] **16. Finish and reopen.** `finish-summary.ts`, the summary sheet, and
       **Finish trip** and **Reopen trip** in `TripPage.svelte`; the holiday is
       refetched before the summary.
   - Tests first: summary tests for no lines short (finish at once), "3 items
@@ -304,12 +304,12 @@ decision says so; the plan changes if the human answers differently.
     creates no shortfall, and shortfalls counted per mealtime card; component
     tests for the refetch before the sheet, **Keep shopping** sending
     nothing, finish sending `done` with the shown version, and reopen.
-- [ ] **17. Unfinished trips.** `WarningList.svelte` text and link for
+- [x] **17. Unfinished trips.** `WarningList.svelte` text and link for
       `trip-not-finished`; an `UnfinishedTripsBanner.svelte` on both stock
       routes.
   - Tests first: the warning's text and trip-page link; the banner with one
     and with two trips, each linked; no banner without the warning.
-- [ ] **18. Next 48 hours.** A pure `next-48-hours.ts` and
+- [x] **18. Next 48 hours.** A pure `next-48-hours.ts` and
       `Next48Hours.svelte` on the Overview page, replacing the placeholder.
   - Tests first: items from now to the same time two days on, the end
     excluded and now included; a trip before a mealtime at the same time;

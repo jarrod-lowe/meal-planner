@@ -102,7 +102,17 @@ export const en = {
     title: '{name} · Meal planner',
     dates: 'Dates',
     timeZone: 'Time zone',
-    laterPlaceholder: 'The next 48 hours will show here.',
+    next48: {
+      heading: 'Next 48 hours',
+      none: 'Nothing in the next 48 hours',
+      at: '{day} {time}',
+      noRecipe: 'No recipe yet',
+      missingRecipe: 'Recipe missing',
+      servings: '{count} eating',
+      short: 'short of {count} ingredients',
+      shortOne: 'short of 1 ingredient',
+      shortMark: '!'
+    },
     trips: {
       heading: 'Upcoming trips',
       none: 'No upcoming trips',
@@ -150,7 +160,10 @@ export const en = {
       unknownTrip: 'A trip',
       tripOutsideDates: '{trip} is outside the holiday’s dates.',
       editTrip: 'Edit the trip',
-      editTripLabel: 'Edit the trip {trip}'
+      editTripLabel: 'Edit the trip {trip}',
+      tripNotFinished: '{trip}’s time has passed. Finish it, or move it if it hasn’t happened.',
+      openTrip: 'Open the trip',
+      openTripLabel: 'Open the trip {trip}'
     }
   },
   mutate: {
@@ -419,6 +432,14 @@ export const en = {
     quantity: '{quantity} {unit}',
     shortBy: 'Short {missing} {unit} by {day}',
     at: '{day} {time}',
+    unfinished: {
+      label: 'Unfinished trips',
+      one: 'Stock includes what {trips} is planned to buy. Finish it to count only what was bought.',
+      many: 'Stock includes what {trips} are planned to buy. Finish them to count only what was bought.',
+      separator: ', ',
+      lastSeparator: ' and ',
+      unknownTrip: 'A trip'
+    },
     sheet: {
       addTitle: 'Add stock',
       removeTitle: 'Remove stock',
@@ -533,6 +554,33 @@ export const en = {
     notFoundHeading: 'Can’t find this trip',
     notFound: 'This trip doesn’t exist. It may have been deleted.'
   },
+  shopping: {
+    gotIt: 'Got it',
+    gotItLabel: 'Got it: {ingredient}',
+    tick: '✓',
+    saving: 'Saving',
+    addSomethingElse: 'Add something else',
+    status: 'Status',
+    finished: 'Finished',
+    finish: 'Finish trip',
+    reopen: 'Reopen trip'
+  },
+  finishSummary: {
+    title: 'Finish {trip}?',
+    summary: '{items}; {shortfalls}',
+    oneItem: '1 item not bought',
+    items: '{count} items not bought',
+    noShortfalls: 'this creates no shortfalls',
+    oneShortfall: 'this creates 1 shortfall',
+    shortfalls: 'this creates {count} shortfalls',
+    line: '{ingredient}: {quantity} {unit} not bought',
+    shortHeading: 'Not bought',
+    shortfallsHeading: 'New shortfalls',
+    shortfall: '{meal} · {day} {time}',
+    unknownMeal: 'A meal',
+    finish: 'Finish trip',
+    keepShopping: 'Keep shopping'
+  },
   purchase: {
     got: 'Got {quantity} {unit}',
     gotShort: 'Got {recorded} of {quantity} {unit}',
@@ -548,6 +596,19 @@ export const en = {
       save: 'Save',
       cancel: 'Cancel',
       remove: 'Remove',
+      somethingElseTitle: 'Add something else',
+      ingredient: 'Ingredient',
+      changeIngredient: 'Change ingredient',
+      lineTitle: 'What you got: {ingredient}',
+      purchases: 'Purchases',
+      recorded: '{quantity} {unit}',
+      recordedBy: '{quantity} {unit} · {name}',
+      someone: 'someone',
+      edit: 'Edit',
+      editPurchase: 'Edit {quantity} {unit} from {name}',
+      removePurchase: 'Remove {quantity} {unit} from {name}',
+      gotMore: 'Got more',
+      close: 'Close',
       errors: {
         quantityRequired: 'Enter a quantity.',
         quantityPositive: 'Enter a quantity more than 0.'
