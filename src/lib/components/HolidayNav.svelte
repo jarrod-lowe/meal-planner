@@ -19,8 +19,8 @@
     refreshing?: boolean;
   } = $props();
 
-  /** The sections built so far; the rest come with later phases. */
-  const hrefs = $derived<Partial<Record<HolidaySection, string>>>({
+  /** Every section's link: one without a page fails the type check. */
+  const hrefs = $derived<Record<HolidaySection, string>>({
     overview: resolve('/holidays/[holidayId]', { holidayId }),
     plan: resolve('/holidays/[holidayId]/plan', { holidayId }),
     trips: resolve('/holidays/[holidayId]/trips', { holidayId }),
@@ -43,23 +43,15 @@
   <ul>
     {#each sections as section (section)}
       {@const href = hrefs[section]}
+      {@const name = label(section)}
       <li>
-        {#if href}
-          {@const name = label(section)}
-          <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
-          <a {href} aria-current={section === current ? 'page' : undefined} aria-label={name}>
-            {t(`holiday.nav.${section}`)}
-            {#if name}
-              <span class="badge" aria-hidden="true">{alerts}</span>
-            {/if}
-          </a>
-        {:else}
-          <!-- Not built yet: announced as a disabled link, and not focusable. -->
-          <span role="link" aria-disabled="true" class="disabled">
-            {t(`holiday.nav.${section}`)}
-            <span class="visually-hidden">{t('holiday.nav.comingSoon')}</span>
-          </span>
-        {/if}
+        <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above -->
+        <a {href} aria-current={section === current ? 'page' : undefined} aria-label={name}>
+          {t(`holiday.nav.${section}`)}
+          {#if name}
+            <span class="badge" aria-hidden="true">{alerts}</span>
+          {/if}
+        </a>
       </li>
     {/each}
   </ul>
@@ -89,7 +81,8 @@
 
   ul {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    /* Equal tabs: a name or the badge can't widen its column. */
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     margin: 0;
     padding: 0;
     list-style: none;
@@ -100,18 +93,16 @@
     display: none;
   }
 
-  a,
-  .disabled {
+  a {
     display: flex;
+    /* On a narrow phone the badge drops below the name rather than spill out. */
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     min-block-size: 3rem;
     padding: var(--space-2) var(--space-1);
     font-size: var(--font-size-sm);
     text-align: center;
-  }
-
-  a {
     color: var(--color-text);
     text-decoration: none;
   }
@@ -124,11 +115,6 @@
     color: var(--color-primary);
     font-weight: var(--font-weight-bold);
     box-shadow: inset 0 var(--space-1) 0 var(--color-primary);
-  }
-
-  .disabled {
-    color: var(--color-text-muted);
-    cursor: not-allowed;
   }
 
   .badge {
@@ -144,15 +130,6 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-bold);
     line-height: 1.25rem;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   @media (min-width: 48rem) {
@@ -195,8 +172,7 @@
       cursor: progress;
     }
 
-    a,
-    .disabled {
+    a {
       justify-content: flex-start;
       padding: var(--space-2) var(--space-4);
       font-size: var(--font-size-base);

@@ -103,6 +103,9 @@
 <style>
   /* Phones scroll the grid sideways, keeping the day column in view. */
   .scroll {
+    /* Its visually hidden text is absolute: contained here, it scrolls with
+       the table instead of widening the page. */
+    position: relative;
     max-inline-size: 100%;
     overflow-x: auto;
   }
