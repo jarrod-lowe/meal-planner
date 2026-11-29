@@ -10,6 +10,6 @@
   const current = $derived(sectionForRoute(page.route.id));
 </script>
 
-<HolidayFrame {holidayId} {current}>
+<HolidayFrame {holidayId} {current} wide={current === 'plan'}>
   {@render children()}
 </HolidayFrame>
