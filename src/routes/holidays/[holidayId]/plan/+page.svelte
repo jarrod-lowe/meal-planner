@@ -29,7 +29,7 @@
   }
 
   h1 {
-    font-size: var(--font-size-2xl);
+    font-size: var(--font-size-lg);
     line-height: var(--line-height-tight);
     margin: 0;
   }

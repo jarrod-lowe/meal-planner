@@ -712,7 +712,9 @@ catalogue, and shows:
   sidebar. It counts what Overview lists: the upcoming shortfall cards (one
   per mealtime) plus the warnings, from a pure `alertCount(plan)`. The link's
   accessible name is "Overview, 3 alerts", and there's no badge at 0.
-- **Refresh:** a refresh button.
+- **Refresh:** a button at the sidebar's foot on desktop, and in a bar above
+  the content on mobile. That bar also holds the *All holidays* link, which
+  on desktop the app header's Holidays link covers.
 
 ### 7.3 State
 
@@ -773,7 +775,8 @@ gets the fallbacks below.
 #### Planner grid (`/plan`)
 
 - **Layout:** rows are days from `startDate` to `endDate`; columns are the
-  meal slots.
+  meal slots. Holiday pages sit in a 64rem frame; the planner's spreads to
+  84rem on viewports of 90rem and up, so its columns get the width.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), servings, and a red dot if it has a shortfall.
   - A nameless meal's chip has no name line: the recipe line (or *No recipe

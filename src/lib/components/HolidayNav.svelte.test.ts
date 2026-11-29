@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import HolidayNav from './HolidayNav.svelte';
 
@@ -83,5 +84,30 @@ describe('HolidayNav', () => {
     await rerender({ alerts: 0 });
 
     expect(within(nav()).getByRole('link', { name: t('holiday.nav.overview') })).toBeTruthy();
+  });
+
+  it('shows no refresh button without a handler', () => {
+    render(HolidayNav, { holidayId, current: 'plan' });
+
+    expect(within(nav()).queryByRole('button', { name: t('holiday.refresh') })).toBeNull();
+  });
+
+  it('refreshes from the sidebar’s button, showing a busy state', async () => {
+    const onrefresh = vi.fn();
+    const { rerender } = render(HolidayNav, {
+      holidayId,
+      current: 'plan',
+      onrefresh,
+      refreshing: false
+    });
+
+    await userEvent
+      .setup()
+      .click(within(nav()).getByRole('button', { name: t('holiday.refresh') }));
+    expect(onrefresh).toHaveBeenCalledOnce();
+
+    await rerender({ holidayId, current: 'plan', onrefresh, refreshing: true });
+    const busy = within(nav()).getByRole('button', { name: t('holiday.refreshing') });
+    expect(busy.getAttribute('aria-busy')).toBe('true');
   });
 });

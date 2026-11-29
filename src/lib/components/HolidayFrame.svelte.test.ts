@@ -99,6 +99,12 @@ function setup(...replies: Reply[]) {
 
 const backLink = () => screen.getByRole('link', { name: t('holiday.backHome') });
 
+/** The sidebar's Refresh (desktop); the phone bar's is the same control. */
+const refreshButton = (name: string) =>
+  within(screen.getByRole('navigation', { name: t('holiday.nav.label') })).getByRole('button', {
+    name
+  });
+
 describe('HolidayFrame', () => {
   it('shows a loading status, then the page with the navigation', async () => {
     let answer: (response: Response) => void = () => {};
@@ -146,13 +152,18 @@ describe('HolidayFrame', () => {
     let answer: (response: Response) => void = () => {};
     reply(new Promise<Response>((resolve) => (answer = resolve)));
 
-    await userEvent.setup().click(screen.getByRole('button', { name: t('holiday.refresh') }));
+    await userEvent.setup().click(refreshButton(t('holiday.refresh')));
 
-    const busy = screen.getByRole('button', { name: t('holiday.refreshing') });
+    const busy = refreshButton(t('holiday.refreshing'));
     expect(busy.getAttribute('aria-busy')).toBe('true');
     expect(fetch).toHaveBeenCalledTimes(2);
     answer(json(200, facts(holidayId, 'Summer (renamed)')));
-    expect(await screen.findByRole('button', { name: t('holiday.refresh') })).toBeTruthy();
+    expect(
+      await within(screen.getByRole('navigation', { name: t('holiday.nav.label') })).findByRole(
+        'button',
+        { name: t('holiday.refresh') }
+      )
+    ).toBeTruthy();
   });
 
   it('loads the new holiday when the id changes', async () => {
@@ -191,7 +202,7 @@ describe('HolidayFrame and the catalogue', () => {
     await screen.findByText('Page content');
     reply(json(200, facts()));
 
-    await userEvent.setup().click(screen.getByRole('button', { name: t('holiday.refresh') }));
+    await userEvent.setup().click(refreshButton(t('holiday.refresh')));
 
     await vi.waitFor(() => expect(catalogueFetch).toHaveBeenCalledTimes(2));
   });
@@ -287,7 +298,7 @@ describe('HolidayFrame’s alerts badge', () => {
     await vi.waitFor(() => expect(overview('Overview, 1 alert')).toBeTruthy());
 
     reply(json(200, stewFacts(3)));
-    await userEvent.setup().click(screen.getByRole('button', { name: t('holiday.refresh') }));
+    await userEvent.setup().click(refreshButton(t('holiday.refresh')));
 
     await vi.waitFor(() => expect(overview(t('holiday.nav.overview'))).toBeTruthy());
   });
