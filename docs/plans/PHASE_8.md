@@ -343,7 +343,7 @@ decision says so; the plan changes if the human answers differently.
       `make seed-test`; the human checks the "You can" list on a phone, with
       a friend's phone or a second browser for the shared trip, and moves a
       trip into the past for the reminder.
-- [ ] **23. PR and review.** Open the PR; Codex loop.
+- [x] **23. PR and review.** Open the PR; Codex loop.
 
 ## Open questions for the human
 
