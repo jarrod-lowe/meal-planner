@@ -9,6 +9,7 @@
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
+  import { mealLabel } from './meal-label.js';
   import type { SheetRequest } from './stock-change-draft.js';
   import StockChangeSheet from './StockChangeSheet.svelte';
 
@@ -48,9 +49,16 @@
   );
   const mealsById = $derived(new Map(facts?.meals.map((meal) => [meal.id, meal])));
   const tripsById = $derived(new Map(facts?.trips.map((trip) => [trip.id, trip])));
+  const recipesById = $derived(new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe])));
   const balanceNow = $derived(
     plan.plan && now.current ? stockAt(plan.plan, ingredientId, now.current) : 0
   );
+  /** The meal's label (its entry already shows its time). */
+  function mealText(mealId: string): string {
+    const meal = mealsById.get(mealId);
+    return meal ? mealLabel(meal, recipesById) : t('stock.history.unknownMeal');
+  }
+
   /**
    * Where the Now marker goes: after every entry at or before now, as
    * `stockAt(now)` counts them.
@@ -158,7 +166,7 @@
                   class="what"
                   href={resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId })}
                 >
-                  {mealsById.get(mealId)?.name ?? t('stock.history.unknownMeal')}
+                  {mealText(mealId)}
                 </a>
                 <span class="delta">{deltaText(entry.delta)}</span>
                 <span class="balance">{balanceText(entry)}</span>

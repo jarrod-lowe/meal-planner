@@ -12,6 +12,7 @@ import {
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
+import { mealLabel } from './meal-label.js';
 import { shoppingListGroups } from './shopping-list.js';
 import { shortfallCards, type ShortfallCard } from './shortfall-cards.js';
 
@@ -25,7 +26,7 @@ export interface FinishSummaryLine {
 
 export interface FinishSummaryShortfall {
   readonly card: ShortfallCard;
-  /** "Brekkie · Fri 1 Jan 18:00". */
+  /** "Brekkie · Fri 1 Jan 18:00", or a nameless meal by its recipe or slot. */
   readonly text: string;
 }
 
@@ -80,13 +81,14 @@ export function finishSummary(
   const before = new Set(
     shortfallCards(current.shortfalls).upcoming.map((card) => card.mealtimeId)
   );
-  const meals = new Map(facts.meals.map((meal) => [meal.id, meal.name]));
+  const recipes = new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe]));
+  const meals = new Map(facts.meals.map((meal) => [meal.id, mealLabel(meal, recipes)]));
   const shortfalls = shortfallCards(plan(done, catalogue, now).shortfalls)
     .upcoming.filter((card) => !before.has(card.mealtimeId))
     .map((card) => ({
       card,
       text: t('finishSummary.shortfall', {
-        meal: meals.get(card.mealId) || t('finishSummary.unknownMeal'),
+        meal: meals.get(card.mealId) ?? t('finishSummary.unknownMeal'),
         day: formatDay(card.at.slice(0, 10)),
         time: card.at.slice(11, 16)
       })

@@ -4,8 +4,6 @@ import {
   mealErrors,
   mealFields,
   severalDays,
-  suggestName,
-  suggestedName,
   toSeveralDays,
   withRange,
   type MealDraft
@@ -37,44 +35,6 @@ const series: MealDraft = {
 
 let n = 0;
 const newId = () => `new-${String(++n)}`;
-
-describe('suggestName', () => {
-  it('uses the short date and the slot', () => {
-    expect(suggestName('2027-01-01', 'dinner')).toBe('1 Jan Dinner');
-  });
-
-  it('falls back to the slot without a date', () => {
-    expect(suggestName('', 'lunch')).toBe('Lunch');
-  });
-
-  it('names a range within a month, across months and across years', () => {
-    expect(suggestName({ from: '2027-01-01', to: '2027-01-05' }, 'lunch')).toBe('1–5 Jan Lunch');
-    expect(suggestName({ from: '2026-12-30', to: '2026-12-31' }, 'lunch')).toBe('30–31 Dec Lunch');
-    expect(suggestName({ from: '2027-01-30', to: '2027-02-03' }, 'lunch')).toBe(
-      '30 Jan–3 Feb Lunch'
-    );
-    expect(suggestName({ from: '2026-12-30', to: '2027-01-03' }, 'lunch')).toBe(
-      '30 Dec 2026–3 Jan 2027 Lunch'
-    );
-  });
-
-  it('names a one-day range like one day', () => {
-    expect(suggestName({ from: '2027-01-01', to: '2027-01-01' }, 'dinner')).toBe('1 Jan Dinner');
-  });
-
-  it('falls back to the from date, then the slot, for an unfinished range', () => {
-    expect(suggestName({ from: '2027-01-01', to: '' }, 'lunch')).toBe('1 Jan Lunch');
-    expect(suggestName({ from: '2027-01-05', to: '2027-01-01' }, 'lunch')).toBe('5 Jan Lunch');
-    expect(suggestName({ from: '', to: '2027-01-05' }, 'lunch')).toBe('Lunch');
-  });
-});
-
-describe('suggestedName', () => {
-  it('names one day by its date, and several days by the range', () => {
-    expect(suggestedName(draft)).toBe('1 Jan Dinner');
-    expect(suggestedName(series)).toBe('1–3 Jan Dinner');
-  });
-});
 
 describe('severalDays', () => {
   it('takes a stored series’ range, its first mealtime per date and the first time', () => {
@@ -141,13 +101,18 @@ describe('withRange', () => {
 });
 
 describe('mealErrors', () => {
-  it('needs a name, a real date and a time', () => {
+  it('needs a real date and a time, but not a name', () => {
     expect(mealErrors(draft)).toEqual({});
+    expect(mealErrors({ ...draft, name: '' })).toEqual({});
     expect(mealErrors({ ...draft, name: ' ', date: '2027-02-30', time: '24:00' })).toEqual({
-      name: 'nameRequired',
       date: 'dateRequired',
       time: 'timeRequired'
     });
+  });
+
+  it('rejects a name of more than 100 characters', () => {
+    expect(mealErrors({ ...draft, name: 'x'.repeat(100) })).toEqual({});
+    expect(mealErrors({ ...draft, name: 'x'.repeat(101) })).toEqual({ name: 'nameTooLong' });
   });
 
   it('checks the range in Several days', () => {
@@ -174,6 +139,11 @@ describe('mealFields', () => {
       recipeId: null,
       mealtimes: [{ id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'] }]
     });
+  });
+
+  it('sends no name as "", and a blank one trimmed to ""', () => {
+    expect(mealFields({ ...draft, name: '' }, []).name).toBe('');
+    expect(mealFields({ ...draft, name: '   ' }, []).name).toBe('');
   });
 
   it('sends every mealtime in Several days', () => {

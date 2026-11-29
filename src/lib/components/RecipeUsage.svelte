@@ -2,13 +2,17 @@
   import { resolve } from '$app/paths';
   import { recipeUsage } from '#lib/catalogue/usage.js';
   import { t } from '#lib/i18n/en.js';
+  import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
+  import { mealLabelOn } from './meal-label.js';
 
   let {
     holiday = appHoliday,
+    catalogue = appCatalogue,
     recipeId
   }: {
     holiday?: HolidayStore;
+    catalogue?: CatalogueStore;
     recipeId: string;
   } = $props();
 
@@ -18,6 +22,7 @@
   /** Only the open holiday is checked (DESIGN §7.4): a convenience, not a guarantee. */
   const facts = $derived(holiday.facts);
   const meals = $derived(facts ? recipeUsage(facts.meals, recipeId) : []);
+  const recipesById = $derived(new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe])));
 </script>
 
 {#if facts}
@@ -28,13 +33,14 @@
       <ul aria-labelledby={headingId}>
         {#each meals as meal (meal.id)}
           <li>
+            <!-- Every entry has this recipe, so a nameless one gives its slot and days. -->
             <a
               href={resolve('/holidays/[holidayId]/meals/[mealId]', {
                 holidayId: facts.holiday.id,
                 mealId: meal.id
               })}
             >
-              {meal.name}
+              {meal.name || mealLabelOn(meal, null, recipesById)}
             </a>
             <span class="context">{t('recipe.usedInHoliday', { holiday: holidayName })}</span>
           </li>

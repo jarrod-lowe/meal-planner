@@ -5,6 +5,7 @@
   import { formatDate, formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { MEAL_SLOTS } from '#lib/model/slots.js';
+  import { mealLabel } from './meal-label.js';
   import PlannerCell from './PlannerCell.svelte';
   import { plannerGrid } from './planner-grid.js';
 
@@ -157,7 +158,10 @@
                   mealId: item.id
                 })}
               >
-                {t('plan.outside.meal', { name: item.name, date: firstDate(item) })}
+                {t('plan.outside.meal', {
+                  name: mealLabel(item, recipesById),
+                  date: firstDate(item)
+                })}
               </a>
             {:else}
               <a href="{tripsHref}?edit={encodeURIComponent(item.id)}">

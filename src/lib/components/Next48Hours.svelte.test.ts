@@ -47,10 +47,13 @@ const short = (ingredient: number): Shortfall => ({
   past: false
 });
 
-function show(now: LocalDateTime | null = '2026-12-30T12:00') {
+function show(
+  now: LocalDateTime | null = '2026-12-30T12:00',
+  meals: Schemas['Meal'][] = [lunch, feast]
+) {
   render(Next48Hours, {
     holidayId,
-    meals: [lunch, feast],
+    meals,
     trips: [bigShop],
     attendees: [ann, bob],
     recipes: [pie],
@@ -120,5 +123,25 @@ describe('Next48Hours', () => {
     show(null);
 
     expect(screen.getByText('Nothing in the next 48 hours')).toBeTruthy();
+  });
+});
+
+describe('Next48Hours, nameless meals', () => {
+  it('links a nameless mealtime’s recipe to its editor, without repeating it', () => {
+    show('2026-12-30T12:00', [{ ...feast, name: '' }]);
+
+    const row = screen.getAllByRole('listitem')[0] as HTMLElement;
+    const link = within(row).getByRole('link', { name: 'Pie' });
+    expect(link.getAttribute('href')).toBe(`/holidays/${holidayId}/meals/${feast.id}`);
+    expect(within(row).getAllByText('Pie')).toHaveLength(1);
+    expect(text(row)).toContain('2 eating');
+  });
+
+  it('links No recipe yet for a nameless mealtime with no recipe', () => {
+    show('2026-12-30T12:00', [{ ...lunch, name: '' }]);
+
+    const row = screen.getAllByRole('listitem')[1] as HTMLElement;
+    expect(within(row).getByRole('link', { name: 'No recipe yet' })).toBeTruthy();
+    expect(within(row).getAllByText('No recipe yet')).toHaveLength(1);
   });
 });

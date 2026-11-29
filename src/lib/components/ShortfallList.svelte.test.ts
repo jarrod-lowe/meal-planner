@@ -3,12 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import type { Shortfall } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
-import { ingredient } from '#lib/test/catalogue.js';
+import { ingredient, recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import ShortfallList from './ShortfallList.svelte';
 
 const beans = ingredient('Beans', 'can');
 const rice = ingredient('Rice', 'g');
+const pancakes = recipe('Pancakes');
 
 const feast: Schemas['Meal'] = {
   id: '0190a0b0-0000-7000-8000-0000000000c1',
@@ -32,6 +33,27 @@ const lunches: Schemas['Meal'] = {
   ],
   version: 1,
   ...meta
+};
+
+// Nameless: by recipe, and with no recipe (the slot).
+const brekkies: Schemas['Meal'] = {
+  ...lunches,
+  id: '0190a0b0-0000-7000-8000-0000000000c3',
+  name: '',
+  slot: 'breakfast',
+  recipeId: pancakes.id,
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d4', at: '2027-01-02T08:00', attendeeIds: [] },
+    { id: '0190a0b0-0000-7000-8000-0000000000d5', at: '2027-01-03T08:00', attendeeIds: [] }
+  ]
+};
+const supper: Schemas['Meal'] = {
+  ...feast,
+  id: '0190a0b0-0000-7000-8000-0000000000c4',
+  name: '',
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d6', at: '2027-01-04T18:00', attendeeIds: [] }
+  ]
 };
 
 const shortOf = (
@@ -59,7 +81,8 @@ function show(shortfalls: Shortfall[]) {
   render(ShortfallList, {
     holidayId,
     shortfalls,
-    meals: [feast, lunches],
+    meals: [feast, lunches, brekkies, supper],
+    recipes: [pancakes],
     ingredients: [beans, rice]
   });
 }
@@ -177,5 +200,23 @@ describe('ShortfallList', () => {
 
     expect(screen.getByText(t('overview.shortfalls.none'))).toBeTruthy();
     expect(details()).not.toBeNull();
+  });
+});
+
+describe('ShortfallList, nameless meals', () => {
+  it('heads a nameless meal’s card with its recipe, slot and day', () => {
+    show([shortOf(brekkies, 1, beans)]);
+
+    expect(cards()[0]?.querySelector('h3')?.textContent?.trim()).toBe(
+      'Pancakes · Breakfast, Sun 3 Jan'
+    );
+  });
+
+  it('heads a nameless meal with no recipe by its slot and day, even with one mealtime', () => {
+    show([shortOf(supper, 0, beans)]);
+
+    const [card] = cards();
+    if (!card) throw new Error('no card');
+    expect(within(card).getByRole('heading', { name: 'Dinner, Mon 4 Jan' })).toBeTruthy();
   });
 });

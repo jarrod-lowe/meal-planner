@@ -3,17 +3,25 @@
   import { v7 as uuidv7 } from 'uuid';
   import type { Schemas } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
+  import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import { mealLabelOn } from './meal-label.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
 
   type Attendee = Schemas['Attendee'];
   type Meal = Schemas['Meal'];
 
-  let { store = appHoliday }: { store?: HolidayStore } = $props();
+  let {
+    store = appHoliday,
+    catalogue = appCatalogue
+  }: { store?: HolidayStore; catalogue?: CatalogueStore } = $props();
 
   const attendees = $derived(store.facts?.attendees ?? []);
   const meals = $derived(store.facts?.meals ?? []);
+  const recipesById = $derived(new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe])));
+  /** A named meal's name; a nameless one's label with its slot and days, so like meals differ. */
+  const mealText = (meal: Meal) => meal.name || mealLabelOn(meal, null, recipesById);
 
   let newName = $state('');
   let newError = $state<NameError | null>(null);
@@ -118,7 +126,7 @@
         if (result.outcome !== 'saved') {
           problem = t('people.attendees.deleteMealsFailed', {
             name: attendee.name,
-            meal: meal.name
+            meal: mealText(meal)
           });
           return;
         }
@@ -239,7 +247,7 @@
     {#if affected.length > 0}
       <ul class="meals">
         {#each affected as meal (meal.id)}
-          <li>{meal.name}</li>
+          <li>{mealText(meal)}</li>
         {/each}
       </ul>
     {/if}

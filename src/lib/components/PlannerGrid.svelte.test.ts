@@ -471,3 +471,83 @@ describe('trip markers', () => {
     expect(within(table()).queryByRole('link', { name: /Airport shop/ })).toBeNull();
   });
 });
+
+describe('nameless meals', () => {
+  const pancakes = meal('d1', '', 'dinner', '2027-01-01T18:30', { recipeId: bolognese.id });
+  const bare = meal('d2', '', 'dinner', '2027-01-01T18:45');
+  const series = meal('d3', '', 'lunch', '2026-12-31T12:30', {
+    recipeId: bolognese.id,
+    mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
+      id: `0190a0b0-0000-7000-8000-0000000004d${n}`,
+      at: `${date}T12:30`,
+      attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+    }))
+  });
+  const eating = (count: number) => t('plan.servings', { count });
+  const day = (index: number) => t('plan.runDay', { index, length: 3 });
+
+  it('has no name line: the recipe leads the chip and its link name', () => {
+    setup([pancakes, bare]);
+
+    const chip = within(table()).getByRole('link', { name: `Bolognese, ${eating(1)}` });
+    expect(chip.getAttribute('href')).toBe(editor(pancakes.id));
+    expect(chip.querySelector('.name')).toBeNull();
+    expect(chip.textContent?.trim().startsWith('Bolognese')).toBe(true);
+    // Not named twice.
+    expect(chip.textContent?.match(/Bolognese/gu)).toHaveLength(1);
+  });
+
+  it('leads with No recipe yet when there’s no recipe', () => {
+    setup([pancakes, bare]);
+
+    const chip = within(table()).getByRole('link', {
+      name: `${t('plan.noRecipe')}, ${eating(1)}`
+    });
+    expect(chip.getAttribute('href')).toBe(editor(bare.id));
+    expect(chip.querySelector('.name')).toBeNull();
+  });
+
+  it('keeps the recipe in a continued chip’s link name, visually hidden', () => {
+    setup([series]);
+
+    const names = [
+      `Bolognese, ${day(1)}, ${eating(2)}`,
+      `Bolognese, ${day(2)}, ${eating(1)}`,
+      `Bolognese, ${day(3)}, ${eating(2)}`
+    ];
+    const [first, second, third] = names.map((name) => within(table()).getByRole('link', { name }));
+    expect(first?.dataset.run).toBe('start');
+    expect(first?.querySelector('.recipe')?.classList.contains('visually-hidden')).toBe(false);
+    for (const chip of [second, third]) {
+      expect(chip?.dataset.run).toBe('continued');
+      expect(chip?.querySelector('.recipe')?.classList.contains('visually-hidden')).toBe(true);
+    }
+  });
+
+  it('shows the recipe on every phone card', () => {
+    setup([series]);
+
+    const cards = within(phone()).getAllByRole('link', { name: /^Bolognese, day/u });
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.querySelector('.name')).toBeNull();
+      expect(card.querySelector('.recipe')?.classList.contains('visually-hidden')).toBe(false);
+    }
+  });
+
+  it('lists one outside the dates by its recipe, or its slot', () => {
+    const early = meal('d4', '', 'lunch', '2026-12-30T12:30', { recipeId: bolognese.id });
+    const late = meal('d5', '', 'dinner', '2027-01-05T18:30');
+    setup([early, late]);
+
+    const outside = screen.getByRole('region', { name: t('plan.outside.heading') });
+    expect(
+      within(outside)
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    ).toEqual([
+      t('plan.outside.meal', { name: 'Bolognese', date: '30 Dec 2026' }),
+      t('plan.outside.meal', { name: t('slots.dinner'), date: '5 Jan 2027' })
+    ]);
+  });
+});

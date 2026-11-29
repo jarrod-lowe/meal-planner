@@ -66,19 +66,23 @@
           </a>
           <span class="detail">{listSizeText(shoppingLists.get(item.trip.id)?.length ?? 0)}</span>
         {:else}
+          {@const nameless = !item.meal.name}
+          <!-- A nameless meal's recipe text is its link, so it isn't repeated. -->
           <a
-            class="name"
+            class={['name', nameless && item.meal.recipeId === null && 'no-recipe']}
             href={resolve('/holidays/[holidayId]/meals/[mealId]', {
               holidayId,
               mealId: item.meal.id
             })}
           >
-            {item.meal.name}
+            {nameless ? recipeText(item.meal.recipeId) : item.meal.name}
           </a>
           <span class="detail">
-            <span class={['recipe', item.meal.recipeId === null && 'empty']}>
-              {recipeText(item.meal.recipeId)}
-            </span>
+            {#if !nameless}
+              <span class={['recipe', item.meal.recipeId === null && 'empty']}>
+                {recipeText(item.meal.recipeId)}
+              </span>
+            {/if}
             <span class="servings">{t('overview.next48.servings', { count: item.servings })}</span>
             {#if item.shortCount > 0}
               <span class="visually-hidden">{shortText(item.shortCount)}</span>
@@ -137,6 +141,10 @@
     align-items: center;
     gap: var(--space-1) var(--space-3);
     overflow-wrap: anywhere;
+  }
+
+  .no-recipe {
+    font-style: italic;
   }
 
   .empty {

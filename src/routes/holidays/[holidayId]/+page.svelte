@@ -40,6 +40,7 @@
         holidayId={meta.id}
         {shortfalls}
         meals={holiday.facts?.meals ?? []}
+        recipes={catalogue.recipes}
         ingredients={catalogue.ingredients}
       />
     </section>
@@ -53,6 +54,7 @@
         ingredients={catalogue.ingredients}
         stockChanges={holiday.facts?.stockChanges ?? []}
         trips={holiday.facts?.trips ?? []}
+        now={now.current}
       />
     </section>
     <section aria-labelledby="overview-trips">

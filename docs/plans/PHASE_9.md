@@ -157,7 +157,7 @@ decision says so; the plan changes if the human answers differently.
     the slot with no recipe or a missing one; `mealLabelOn` for one
     mealtime's day, the whole meal (`null`) on one day and a series' range,
     and a slot-only label without the slot twice.
-- [ ] **4. Meal editor.** `MealEditor.svelte`, `meal-draft.ts`,
+- [x] **4. Meal editor.** `MealEditor.svelte`, `meal-draft.ts`,
       `src/lib/stores/meal-drafts.ts`: an empty, optional name with no
       suggestion; the heading, title, delete confirm and toast labels from
       `meal-label.ts`.
@@ -166,13 +166,13 @@ decision says so; the plan changes if the human answers differently.
     101 characters is an error; the heading of a nameless meal is
     "Pancakes · Breakfast, Sat 2 Jan"; a restored draft from before the change
     (with `nameEdited`) still loads.
-- [ ] **5. Planner.** `PlannerCell.svelte`, `PlannerGrid.svelte` and
+- [x] **5. Planner.** `PlannerCell.svelte`, `PlannerGrid.svelte` and
       `planner-grid.ts`: nameless chips, continued chips' hidden recipe, and
       the outside-the-dates list.
   - Tests first: a nameless chip has no name line and its link name starts
     with the recipe; a named chip is unchanged; a continued chip's link name
     includes the recipe; the phone card; the outside-the-dates entry.
-- [ ] **6. Overview, stock, trips and people.** `ShortfallList.svelte`,
+- [x] **6. Overview, stock, trips and people.** `ShortfallList.svelte`,
       `WarningList.svelte`, `Next48Hours.svelte`, `StockHistory.svelte`,
       `finish-summary.ts`, `RecipeUsage.svelte`, `AttendeeList.svelte`.
   - Tests first, per component: a nameless meal's text as the decisions give

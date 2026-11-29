@@ -8,7 +8,7 @@ import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
 import { apiError, facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
-import { MealDrafts, mealDraftKey } from '#lib/stores/meal-drafts.js';
+import { MealDrafts, mealDraftKey, type MealStash } from '#lib/stores/meal-drafts.js';
 import MealEditor from './MealEditor.svelte';
 
 /** The editor's navigation guards, newest last, and where it sends the user. */
@@ -145,6 +145,13 @@ const checked = () =>
     .map((box) => box.labels?.[0]?.textContent?.trim());
 const preview = () => screen.getByRole('region', { name: t('meal.preview.heading') });
 const setDate = (value: string) => fireEvent.input(dateField(), { target: { value } });
+const body = (write: { body?: unknown } | undefined) => write?.body as Schemas['MealInput'];
+const series = (dates: string[], attendeeIds = everyone): Schemas['Meal']['mealtimes'] =>
+  dates.map((date, n) => ({
+    id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
+    at: `${date}T12:30`,
+    attendeeIds
+  }));
 
 async function chooseRecipe(user: ReturnType<typeof userEvent.setup>, query: string) {
   await user.click(screen.getByRole('combobox', { name: t('meal.findRecipe') }));
@@ -155,7 +162,7 @@ describe('MealEditor', () => {
   it('starts from the query’s date and slot, with the slot’s time, everyone and no recipe', async () => {
     await setup({ date: '2027-01-01', slot: 'breakfast' });
 
-    expect(nameField().value).toBe('1 Jan Breakfast');
+    expect(nameField().value).toBe('');
     expect(slotField().value).toBe('breakfast');
     expect(dateField().value).toBe('2027-01-01');
     expect(timeField().value).toBe('08:00');
@@ -169,18 +176,18 @@ describe('MealEditor', () => {
     expect(dateField().value).toBe('2026-12-26');
     expect(slotField().value).toBe('dinner');
     expect(timeField().value).toBe('18:30');
-    expect(nameField().value).toBe('26 Dec Dinner');
+    expect(nameField().value).toBe('');
   });
 
-  it('suggests the name from the date and slot until the name is edited', async () => {
+  it('labels the name optional, and suggests none as the date and slot change', async () => {
     const { user } = await setup({ date: '2027-01-01', slot: 'dinner' });
+    expect(screen.getByLabelText('Name (optional)')).toBe(nameField());
 
     await user.selectOptions(slotField(), 'lunch');
-    expect(nameField().value).toBe('1 Jan Lunch');
+    expect(nameField().value).toBe('');
     await setDate('2027-01-02');
-    expect(nameField().value).toBe('2 Jan Lunch');
+    expect(nameField().value).toBe('');
 
-    await user.clear(nameField());
     await user.type(nameField(), 'Picnic');
     await user.selectOptions(slotField(), 'snacks');
     await setDate('2027-01-01');
@@ -258,7 +265,7 @@ describe('MealEditor', () => {
     expect(put?.path).toBe(`/holidays/${holidayId}/meals/${id}`);
     const body = put?.body as Schemas['MealInput'];
     expect(body).toEqual({
-      name: '1 Jan Dinner',
+      name: '',
       slot: 'dinner',
       recipeId: bolognese.id,
       mealtimes: [
@@ -274,19 +281,110 @@ describe('MealEditor', () => {
     expect(oncreated).toHaveBeenCalledWith(id);
   });
 
-  it('checks the name, date and time before saving', async () => {
+  it('checks the date and time before saving, but not that there’s a name', async () => {
     const { user, writes } = await setup();
 
-    await user.clear(nameField());
     await setDate('');
     await fireEvent.input(timeField(), { target: { value: '' } });
     await user.click(button(t('meal.save')));
 
     expect(writes()).toEqual([]);
-    expect(screen.getByText(t('meal.errors.nameRequired'))).toBeTruthy();
+    expect(nameField().getAttribute('aria-invalid')).toBeNull();
     expect(screen.getByText(t('meal.errors.dateRequired'))).toBeTruthy();
     expect(screen.getByText(t('meal.errors.timeRequired'))).toBeTruthy();
+    expect(document.activeElement).toBe(dateField());
+  });
+
+  it('refuses a name of more than 100 characters', async () => {
+    const { user, writes } = await setup();
+
+    await fireEvent.input(nameField(), { target: { value: 'x'.repeat(101) } });
+    await user.click(button(t('meal.save')));
+
+    expect(writes()).toEqual([]);
+    expect(screen.getByText(t('meal.errors.nameTooLong'))).toBeTruthy();
     expect(document.activeElement).toBe(nameField());
+  });
+
+  it('saves a name of only spaces as no name', async () => {
+    const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'dinner' });
+    reply('PUT', stored);
+
+    await user.type(nameField(), '   ');
+    await user.click(button(t('meal.save')));
+
+    expect(body(writes()[0]).name).toBe('');
+  });
+
+  it('heads a nameless meal with its recipe, slot and day', async () => {
+    const nameless = saved({
+      name: '',
+      slot: 'breakfast',
+      recipeId: curry.id,
+      mealtimes: [{ id: mealtimeId, at: '2027-01-02T08:00', attendeeIds: [] }]
+    });
+    const { user } = await setup({ mealId, meals: [nameless] });
+    const label = 'Curry · Breakfast, Sat 2 Jan';
+
+    expect(screen.getByRole('heading', { level: 1, name: label })).toBeTruthy();
+    expect(document.title).toBe(t('meal.title', { name: label, holiday: 'Summer' }));
+    expect(nameField().value).toBe('');
+
+    await user.click(button(t('meal.delete')));
+    expect(
+      screen.getByRole('dialog', { name: t('meal.deleteHeading', { name: 'Curry' }) })
+    ).toBeTruthy();
+  });
+
+  it('heads a nameless series with its range', async () => {
+    const mealtimes = series(['2027-01-02', '2027-01-03', '2027-01-04', '2027-01-05']);
+    await setup({ mealId, meals: [saved({ name: '', recipeId: null, mealtimes })] });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Lunch, 2–5 Jan' })).toBeTruthy();
+  });
+
+  it('keeps a named meal’s heading as its name', async () => {
+    await setup({ mealId, meals: [saved()] });
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Feast' })).toBeTruthy();
+  });
+
+  it('names a nameless meal by its recipe in a failed save’s toast', async () => {
+    const { user, reply, toasts } = await setup({ date: '2027-01-01', slot: 'dinner' });
+    reply('PUT', apiError(400, 'invalid', 'Nope'));
+    await chooseRecipe(user, 'bolog');
+
+    await user.click(button(t('meal.save')));
+
+    await vi.waitFor(() => expect(toasts.items[0]?.message).toMatch(/^Couldn’t save Bolognese\b/u));
+  });
+
+  it('loads a draft stashed before names were optional, with its name-edited flag', async () => {
+    const drafts = new MealDrafts();
+    const key = mealDraftKey(holidayId, 'new', '2027-01-01', 'dinner');
+    drafts.put(key, {
+      id: mealId,
+      draft: {
+        name: '1 Jan Dinner',
+        slot: 'dinner',
+        recipeId: null,
+        several: false,
+        date: '2027-01-01',
+        to: '2027-01-01',
+        time: '18:30',
+        mealtimes: [{ id: mealtimeId, at: '2027-01-01T18:30', attendeeIds: everyone }],
+        removedDays: []
+      },
+      nameEdited: false,
+      timeEdited: false,
+      base: { version: undefined, fields: '{}' }
+    } as MealStash);
+    const { user } = await setup({ date: '2027-01-01', slot: 'dinner', drafts });
+
+    expect(nameField().value).toBe('1 Jan Dinner');
+    // It no longer follows the slot.
+    await user.selectOptions(slotField(), 'lunch');
+    expect(nameField().value).toBe('1 Jan Dinner');
   });
 
   it('edits a saved meal, keeping its mealtime’s id, and saves at its version', async () => {
@@ -443,7 +541,7 @@ describe('MealEditor', () => {
     expect(controls.filter((control) => !control.matches(':disabled'))).toEqual([]);
     // Typing into a locked field changes nothing.
     await user.type(nameField(), 'Late');
-    expect(nameField().value).toBe('1 Jan Dinner');
+    expect(nameField().value).toBe('');
     expect(oncreated).not.toHaveBeenCalled();
 
     answer(
@@ -689,13 +787,6 @@ const grid = () =>
         .filter((box) => box.checked)
         .map((box) => box.getAttribute('aria-label')?.split(',')[0])
     );
-const body = (write: { body?: unknown } | undefined) => write?.body as Schemas['MealInput'];
-const series = (dates: string[], attendeeIds = everyone): Schemas['Meal']['mealtimes'] =>
-  dates.map((date, n) => ({
-    id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
-    at: `${date}T12:30`,
-    attendeeIds
-  }));
 
 describe('MealEditor, several days', () => {
   it('switches one day → several → one, keeping the mealtime’s id', async () => {
@@ -746,7 +837,7 @@ describe('MealEditor, several days', () => {
     );
     expect(oneDay().checked).toBe(true);
     expect(dateField().value).toBe('2027-01-01');
-    expect(nameField().value).toBe('1 Jan Lunch');
+    expect(nameField().value).toBe('');
     expect(checked()).toEqual(['Ann', 'Cat', 'Dan', 'Eve', 'Fay']);
     reply('PUT', stored);
     await user.click(button(t('meal.save')));
@@ -763,18 +854,18 @@ describe('MealEditor, several days', () => {
     expect(screen.getByText(t('meal.toOneDay.otherDay'))).toBeTruthy();
   });
 
-  it('saves a 5-day meal as 5 mealtimes, with the name following the range', async () => {
+  it('saves a 5-day meal as 5 mealtimes, with no name', async () => {
     const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
     reply('PUT', stored);
     await user.click(severalDays());
     await setTo('2027-01-05');
-    expect(nameField().value).toBe('1–5 Jan Lunch');
+    expect(nameField().value).toBe('');
     await chooseRecipe(user, 'bolog');
 
     await user.click(button(t('meal.save')));
 
     const sent = body(writes()[0]);
-    expect(sent.name).toBe('1–5 Jan Lunch');
+    expect(sent.name).toBe('');
     expect(sent.recipeId).toBe(bolognese.id);
     expect(sent.mealtimes.map((m) => m.at)).toEqual([
       '2027-01-01T12:30',
@@ -788,16 +879,15 @@ describe('MealEditor, several days', () => {
     expect(sent.mealtimes.every((m) => m.attendeeIds.length === 6)).toBe(true);
   });
 
-  it('names the range until the name is edited', async () => {
+  it('suggests no name as the range changes', async () => {
     const { user } = await setup({ date: '2027-01-01', slot: 'lunch' });
     await user.click(severalDays());
-    expect(nameField().value).toBe('1 Jan Lunch');
+    expect(nameField().value).toBe('');
     await setTo('2027-02-03');
-    expect(nameField().value).toBe('1 Jan–3 Feb Lunch');
+    expect(nameField().value).toBe('');
     await setFrom('2027-01-30');
-    expect(nameField().value).toBe('30 Jan–3 Feb Lunch');
+    expect(nameField().value).toBe('');
 
-    await user.clear(nameField());
     await user.type(nameField(), 'Picnics');
     await setTo('2027-02-05');
     await user.selectOptions(slotField(), 'dinner');
@@ -878,11 +968,11 @@ describe('MealEditor, several days', () => {
 
     expect(severalDays().checked).toBe(true);
     expect(toField().value).toBe('2027-01-03');
-    expect(nameField().value).toBe('1–3 Jan Lunch');
+    expect(nameField().value).toBe('');
     expect(grid()[1]).toEqual(['Ann', 'Bob', 'Dan', 'Eve', 'Fay']);
-    // The name still follows the range.
+    // The name stays empty as the range changes.
     await setTo('2027-01-04');
-    expect(nameField().value).toBe('1–4 Jan Lunch');
+    expect(nameField().value).toBe('');
   });
 });
 
@@ -901,7 +991,7 @@ describe('MealEditor, unfinished dates', () => {
     expect(grid()).toEqual([['Ann', 'Bob', 'Dan', 'Eve', 'Fay']]);
     expect(cell('Cat', 'Fri 1 Jan').checked).toBe(false);
     expect(within(preview()).getByText('Fri 1 Jan')).toBeTruthy();
-    expect(nameField().value).toBe('Lunch');
+    expect(nameField().value).toBe('');
 
     await setFrom('2027-01-02');
     await setTo('2027-01-03');
@@ -911,7 +1001,7 @@ describe('MealEditor, unfinished dates', () => {
     ]);
     expect(cell('Cat', 'Sat 2 Jan').checked).toBe(false);
     expect(cell('Cat', 'Sun 3 Jan').checked).toBe(false);
-    expect(nameField().value).toBe('2–3 Jan Lunch');
+    expect(nameField().value).toBe('');
 
     // Clearing a date again keeps the days, and the save is refused until it's back.
     await setFrom('');

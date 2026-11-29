@@ -8,7 +8,7 @@ const beans = ingredient('Beans', 'can');
 const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
 const flour = ingredient('Flour', 'kg', { shopSection: 'bakery' });
 const salt = ingredient('Salt', 'g', { shopSection: 'other' });
-const breakfast = recipe('Breakfast', {
+const breakfast = recipe('Pancakes', {
   servings: 1,
   lines: [
     { ingredientId: beans.id, quantity: 2 },
@@ -153,5 +153,14 @@ describe('finishSummary', () => {
     // Three short lines make three shortfalls at Brekkie, but one card.
     expect(result.shortfalls.map((card) => card.card.shortfalls.length)).toEqual([3]);
     expect(result.text).toBe('3 items not bought; this creates 1 shortfall');
+  });
+
+  it('names a nameless meal’s shortfall by its recipe, then the day and time', () => {
+    const result = summary({ meals: [meal({ name: '' })], stockChanges: [purchase(beans.id, 1)] });
+
+    expect(result.shortfalls.map((card) => card.text)).toEqual([
+      'Pancakes · Fri 1 Jan 18:00',
+      'Pancakes · Sat 2 Jan 08:00'
+    ]);
   });
 });

@@ -29,13 +29,12 @@
     mealErrors,
     mealFields,
     severalDays,
-    suggestName,
-    suggestedName,
     toSeveralDays,
     withRange,
     type MealDraft,
     type MealErrors
   } from './meal-draft.js';
+  import { mealLabel, mealLabelOn } from './meal-label.js';
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
   import WhoIsEating from './WhoIsEating.svelte';
@@ -96,6 +95,12 @@
   const everyone = () => attendees.map((attendee) => attendee.id);
   const existing = $derived(isNew ? undefined : facts?.meals.find((meal) => meal.id === id));
   const recipesById = $derived(new Map(catalogue.recipes.map((recipe) => [recipe.id, recipe])));
+  /** The stored meal's label: its name, or its recipe or slot (PHASE_9). */
+  const existingLabel = $derived(existing && mealLabel(existing, recipesById));
+  /** The heading and title: a named meal's name, else the label with its slot and day or range. */
+  const existingHeading = $derived(
+    existing && (existing.name || mealLabelOn(existing, null, recipesById))
+  );
   const ingredientsById = $derived(new Map(catalogue.ingredients.map((item) => [item.id, item])));
 
   function isSlot(value: string | null): value is MealSlot {
@@ -130,7 +135,7 @@
       queryDate !== null && isLocalDate(queryDate) ? queryDate : (facts?.holiday.startDate ?? '');
     const time = SLOT_DEFAULT_TIMES[slot];
     return {
-      name: suggestName(date, slot),
+      name: '',
       slot,
       recipeId: null,
       several: false,
@@ -157,10 +162,7 @@
       return made ? { ...start, recipeId: made.id } : { ...start };
     })
   );
-  /** The name and time follow the dates and slot until the user edits them. */
-  let nameEdited = $state(
-    untrack(() => restored?.nameEdited ?? draft.name !== suggestedName(draft))
-  );
+  /** The time follows the slot until the user edits it. */
   let timeEdited = $state(
     untrack(() => restored?.timeEdited ?? draft.time !== SLOT_DEFAULT_TIMES[draft.slot])
   );
@@ -220,10 +222,6 @@
     saved = false;
   }
 
-  function rename() {
-    if (!nameEdited) draft.name = suggestedName(draft);
-  }
-
   /** In Several days, one mealtime per day of the range, once it's valid. */
   function regenerate() {
     if (!draft.several) return;
@@ -237,27 +235,23 @@
     draft.slot = slot;
     if (!timeEdited) draft.time = SLOT_DEFAULT_TIMES[slot];
     regenerate();
-    rename();
   }
 
   function setDate(date: string) {
     edited();
     draft.date = date;
     regenerate();
-    rename();
   }
 
   function setTo(to: string) {
     edited();
     draft.to = to;
     regenerate();
-    rename();
   }
 
   function setName(name: string) {
     edited();
     draft.name = name;
-    nameEdited = true;
   }
 
   function setTime(time: string) {
@@ -277,7 +271,6 @@
       draft.to = next.to;
       draft.mealtimes = next.mealtimes;
       regenerate();
-      rename();
     } else if (draft.mealtimes.length > 1) {
       // Still Several days unless the confirm says otherwise.
       radio.checked = false;
@@ -291,7 +284,6 @@
     draft.several = false;
     draft.mealtimes = draft.mealtimes.slice(0, 1);
     draft.to = draft.date;
-    rename();
   }
 
   function setAttendee(attendeeId: string, eating: boolean) {
@@ -356,7 +348,8 @@
         kind: 'meals',
         id,
         fields,
-        expectedVersion: base.version
+        expectedVersion: base.version,
+        label: mealLabel(fields, recipesById)
       });
       if (result.outcome === 'saved') {
         draft.removedDays = afterSave(draft, fields).removedDays;
@@ -378,7 +371,6 @@
   /** Reseeds the draft from the stored meal, dropping its edits. */
   function reseed() {
     draft = seed(existing);
-    nameEdited = draft.name !== suggestedName(draft);
     timeEdited = draft.time !== SLOT_DEFAULT_TIMES[draft.slot];
     base = { version: existing?.version, fields: saveable(draft) };
     changingRecipe = false;
@@ -403,7 +395,7 @@
 
   function remove() {
     // Optimistic: the meal leaves the plan at once, and a failure brings it back with a toast.
-    void store.mutate({ kind: 'meals', id, remove: true, label: existing?.name });
+    void store.mutate({ kind: 'meals', id, remove: true, label: existingLabel });
     drafts.clear(draftKey);
     leaving = true;
     ondeleted?.();
@@ -416,7 +408,6 @@
     drafts.put(draftKey, {
       id,
       draft: $state.snapshot(draft),
-      nameEdited,
       timeEdited,
       base
     });
@@ -545,7 +536,7 @@
 <svelte:head>
   <title>
     {existing
-      ? t('meal.title', { name: existing.name, holiday: holidayName })
+      ? t('meal.title', { name: existingHeading ?? '', holiday: holidayName })
       : t('meal.newTitle', { holiday: holidayName })}
   </title>
 </svelte:head>
@@ -572,7 +563,7 @@
     <p role="alert" class="error">{t('meal.notFound.message')}</p>
   {:else}
     <div class="title">
-      <h1>{existing ? existing.name : t('meal.newHeading')}</h1>
+      <h1>{existingHeading ?? t('meal.newHeading')}</h1>
       {#if existing}
         <button type="button" class="danger" onclick={askDelete} aria-disabled={busy}>
           {t('meal.delete')}
@@ -874,8 +865,8 @@
     {#if existing}
       <ConfirmDialog
         bind:open={confirmingDelete}
-        heading={t('meal.deleteHeading', { name: existing.name })}
-        message={t('meal.deleteMessage', { name: existing.name })}
+        heading={t('meal.deleteHeading', { name: existingLabel ?? '' })}
+        message={t('meal.deleteMessage', { name: existingLabel ?? '' })}
         confirmLabel={t('meal.deleteConfirm')}
         onconfirm={remove}
       />

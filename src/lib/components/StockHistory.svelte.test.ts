@@ -69,12 +69,13 @@ async function setup(
     trips?: Schemas['ShoppingTrip'][];
     change?: string | null;
     id?: string;
+    meals?: Schemas['Meal'][];
   } = {}
 ) {
   const holiday = await loadedHoliday(
     facts({
       attendees: [ann],
-      meals: [firstDinner, laterDinner],
+      meals: options.meals ?? [firstDinner, laterDinner],
       stockChanges: options.stockChanges ?? [brought, spilt],
       trips: options.trips ?? []
     })
@@ -229,5 +230,16 @@ describe('StockHistory', () => {
     await setup({ id: '0190a0b0-0000-7000-8000-00000000ffff' });
 
     expect(screen.getByText(t('stock.history.notFound'))).toBeTruthy();
+  });
+});
+
+describe('StockHistory, nameless meals', () => {
+  it('names a nameless meal’s entry by its recipe, linking to its editor', async () => {
+    await setup({ meals: [{ ...firstDinner, name: '' }, laterDinner] });
+
+    expect(screen.getByRole('link', { name: 'Bean stew' }).getAttribute('href')).toBe(
+      `/holidays/${holidayId}/meals/${firstDinner.id}`
+    );
+    expect(screen.getByRole('link', { name: 'Later dinner' })).toBeTruthy();
   });
 });
