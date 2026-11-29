@@ -421,6 +421,21 @@ func TestSuccessPaths(t *testing.T) {
 			},
 		},
 		{
+			name: "create a nameless meal and read it back",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me,
+				body: mealBody("name", `""`), params: mealParams(hol, newMeal)},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if !strings.Contains(body, `"name":""`) {
+					t.Errorf("put body = %s, want an empty name", body)
+				}
+				got := run(t, f, request{method: "GET", resource: "/holidays/{holidayId}", params: holidayParams(hol), sub: me})
+				if got.status != 200 || !strings.Contains(got.body, `{"id":"`+newMeal+`","name":""`) {
+					t.Errorf("get = %d %s, want the meal with an empty name", got.status, got.body)
+				}
+			},
+		},
+		{
 			name: "update a meal, sorting equal times by mealtime ID",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: friend, params: mealParams(hol, meal),
 				body: `{"name":"Feast","slot":"other","recipeId":"` + recipe + `","mealtimes":[` +
@@ -916,7 +931,7 @@ func TestValidation(t *testing.T) {
 		{name: "meal: bad id", req: putMeal(badID, validMeal)},
 		{name: "meal: bad holiday id", req: request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", body: validMeal, sub: me, params: mealParams(badID, newMeal)}},
 		{name: "meal: not JSON", req: putMeal(newMeal, `{"name":`)},
-		{name: "meal: empty name", req: putMeal(newMeal, mealBody("name", `""`))},
+		{name: "meal: whitespace name", req: putMeal(newMeal, mealBody("name", `"   "`))},
 		{name: "meal: long name", req: putMeal(newMeal, mealBody("name", `"`+strings.Repeat("x", 101)+`"`))},
 		{name: "meal: unknown slot", req: putMeal(newMeal, mealBody("slot", `"brunch"`))},
 		{name: "meal: bad recipe id", req: putMeal(newMeal, mealBody("recipeId", `"pancakes"`))},

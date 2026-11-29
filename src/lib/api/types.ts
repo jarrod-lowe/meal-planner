@@ -306,6 +306,8 @@ export interface components {
     };
     Uuid: string;
     Name: string;
+    /** @description A meal's name, which may be empty (DESIGN §2.2) */
+    OptionalName: string;
     /** @description YYYY-MM-DD */
     LocalDate: string;
     /** @description An IANA time zone name, such as Pacific/Auckland */
@@ -376,7 +378,7 @@ export interface components {
     /** @description Stored with its mealtimes sorted by at */
     Meal: {
       id: components['schemas']['Uuid'];
-      name: components['schemas']['Name'];
+      name: components['schemas']['OptionalName'];
       slot: components['schemas']['MealSlot'];
       /** @description The recipe the meal uses, or null if it has none yet */
       recipeId: string | null;
@@ -386,7 +388,7 @@ export interface components {
       updatedBy: components['schemas']['UpdatedBy'];
     };
     MealInput: {
-      name: components['schemas']['Name'];
+      name: components['schemas']['OptionalName'];
       slot: components['schemas']['MealSlot'];
       /** @description The recipe the meal uses, or null if it has none yet */
       recipeId: string | null;

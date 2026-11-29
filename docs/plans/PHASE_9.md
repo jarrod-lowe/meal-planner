@@ -60,7 +60,9 @@ decision says so; the plan changes if the human answers differently.
     name; else the slot ("Dinner"). A missing recipe counts as none.
   - `mealLabelOn(meal, mealtime, recipes)`: the label plus the slot and day,
     "Pancakes · Breakfast, Sat 2 Jan", leaving out the slot when the label
-    already is the slot ("Dinner, Sat 2 Jan").
+    already is the slot ("Dinner, Sat 2 Jan"). With `null` for the mealtime it
+    labels the whole meal: its one day, or a series' range ("Pancakes ·
+    Breakfast, 2–5 Jan").
   - **Named meals are unchanged** everywhere: only a nameless meal gets the
     fallback, so phases 5–8's text and tests stand for named meals.
 - **Where each is used** (assumes question 3):
@@ -70,9 +72,9 @@ decision says so; the plan changes if the human answers differently.
     a bar keeps its recipe as visually hidden text, so its link name still
     says what it is. The phone list's cards show the recipe the same way.
   - **Outside the dates:** `mealLabel` and the date, as now.
-  - **Meal editor:** the heading and `<title>` use `mealLabelOn` for the first
-    mealtime (a series names its range, "Pancakes · Breakfast, 2–5 Jan"); the
-    delete confirm, "Delete Pancakes?", uses `mealLabel`.
+  - **Meal editor:** the heading and `<title>` use `mealLabelOn` for the whole
+    meal (`null`, so a series names its range, "Pancakes · Breakfast,
+    2–5 Jan"); the delete confirm, "Delete Pancakes?", uses `mealLabel`.
   - **Overview shortfall cards:** the heading is `mealLabelOn` for a nameless
     meal, since a recipe alone doesn't say which day; a named meal keeps its
     name, with the day only when it has several mealtimes.
@@ -131,7 +133,7 @@ decision says so; the plan changes if the human answers differently.
 
 ## PR 9.1: Optional meal names
 
-- [ ] **1. Optional name in the API.** `OptionalName` in
+- [x] **1. Optional name in the API.** `OptionalName` in
       `terraform/module/meal-planner/openapi.yaml` for `Meal` and `MealInput`;
       `validate.OptionalName` and `validate.MealInput` in
       `backend/internal/validate/validate.go`; `make api-types`.
@@ -142,7 +144,7 @@ decision says so; the plan changes if the human answers differently.
     `"name": ""`; a `terraform test` in `api_routes.tftest.hcl` that the
     imported `MealInput` model's `name` has no `minLength` and `TripInput`'s
     still has 1.
-- [ ] **2. Engine tie-break.** `src/lib/engine/events.ts` (`compareEvents`,
+- [x] **2. Engine tie-break.** `src/lib/engine/events.ts` (`compareEvents`,
       the mealtime event) and the shortfall sort in `src/lib/engine/plan.ts`.
   - Tests first: Dinner A and Dinner B at the same time report the shortfall
     on the one in the earlier slot, then the lower meal ID, whatever their
@@ -152,8 +154,9 @@ decision says so; the plan changes if the human answers differently.
 - [ ] **3. Meal labels.** A pure `src/lib/components/meal-label.ts` with
       `mealLabel` and `mealLabelOn`, and its strings in `src/lib/i18n/en.ts`.
   - Tests first: a named meal gives its name; a nameless one its recipe, or
-    the slot with no recipe or a missing one; `mealLabelOn` for one day, a
-    series' range, and a slot-only label without the slot twice.
+    the slot with no recipe or a missing one; `mealLabelOn` for one
+    mealtime's day, the whole meal (`null`) on one day and a series' range,
+    and a slot-only label without the slot twice.
 - [ ] **4. Meal editor.** `MealEditor.svelte`, `meal-draft.ts`,
       `src/lib/stores/meal-drafts.ts`: an empty, optional name with no
       suggestion; the heading, title, delete confirm and toast labels from

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EPSILON, plan } from './index.js';
 import { factsBuilder } from './test/facts-builder.js';
+import { permutations } from './test/permutations.js';
+import type { MealSlot } from '#lib/model/slots.js';
 
 const NOW = '2027-01-01T00:00';
 
@@ -13,10 +15,17 @@ function setup() {
     ingredientId: string,
     quantity: number,
     at: string,
-    name?: string
+    name?: string,
+    slot: MealSlot = 'dinner'
   ): { mealId: string; mealtimeId: string } => {
     const recipe = b.recipe(`Needs ${quantity}`, 1, [[ingredientId, quantity]]);
-    const meal = b.meal({ slot: 'dinner', at, recipe, eaters: [ann], ...(name ? { name } : {}) });
+    const meal = b.meal({
+      slot,
+      at,
+      recipe,
+      eaters: [ann],
+      ...(name !== undefined ? { name } : {})
+    });
     return { mealId: meal.id, mealtimeId: meal.mealtimes[0]!.id };
   };
   const run = (now = NOW) => {
@@ -101,15 +110,55 @@ describe('plan: the walk', () => {
     ]);
   });
 
-  it('gives the stock to Dinner A before Dinner B at the same time', () => {
+  it('gives the stock to the lower meal id at the same time and slot, whatever their names', () => {
     const { b, beans, need, run } = setup();
     b.add(beans, 2, '2027-01-01T09:00');
-    const dinnerB = need(beans, 2, '2027-01-01T18:30', 'Dinner B');
-    need(beans, 2, '2027-01-01T18:30', 'Dinner A');
+    need(beans, 2, '2027-01-01T18:30', 'Dinner B');
+    const dinnerA = need(beans, 2, '2027-01-01T18:30', 'Dinner A');
 
     expect(run().shortfalls).toEqual([
-      expect.objectContaining({ mealId: dinnerB.mealId, available: 0, missing: 2 })
+      expect.objectContaining({ mealId: dinnerA.mealId, available: 0, missing: 2 })
     ]);
+  });
+
+  it('gives the stock to the earlier slot at the same time, before the meal id', () => {
+    const { b, beans, need, run } = setup();
+    b.add(beans, 2, '2027-01-01T09:00');
+    const dinnerA = need(beans, 2, '2027-01-01T18:30', 'Dinner A', 'dinner');
+    need(beans, 2, '2027-01-01T18:30', 'Dinner B', 'lunch');
+
+    expect(run().shortfalls).toEqual([
+      expect.objectContaining({ mealId: dinnerA.mealId, available: 0, missing: 2 })
+    ]);
+  });
+
+  it('gives the stock to the lower meal id of two nameless meals, not the lower mealtime id', () => {
+    const { b, beans, need, run } = setup();
+    b.add(beans, 2, '2027-01-01T09:00');
+    const first = need(beans, 2, '2027-01-01T18:30', '');
+    const second = need(beans, 2, '2027-01-01T18:30', '');
+    const meal = b.build().facts.meals.find((m) => m.id === first.mealId)!;
+    meal.mealtimes[0]!.id = 'z' + meal.mealtimes[0]!.id;
+
+    expect(run().shortfalls).toEqual([
+      expect.objectContaining({ mealId: second.mealId, available: 0, missing: 2 })
+    ]);
+  });
+
+  it('reports the same shortfalls for every order of the meals', () => {
+    const { b, beans, need } = setup();
+    b.add(beans, 1, '2027-01-01T09:00');
+    need(beans, 1, '2027-01-01T18:30', 'Dinner B');
+    need(beans, 1, '2027-01-01T18:30', '');
+    need(beans, 1, '2027-01-01T18:30', 'Dinner A', 'lunch');
+    need(beans, 1, '2027-01-01T18:30', '', 'breakfast');
+    const { facts, catalogue } = b.build();
+    const shortfalls = (meals: typeof facts.meals) =>
+      plan({ ...facts, meals }, catalogue, NOW).shortfalls;
+    const expected = shortfalls(facts.meals);
+
+    expect(expected).toHaveLength(3);
+    for (const meals of permutations(facts.meals)) expect(shortfalls(meals)).toEqual(expected);
   });
 
   it("doesn't count differences under EPSILON as shortfalls", () => {
@@ -180,7 +229,7 @@ describe('plan: the walk', () => {
     expect(run().stock.size).toBe(0);
   });
 
-  it('sorts shortfalls by at, ingredient name, unit and id, then meal name and mealtime id', () => {
+  it('sorts shortfalls by at, ingredient name, unit and id, then slot, meal id and mealtime id', () => {
     const { b, beans, need, run } = setup();
     const beansTin = b.ingredient('Beans', 'tin');
     const apples = b.ingredient('apples', 'kg', 'produce');
@@ -189,14 +238,16 @@ describe('plan: the walk', () => {
     const later = need(apples, 1, '2027-01-03T18:30');
     const dinnerB = need(beans, 1, at, 'Dinner B');
     const dinnerA = need(beans, 1, at, 'Dinner A');
+    const lunch = need(beans, 1, at, 'Zebra', 'lunch');
     const tin = need(beansTin, 1, at);
     const twinMeal = need(twin, 1, at);
     const apple = need(apples, 1, at);
 
     expect(run().shortfalls.map((s) => [s.ingredientId, s.mealtimeId])).toEqual([
       [apples, apple.mealtimeId],
-      [beans, dinnerA.mealtimeId],
+      [beans, lunch.mealtimeId],
       [beans, dinnerB.mealtimeId],
+      [beans, dinnerA.mealtimeId],
       [twin, twinMeal.mealtimeId],
       [beansTin, tin.mealtimeId],
       [apples, later.mealtimeId]

@@ -292,8 +292,9 @@ Events are sorted by:
    a trip at 17:00 supplies a dinner at 17:00, and stock brought "at 17:00" is
    there for both.
 3. a deterministic tie-break: manual by `id`; trips by `id`; mealtimes by meal
-   `name`, then mealtime `id`. This only decides which of Dinner A and Dinner B
-   reports a shortfall when both run short.
+   `slot` (in `MEAL_SLOTS` order), then meal `id`, then mealtime `id`, the
+   planner's order. Names may be empty, so they play no part. This only decides
+   which of Dinner A and Dinner B reports a shortfall when both run short.
 
 ### 3.5 The walk
 
