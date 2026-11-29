@@ -20,7 +20,8 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench": "vitest bench --run --project 'node (bench)'"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -36,6 +37,7 @@
     "eslint": "^10.16.0",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-svelte": "^3.24.1",
+    "fast-check": "4.11.0",
     "globals": "^17.14.0",
     "jsdom": "31.0.1",
     "markdownlint-cli2": "^0.24.2",

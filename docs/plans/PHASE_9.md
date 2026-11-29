@@ -120,7 +120,8 @@ decision says so; the plan changes if the human answers differently.
   the test runs in a second or two, with a fixed seed in CI.
 - **Profiling:** a `vitest bench` file, not part of `make test`, plans a
   synthetic holiday ten times §3.7's size. The numbers go in §3.7; a memo is
-  added only if a full plan takes more than 10 ms (question 7).
+  added only if a full plan takes more than 30 ms (question 7, as the human
+  decided: the measured 22 ms is accepted, with no optimisation).
 - **Smoke test** (assumes question 8): a third Playwright config,
   `playwright.smoke.config.ts`, runs `tests/smoke/` against
   `meal-planner-test.wildsea.lowe.kiwi` with a real Cognito login, read-only:
@@ -243,7 +244,7 @@ decision says so; the plan changes if the human answers differently.
 
 ## PR 9.3: Engine robustness
 
-- [ ] **21. Property tests.** `fast-check` as a dev dependency;
+- [x] **21. Property tests.** `fast-check` as a dev dependency;
       `src/lib/engine/properties.test.ts`, with arbitraries over the facts
       builder.
   - Tests first, as properties:
@@ -255,7 +256,7 @@ decision says so; the plan changes if the human answers differently.
       equal plan
     - balances never go below 0, and every shortfall's `missing` is over
       `EPSILON`
-- [ ] **22. Profiling.** `src/lib/engine/plan.bench.ts` plans a synthetic
+- [x] **22. Profiling.** `src/lib/engine/plan.bench.ts` plans a synthetic
       holiday of 1,000 mealtimes, 100 trips, 2,000 stock changes and 3,000
       ingredients; results in DESIGN §3.7.
   - Tests first: a plain Vitest test that the synthetic holiday plans
@@ -317,6 +318,8 @@ decision says so; the plan changes if the human answers differently.
 7. **What profiling result is good enough?** **Recommended:** a full plan of
    ten times §3.7's size under 10 ms on a laptop; only above that is a memo
    added. The benchmark stays out of `make test`, as timings are flaky in CI.
+   **Decided:** the target is now 30 ms at ten times §3.7's size. A full plan
+   measured about 22 ms, which the human accepted, with no optimisation.
 8. **How does the smoke test sign in, and is it read-only?** **Recommended:**
    the human makes a dedicated user with `make create-user ENV=test`; its
    email and password go in a gitignored `.env.smoke`; `make seed-test` makes
