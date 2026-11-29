@@ -1082,6 +1082,103 @@ describe('HolidayStore.mutate with stock changes', () => {
   });
 });
 
+describe('HolidayStore.mutate with purchases', () => {
+  const purchaseId = '0190a0b0-0000-7000-8000-0000000000e2';
+  const purchasePath = `/holidays/${holidayId}/stock-changes/${purchaseId}`;
+  const fields = {
+    kind: 'purchase' as const,
+    tripId: '0190a0b0-0000-7000-8000-0000000000f2',
+    ingredientId: '0190a0b0-0000-7000-8000-0000000000f1',
+    quantity: 4
+  };
+  const storedPurchase = (version: number, quantity = fields.quantity) => ({
+    ...fields,
+    quantity,
+    id: purchaseId,
+    version,
+    ...meta
+  });
+  const alreadyExists = () => json(409, { error: { code: 'already-exists', message: 'exists' } });
+
+  it('creates a purchase with version 0, with no at or note', async () => {
+    const { store, reply, requests } = await loaded();
+    reply(`PUT ${purchasePath}`, json(200, storedPurchase(1)));
+
+    const result = store.mutate({ kind: 'stockChanges', id: purchaseId, fields, label: 'Beans' });
+    expect(store.facts?.stockChanges.map((c) => [c.kind, c.quantity, c.version])).toEqual([
+      ['purchase', 4, 0]
+    ]);
+
+    await expect(result).resolves.toEqual({ outcome: 'saved' });
+    expect(requests[1]).toEqual({
+      method: 'PUT',
+      path: purchasePath,
+      body: { ...fields, version: 0 }
+    });
+    expect(store.facts?.stockChanges).toEqual([storedPurchase(1)]);
+  });
+
+  it('saves a retried create once, when the stored purchase matches', async () => {
+    const { store, reply, requests, toasts } = await loaded();
+    // The first attempt timed out after the server stored it.
+    reply(`PUT ${purchasePath}`, new TypeError('timeout'), alreadyExists());
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(200, { ...facts(), stockChanges: [storedPurchase(1)] })
+    );
+
+    const result = await store.mutate({
+      kind: 'stockChanges',
+      id: purchaseId,
+      fields,
+      label: 'Beans'
+    });
+
+    expect(result).toEqual({ outcome: 'saved' });
+    expect(store.facts?.stockChanges).toEqual([storedPurchase(1)]);
+    expect(requests.filter((r) => r.method === 'PUT')).toHaveLength(2);
+    expect(toasts.items).toEqual([]);
+  });
+
+  it('edits a purchase at the version it was opened at', async () => {
+    const env = setup();
+    env.reply(
+      `GET /holidays/${holidayId}`,
+      json(200, { ...facts(), stockChanges: [storedPurchase(2)] })
+    );
+    await env.store.load(holidayId);
+    env.reply(`PUT ${purchasePath}`, json(200, storedPurchase(3, 2)));
+
+    const result = await env.store.mutate({
+      kind: 'stockChanges',
+      id: purchaseId,
+      fields: { ...fields, quantity: 2 },
+      expectedVersion: 2,
+      label: 'Beans'
+    });
+
+    expect(result).toEqual({ outcome: 'saved' });
+    expect(env.requests[1]?.body).toEqual({ ...fields, quantity: 2, version: 2 });
+    expect(env.store.facts?.stockChanges).toEqual([storedPurchase(3, 2)]);
+  });
+
+  it('deletes a purchase optimistically', async () => {
+    const env = setup();
+    env.reply(
+      `GET /holidays/${holidayId}`,
+      json(200, { ...facts(), stockChanges: [storedPurchase(1)] })
+    );
+    await env.store.load(holidayId);
+    env.reply(`DELETE ${purchasePath}`, new Response(null, { status: 204 }));
+
+    const result = env.store.mutate({ kind: 'stockChanges', id: purchaseId, remove: true });
+    expect(env.store.facts?.stockChanges).toEqual([]);
+
+    await expect(result).resolves.toEqual({ outcome: 'saved' });
+    expect(env.requests[1]).toMatchObject({ method: 'DELETE', path: purchasePath });
+  });
+});
+
 describe('HolidayStore.mutate with members', () => {
   it('re-adds a removed member with version 0', async () => {
     const { store, reply, requests } = await loaded();
@@ -1184,6 +1281,72 @@ describe('HolidayStore.mutate with trips', () => {
 
     await expect(result).resolves.toEqual({ outcome: 'saved' });
     expect(env.requests[1]).toMatchObject({ method: 'DELETE', path: tripPath });
+  });
+
+  describe('finishing and reopening', () => {
+    const doneTrip = (version: number) => ({ ...storedTrip(version), status: 'done' as const });
+
+    it('finishes a trip with status done at the version shown', async () => {
+      const env = setup();
+      env.reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), trips: [storedTrip(2)] }));
+      await env.store.load(holidayId);
+      env.reply(`PUT ${tripPath}`, json(200, doneTrip(3)));
+
+      const result = env.store.mutate({
+        kind: 'trips',
+        id: tripId,
+        fields: { ...fields, status: 'done' },
+        expectedVersion: 2,
+        label: fields.name
+      });
+      expect(env.store.facts?.trips[0]?.status).toBe('done');
+
+      await expect(result).resolves.toEqual({ outcome: 'saved' });
+      expect(env.requests[1]?.body).toEqual({ ...fields, status: 'done', version: 2 });
+      expect(env.store.facts?.trips).toEqual([doneTrip(3)]);
+    });
+
+    it('reopens a done trip with status planned', async () => {
+      const env = setup();
+      env.reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), trips: [doneTrip(3)] }));
+      await env.store.load(holidayId);
+      env.reply(`PUT ${tripPath}`, json(200, storedTrip(4)));
+
+      const result = await env.store.mutate({
+        kind: 'trips',
+        id: tripId,
+        fields: { ...fields, status: 'planned' },
+        expectedVersion: 3,
+        label: fields.name
+      });
+
+      expect(result).toEqual({ outcome: 'saved' });
+      expect(env.requests[1]?.body).toEqual({ ...fields, status: 'planned', version: 3 });
+      expect(env.store.facts?.trips).toEqual([storedTrip(4)]);
+    });
+
+    it('conflicts on a stale finish, and keeps the copy a friend finished', async () => {
+      const env = setup();
+      env.reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), trips: [storedTrip(2)] }));
+      await env.store.load(holidayId);
+      const current = doneTrip(3);
+      env.reply(
+        `PUT ${tripPath}`,
+        json(409, { error: { code: 'version-conflict', message: 'x' }, current })
+      );
+
+      const result = await env.store.mutate({
+        kind: 'trips',
+        id: tripId,
+        fields: { ...fields, status: 'done' },
+        expectedVersion: 2,
+        label: fields.name
+      });
+
+      expect(result).toEqual({ outcome: 'conflict' });
+      expect(env.store.facts?.trips).toEqual([current]);
+      expect(env.toasts.items[0]?.message).toBe(t('mutate.conflict', { item: 'Big shop' }));
+    });
   });
 
   it('names a trip by a generic label when none is given', () => {

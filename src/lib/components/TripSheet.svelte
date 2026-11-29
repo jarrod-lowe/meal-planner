@@ -13,6 +13,7 @@
     draftFromTrip,
     hasErrors,
     newTripDraft,
+    tripDeleteMessage,
     tripErrors,
     tripFields,
     type TripDraft,
@@ -43,7 +44,13 @@
   let id = $state('');
   /** The stored trip being edited, as it was when the sheet opened. */
   let editing = $state.raw<Schemas['ShoppingTrip'] | undefined>();
-  let draft = $state<TripDraft>({ name: '', date: '', time: '', sections: [] });
+  let draft = $state<TripDraft>({
+    name: '',
+    date: '',
+    time: '',
+    sections: [],
+    status: 'planned'
+  });
   let submitted = $state(false);
   let confirmingDelete = $state(false);
   let nameInput = $state<HTMLInputElement>();
@@ -96,6 +103,14 @@
   const title = $derived(editing ? t('trips.sheet.editTitle') : t('trips.sheet.addTitle'));
   /** The trip's name in toasts and the delete confirm: as stored when editing. */
   const label = $derived(editing?.name ?? draft.name.trim());
+  /** The trip's recorded purchases, which stop counting once it's deleted. */
+  const purchases = $derived(
+    editing
+      ? (facts?.stockChanges.filter(
+          (change) => change.kind === 'purchase' && change.tripId === editing?.id
+        ).length ?? 0)
+      : 0
+  );
 
   function save(event: SubmitEvent) {
     event.preventDefault();
@@ -234,7 +249,7 @@
 <ConfirmDialog
   bind:open={confirmingDelete}
   heading={t('trips.sheet.deleteHeading', { trip: label })}
-  message={t('trips.sheet.deleteMessage')}
+  message={tripDeleteMessage(purchases)}
   confirmLabel={t('trips.sheet.deleteConfirm')}
   onconfirm={remove}
 />

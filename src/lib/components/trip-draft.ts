@@ -15,6 +15,11 @@ export interface TripDraft {
   time: string;
   /** The ticked sections, in any order. */
   sections: ShopSection[];
+  /**
+   * Not edited in the sheet: the stored trip's, so editing a finished trip
+   * doesn't reopen it, and `planned` for a new one (PHASE_8 "Decisions").
+   */
+  status: Schemas['ShoppingTrip']['status'];
 }
 
 export type TripFields = Omit<Schemas['TripInput'], 'version'>;
@@ -58,7 +63,8 @@ export function newTripDraft(now: LocalDateTime, at?: string | null): TripDraft 
     name: t('trips.sheet.defaultName'),
     date: when.slice(0, 10),
     time: when.slice(11, 16),
-    sections: [...SHOP_SECTIONS]
+    sections: [...SHOP_SECTIONS],
+    status: 'planned'
   };
 }
 
@@ -68,7 +74,8 @@ export function draftFromTrip(trip: Schemas['ShoppingTrip']): TripDraft {
     name: trip.name,
     date: trip.at.slice(0, 10),
     time: trip.at.slice(11, 16),
-    sections: [...trip.sections]
+    sections: [...trip.sections],
+    status: trip.status
   };
 }
 
@@ -86,7 +93,7 @@ export const hasErrors = (errors: TripErrors) => Object.keys(errors).length > 0;
 
 /**
  * What a save sends, less the version: the sections in `SHOP_SECTIONS` order,
- * and `planned`, the only status this phase. Only for a draft without errors.
+ * and the draft's status. Only for a draft without errors.
  */
 export function tripFields(draft: TripDraft): TripFields {
   const ticked = new Set(draft.sections);
@@ -94,8 +101,18 @@ export function tripFields(draft: TripDraft): TripFields {
     name: draft.name.trim(),
     at: `${draft.date}T${draft.time}`,
     sections: SHOP_SECTIONS.filter((section) => ticked.has(section)),
-    status: 'planned'
+    status: draft.status
   };
+}
+
+/**
+ * The delete confirm's message. Deleting a trip doesn't delete its purchases
+ * (§2.3), so it says how many will stop counting.
+ */
+export function tripDeleteMessage(purchases: number): string {
+  if (purchases === 0) return t('trips.sheet.deleteMessage');
+  if (purchases === 1) return t('trips.sheet.deleteMessageOnePurchase');
+  return t('trips.sheet.deleteMessagePurchases', { count: purchases });
 }
 
 /** What the trip sheet opens for: a new trip (maybe at a time), or a stored one. */

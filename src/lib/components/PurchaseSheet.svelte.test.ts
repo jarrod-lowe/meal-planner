@@ -1,0 +1,403 @@
+import '#lib/test/dialog.js';
+import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import type { Schemas } from '#lib/api/client.js';
+import { t } from '#lib/i18n/en.js';
+import { Users } from '#lib/stores/users.svelte.js';
+import { apiError, ingredient, loadedCatalogue, stored, uuidV7 } from '#lib/test/catalogue.js';
+import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
+import type { PurchaseRequest } from './purchase-draft.js';
+import PurchaseSheet from './PurchaseSheet.svelte';
+
+const beans = ingredient('Beans', 'can');
+const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+const tripId = '0190a0b0-0000-7000-8000-0000000000b1';
+const trip: Schemas['ShoppingTrip'] = {
+  id: tripId,
+  name: 'Big shop',
+  at: '2026-12-26T10:00',
+  sections: ['pantry'],
+  status: 'planned',
+  version: 1,
+  ...meta
+};
+const purchase: Schemas['Purchase'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000f1',
+  kind: 'purchase',
+  tripId,
+  ingredientId: beans.id,
+  quantity: 2,
+  version: 3,
+  ...meta
+};
+
+async function setup(
+  request: PurchaseRequest | null,
+  stockChanges: Schemas['StockChange'][] = [purchase],
+  onwrite?: (ingredientId: string, write: Promise<unknown>) => void
+) {
+  const holiday = await loadedHoliday(facts({ trips: [trip], stockChanges }));
+  const catalogue = await loadedCatalogue({ ingredients: [beans, milk] });
+  const users = new Users({
+    get: () =>
+      Promise.resolve({
+        users: [
+          { sub: 'sub-me', name: 'Ann' },
+          { sub: 'sub-bo', name: 'Bo' }
+        ]
+      })
+  });
+  await users.load();
+  const opener = document.createElement('button');
+  opener.textContent = 'Opener';
+  document.body.append(opener);
+  opener.focus();
+  render(PurchaseSheet, {
+    request,
+    store: holiday.store,
+    catalogue: catalogue.store,
+    users,
+    onwrite
+  });
+  const user = userEvent.setup();
+  const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
+  return { ...holiday, user, opener, writes };
+}
+
+const quantity = () => screen.getByLabelText<HTMLInputElement>(t('purchase.sheet.quantity'));
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const gotBeans = { mode: 'new', tripId, ingredientId: beans.id } as const;
+
+describe('PurchaseSheet', () => {
+  it('is closed without a request', async () => {
+    await setup(null);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('opens prefilled with what’s left on the line, with the unit beside it', async () => {
+    await setup({ ...gotBeans, line: { listQuantity: 4, recordedQuantity: 1 } });
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.title', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(quantity().value).toBe('3');
+    const described = (quantity().getAttribute('aria-describedby') ?? '').split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toContain('can');
+    await expect.poll(() => document.activeElement).toBe(quantity());
+  });
+
+  it('steps with − and +, with − disabled at 1', async () => {
+    const { user } = await setup({ ...gotBeans, line: { listQuantity: 2, recordedQuantity: 0 } });
+
+    await user.click(button(t('purchase.sheet.more')));
+    expect(quantity().value).toBe('3');
+    await user.click(button(t('purchase.sheet.less')));
+    await user.click(button(t('purchase.sheet.less')));
+    expect(quantity().value).toBe('1');
+    expect(button(t('purchase.sheet.less')).disabled).toBe(true);
+  });
+
+  it('saves a new purchase on the trip at version 0, and closes', async () => {
+    const { user, reply, writes, opener } = await setup({
+      ...gotBeans,
+      line: { listQuantity: 4, recordedQuantity: 0 }
+    });
+    reply('PUT', stored);
+
+    await user.click(button(t('purchase.sheet.less')));
+    await user.click(button(t('purchase.sheet.save')));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await expect.poll(writes).toHaveLength(1);
+    const [put] = writes();
+    expect(put?.method).toBe('PUT');
+    expect(put?.path).toMatch(new RegExp(`^/holidays/${holidayId}/stock-changes/`));
+    expect(put?.path.split('/').at(-1)).toMatch(uuidV7);
+    expect(put?.body).toEqual({
+      kind: 'purchase',
+      tripId,
+      ingredientId: beans.id,
+      quantity: 3,
+      version: 0
+    });
+  });
+
+  it('doesn’t save a zero or empty quantity', async () => {
+    const { user, writes } = await setup(gotBeans);
+
+    await user.clear(quantity());
+    await user.click(button(t('purchase.sheet.save')));
+    expect(screen.getByText(t('purchase.sheet.errors.quantityRequired'))).toBeTruthy();
+    expect(quantity().getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(quantity());
+
+    await user.type(quantity(), '0');
+    expect(screen.getByText(t('purchase.sheet.errors.quantityPositive'))).toBeTruthy();
+    await user.click(button(t('purchase.sheet.save')));
+
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(writes()).toEqual([]);
+  });
+
+  it('names the ingredient in a failed save’s toast', async () => {
+    const { user, reply, toasts } = await setup(gotBeans);
+    reply('PUT', apiError(400, 'validation', 'quantity must be over 0'));
+
+    await user.click(button(t('purchase.sheet.save')));
+
+    await expect.poll(() => toasts.items[0]?.message).toContain('Beans');
+  });
+
+  it('edits a purchase, sending the version it was opened at', async () => {
+    const { user, reply, writes } = await setup({ mode: 'edit', purchaseId: purchase.id });
+    reply('PUT', stored);
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.editTitle', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(quantity().value).toBe('2');
+
+    await user.clear(quantity());
+    await user.type(quantity(), '1.5');
+    await user.click(button(t('purchase.sheet.save')));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toEqual({
+      method: 'PUT',
+      path: `/holidays/${holidayId}/stock-changes/${purchase.id}`,
+      body: { kind: 'purchase', tripId, ingredientId: beans.id, quantity: 1.5, version: 3 }
+    });
+  });
+
+  it('removes a purchase at once, without a confirm', async () => {
+    const { user, reply, writes } = await setup({ mode: 'edit', purchaseId: purchase.id });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    await user.click(button(t('purchase.sheet.remove')));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/holidays/${holidayId}/stock-changes/${purchase.id}`
+    });
+  });
+
+  it('has no Remove for a new purchase', async () => {
+    await setup(gotBeans);
+
+    expect(screen.queryByRole('button', { name: t('purchase.sheet.remove') })).toBeNull();
+  });
+
+  it('closes on Cancel, sending nothing', async () => {
+    const { user, writes, opener } = await setup(gotBeans);
+
+    await user.click(button(t('purchase.sheet.cancel')));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(writes()).toEqual([]);
+  });
+
+  it('stays closed for a purchase that doesn’t exist', async () => {
+    await setup({ mode: 'edit', purchaseId: '0190a0b0-0000-7000-8000-0000000000ee' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('PurchaseSheet, something else', () => {
+  const somethingElse = { mode: 'new', tripId, ingredientId: null } as const;
+  const picker = () => screen.getByRole('combobox', { name: t('purchase.sheet.ingredient') });
+
+  it('opens on the ingredient picker, focused, with no quantity yet', async () => {
+    await setup(somethingElse);
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.somethingElseTitle') })
+    ).toBeTruthy();
+    await expect.poll(() => document.activeElement).toBe(picker());
+    expect(screen.queryByLabelText(t('purchase.sheet.quantity'))).toBeNull();
+  });
+
+  it('picks with the keyboard, then asks for the quantity, prefilled with 1', async () => {
+    const { user, reply, writes } = await setup(somethingElse);
+    reply('PUT', stored);
+
+    await expect.poll(() => document.activeElement).toBe(picker());
+    await user.keyboard('milk');
+    await user.keyboard('{ArrowDown}{Enter}');
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.title', { ingredient: 'Milk' }) })
+    ).toBeTruthy();
+    expect(quantity().value).toBe('1');
+    await expect.poll(() => document.activeElement).toBe(quantity());
+
+    await user.keyboard('{Enter}');
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toEqual({
+      kind: 'purchase',
+      tripId,
+      ingredientId: milk.id,
+      quantity: 1,
+      version: 0
+    });
+  });
+
+  it('closes the picker’s list on Escape, keeping the sheet open', async () => {
+    const { user } = await setup(somethingElse);
+
+    await expect.poll(() => document.activeElement).toBe(picker());
+    await user.keyboard('milk');
+    expect(picker().getAttribute('aria-expanded')).toBe('true');
+    await user.keyboard('{Escape}');
+
+    expect(picker().getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('goes back to the picker on Change ingredient', async () => {
+    const { user } = await setup(somethingElse);
+
+    await expect.poll(() => document.activeElement).toBe(picker());
+    await user.keyboard('milk{ArrowDown}{Enter}');
+    await user.click(button(t('purchase.sheet.changeIngredient')));
+
+    await expect.poll(() => document.activeElement).toBe(picker());
+    expect(screen.queryByLabelText(t('purchase.sheet.quantity'))).toBeNull();
+  });
+});
+
+describe('PurchaseSheet, a recorded line', () => {
+  const second: Schemas['Purchase'] = {
+    ...purchase,
+    id: '0190a0b0-0000-7000-8000-0000000000f2',
+    quantity: 1,
+    version: 1,
+    updatedBy: 'sub-bo'
+  };
+  const line = {
+    mode: 'line',
+    tripId,
+    ingredientId: beans.id,
+    line: { listQuantity: 4, recordedQuantity: 3 }
+  } as const;
+  const purchases = () =>
+    within(screen.getByRole('list', { name: t('purchase.sheet.purchases') }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
+
+  it('lists each of the line’s purchases, with its quantity and who recorded it', async () => {
+    await setup(line, [purchase, second]);
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.lineTitle', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(purchases()).toEqual([
+      expect.stringMatching(/^2 can · Ann\b/),
+      expect.stringMatching(/^1 can · Bo\b/)
+    ]);
+  });
+
+  it('edits one purchase, sending the version it was opened at', async () => {
+    const { user, reply, writes } = await setup(line, [purchase, second]);
+    reply('PUT', stored);
+
+    await user.click(
+      button(t('purchase.sheet.editPurchase', { quantity: '1', unit: 'can', name: 'Bo' }))
+    );
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.editTitle', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(quantity().value).toBe('1');
+    await user.click(button(t('purchase.sheet.more')));
+    await user.click(button(t('purchase.sheet.save')));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toEqual({
+      method: 'PUT',
+      path: `/holidays/${holidayId}/stock-changes/${second.id}`,
+      body: { kind: 'purchase', tripId, ingredientId: beans.id, quantity: 2, version: 1 }
+    });
+  });
+
+  it('removes one purchase, keeping the sheet open on the rest', async () => {
+    const { user, reply, writes } = await setup(line, [purchase, second]);
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    await user.click(
+      button(t('purchase.sheet.removePurchase', { quantity: '2', unit: 'can', name: 'Ann' }))
+    );
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      method: 'DELETE',
+      path: `/holidays/${holidayId}/stock-changes/${purchase.id}`
+    });
+    expect(purchases()).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
+  });
+
+  it('moves focus to the next purchase’s Remove once one is removed, or the one before for the last row', async () => {
+    const third: Schemas['Purchase'] = {
+      ...second,
+      id: '0190a0b0-0000-7000-8000-0000000000f3',
+      quantity: 3
+    };
+    const { user, reply } = await setup(line, [purchase, second, third]);
+    reply('DELETE', new Response(null, { status: 204 }), new Response(null, { status: 204 }));
+    const remove = (quantity: string, name: string) =>
+      button(t('purchase.sheet.removePurchase', { quantity, unit: 'can', name }));
+
+    remove('2', 'Ann').focus();
+    await user.keyboard('{Enter}');
+    await expect.poll(() => document.activeElement).toBe(remove('1', 'Bo'));
+
+    remove('3', 'Bo').focus();
+    await user.keyboard('{Enter}');
+    await expect.poll(() => document.activeElement).toBe(remove('1', 'Bo'));
+    expect(purchases()).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
+  });
+
+  it('records more with Got more, prefilled with what’s left', async () => {
+    const { user, reply, writes } = await setup(line, [purchase, second]);
+    reply('PUT', stored);
+
+    await user.click(button(t('purchase.sheet.gotMore')));
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.title', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(quantity().value).toBe('1');
+    await user.click(button(t('purchase.sheet.save')));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.path.split('/').at(-1)).toMatch(uuidV7);
+    expect(writes()[0]?.body).toMatchObject({ ingredientId: beans.id, quantity: 1, version: 0 });
+  });
+
+  it('prefills Got more from the purchases left after one is removed', async () => {
+    const { user, reply } = await setup(line, [purchase, second]);
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    await user.click(
+      button(t('purchase.sheet.removePurchase', { quantity: '2', unit: 'can', name: 'Ann' }))
+    );
+    await expect.poll(purchases).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
+    await user.click(button(t('purchase.sheet.gotMore')));
+
+    expect(quantity().value).toBe('3');
+  });
+
+  it('reports each write to onwrite, by ingredient', async () => {
+    const onwrite = vi.fn();
+    const { user, reply } = await setup(gotBeans, [purchase], onwrite);
+    reply('PUT', stored);
+
+    await user.click(button(t('purchase.sheet.save')));
+
+    expect(onwrite).toHaveBeenCalledWith(beans.id, expect.any(Promise));
+  });
+});

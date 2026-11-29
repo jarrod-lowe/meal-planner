@@ -212,8 +212,12 @@ test('a trip added from a shortfall card covers it, and lists what to buy', asyn
   // 3 + 2 needed, 1 in stock.
   await openTrips(page);
   await openTrip(page, en.trips.sheet.defaultName);
-  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(/^\s*Beans\s*4 can\s*$/);
-  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(/^\s*Peas\s*1 bag\s*$/);
+  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
+    /^\s*Beans\s*4 can\s*Got it\s*$/
+  );
+  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
+    /^\s*Peas\s*1 bag\s*Got it\s*$/
+  );
   await expect(tripsLink(page)).toHaveAttribute('aria-current', 'page');
   await expectNoAxeViolations(page);
 });
@@ -226,13 +230,19 @@ test('a second trip between the dinners splits the list', async ({ page, api }) 
   await expect(tripList(page).getByRole('link')).toHaveText(['Shopping trip', 'Top-up']);
 
   await openTrip(page, 'Shopping trip');
-  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(/^\s*Beans\s*2 can\s*$/);
+  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
+    /^\s*Beans\s*2 can\s*Got it\s*$/
+  );
   await expect(page.getByRole('region', { name: en.shopSections.frozen })).toHaveCount(0);
 
   await openTrips(page);
   await openTrip(page, 'Top-up');
-  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(/^\s*Beans\s*2 can\s*$/);
-  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(/^\s*Peas\s*1 bag\s*$/);
+  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
+    /^\s*Beans\s*2 can\s*Got it\s*$/
+  );
+  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
+    /^\s*Peas\s*1 bag\s*Got it\s*$/
+  );
 });
 
 test('a trip covering only Bakery and Dairy leaves Frozen items on the first trip', async ({
@@ -252,8 +262,12 @@ test('a trip covering only Bakery and Dairy leaves Frozen items on the first tri
   ]);
 
   await openTrip(page, 'Shopping trip');
-  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(/^\s*Peas\s*1 bag\s*$/);
-  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(/^\s*Beans\s*4 can\s*$/);
+  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
+    /^\s*Peas\s*1 bag\s*Got it\s*$/
+  );
+  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
+    /^\s*Beans\s*4 can\s*Got it\s*$/
+  );
 
   await openTrips(page);
   await openTrip(page, 'Bread run');
@@ -286,4 +300,20 @@ test('the planner marks both trips, and each marker opens its trip', async ({
   await marker('16:30', 'Shopping trip').click();
   await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/trips/${firstTrip.id}$`));
   await expect(heading(page, 'Shopping trip')).toBeVisible();
+});
+
+test('every target on the trip page is at least 44 px', async ({ page, api }) => {
+  await seed(page, api, [firstTrip]);
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.goto(`/holidays/${holidayId}/trips/${firstTrip.id}`);
+  await expect(heading(page, 'Shopping trip')).toBeVisible();
+
+  const targets = page.locator('main').locator('a, button');
+  await expect(targets.first()).toBeVisible();
+  for (const target of await targets.all()) {
+    const name = (await target.textContent()) ?? '';
+    const box = await target.boundingBox();
+    expect(box?.height, name).toBeGreaterThanOrEqual(44);
+    expect(box?.width, name).toBeGreaterThanOrEqual(44);
+  }
 });

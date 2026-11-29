@@ -114,6 +114,39 @@ describe('PlanStore', () => {
     expect(listed()).toEqual([[mince.id, 125]]);
   });
 
+  it('re-derives with an optimistic purchase, recorded on its trip', async () => {
+    const tripId = '0190a0b0-0000-7000-8000-0000000000f1';
+    const bigShop: Schemas['ShoppingTrip'] = {
+      id: tripId,
+      name: 'Big shop',
+      at: '2027-01-01T10:00',
+      sections: ['pantry'],
+      status: 'done',
+      version: 1,
+      ...meta
+    };
+    const { store, holiday } = await setup(
+      facts({ attendees: [ann], meals: [dinner([ann.id])], trips: [bigShop] })
+    );
+    const line = () => store.plan?.shoppingLists.get(tripId)?.[0];
+    // A done trip with nothing recorded buys nothing.
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([125]);
+
+    holiday.reply('PUT', stored);
+    const saving = holiday.store.mutate({
+      kind: 'stockChanges',
+      id: '0190a0b0-0000-7000-8000-0000000000e2',
+      fields: { kind: 'purchase', tripId, ingredientId: mince.id, quantity: 100 },
+      label: mince.name
+    });
+
+    // Optimistic: the line records it, and only what was bought counts.
+    expect(line()).toMatchObject({ listQuantity: 125, recordedQuantity: 100 });
+    expect(store.plan?.shortfalls.map((s) => s.missing)).toEqual([25]);
+    await saving;
+    expect(line()).toMatchObject({ listQuantity: 125, recordedQuantity: 100 });
+  });
+
   it('re-derives when now passes a meal without a recipe', async () => {
     const meal = { ...dinner([ann.id]), recipeId: null };
     const { store, clock } = await setup(facts({ attendees: [ann], meals: [meal] }));

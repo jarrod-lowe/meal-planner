@@ -1,33 +1,167 @@
 <script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { resolve } from '$app/paths';
-  import type { Plan } from '#lib/engine/index.js';
+  import type { Schemas } from '#lib/api/client.js';
+  import type { LocalDateTime, Plan } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
-  import { planStore } from '#lib/stores/plan.svelte.js';
-  import { shoppingListGroups, tripSectionsText } from './shopping-list.js';
+  import { now as appNow } from '#lib/stores/now.svelte.js';
+  import { engineCatalogue, engineFacts, planStore } from '#lib/stores/plan.svelte.js';
+  import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
+  import { finishSummary, type FinishSummary } from './finish-summary.js';
+  import type { PurchaseRequest } from './purchase-draft.js';
+  import PurchaseSheet from './PurchaseSheet.svelte';
+  import Sheet from './Sheet.svelte';
+  import { shoppingListGroups, tripSectionsText, type ShoppingListRow } from './shopping-list.js';
+
+  type Trip = Schemas['ShoppingTrip'];
 
   let {
     tripId,
     store = appHoliday,
     catalogue = appCatalogue,
-    plan = planStore
+    plan = planStore,
+    now = appNow,
+    users = appUsers
   }: {
     tripId: string;
     store?: HolidayStore;
     catalogue?: CatalogueStore;
     plan?: { readonly plan: Plan | null };
+    now?: { readonly current: LocalDateTime | null };
+    users?: Pick<Users, 'nameOf' | 'load'>;
   } = $props();
 
   const uid = $props.id();
 
   const holidayId = $derived(store.facts?.holiday.id ?? '');
   const trip = $derived(store.facts?.trips.find((item) => item.id === tripId));
+  const done = $derived(trip?.status === 'done');
   const groups = $derived(
-    shoppingListGroups(plan.plan?.shoppingLists.get(tripId) ?? [], catalogue.ingredients)
+    shoppingListGroups(plan.plan?.shoppingLists.get(tripId) ?? [], catalogue.ingredients, {
+      tripId,
+      status: trip?.status ?? 'planned',
+      stockChanges: store.facts?.stockChanges
+    })
   );
   const tripsHref = $derived(resolve('/holidays/[holidayId]/trips', { holidayId }));
+
+  // Names who recorded each purchase in a line's sheet; a failed fetch just leaves them out.
+  onMount(() => {
+    users.load().catch(() => {});
+  });
+
+  /** The Got it sheet's request; `null` while it's closed. */
+  let purchaseRequest = $state<PurchaseRequest | null>(null);
+
+  /**
+   * The line whose control opened the sheet. Saving or removing can swap Got it
+   * for the recorded line (or back), so the opener the sheet would refocus is gone.
+   */
+  let returnTo: string | null = null;
+  let addButton = $state<HTMLButtonElement>();
+
+  /** One id for a line's control, whichever it is, so focus can find it after a swap. */
+  const lineControlId = (ingredientId: string) => `${uid}-line-${ingredientId}`;
+
+  /** Back to the line's control, or Add something else if the line has gone. */
+  async function restoreFocus() {
+    const ingredientId = returnTo;
+    returnTo = null;
+    if (ingredientId === null) return;
+    await tick();
+    (document.getElementById(lineControlId(ingredientId)) ?? addButton)?.focus();
+  }
+
+  /** Writes in flight, by ingredient: their lines show a spinner and take no taps. */
+  const pending = new SvelteMap<string, number>();
+  /** The same writes, for Finish trip to wait on: a refetch keeps pending writes, so it can't tell they saved. */
+  const inFlight = new SvelteSet<Promise<unknown>>();
+
+  function onwrite(ingredientId: string, write: Promise<unknown>) {
+    pending.set(ingredientId, (pending.get(ingredientId) ?? 0) + 1);
+    inFlight.add(write);
+    void write.finally(() => {
+      inFlight.delete(write);
+      const left = (pending.get(ingredientId) ?? 1) - 1;
+      if (left > 0) pending.set(ingredientId, left);
+      else pending.delete(ingredientId);
+    });
+  }
+
+  function gotIt(row: ShoppingListRow) {
+    if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
+    purchaseRequest = {
+      mode: 'new',
+      tripId,
+      ingredientId: row.ingredient.id,
+      line: row.line
+    };
+  }
+
+  function openLine(row: ShoppingListRow) {
+    if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
+    purchaseRequest = { mode: 'line', tripId, ingredientId: row.ingredient.id, line: row.line };
+  }
+
+  function addSomethingElse() {
+    returnTo = null;
+    purchaseRequest = { mode: 'new', tripId, ingredientId: null };
+  }
+
+  /** Finishes or reopens `shown`, at the version the page showed, so a stale copy conflicts. */
+  function setStatus(shown: Trip, status: Trip['status']) {
+    void store.mutate({
+      kind: 'trips',
+      id: shown.id,
+      fields: { name: shown.name, at: shown.at, sections: shown.sections, status },
+      label: shown.name,
+      expectedVersion: shown.version
+    });
+  }
+
+  /** Waiting for this page's writes, then refetching before the summary, so a friend's purchases count. */
+  let finishing = $state(false);
+  let summaryOpen = $state(false);
+  let summary = $state.raw<{ trip: Trip; summary: FinishSummary } | null>(null);
+
+  async function finish() {
+    if (finishing) return;
+    finishing = true;
+    try {
+      await Promise.allSettled(inFlight);
+      await store.refresh();
+    } finally {
+      finishing = false;
+    }
+    const facts = store.facts;
+    const fresh = facts?.trips.find((item) => item.id === tripId);
+    const at = now.current;
+    if (!facts || !fresh || fresh.status === 'done' || at === null) return;
+    const result = finishSummary(engineFacts(facts), engineCatalogue(catalogue), at, tripId);
+    if (result.lines.length === 0) {
+      setStatus(fresh, 'done');
+      return;
+    }
+    summary = { trip: fresh, summary: result };
+    summaryOpen = true;
+  }
+
+  function confirmFinish() {
+    if (summary) setStatus(summary.trip, 'done');
+    summaryOpen = false;
+  }
+
+  function toggleStatus() {
+    if (!trip) return;
+    if (done) setStatus(trip, 'planned');
+    else void finish();
+  }
 </script>
 
 <div class="trip">
@@ -53,7 +187,23 @@
           <dt>{t('trip.sections')}</dt>
           <dd>{tripSectionsText(trip.sections)}</dd>
         </div>
+        {#if done}
+          <div>
+            <dt>{t('shopping.status')}</dt>
+            <dd class="finished">{t('shopping.finished')}</dd>
+          </div>
+        {/if}
       </dl>
+      <!-- One button for both, so focus stays on it as the trip finishes or reopens. -->
+      <button
+        type="button"
+        class={['status', !done && 'primary']}
+        aria-disabled={finishing || undefined}
+        aria-busy={finishing || undefined}
+        onclick={toggleStatus}
+      >
+        {done ? t('shopping.reopen') : t('shopping.finish')}
+      </button>
     </header>
 
     <h2 class="visually-hidden">{t('trip.listHeading')}</h2>
@@ -65,15 +215,108 @@
           <h3 id="{uid}-{group.section}">{t(`shopSections.${group.section}`)}</h3>
           <ul>
             {#each group.lines as row (row.ingredient.id)}
-              <li>
-                <span class="name">{row.ingredient.name}</span>
-                <span class="quantity">{row.quantity}</span>
+              {@const busy = pending.has(row.ingredient.id)}
+              <li aria-busy={busy || undefined}>
+                {#if done}
+                  <span class="name">{row.ingredient.name}</span>
+                  <span class="quantity">{row.quantity}</span>
+                  {#if row.text}
+                    <span class={['got', row.state === 'notBought' && 'muted']}>
+                      {#if row.state !== 'notBought'}
+                        <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
+                      {/if}
+                      {row.text}
+                    </span>
+                  {/if}
+                {:else if row.state === 'unrecorded'}
+                  <span class="name">{row.ingredient.name}</span>
+                  <span class="quantity">{row.quantity}</span>
+                  <button
+                    id={lineControlId(row.ingredient.id)}
+                    type="button"
+                    class="got-it"
+                    aria-label={t('shopping.gotItLabel', { ingredient: row.ingredient.name })}
+                    aria-disabled={busy || undefined}
+                    onclick={() => gotIt(row)}
+                  >
+                    {t('shopping.gotIt')}
+                  </button>
+                {:else}
+                  <button
+                    id={lineControlId(row.ingredient.id)}
+                    type="button"
+                    class="recorded"
+                    aria-disabled={busy || undefined}
+                    onclick={() => openLine(row)}
+                  >
+                    <span class="name">{row.ingredient.name}</span>
+                    <span class="got">
+                      <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
+                      {row.text}
+                    </span>
+                  </button>
+                {/if}
+                {#if busy}
+                  <span class="spinner">
+                    <span class="visually-hidden">{t('shopping.saving')}</span>
+                  </span>
+                {/if}
               </li>
             {/each}
           </ul>
         </section>
       {/each}
     {/if}
+
+    {#if !done}
+      <button type="button" class="add" bind:this={addButton} onclick={addSomethingElse}>
+        {t('shopping.addSomethingElse')}
+      </button>
+    {/if}
+
+    <PurchaseSheet
+      bind:request={purchaseRequest}
+      {store}
+      {catalogue}
+      {users}
+      {onwrite}
+      onclose={restoreFocus}
+    />
+
+    <Sheet
+      bind:open={summaryOpen}
+      title={t('finishSummary.title', { trip: summary?.trip.name ?? trip.name })}
+      onclose={() => (summary = null)}
+    >
+      {#if summary}
+        <div class="summary">
+          <p>{summary.summary.text}</p>
+          <h3 id="{uid}-short">{t('finishSummary.shortHeading')}</h3>
+          <ul class="plain" aria-labelledby="{uid}-short">
+            {#each summary.summary.lines as line (line.ingredient.id)}
+              <li>{line.text}</li>
+            {/each}
+          </ul>
+          {#if summary.summary.shortfalls.length > 0}
+            <h3 id="{uid}-shortfalls">{t('finishSummary.shortfallsHeading')}</h3>
+            <ul class="plain" aria-labelledby="{uid}-shortfalls">
+              {#each summary.summary.shortfalls as shortfall (shortfall.card.mealtimeId)}
+                <li>{shortfall.text}</li>
+              {/each}
+            </ul>
+          {/if}
+          <div class="buttons">
+            <span class="spacer"></span>
+            <button type="button" onclick={() => (summaryOpen = false)}>
+              {t('finishSummary.keepShopping')}
+            </button>
+            <button type="button" class="primary" onclick={confirmFinish}>
+              {t('finishSummary.finish')}
+            </button>
+          </div>
+        </div>
+      {/if}
+    </Sheet>
   {/if}
 </div>
 
@@ -176,7 +419,7 @@
   li {
     display: flex;
     justify-content: space-between;
-    align-items: baseline;
+    align-items: center;
     gap: var(--space-3);
     min-block-size: 2.75rem;
     box-sizing: border-box;
@@ -200,5 +443,143 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .name {
+    flex: 1;
+  }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+    box-sizing: border-box;
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    color: var(--color-text);
+  }
+
+  button:disabled,
+  button[aria-disabled='true'] {
+    cursor: not-allowed;
+    color: var(--color-text-muted);
+  }
+
+  .primary {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+    color: var(--color-primary-text);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .status {
+    align-self: flex-start;
+  }
+
+  .got-it {
+    min-block-size: 3rem;
+    min-inline-size: 6rem;
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .got-it[aria-disabled='true'] {
+    border-color: var(--color-border);
+  }
+
+  /* A recorded line is one big target that opens its purchases. */
+  .recorded {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: calc(-1 * var(--space-2));
+    padding: var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    text-align: start;
+  }
+
+  .got {
+    color: var(--color-success);
+  }
+
+  .got.muted {
+    color: var(--color-text-muted);
+  }
+
+  .tick {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .finished {
+    color: var(--color-success);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .spinner {
+    flex: none;
+    inline-size: 1rem;
+    block-size: 1rem;
+    border: 2px solid var(--color-border);
+    border-block-start-color: var(--color-primary);
+    border-radius: var(--radius-full);
+    animation: spin 0.8s linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .spinner {
+      animation: none;
+    }
+  }
+
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  .add {
+    align-self: stretch;
+  }
+
+  .summary {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  .summary h3 {
+    font-size: var(--font-size-base);
+  }
+
+  .plain {
+    border: none;
+    padding-inline-start: var(--space-4);
+    list-style: disc;
+  }
+
+  .plain li {
+    display: list-item;
+    min-block-size: 0;
+    padding: 0;
+    border: none;
+  }
+
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  .spacer {
+    flex: 1;
   }
 </style>

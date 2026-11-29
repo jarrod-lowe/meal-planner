@@ -120,4 +120,20 @@ describe('StockNow', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onchangeshown).toHaveBeenCalledOnce();
   });
+
+  it('ignores a purchase in the query, and clears it', async () => {
+    const bought: Schemas['StockChange'] = {
+      id: '0190a0b0-0000-7000-8000-0000000000e3',
+      kind: 'purchase',
+      tripId: '0190a0b0-0000-7000-8000-0000000000f1',
+      ingredientId: beans.id,
+      quantity: 2,
+      version: 1,
+      ...meta
+    };
+    const { onchangeshown } = await setup([add(beans.id, 2), bought], [], bought.id);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onchangeshown).toHaveBeenCalledOnce();
+  });
 });

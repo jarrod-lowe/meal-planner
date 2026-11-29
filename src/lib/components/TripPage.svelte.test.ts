@@ -1,9 +1,19 @@
+import '#lib/test/dialog.js';
 import { render, screen, within } from '@testing-library/svelte';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
-import { ingredient, loadedCatalogue, recipe } from '#lib/test/catalogue.js';
+import { Users } from '#lib/stores/users.svelte.js';
+import {
+  apiError,
+  ingredient,
+  json,
+  loadedCatalogue,
+  recipe,
+  stored
+} from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import TripPage from './TripPage.svelte';
 
@@ -55,22 +65,40 @@ const trip = (overrides: Partial<Schemas['ShoppingTrip']> = {}): Schemas['Shoppi
   ...overrides
 });
 
-async function setup(options: { trips?: Schemas['ShoppingTrip'][]; tripId?: string } = {}) {
+async function setup(
+  options: {
+    trips?: Schemas['ShoppingTrip'][];
+    tripId?: string;
+    stockChanges?: Schemas['StockChange'][];
+    extraIngredients?: Schemas['Ingredient'][];
+  } = {}
+) {
   const holiday = await loadedHoliday(
-    facts({ attendees: [ann], meals: [meal], trips: options.trips ?? [trip()] })
+    facts({
+      attendees: [ann],
+      meals: [meal],
+      trips: options.trips ?? [trip()],
+      stockChanges: options.stockChanges ?? []
+    })
   );
   const catalogue = await loadedCatalogue({
     recipes: [breakfast],
-    ingredients: [cerealBox, cerealKg, beans, milk, flour]
+    ingredients: [cerealBox, cerealKg, beans, milk, flour, ...(options.extraIngredients ?? [])]
   });
   const now = { current: '2026-12-27T12:00' };
   const plan = new PlanStore({ holiday: holiday.store, catalogue: catalogue.store, now });
+  const users = new Users({ get: () => Promise.resolve({ users: [] }) });
   render(TripPage, {
     tripId: options.tripId ?? trip().id,
     store: holiday.store,
     catalogue: catalogue.store,
-    plan
+    plan,
+    now,
+    users
   });
+  const user = userEvent.setup();
+  const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
+  return { ...holiday, user, writes };
 }
 
 const text = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -108,13 +136,17 @@ describe('TripPage', () => {
 
     const headings = screen.getAllByRole('heading', { level: 3 }).map(text);
     expect(headings).toEqual(['Bakery', 'Dairy', 'Pantry']);
-    expect(within(section('bakery')).getAllByRole('listitem').map(text)).toEqual(['Flour 0.33 kg']);
-    expect(within(section('dairy')).getAllByRole('listitem').map(text)).toEqual(['Milk 0.5 l']);
+    expect(within(section('bakery')).getAllByRole('listitem').map(text)).toEqual([
+      'Flour 0.33 kg Got it'
+    ]);
+    expect(within(section('dairy')).getAllByRole('listitem').map(text)).toEqual([
+      'Milk 0.5 l Got it'
+    ]);
     // Same-named ingredients side by side, by unit.
     expect(within(section('pantry')).getAllByRole('listitem').map(text)).toEqual([
-      'Beans 2 can',
-      'Cereal 1 box',
-      'Cereal 0.1 kg'
+      'Beans 2 can Got it',
+      'Cereal 1 box Got it',
+      'Cereal 0.1 kg Got it'
     ]);
   });
 
@@ -140,5 +172,381 @@ describe('TripPage', () => {
       `/holidays/${holidayId}/trips`
     );
     expect(screen.queryByRole('link', { name: t('trip.edit') })).toBeNull();
+  });
+});
+
+const gotIt = (name: string) =>
+  screen.getByRole<HTMLButtonElement>('button', {
+    name: t('shopping.gotItLabel', { ingredient: name })
+  });
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', { name });
+const line = (sectionName: string, name: string) => {
+  const item = within(section(sectionName))
+    .getAllByRole('listitem')
+    .find((li) => li.textContent?.includes(name));
+  if (!item) throw new Error(`no line for ${name}`);
+  return item;
+};
+const purchaseOf = (
+  ingredientId: string,
+  quantity: number,
+  id = '0190a0b0-0000-7000-8000-0000000000e1'
+): Schemas['Purchase'] => ({
+  id,
+  kind: 'purchase',
+  tripId: trip().id,
+  ingredientId,
+  quantity,
+  version: 1,
+  ...meta
+});
+
+describe('TripPage, shopping mode', () => {
+  it('opens the Got it sheet from a line, prefilled with its list quantity', async () => {
+    const { user } = await setup();
+
+    await user.click(gotIt('Beans'));
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.title', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(t('purchase.sheet.quantity')).value).toBe('2');
+  });
+
+  it('shows the tick and "Got 2 can" once saved, with no Got it', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', stored);
+
+    await user.click(gotIt('Beans'));
+    await user.click(button(t('purchase.sheet.save')));
+
+    const beansLine = line('pantry', 'Beans');
+    expect(
+      within(beansLine).getByText(t('purchase.got', { quantity: '2', unit: 'can' }))
+    ).toBeTruthy();
+    expect(within(beansLine).getByText(t('shopping.tick')).getAttribute('aria-hidden')).toBe(
+      'true'
+    );
+    expect(within(beansLine).queryByRole('button', { name: /^Got it/ })).toBeNull();
+  });
+
+  it('shows a pending write on its line, busy and aria-disabled, so a second tap sends nothing', async () => {
+    const { user, reply, writes } = await setup();
+    let answer: (response: Response) => void = () => {};
+    reply(
+      'PUT',
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      })
+    );
+
+    await user.click(gotIt('Beans'));
+    await user.clear(screen.getByLabelText(t('purchase.sheet.quantity')));
+    await user.type(screen.getByLabelText(t('purchase.sheet.quantity')), '1');
+    await user.click(button(t('purchase.sheet.save')));
+
+    const beansLine = line('pantry', 'Beans');
+    expect(beansLine.getAttribute('aria-busy')).toBe('true');
+    expect(within(beansLine).getByText(t('shopping.saving'))).toBeTruthy();
+    const target = within(beansLine).getByRole<HTMLButtonElement>('button');
+    expect(target.getAttribute('aria-disabled')).toBe('true');
+    await user.click(target);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()).toHaveLength(1);
+
+    answer(json(200, { ...purchaseOf(beans.id, 1), id: writes()[0]?.path.split('/').at(-1) }));
+    await expect.poll(() => line('pantry', 'Beans').getAttribute('aria-busy')).toBeNull();
+    expect(
+      within(line('pantry', 'Beans')).getByRole('button').getAttribute('aria-disabled')
+    ).toBeNull();
+  });
+
+  it('opens a recorded line’s purchases on a tap', async () => {
+    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+
+    const beansLine = line('pantry', 'Beans');
+    expect(
+      within(beansLine).getByText(
+        t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })
+      )
+    ).toBeTruthy();
+    await user.click(within(beansLine).getByRole('button'));
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.lineTitle', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('purchase.sheet.gotMore') })).toBeTruthy();
+  });
+
+  it('shows a done trip read-only: what was planned and got, "Not bought", and Finished', async () => {
+    await setup({
+      trips: [trip({ status: 'done' })],
+      stockChanges: [purchaseOf(beans.id, 2)]
+    });
+
+    expect(screen.queryByRole('button', { name: /^Got it/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('shopping.addSomethingElse') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('shopping.finish') })).toBeNull();
+    expect(screen.getByText(t('shopping.finished'))).toBeTruthy();
+    expect(text(line('pantry', 'Beans'))).toBe('Beans 2 can ✓ Got 2 can');
+    expect(within(line('pantry', 'Beans')).queryByRole('button')).toBeNull();
+    expect(text(line('bakery', 'Flour'))).toBe(`Flour 0.33 kg ${t('purchase.notBought')}`);
+  });
+});
+
+describe('TripPage, add something else', () => {
+  const chocolate = ingredient('Chocolate', 'bar');
+
+  async function addSomethingElse(user: ReturnType<typeof userEvent.setup>, query: string) {
+    await user.click(button(t('shopping.addSomethingElse')));
+    const picker = screen.getByRole('combobox', { name: t('purchase.sheet.ingredient') });
+    await expect.poll(() => document.activeElement).toBe(picker);
+    await user.keyboard(`${query}{ArrowDown}{Enter}`);
+    await user.click(button(t('purchase.sheet.save')));
+  }
+
+  it('records an extra purchase for an ingredient the trip doesn’t list, and its line appears', async () => {
+    const { user, reply, writes } = await setup({ extraIngredients: [chocolate] });
+    reply('PUT', stored);
+
+    await addSomethingElse(user, 'chocolate');
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({ ingredientId: chocolate.id, quantity: 1 });
+    expect(
+      within(line('pantry', 'Chocolate')).getByText(
+        t('purchase.gotExtra', { quantity: '1', unit: 'bar' })
+      )
+    ).toBeTruthy();
+  });
+
+  it('adds to a line already on the list', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', stored);
+
+    await addSomethingElse(user, 'beans');
+
+    expect(
+      within(line('pantry', 'Beans')).getByText(
+        t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })
+      )
+    ).toBeTruthy();
+  });
+});
+
+describe('TripPage, finish and reopen', () => {
+  const shop = trip();
+  // A friend got everything but the flour meanwhile.
+  const friends = [
+    purchaseOf(cerealBox.id, 1, '0190a0b0-0000-7000-8000-0000000000e5'),
+    purchaseOf(cerealKg.id, 0.1, '0190a0b0-0000-7000-8000-0000000000e6'),
+    purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e7'),
+    purchaseOf(milk.id, 0.5, '0190a0b0-0000-7000-8000-0000000000e8')
+  ];
+
+  it('finishes at once when every line is bought in full, after a refetch', async () => {
+    const dairy = trip({ sections: ['dairy'] });
+    const { user, reply, requests, writes } = await setup({
+      trips: [dairy],
+      stockChanges: [purchaseOf(milk.id, 0.5)]
+    });
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(
+        200,
+        facts({
+          attendees: [ann],
+          meals: [meal],
+          trips: [dairy],
+          stockChanges: [purchaseOf(milk.id, 0.5)]
+        })
+      )
+    );
+    reply('PUT', stored);
+
+    await user.click(button(t('shopping.finish')));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(requests[0]?.method).toBe('GET');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(writes()[0]).toEqual({
+      method: 'PUT',
+      path: `/holidays/${holidayId}/trips/${dairy.id}`,
+      body: {
+        name: 'Big shop',
+        at: dairy.at,
+        sections: ['dairy'],
+        status: 'done',
+        version: 1
+      }
+    });
+  });
+
+  it('waits for a pending purchase before refetching, so a failed one counts as short', async () => {
+    const dairy = trip({ sections: ['dairy'] });
+    const { user, reply, requests, writes } = await setup({ trips: [dairy] });
+    let answer: (response: Response) => void = () => {};
+    reply(
+      'PUT',
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      })
+    );
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(200, facts({ attendees: [ann], meals: [meal], trips: [dairy] }))
+    );
+
+    await user.click(gotIt('Milk'));
+    await user.click(button(t('purchase.sheet.save')));
+    await user.click(button(t('shopping.finish')));
+
+    expect(button(t('shopping.finish')).getAttribute('aria-busy')).toBe('true');
+    expect(requests.map((r) => r.method)).toEqual(['PUT']);
+
+    answer(apiError(400, 'validation'));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('finishSummary.title', { trip: 'Big shop' })
+    });
+    expect(within(dialog).getByText('Milk: 0.5 l not bought')).toBeTruthy();
+    expect(requests.map((r) => r.method)).toEqual(['PUT', 'GET']);
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('refetches first, then summarises what’s short; Keep shopping sends nothing', async () => {
+    const { user, reply, requests } = await setup({ trips: [shop] });
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(
+        200,
+        facts({
+          attendees: [ann],
+          meals: [meal],
+          trips: [shop],
+          stockChanges: friends
+        })
+      )
+    );
+
+    await user.click(button(t('shopping.finish')));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('finishSummary.title', { trip: 'Big shop' })
+    });
+    expect(requests.map((r) => r.method)).toEqual(['GET']);
+    expect(within(dialog).getByText('1 item not bought; this creates 1 shortfall')).toBeTruthy();
+    expect(within(dialog).getByText('Flour: 0.33 kg not bought')).toBeTruthy();
+    expect(within(dialog).getByText('Breakfast · Sat 2 Jan 08:00')).toBeTruthy();
+
+    await user.click(within(dialog).getByRole('button', { name: t('finishSummary.keepShopping') }));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(requests.map((r) => r.method)).toEqual(['GET']);
+  });
+
+  it('finishes from the summary, sending done with the version shown', async () => {
+    const { user, reply, writes } = await setup({ trips: [shop] });
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(200, facts({ attendees: [ann], meals: [meal], trips: [shop] }))
+    );
+    reply('PUT', stored);
+
+    await user.click(button(t('shopping.finish')));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: t('finishSummary.finish') }));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({ status: 'done', version: 1 });
+    await expect.poll(() => screen.queryByText(t('shopping.finished'))).toBeTruthy();
+  });
+
+  it('reopens a done trip at once', async () => {
+    const done = trip({ status: 'done', version: 4 });
+    const { user, reply, writes } = await setup({ trips: [done] });
+    reply('PUT', stored);
+
+    await user.click(button(t('shopping.reopen')));
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({
+      method: 'PUT',
+      path: `/holidays/${holidayId}/trips/${done.id}`,
+      body: { status: 'planned', version: 4 }
+    });
+    expect(screen.getByRole('button', { name: t('shopping.finish') })).toBeTruthy();
+  });
+});
+
+describe('TripPage, focus', () => {
+  const chocolate = ingredient('Chocolate', 'bar');
+  const removeLabel = (quantity: string, unit: string) =>
+    t('purchase.sheet.removePurchase', { quantity, unit, name: t('purchase.sheet.someone') });
+  const lineButton = (sectionName: string, name: string) =>
+    within(line(sectionName, name)).getByRole('button');
+
+  it('moves focus from Got it to the recorded line once a purchase is saved, while it’s pending', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', new Promise<Response>(() => {}));
+
+    gotIt('Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(lineButton('pantry', 'Beans'));
+    expect(text(line('pantry', 'Beans'))).toContain(
+      t('purchase.got', { quantity: '2', unit: 'can' })
+    );
+  });
+
+  it('moves focus from the recorded line to Got it once its last purchase is removed', async () => {
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(removeLabel('1', 'can')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('moves focus to Got it when the last purchase is removed from its edit form', async () => {
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.click(
+      button(
+        t('purchase.sheet.editPurchase', {
+          quantity: '1',
+          unit: 'can',
+          name: t('purchase.sheet.someone')
+        })
+      )
+    );
+    await user.click(button(t('purchase.sheet.remove')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('moves focus to Add something else when removing an extra line’s last purchase drops the line', async () => {
+    const { user, reply } = await setup({
+      extraIngredients: [chocolate],
+      stockChanges: [purchaseOf(chocolate.id, 1)]
+    });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Chocolate').focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(removeLabel('1', 'bar')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Chocolate')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(button(t('shopping.addSomethingElse')));
   });
 });

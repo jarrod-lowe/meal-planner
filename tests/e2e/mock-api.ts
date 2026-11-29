@@ -301,6 +301,11 @@ export class MockApi {
         if (version !== (existing?.version ?? 0)) {
           return fail(route, 409, 'version-conflict', { current: existing ?? null });
         }
+        // The Lambda fixes a change's kind, and a purchase's trip (PHASE_8 "Decisions").
+        if (existing && existing.kind !== input.kind) return fail(route, 400, 'validation');
+        if (existing?.kind === 'purchase' && input.kind === 'purchase') {
+          if (existing.tripId !== input.tripId) return fail(route, 400, 'validation');
+        }
         const written = { id, version: version + 1, ...now };
         let change: StockChange;
         if (input.kind === 'purchase') {

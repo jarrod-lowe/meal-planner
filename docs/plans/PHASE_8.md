@@ -245,11 +245,11 @@ decision says so; the plan changes if the human answers differently.
     "no `trip-not-finished`" test is replaced.
 - [x] **7. Deploy to test.** The agent runs `make deploy-test`; then the
       stock-change and trip routes still return `401` without a token.
-- [ ] **8. PR and review.** Open the PR; Codex loop.
+- [x] **8. PR and review.** Open the PR; Codex loop.
 
 ## PR 8.2: Shopping mode UI
 
-- [ ] **9. `mutate()` purchases and trip status.** Purchases through the
+- [x] **9. `mutate()` purchases and trip status.** Purchases through the
       `stockChanges` kind, and trips with `status: 'done'`;
       `tests/e2e/mock-api.ts` stores purchases (with `kind` and `tripId`
       fixed) and done trips.
@@ -258,23 +258,23 @@ decision says so; the plan changes if the human answers differently.
     `already-exists`, matches, and is saved once; edit with
     `expectedVersion`; delete; finish and reopen a trip; a stale finish
     conflicts.
-- [ ] **10. Trip sheet status and delete.** `trip-draft.ts` keeps the stored
+- [x] **10. Trip sheet status and delete.** `trip-draft.ts` keeps the stored
       status; `TripSheet.svelte`'s delete confirm counts the trip's
       purchases.
   - Tests first: editing a done trip sends `done`; a new trip sends
     `planned`; the confirm with 0, 1 and 3 purchases ("1 recorded purchase").
-- [ ] **11. Purchases on the stock routes.** `StockNow.svelte` and
+- [x] **11. Purchases on the stock routes.** `StockNow.svelte` and
       `StockHistory.svelte` ignore a purchase's ID in `?change=`, and narrow
       stock changes to manual ones wherever they read `at` or `note`.
   - Tests first: `?change=` with a purchase's ID opens nothing and clears the
     parameter; a manual change's ID still opens its sheet.
-- [ ] **12. Shopping list rows.** `shopping-list.ts` gains each row's
+- [x] **12. Shopping list rows.** `shopping-list.ts` gains each row's
       recorded state, its text ("Got 4 can", "Got 2 of 4 can", "Got 1 can,
       not on the list", "Not bought" on a done trip) and the row's purchases.
   - Tests first: each state and its text; a row's purchases in creation
     order; an extra purchase's row in its own section; quantities in the
     display format.
-- [ ] **13. Got it sheet.** `src/lib/components/PurchaseSheet.svelte` and a
+- [x] **13. Got it sheet.** `src/lib/components/PurchaseSheet.svelte` and a
       pure `purchase-draft.ts`: the prefill, **−** and **+**, save, edit and
       remove.
   - Tests first: draft tests for the prefill (`listQuantity −
@@ -282,7 +282,7 @@ decision says so; the plan changes if the human answers differently.
     at 1 or less, a zero or empty quantity rejected, the `PUT` body (kind
     `purchase`, the trip, no `at`); component tests for save, editing with
     the opened version, and remove.
-- [ ] **14. Trip page shopping mode.** `TripPage.svelte`: **Got it** on each
+- [x] **14. Trip page shopping mode.** `TripPage.svelte`: **Got it** on each
       unrecorded line, recorded lines opening the sheet, the per-line spinner
       and disabled **Got it** while a write is pending, and the read-only
       done trip.
@@ -291,12 +291,12 @@ decision says so; the plan changes if the human answers differently.
     disabled button, and a second tap sends nothing; a recorded line opens
     its purchases; a done trip has no **Got it** and shows "Not bought";
     every target is at least 44 px.
-- [ ] **15. Add something else.** The button and the picker step in
+- [x] **15. Add something else.** The button and the picker step in
       `PurchaseSheet.svelte`.
   - Tests first: picking an uncovered ingredient records an extra purchase
     and its line appears; picking one on the list adds to its line; the
     picker's keyboard flow.
-- [ ] **16. Finish and reopen.** `finish-summary.ts`, the summary sheet, and
+- [x] **16. Finish and reopen.** `finish-summary.ts`, the summary sheet, and
       **Finish trip** and **Reopen trip** in `TripPage.svelte`; the holiday is
       refetched before the summary.
   - Tests first: summary tests for no lines short (finish at once), "3 items
@@ -304,18 +304,18 @@ decision says so; the plan changes if the human answers differently.
     creates no shortfall, and shortfalls counted per mealtime card; component
     tests for the refetch before the sheet, **Keep shopping** sending
     nothing, finish sending `done` with the shown version, and reopen.
-- [ ] **17. Unfinished trips.** `WarningList.svelte` text and link for
+- [x] **17. Unfinished trips.** `WarningList.svelte` text and link for
       `trip-not-finished`; an `UnfinishedTripsBanner.svelte` on both stock
       routes.
   - Tests first: the warning's text and trip-page link; the banner with one
     and with two trips, each linked; no banner without the warning.
-- [ ] **18. Next 48 hours.** A pure `next-48-hours.ts` and
+- [x] **18. Next 48 hours.** A pure `next-48-hours.ts` and
       `Next48Hours.svelte` on the Overview page, replacing the placeholder.
   - Tests first: items from now to the same time two days on, the end
     excluded and now included; a trip before a mealtime at the same time;
     Dinner A and Dinner B in the planner's order; the rows' text, links and
     shortfall mark; across a month end; the empty state.
-- [ ] **19. DESIGN.md.** §2.2 and §5.1 gain the purchase shape and the
+- [x] **19. DESIGN.md.** §2.2 and §5.1 gain the purchase shape and the
       `oneOf`; §5.2 replaces the phase-gated kind and status lines with the
       purchase checks and fixed `tripId`; §3.1 or §3.5 the `assumed` rule;
       §7.2 the trip page; §7.4 shopping mode (line states, multiple purchases,
@@ -323,7 +323,7 @@ decision says so; the plan changes if the human answers differently.
       sheet), the stock banner and the next 48 hours; whatever the open
       questions settle differently from DESIGN.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **20. E2E.** With the mocked API, at a Pixel 7 viewport:
+- [x] **20. E2E.** With the mocked API, at a Pixel 7 viewport:
   - shop a trip: **Got it** on two lines (one with the quantity lowered), add
     something else, finish with one item not bought, and see the summary,
     then the shortfall card on Overview and the badge go up
@@ -337,9 +337,9 @@ decision says so; the plan changes if the human answers differently.
   - axe on the trip page (planned and done), the open Got it sheet, the
     finish summary, Stock with the banner, and Overview, at Pixel 7 and
     desktop
-- [ ] **21. Seed.** `scripts/seed-test.jq` records the purchases above on
+- [x] **21. Seed.** `scripts/seed-test.jq` records the purchases above on
       Big shop, with IDs after the trips'.
-- [ ] **22. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **22. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone, with
       a friend's phone or a second browser for the shared trip, and moves a
       trip into the past for the reminder.

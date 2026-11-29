@@ -216,6 +216,28 @@ describe('WarningList', () => {
     );
   });
 
+  it('prompts to finish a trip whose time has passed, linking to its page', () => {
+    const { items } = show([{ code: 'trip-not-finished', tripId: earlyShop.id }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain(
+      'Early shop’s time has passed. Finish it, or move it if it hasn’t happened.'
+    );
+    const link = linkIn(item);
+    expect(link.getAttribute('href')).toBe(`/holidays/${holidayId}/trips/${earlyShop.id}`);
+    expect(link.textContent.trim()).toBe('Open the trip');
+    expect(link.getAttribute('aria-label')).toBe('Open the trip Early shop');
+  });
+
+  it('names a trip that no longer exists generically', () => {
+    const gone = '0190a0b0-0000-7000-8000-0000000000b9';
+    const { items } = show([{ code: 'trip-not-finished', tripId: gone }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain('A trip’s time has passed.');
+    expect(linkIn(item).getAttribute('href')).toBe(`/holidays/${holidayId}/trips/${gone}`);
+  });
+
   it('lists several warnings in the plan’s order', () => {
     const { items } = show([
       { code: 'meal-without-recipe', mealId: feast.id },

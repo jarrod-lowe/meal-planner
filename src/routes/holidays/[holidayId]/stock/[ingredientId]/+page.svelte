@@ -2,9 +2,11 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import StockHistory from '#lib/components/StockHistory.svelte';
+  import UnfinishedTripsBanner from '#lib/components/UnfinishedTripsBanner.svelte';
   import { t } from '#lib/i18n/en.js';
   import { catalogue } from '#lib/stores/catalogue.svelte.js';
   import { holiday } from '#lib/stores/holiday.svelte.js';
+  import { planStore } from '#lib/stores/plan.svelte.js';
 
   const ingredientId = $derived(page.params.ingredientId ?? '');
   const name = $derived(catalogue.ingredients.find((item) => item.id === ingredientId)?.name);
@@ -26,6 +28,11 @@
 
 <!-- The layout renders this page only once the holiday and the catalogue are loaded. -->
 <main>
+  <UnfinishedTripsBanner
+    holidayId={holiday.facts?.holiday.id ?? ''}
+    warnings={planStore.plan?.warnings ?? []}
+    trips={holiday.facts?.trips ?? []}
+  />
   {#key ingredientId}
     <StockHistory
       {ingredientId}

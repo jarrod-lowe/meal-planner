@@ -1,23 +1,47 @@
 // A trip's shopping list (DESIGN §7.4, Shopping mode): the plan's lines for
-// the trip, grouped by shop section, with same-named ingredients side by side.
+// the trip, grouped by shop section, with same-named ingredients side by side,
+// and what's been recorded against each.
 import type { Schemas } from '#lib/api/client.js';
-import type { ShoppingListLine } from '#lib/engine/index.js';
+import { compareIds } from '#lib/engine/events.js';
+import { EPSILON, type ShoppingListLine } from '#lib/engine/index.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 
 type Ingredient = Schemas['Ingredient'];
+type Purchase = Schemas['Purchase'];
+
+/**
+ * - `unrecorded`: nothing got yet, on a planned trip
+ * - `got`: got the list quantity, or more
+ * - `short`: got some, but less than the list
+ * - `extra`: got, with nothing on the list (an extra purchase)
+ * - `notBought`: nothing got, on a done trip
+ */
+export type ShoppingListRowState = 'unrecorded' | 'got' | 'short' | 'extra' | 'notBought';
 
 export interface ShoppingListRow {
   readonly ingredient: Ingredient;
   readonly line: ShoppingListLine;
   /** The list quantity in the display format, with its unit: "0.33 kg". */
   readonly quantity: string;
+  readonly state: ShoppingListRowState;
+  /** What was got, "Got 2 of 4 can", or "Not bought"; `null` while unrecorded. */
+  readonly text: string | null;
+  /** This trip's purchases of the ingredient, in creation order (by UUIDv7). */
+  readonly purchases: readonly Purchase[];
 }
 
 export interface ShoppingListGroup {
   readonly section: ShopSection;
   readonly lines: readonly ShoppingListRow[];
+}
+
+export interface ShoppingListOptions {
+  readonly tripId: string;
+  readonly status: Schemas['TripStatus'];
+  /** The holiday's stock changes; this trip's purchases are picked from them. */
+  readonly stockChanges?: readonly Schemas['StockChange'][];
 }
 
 /** Text order that doesn't depend on the runtime's locale. */
@@ -36,16 +60,61 @@ function compare(a: ShoppingListRow, b: ShoppingListRow): number {
   );
 }
 
+function rowState(line: ShoppingListLine, status: Schemas['TripStatus']): ShoppingListRowState {
+  if (line.recordedQuantity <= EPSILON) return status === 'done' ? 'notBought' : 'unrecorded';
+  if (line.listQuantity <= EPSILON) return 'extra';
+  return line.listQuantity - line.recordedQuantity > EPSILON ? 'short' : 'got';
+}
+
+function rowText(state: ShoppingListRowState, line: ShoppingListLine, unit: string): string | null {
+  const quantity = formatQuantity(line.listQuantity);
+  const recorded = formatQuantity(line.recordedQuantity);
+  switch (state) {
+    case 'unrecorded':
+      return null;
+    case 'notBought':
+      return t('purchase.notBought');
+    case 'extra':
+      return t('purchase.gotExtra', { quantity: recorded, unit });
+    case 'short':
+      return t('purchase.gotShort', { recorded, quantity, unit });
+    case 'got':
+      return t('purchase.got', { quantity: recorded, unit });
+  }
+}
+
+/** This trip's purchases, by ingredient, each in creation order. */
+function purchasesByIngredient(
+  tripId: string,
+  stockChanges: readonly Schemas['StockChange'][]
+): Map<string, Purchase[]> {
+  const byIngredient = new Map<string, Purchase[]>();
+  for (const change of stockChanges) {
+    if (change.kind !== 'purchase' || change.tripId !== tripId) continue;
+    const list = byIngredient.get(change.ingredientId) ?? [];
+    list.push(change);
+    byIngredient.set(change.ingredientId, list);
+  }
+  for (const list of byIngredient.values()) list.sort((a, b) => compareIds(a.id, b.id));
+  return byIngredient;
+}
+
 /**
  * The lines in `SHOP_SECTIONS` order, then by name, unit and ID. Sections
  * with no lines, and lines whose ingredient the catalogue doesn't have, are
- * left out.
+ * left out. Without `options`, every line reads as unrecorded on a planned
+ * trip, with no purchases.
  */
 export function shoppingListGroups(
   lines: readonly ShoppingListLine[],
-  ingredients: readonly Ingredient[]
+  ingredients: readonly Ingredient[],
+  options?: ShoppingListOptions
 ): ShoppingListGroup[] {
   const byId = new Map(ingredients.map((item) => [item.id, item]));
+  const status = options?.status ?? 'planned';
+  const purchases = options
+    ? purchasesByIngredient(options.tripId, options.stockChanges ?? [])
+    : new Map<string, Purchase[]>();
   const sections = new Map<ShopSection, ShoppingListRow[]>();
   for (const line of lines) {
     const ingredient = byId.get(line.ingredientId);
@@ -54,8 +123,16 @@ export function shoppingListGroups(
       quantity: formatQuantity(line.listQuantity),
       unit: ingredient.unit
     });
+    const state = rowState(line, status);
     const rows = sections.get(ingredient.shopSection) ?? [];
-    rows.push({ ingredient, line, quantity });
+    rows.push({
+      ingredient,
+      line,
+      quantity,
+      state,
+      text: rowText(state, line, ingredient.unit),
+      purchases: purchases.get(ingredient.id) ?? []
+    });
     sections.set(ingredient.shopSection, rows);
   }
   return SHOP_SECTIONS.flatMap((section) => {

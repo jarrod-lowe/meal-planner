@@ -1,0 +1,453 @@
+// Shopping mode (PHASE_8 item 20): shopping a trip on a phone, finishing and
+// reopening it, fixing a mistake, two shoppers on one trip, the unfinished-trip
+// reminder, and the next 48 hours.
+import { devices, type Page } from '@playwright/test';
+import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
+import { expect, test } from './fixtures.js';
+import type { MockApi, SeedHoliday } from './mock-api.js';
+import {
+  en,
+  expectNoAxeViolations,
+  fakeUsers,
+  fillNewPassword,
+  greeting,
+  heading,
+  submitSignIn
+} from './helpers.js';
+
+const { normal, firstLogin } = fakeUsers;
+const holidayId = '0190a0b0-0000-7000-8000-000000000001';
+const beansId = '0190a0b0-0000-7000-8000-0000000000f1';
+const peasId = '0190a0b0-0000-7000-8000-0000000000f2';
+const milkId = '0190a0b0-0000-7000-8000-0000000000f3';
+const chilliId = '0190a0b0-0000-7000-8000-0000000000e1';
+const peaChilliId = '0190a0b0-0000-7000-8000-0000000000e2';
+const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
+  id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
+  name
+}));
+const dinner = (n: number, name: string, recipeId: string, at: string, eaters: number) => ({
+  id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
+  name,
+  slot: 'dinner' as const,
+  recipeId,
+  mealtimes: [
+    {
+      id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
+      at,
+      attendeeIds: people.slice(0, eaters).map((person) => person.id)
+    }
+  ]
+});
+// A recipe for 4 that uses 2 cans: 6 eating need 3 cans, and 4 eating need 2.
+// With nothing in stock, Big shop's list is 5 can Beans and 1 bag Peas.
+const meals = [
+  dinner(1, 'Chilli night', chilliId, '2026-12-26T18:30', 6),
+  dinner(2, 'Pea chilli night', peaChilliId, '2026-12-27T18:30', 4)
+];
+type Trip = NonNullable<SeedHoliday['trips']>[number];
+const bigShop: Trip = {
+  id: '0190a0b0-0000-7000-8000-0000000000b1',
+  name: 'Big shop',
+  at: '2026-12-26T10:00',
+  sections: [...SHOP_SECTIONS],
+  status: 'planned'
+};
+/** Before now (09:00), still planned, and covering only Bakery, so it buys nothing. */
+const earlyShop: Trip = {
+  id: '0190a0b0-0000-7000-8000-0000000000b0',
+  name: 'Early shop',
+  at: '2026-12-26T08:00',
+  sections: ['bakery'],
+  status: 'planned'
+};
+const purchase = (n: number, ingredientId: string, quantity: number) => ({
+  id: `0190a0b0-0000-7000-8000-0000000001${n}0`,
+  kind: 'purchase' as const,
+  tripId: bigShop.id,
+  ingredientId,
+  quantity,
+  updatedBy: normal.sub
+});
+
+const fill = (text: string, params: Record<string, string | number>) =>
+  text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
+
+const nav = (page: Page) => page.getByRole('navigation', { name: en.holiday.nav.label });
+const overviewLink = (page: Page) =>
+  nav(page).getByRole('link', { name: new RegExp(`^${en.holiday.nav.overview}`) });
+const stockLink = (page: Page) => nav(page).getByRole('link', { name: en.holiday.nav.stock });
+const region = (page: Page, name: string) => page.getByRole('region', { name });
+const sheet = (page: Page, title: string) => page.getByRole('dialog', { name: title });
+const tripPath = (tripId: string) => `/holidays/${holidayId}/trips/${tripId}`;
+/** A trip page's line for an ingredient, in a shop section. */
+const listLine = (page: Page, section: string, ingredient: string) =>
+  region(page, section).getByRole('listitem').filter({ hasText: ingredient });
+const gotItButton = (page: Page, ingredient: string) =>
+  page.getByRole('button', { name: fill(en.shopping.gotItLabel, { ingredient }), exact: true });
+/** The header's Finish or Reopen button, not the summary's. */
+const statusButton = (page: Page, name: string) =>
+  page.locator('header').getByRole('button', { name, exact: true });
+const oneAlert = fill(en.holiday.nav.alert, { section: en.holiday.nav.overview });
+const conflictStart = en.mutate.conflict.slice(0, en.mutate.conflict.indexOf('{'));
+
+function seed(
+  api: MockApi,
+  trips: readonly Trip[],
+  stockChanges: SeedHoliday['stockChanges'] = []
+) {
+  api.users = [
+    { sub: normal.sub, name: normal.name },
+    { sub: firstLogin.sub, name: firstLogin.name }
+  ];
+  api.seed({
+    holiday: {
+      id: holidayId,
+      name: 'Summer',
+      timeZone: 'Pacific/Auckland',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28'
+    },
+    attendees: people,
+    meals,
+    trips,
+    stockChanges,
+    members: [normal.sub, firstLogin.sub]
+  });
+  api.seedCatalogue({
+    ingredients: [
+      { id: beansId, name: 'Beans', unit: 'can', shopSection: 'pantry', deleted: false },
+      { id: peasId, name: 'Peas', unit: 'bag', shopSection: 'frozen', deleted: false },
+      { id: milkId, name: 'Milk', unit: 'bottle', shopSection: 'dairy', deleted: false }
+    ],
+    recipes: [
+      {
+        id: chilliId,
+        name: 'Chilli',
+        servings: 4,
+        notes: '',
+        deleted: false,
+        lines: [{ ingredientId: beansId, quantity: 2 }]
+      },
+      {
+        id: peaChilliId,
+        name: 'Pea chilli',
+        servings: 4,
+        notes: '',
+        deleted: false,
+        lines: [
+          { ingredientId: beansId, quantity: 2 },
+          { ingredientId: peasId, quantity: 1 }
+        ]
+      }
+    ]
+  });
+}
+
+async function signIn(page: Page) {
+  await page.goto('/');
+  await submitSignIn(page, normal.email, normal.password);
+  await expect(heading(page, greeting(normal.name))).toBeVisible();
+}
+
+/** The friend's first login: a new password, then home. */
+async function signInFriend(page: Page) {
+  await page.goto('/');
+  await submitSignIn(page, firstLogin.email, firstLogin.password);
+  await fillNewPassword(page, 'a brand new password');
+  await page.getByRole('button', { name: en.login.newPasswordStep.submit }).click();
+  await expect(heading(page, greeting(firstLogin.name))).toBeVisible();
+}
+
+async function openTripPage(page: Page, trip: Trip) {
+  await page.goto(tripPath(trip.id));
+  await expect(heading(page, trip.name)).toBeVisible();
+}
+
+async function openOverview(page: Page) {
+  await overviewLink(page).click();
+  await expect(heading(page, 'Summer')).toBeVisible();
+}
+
+async function openStock(page: Page) {
+  await stockLink(page).click();
+  await expect(heading(page, en.stock.heading)).toBeVisible();
+}
+
+/** Got it on a line, optionally stepping the quantity down first. */
+async function gotIt(page: Page, ingredient: string, prefill: string, less = 0) {
+  await gotItButton(page, ingredient).click();
+  const dialog = sheet(page, fill(en.purchase.sheet.title, { ingredient }));
+  await expect(dialog).toBeVisible();
+  const quantity = dialog.getByLabel(en.purchase.sheet.quantity);
+  await expect(quantity).toHaveValue(prefill);
+  for (let n = 0; n < less; n++) {
+    await dialog.getByRole('button', { name: en.purchase.sheet.less }).click();
+  }
+  await dialog.getByRole('button', { name: en.purchase.sheet.save }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test.beforeEach(async ({ page }) => {
+  // The first morning of the holiday: Big shop and both dinners are still to come.
+  await page.clock.setFixedTime(new Date('2026-12-26T09:00:00+13:00'));
+});
+
+test.describe('on a phone', () => {
+  test.skip(({ isMobile }) => !isMobile, 'shopping mode is phone-first');
+
+  test('shop a trip, finish it with one item short, and reopen it', async ({ page, api }) => {
+    seed(api, [bigShop]);
+    await signIn(page);
+    await openTripPage(page, bigShop);
+    await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+
+    // One can fewer Beans than the list, and the Peas in full.
+    await gotIt(page, 'Beans', '5', 1);
+    await expect(listLine(page, en.shopSections.pantry, 'Beans')).toContainText(
+      fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+    );
+    await gotIt(page, 'Peas', '1');
+    await expect(listLine(page, en.shopSections.frozen, 'Peas')).toContainText(
+      fill(en.purchase.got, { quantity: 1, unit: 'bag' })
+    );
+
+    // Milk isn't on the list.
+    await page.getByRole('button', { name: en.shopping.addSomethingElse }).click();
+    const pick = sheet(page, en.purchase.sheet.somethingElseTitle);
+    await expect(pick).toBeVisible();
+    await pick.getByRole('combobox', { name: en.purchase.sheet.ingredient }).fill('Mil');
+    await page.getByRole('option', { name: /^Milk · bottle/ }).click();
+    const milk = sheet(page, fill(en.purchase.sheet.title, { ingredient: 'Milk' }));
+    await expect(milk.getByLabel(en.purchase.sheet.quantity)).toHaveValue('1');
+    await milk.getByRole('button', { name: en.purchase.sheet.save }).click();
+    await expect(milk).toBeHidden();
+    await expect(listLine(page, en.shopSections.dairy, 'Milk')).toContainText(
+      fill(en.purchase.gotExtra, { quantity: 1, unit: 'bottle' })
+    );
+    expect(api.facts(holidayId)?.stockChanges).toMatchObject([
+      { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 4 },
+      { kind: 'purchase', tripId: bigShop.id, ingredientId: peasId, quantity: 1 },
+      { kind: 'purchase', tripId: bigShop.id, ingredientId: milkId, quantity: 1 }
+    ]);
+    // Still planned, so it's counted as buying all 5 cans: no shortfall yet.
+    await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+
+    await statusButton(page, en.shopping.finish).click();
+    const summary = sheet(page, fill(en.finishSummary.title, { trip: 'Big shop' }));
+    await expect(summary).toBeVisible();
+    await expect(
+      summary.getByText(
+        fill(en.finishSummary.summary, {
+          items: en.finishSummary.oneItem,
+          shortfalls: en.finishSummary.oneShortfall
+        })
+      )
+    ).toBeVisible();
+    await expect(
+      summary.getByRole('list', { name: en.finishSummary.shortHeading }).getByRole('listitem')
+    ).toHaveText([fill(en.finishSummary.line, { ingredient: 'Beans', quantity: 1, unit: 'can' })]);
+    await expect(
+      summary.getByRole('list', { name: en.finishSummary.shortfallsHeading }).getByRole('listitem')
+    ).toHaveText([/^Pea chilli night · /]);
+    await summary.getByRole('button', { name: en.finishSummary.finish }).click();
+    await expect(summary).toBeHidden();
+    await expect(statusButton(page, en.shopping.reopen)).toBeVisible();
+    await expect(page.getByText(en.shopping.finished, { exact: true })).toBeVisible();
+    await expect(gotItButton(page, 'Beans')).toHaveCount(0);
+    expect(api.facts(holidayId)?.trips).toMatchObject([{ id: bigShop.id, status: 'done' }]);
+
+    // Only the 4 cans bought count: 3 for Chilli night leaves 1 of Pea chilli night's 2.
+    await openOverview(page);
+    await expect(
+      region(page, en.overview.shortfalls.heading).getByRole('article', {
+        name: 'Pea chilli night',
+        exact: true
+      })
+    ).toBeVisible();
+    await expect(overviewLink(page)).toHaveAccessibleName(oneAlert);
+
+    await openTripPage(page, bigShop);
+    await statusButton(page, en.shopping.reopen).click();
+    await expect(statusButton(page, en.shopping.finish)).toBeVisible();
+    expect(api.facts(holidayId)?.trips).toMatchObject([{ id: bigShop.id, status: 'planned' }]);
+    await openOverview(page);
+    await expect(
+      region(page, en.overview.shortfalls.heading).getByText(en.overview.shortfalls.none)
+    ).toBeVisible();
+    await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+  });
+
+  test('fix a mistake: edit a recorded quantity, then remove a purchase', async ({ page, api }) => {
+    seed(api, [bigShop], [purchase(1, beansId, 4), purchase(2, peasId, 1)]);
+    await signIn(page);
+    await openTripPage(page, bigShop);
+
+    const beans = listLine(page, en.shopSections.pantry, 'Beans');
+    await expect(beans).toContainText(
+      fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+    );
+    await beans.getByRole('button').click();
+    const beansList = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Beans' }));
+    await expect(beansList).toBeVisible();
+    const params = { quantity: 4, unit: 'can', name: normal.name };
+    await beansList
+      .getByRole('button', { name: fill(en.purchase.sheet.editPurchase, params) })
+      .click();
+    const edit = sheet(page, fill(en.purchase.sheet.editTitle, { ingredient: 'Beans' }));
+    await expect(edit.getByLabel(en.purchase.sheet.quantity)).toHaveValue('4');
+    await edit.getByLabel(en.purchase.sheet.quantity).fill('5');
+    await edit.getByRole('button', { name: en.purchase.sheet.save }).click();
+    await expect(edit).toBeHidden();
+    await expect(beans).toContainText(fill(en.purchase.got, { quantity: 5, unit: 'can' }));
+    expect(
+      api.facts(holidayId)?.stockChanges.find((change) => change.ingredientId === beansId)
+    ).toMatchObject({ quantity: 5, version: 2 });
+
+    const peas = listLine(page, en.shopSections.frozen, 'Peas');
+    await peas.getByRole('button').click();
+    const peasList = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Peas' }));
+    await peasList
+      .getByRole('button', {
+        name: fill(en.purchase.sheet.removePurchase, {
+          quantity: 1,
+          unit: 'bag',
+          name: normal.name
+        })
+      })
+      .click();
+    await expect(peasList).toBeHidden();
+    await expect(gotItButton(page, 'Peas')).toBeVisible();
+    await expect(peas).toContainText(fill(en.trip.quantity, { quantity: 1, unit: 'bag' }));
+    expect(api.facts(holidayId)?.stockChanges).toMatchObject([
+      { ingredientId: beansId, quantity: 5 }
+    ]);
+  });
+
+  test('two shoppers tick different lines of one trip without clashing', async ({
+    page,
+    api,
+    browser
+  }, testInfo) => {
+    seed(api, [bigShop]);
+    const friendContext = await browser.newContext({
+      ...devices['Pixel 7'],
+      baseURL: testInfo.project.use.baseURL
+    });
+    try {
+      const friend = await friendContext.newPage();
+      await friend.clock.setFixedTime(new Date('2026-12-26T09:00:00+13:00'));
+      await api.install(friend);
+
+      await signIn(page);
+      await signInFriend(friend);
+      await openTripPage(page, bigShop);
+      await openTripPage(friend, bigShop);
+
+      await gotIt(page, 'Beans', '5');
+      await gotIt(friend, 'Peas', '1');
+      // Each sees only their own tick until they refresh.
+      await expect(gotItButton(page, 'Peas')).toBeVisible();
+      await expect(gotItButton(friend, 'Beans')).toBeVisible();
+
+      for (const shopper of [page, friend]) {
+        await shopper.getByRole('button', { name: en.holiday.refresh, exact: true }).click();
+        await expect(listLine(shopper, en.shopSections.pantry, 'Beans')).toContainText(
+          fill(en.purchase.got, { quantity: 5, unit: 'can' })
+        );
+        await expect(listLine(shopper, en.shopSections.frozen, 'Peas')).toContainText(
+          fill(en.purchase.got, { quantity: 1, unit: 'bag' })
+        );
+        await expect(shopper.getByText(conflictStart)).toHaveCount(0);
+      }
+      expect(api.facts(holidayId)?.stockChanges).toMatchObject([
+        { ingredientId: beansId, quantity: 5, updatedBy: normal.sub },
+        { ingredientId: peasId, quantity: 1, updatedBy: firstLogin.sub }
+      ]);
+    } finally {
+      await friendContext.close();
+    }
+  });
+
+  test('a past unfinished trip is flagged until it is finished', async ({ page, api }) => {
+    seed(api, [earlyShop, bigShop]);
+    await signIn(page);
+    await page.goto(`/holidays/${holidayId}`);
+    await expect(heading(page, 'Summer')).toBeVisible();
+    const warning = fill(en.overview.warnings.tripNotFinished, { trip: 'Early shop' });
+    const warnings = region(page, en.overview.warnings.heading);
+    await expect(warnings.getByText(warning)).toBeVisible();
+    await expect(
+      warnings.getByRole('link', {
+        name: fill(en.overview.warnings.openTripLabel, { trip: 'Early shop' })
+      })
+    ).toHaveAttribute('href', tripPath(earlyShop.id));
+
+    await openStock(page);
+    const banner = page.getByRole('complementary', { name: en.stock.unfinished.label });
+    await expect(banner).toContainText(fill(en.stock.unfinished.one, { trips: 'Early shop' }));
+    await banner.getByRole('link', { name: 'Early shop' }).click();
+    await expect(heading(page, 'Early shop')).toBeVisible();
+
+    // Nothing to buy, so it finishes at once.
+    await statusButton(page, en.shopping.finish).click();
+    await expect(statusButton(page, en.shopping.reopen)).toBeVisible();
+
+    await openStock(page);
+    await expect(page.getByRole('complementary', { name: en.stock.unfinished.label })).toHaveCount(
+      0
+    );
+    await openOverview(page);
+    await expect(warnings.getByText(en.overview.warnings.none)).toBeVisible();
+    await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+  });
+
+  test('the next 48 hours lists the trip and the dinners in order', async ({ page, api }) => {
+    seed(api, [bigShop]);
+    await signIn(page);
+    await page.goto(`/holidays/${holidayId}`);
+    await expect(heading(page, 'Summer')).toBeVisible();
+    const next48 = region(page, en.overview.next48.heading);
+    await expect(next48.getByRole('listitem')).toHaveText([
+      /10:00\s*Big shop\s*2 items/,
+      /18:30\s*Chilli night\s*Chilli/,
+      /18:30\s*Pea chilli night\s*Pea chilli/
+    ]);
+    await next48.getByRole('link', { name: 'Big shop' }).click();
+    await expect(heading(page, 'Big shop')).toBeVisible();
+  });
+});
+
+test('the shopping screens pass axe', async ({ page, api }) => {
+  seed(api, [earlyShop, bigShop], [purchase(1, beansId, 4)]);
+  await signIn(page);
+  await openTripPage(page, bigShop);
+  await expect(listLine(page, en.shopSections.pantry, 'Beans')).toContainText(
+    fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+  );
+  await expectNoAxeViolations(page);
+
+  await gotItButton(page, 'Peas').click();
+  const gotItSheet = sheet(page, fill(en.purchase.sheet.title, { ingredient: 'Peas' }));
+  await expect(gotItSheet).toBeVisible();
+  await expectNoAxeViolations(page);
+  await gotItSheet.getByRole('button', { name: en.purchase.sheet.cancel }).click();
+  await expect(gotItSheet).toBeHidden();
+
+  await statusButton(page, en.shopping.finish).click();
+  const summary = sheet(page, fill(en.finishSummary.title, { trip: 'Big shop' }));
+  await expect(summary).toBeVisible();
+  await expectNoAxeViolations(page);
+  await summary.getByRole('button', { name: en.finishSummary.finish }).click();
+  await expect(summary).toBeHidden();
+  await expect(page.getByText(en.purchase.notBought)).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await openStock(page);
+  await expect(page.getByRole('complementary', { name: en.stock.unfinished.label })).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await openOverview(page);
+  await expect(region(page, en.overview.next48.heading).getByRole('listitem')).not.toHaveCount(0);
+  await expectNoAxeViolations(page);
+});

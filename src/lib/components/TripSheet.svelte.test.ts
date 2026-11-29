@@ -30,8 +30,12 @@ const trip = (overrides: Partial<Schemas['ShoppingTrip']> = {}): Schemas['Shoppi
   ...overrides
 });
 
-async function setup(request: TripSheetRequest | null, trips: Schemas['ShoppingTrip'][] = []) {
-  const holiday = await loadedHoliday(facts({ trips }));
+async function setup(
+  request: TripSheetRequest | null,
+  trips: Schemas['ShoppingTrip'][] = [],
+  stockChanges: Schemas['StockChange'][] = []
+) {
+  const holiday = await loadedHoliday(facts({ trips, stockChanges }));
   const opener = document.createElement('button');
   opener.textContent = 'Opener';
   document.body.append(opener);
@@ -188,6 +192,19 @@ describe('TripSheet', () => {
     });
   });
 
+  it('keeps a done trip done when editing it', async () => {
+    const done = trip({ status: 'done' });
+    const { user, reply, writes } = await setup({ mode: 'edit', tripId: done.id }, [done]);
+    reply('PUT', stored);
+
+    await user.clear(field(t('trips.sheet.name')));
+    await user.type(field(t('trips.sheet.name')), 'Huge shop');
+    await user.click(save());
+
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({ name: 'Huge shop', status: 'done', version: 3 });
+  });
+
   it('names the trip in a conflict’s toast', async () => {
     const { user, reply, toasts } = await setup({ mode: 'edit', tripId: trip().id }, [trip()]);
     reply('PUT', apiError(409, 'version-conflict', 'x', trip({ name: 'Bigger shop', version: 4 })));
@@ -223,6 +240,56 @@ describe('TripSheet', () => {
     expect(writes()[0]).toMatchObject({
       method: 'DELETE',
       path: `/holidays/${holidayId}/trips/${trip().id}`
+    });
+  });
+
+  describe('the delete confirm counts the trip’s purchases', () => {
+    const purchase = (n: number, tripId = trip().id): Schemas['StockChange'] => ({
+      id: `0190a0b0-0000-7000-8000-0000000000e${n}`,
+      kind: 'purchase',
+      tripId,
+      ingredientId: '0190a0b0-0000-7000-8000-0000000000d1',
+      quantity: 1,
+      version: 1,
+      ...meta
+    });
+    const manual: Schemas['StockChange'] = {
+      id: '0190a0b0-0000-7000-8000-0000000000e9',
+      kind: 'add',
+      ingredientId: '0190a0b0-0000-7000-8000-0000000000d1',
+      quantity: 1,
+      at: '2026-12-26T09:00',
+      version: 1,
+      ...meta
+    };
+    const otherTrip = '0190a0b0-0000-7000-8000-0000000000f9';
+
+    async function confirmFor(stockChanges: Schemas['StockChange'][]) {
+      const { user } = await setup({ mode: 'edit', tripId: trip().id }, [trip()], stockChanges);
+      await user.click(screen.getByRole('button', { name: t('trips.sheet.delete') }));
+      return screen.getByRole('dialog', { name: 'Delete Big shop?' });
+    }
+
+    it('says nothing of purchases with none on this trip', async () => {
+      const confirm = await confirmFor([manual, purchase(1, otherTrip)]);
+
+      expect(within(confirm).getByText(t('trips.sheet.deleteMessage'))).toBeTruthy();
+    });
+
+    it('counts 1 recorded purchase', async () => {
+      const confirm = await confirmFor([manual, purchase(1), purchase(2, otherTrip)]);
+
+      expect(
+        within(confirm).getByText(/Its 1 recorded purchase will stop counting\./)
+      ).toBeTruthy();
+    });
+
+    it('counts 3 recorded purchases', async () => {
+      const confirm = await confirmFor([purchase(1), purchase(2), purchase(3)]);
+
+      expect(
+        within(confirm).getByText(/Its 3 recorded purchases will stop counting\./)
+      ).toBeTruthy();
     });
   });
 
