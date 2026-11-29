@@ -3,6 +3,7 @@
     "GOARCH",
     "HSTS",
     "PITR",
+    "PKCE",
     "beforeunload",
     "dflook",
     "dynamodbav",
