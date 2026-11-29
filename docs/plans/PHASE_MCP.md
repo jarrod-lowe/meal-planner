@@ -1,14 +1,15 @@
 # Phase MCP: An MCP server for AI clients
 
-**Goal:** let ChatGPT (and any other MCP client) answer questions about a
-holiday — shopping lists, shortfalls, stock — and then act on it, through a
-stateless MCP server that runs the planning engine server-side and replays
-the REST API for every fact and write.
+**Goal:** let an MCP client (Claude Code is the spike-proven one; ChatGPT
+when its apps UI arrives) answer questions about a holiday — shopping
+lists, shortfalls, stock — and then act on it, through a stateless MCP
+server that runs the planning engine server-side and replays the REST API
+for every fact and write.
 
 You can:
 
-- connect ChatGPT to your meal-planner account, signing in with your usual
-  credentials
+- connect an MCP client to your meal-planner account, signing in with your
+  usual credentials
 - ask it which holidays you're a member of
 - ask it for a holiday's meals and trips, a trip's shopping list, the
   shortfalls, or projected stock, and get the same numbers the app shows
@@ -30,75 +31,76 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 ## Decisions
 
 - **No UI**, so the i18n, theme and phone-first rules don't apply, and there
-  are no Playwright tests: the flows run in ChatGPT, not a browser we control.
-  The handler is TypeScript tested in Vitest, and `make test` gates it as
-  usual. The engine's purity rule is untouched: `backend/mcp` imports
+  are no Playwright tests: the flows run in the MCP client, not a browser we
+  control. The handler is TypeScript tested in Vitest, and `make test` gates
+  it as usual. The engine's purity rule is untouched: `backend/mcp` imports
   `src/lib/engine`; the engine imports nothing new.
-- **Lambda:** a new `terraform/module/mcp/`, not the shared
-  `terraform/module/lambda/`, whose Go runtime, handler and zip name are
-  hardcoded. Newest Node runtime Lambda offers at implementation, arm64,
-  512 MB, 10 s timeout, `reserved_concurrency = 4` (the throttle and the cost
-  ceiling). Code is deployed out-of-band by `make deploy-lambdas` like the Go
-  Lambdas: placeholder zip at apply time, `ignore_changes` on filename and
-  hash. The module is instantiated **from within** the meal-planner module
-  (`lambdas.tf`), so `cdn.tf` can reference the function URL, and its function
-  name joins the module's `lambda_function_names` output so
-  `deploy-lambda/mcp` finds it.
-- **Function URL**, `AUTH_TYPE NONE`, no CORS: MCP calls are server-to-server
-  and the handler validates the JWT itself. Origin access control was
-  rejected: Lambda-URL OAC requires `AWS_IAM` and a caller-supplied SigV4
-  payload hash on every `POST` (MCP clients send no such thing), and its
-  no-override mode validates the Authorization header as a SigV4 signature,
-  which a bearer token is not — so the URL stays public and unguessable,
-  still behind JWT validation, the body cap and the quota. Env vars:
-  `API_BASE_URL` (the
-  execute-api stage URL, `https://<api-id>.execute-api.<region>.amazonaws.com/api`),
+- **Lambda behind an HTTP API**, not a function URL: in this account
+  function URLs 403 every unsigned request even with `AuthType NONE`
+  (spike-proven, root cause unexplained), while an HTTP API `$default`
+  stage worked first try. The API's execute-api endpoint is public, the
+  same posture as the app's existing REST API: nothing names it, and
+  direct callers still face JWT validation, the body cap and the quota. A
+  new `terraform/module/mcp/` (not the shared `terraform/module/lambda/`,
+  whose Go runtime, handler and zip name are hardcoded) holds the function
+  (newest Node runtime at implementation, arm64, 512 MB, 10 s,
+  `reserved_concurrency = 4`) and the HTTP API. Code is deployed
+  out-of-band by `make deploy-lambdas` like the Go Lambdas: placeholder
+  zip at apply time, `ignore_changes` on filename and hash. The module is
+  instantiated **from within** the meal-planner module (`lambdas.tf`), so
+  `cdn.tf` can reference the API's execute-api host, and the function name
+  joins the module's `lambda_function_names` output so `deploy-lambda/mcp`
+  finds it. Env vars: `API_BASE_URL` (the existing REST API's
+  execute-api stage URL,
+  `https://<api-id>.execute-api.<region>.amazonaws.com/api`),
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
   `MCP_RESOURCE` (`https://<site-domain>/mcp` — the audience and the
   discovery document's `resource`), and `DAILY_CALL_QUOTA` backed by the
   `mcp_quota` counter table.
-- **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only) and
-  two ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` with the
-  `/api/*` behaviour's managed policies (`CachingDisabled` +
-  `AllViewerExceptHostHeader`, so the Authorization header reaches the
+- **CloudFront:** a new `mcp` origin (the HTTP API's execute-api host,
+  HTTPS-only) and two ordered behaviours beside `/api/*` in `cdn.tf`:
+  `/mcp*` with the `/api/*` behaviour's managed policies (`CachingDisabled`
+  and `AllViewerExceptHostHeader`, so the Authorization header reaches the
   Lambda) and the same security response headers policy; `/.well-known/*`
   cached with a long TTL and invalidated on deploy, since the document only
-  changes with infrastructure. No OAC on the origin — it can't carry a
-  bearer token (see the Function URL decision). Editing the meal-planner
-  module replans the app stamp; `make deploy-test` already handles that.
-- **Cognito gains an OAuth surface.** Today the pool has no hosted UI domain
-  and no OAuth at all (`cognito.tf`: Amplify SRP only). PR MCP.1 adds an
-  `aws_cognito_user_pool_domain` — `managed_login_version = 2`, which
-  Cognito requires on every domain while dynamic client registration is on —
-  and enables **dynamic client registration** (RFC 7591, added to Cognito in
-  November 2026; open registration with the authorization-code grant, and
-  allowed scopes of `openid` only — ChatGPT can't hold a registration token,
-  and AWS warns against `aws.cognito.signin.user.admin` for registered
-  clients). The SPA's `web` client is untouched —
+  changes with infrastructure. Editing the meal-planner module replans the
+  app stamp; `make deploy-test` already handles that.
+- **Cognito gains an OAuth surface, spike-shaped.** Today the pool has no
+  hosted UI domain and no OAuth at all (`cognito.tf`: Amplify SRP only).
+  PR MCP.1 adds: an `aws_cognito_user_pool_domain` with
+  `managed_login_version = 2`; **managed-login branding per client** with
+  Cognito-provided values; a **resource server whose identifier is the MCP
+  endpoint URL** (without it, every token exchange fails with an opaque
+  `invalid_grant`); and a **pre-created public client** — authorization
+  code + PKCE, scopes `openid`, `SupportedIdentityProviders =
+  ["COGNITO"]`, callbacks `http://localhost:<port>/callback` (explicit
+  port; the portless form breaks the login page) plus ChatGPT's stable
+  redirect URI. **Dynamic client registration stays off**: a security
+  review found open DCR is a phishing-to-token path, and the spike proved
+  we don't need it. The SPA's `web` client is untouched —
   `allowed_oauth_flows_user_pool_client` stays `false` — and the SPA keeps
-  using ID tokens over SRP. If the Terraform AWS provider can't yet express
-  the DCR setting, stop and ask: the fallbacks are in MCP.md's risks.
+  using ID tokens over SRP; nothing about human sign-in changes.
 - **Tokens.** MCP clients run OAuth authorization code + PKCE against the
   hosted UI and send Cognito **access** tokens, where the SPA sends ID tokens.
-  AWS documents that a scope-less `CognitoAuthorizer` — ours, `[]` in
-  `openapi.yaml` — is ID-token authorization, and that access tokens need
-  OAuth scopes on the method; ID tokens carry none, so the modes may not
-  mix. PR MCP.1's `list_holidays` call settles which way it really lands,
-  and task 10b is the fix if access tokens are rejected: a Lambda JWT
-  authorizer that takes either token type. The handler validates with
-  `jose`: signature via a module-cached remote JWKS from the issuer, plus
-  `iss`, `exp`, `token_use = access`, and `aud` equal to the resource
-  identifier `https://<site-domain>/mcp` — the MCP spec requires
-  intended-audience validation, and Cognito's `resource` parameter
-  (RFC 8707) sets `aud` to that URL independently of client IDs, so DCR's
-  fresh clients don't weaken it. The spike confirms ChatGPT sends
-  `resource`; if it doesn't, that joins the gate's stop-and-ask.
-- **Transport is hand-written**, not an SDK: stateless JSON over the function
-  URL's payload. Single JSON-RPC requests only — a batch gets `-32600`.
-  `initialize` negotiates the protocol version (echo the client's if
-  supported, else `2025-06-18`), `ping`, `tools/list`, `tools/call`;
-  notifications get `202`; `GET /mcp` gets `405`; no `Mcp-Session-Id` is ever
-  issued. `GET /.well-known/oauth-protected-resource` returns the constant
+  The spike proved the client side end to end: Claude Code (with
+  `--client-id` and `--callback-port`) follows discovery to the issuer's
+  OIDC document, signs in, sends the RFC 8707 `resource` parameter, and the
+  access token comes back with `aud` equal to the MCP URL. Still unproven is
+  the app's own API side: AWS documents that a scope-less
+  `CognitoAuthorizer` — ours, `[]` in `openapi.yaml` — is ID-token
+  authorization, and access tokens may need OAuth scopes on the method. The
+  first `list_holidays` call against the real API settles it, and task 10b
+  is the fix if access tokens are rejected: a Lambda JWT authorizer that
+  takes either token type. The handler validates with `jose`: signature
+  via a module-cached remote JWKS from the issuer, plus `iss`, `exp`,
+  `token_use = access`, and `aud` equal to `MCP_RESOURCE`.
+- **Transport is hand-written**, not an SDK: stateless JSON over the HTTP
+  API's payload. Single JSON-RPC requests only — a batch gets `-32600`.
+  `initialize` negotiates the protocol version (echo the client's if it's
+  one of `2025-06-18` through `2026-07-28`, else `2025-06-18`), `ping`,
+  `tools/list`, `tools/call`; notifications get `202`; `GET /mcp` gets
+  `405`; no `Mcp-Session-Id` is ever issued.
+  `GET /.well-known/oauth-protected-resource` returns the constant
   discovery document; other well-known paths `404`.
 - **Tools are thin:** validate arguments, replay the API, render compact
   JSON. Reads fetch the holiday partition and catalogue once per call (in
@@ -106,9 +108,10 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   Errors come back as MCP tool errors with human-readable text, and the
   server's `instructions` field summarises the domain terms
   (holiday/meal/mealtime/trip/stock) so the model doesn't guess.
-- **`list_holidays` is the spike's only tool**, because one call through it
-  exercises DCR, the OAuth flow, JWT validation, CloudFront, the replay and
-  the authorizer's access-token acceptance.
+- **`list_holidays` is the first tool**, because one call through it
+  exercises the OAuth flow, JWT validation, CloudFront, the replay and the
+  API authorizer's access-token acceptance — everything the spike couldn't
+  test against the real pool.
 - **Engine inputs are extracted.** `engineFacts()`/`engineCatalogue()` move
   from `src/lib/stores/plan.svelte.ts` to a pure `src/lib/engine/inputs.ts`;
   the store imports them from there, and the MCP bundle can too (esbuild
@@ -140,32 +143,38 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 - **IMPLEMENTATION_PLAN.md is not renumbered.** This plan sources from
   MCP.md; when the phase is done a line can note it there without a number.
 
-## PR MCP.1: Walking skeleton and the ChatGPT gate
+## PR MCP.1: Walking skeleton (the gate is already passed)
 
-- [ ] **1. Cognito OAuth surface.** `aws_cognito_user_pool_domain` with
-      `managed_login_version = 2` (Cognito rejects domain creation without
-      it once DCR is on) and the pool's DCR setting — open registration,
-      authorization-code grant, allowed scopes `openid` — in
-      `terraform/module/meal-planner/cognito.tf`; AWS provider bump and
-      `make lock` if needed. The `web` client's flags don't change.
-  - Tests first: the module's Terraform tests assert the domain exists with
-    managed login version 2, the DCR setting is on with those grant types
-    and scopes, and `web` still has no OAuth flows.
-  - If the provider lacks the DCR setting: stop and ask the human.
+- [ ] **1. Cognito OAuth surface.** In
+      `terraform/module/meal-planner/cognito.tf`: the hosted-UI domain
+      (`managed_login_version = 2`), managed-login branding for the new
+      client (Cognito-provided values), the resource server whose
+      identifier is `https://<site-domain>/mcp`, and the pre-created
+      public client (code + PKCE, scopes `openid`,
+      `SupportedIdentityProviders = ["COGNITO"]`, callbacks
+      `http://localhost:<port>/callback` and ChatGPT's stable redirect).
+      No DCR setting; the `web` client's flags don't change. Send complete
+      client configs in Terraform always — Cognito's update APIs reset
+      every omitted field.
+  - Tests first: the module's Terraform tests assert the domain's managed
+    login version, the branding resource, the resource server identifier,
+    the client's flows/scopes/IdPs/callbacks, and that `web` still has no
+    OAuth flows and no DCR is configured.
 - [ ] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
       `variables.tf`, `outputs.tf`): function (Node runtime, arm64, 512 MB,
       10 s, `reserved_concurrency = 4`, placeholder zip + `ignore_changes`),
-      role with logs-only policy plus one conditional-write permission on
-      the `mcp_quota` table, log group (14-day retention), function URL
-      (`AUTH_TYPE NONE`, buffered), the `mcp_quota` table itself (on-demand,
-      one item per UTC day), env vars from the meal-planner module;
-      instantiated as `module "mcp"` in `lambdas.tf`, function name added to
-      the `lambda_function_names` output.
+      the HTTP API in front of it (`$default` stage, a `$default` route to
+      a Lambda-proxy integration, the invoke permission), role with
+      logs-only policy plus one conditional-write permission on the
+      `mcp_quota` table, log group (14-day retention), the `mcp_quota`
+      table itself (on-demand, one item per UTC day), env vars from the
+      meal-planner module; instantiated as `module "mcp"` in `lambdas.tf`,
+      function name added to the `lambda_function_names` output.
   - Tests first: module test asserting runtime, arch, memory, timeout,
-    reserved concurrency, URL auth type, env vars, the quota table and its
-    IAM, and the placeholder-zip lifecycle.
-- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (the
-      function URL host) and the ordered behaviours in
+    reserved concurrency, the HTTP API route/stage/permission, env vars,
+    the quota table and its IAM, and the placeholder-zip lifecycle.
+- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (the HTTP
+      API's execute-api host) and the ordered behaviours in
       `terraform/module/meal-planner/cdn.tf`: `/mcp*` with the `/api/*`
       locals (no cache, Authorization forwarded), `/.well-known/*` cached
       with a long TTL and invalidated on deploy.
@@ -180,8 +189,8 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   - Tests first: the transport tests in task 5 are written before the
     handler and only run once this wiring lands; `make build` produces the
     zip; `make validate` and `make test` stay green.
-- [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: Lambda
-      URL payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
+- [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: HTTP
+      API payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
       `initialize` (version negotiation, capabilities, serverInfo), `ping`,
       `tools/list`, `tools/call` dispatch, `202` for notifications, `405`
       for `GET /mcp`. Authentication failures are `401` with
@@ -222,28 +231,30 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 - [ ] **9. Deploy to test.** The agent runs `make deploy-test`; then a curl
       of `/.well-known/oauth-protected-resource` returns the document, and a
       `POST /mcp` without a token returns `401`.
-- [ ] **10. Spike gate (human).** In ChatGPT: add the connector, sign in via
-       the Cognito hosted UI with real credentials, and ask "list my
-       holidays" — real data comes back. That single answer is the decision
-       gate (DCR, OAuth, `resource`-bound tokens through the authorizer).
-       If it can't be made to work, stop and ask the human before
-       PR MCP.2.
-- [ ] **10b. Authorizer contingency** (only if the gate showed access tokens
-       rejected). A Go Lambda JWT authorizer (`backend/cmd/authorizer`)
-       validating either Cognito token type against the pool's JWKS and
-       returning the policy plus scalar context keys (`sub`, `name`) — API
-       Gateway forbids objects in Lambda-authorizer context, so the nested
-       `claims` map can't be reproduced. `CallerFromRequest` in
-       `backend/internal/auth` learns to read either shape, and the
-       authorizer is swapped in for the Cognito one in `openapi.yaml` and
-       `api.tf`. The SPA is untouched; a custom scope on the methods was
-       rejected because ID tokens carry none and the SPA would have to move
-       to the OAuth code flow.
+- [ ] **10. Verify with a real client (human).** Connect Claude Code to the
+       test environment — `claude mcp add --transport http meal-planner-test
+       <site>/mcp --client-id <predefined-client-id> --callback-port <port>`
+       — sign in with real credentials through the hosted UI, and ask
+       "list my holidays": real data comes back through the whole chain,
+       including the still-unproven API authorizer accepting an access
+       token. If that last link fails, task 10b is the fix; anything else
+       failing, stop and ask the human before PR MCP.2.
+- [ ] **10b. Authorizer contingency** (only if task 10 showed access tokens
+       rejected by the API). A Go Lambda JWT authorizer
+       (`backend/cmd/authorizer`) validating either Cognito token type
+       against the pool's JWKS and returning the policy plus scalar context
+       keys (`sub`, `name`) — API Gateway forbids objects in
+       Lambda-authorizer context, so the nested `claims` map can't be
+       reproduced. `CallerFromRequest` in `backend/internal/auth` learns to
+       read either shape, and the authorizer is swapped in for the Cognito
+       one in `openapi.yaml` and `api.tf`. The SPA is untouched; a custom
+       scope on the methods was rejected because ID tokens carry none and
+       the SPA would have to move to the OAuth code flow.
   - Tests first: `CallerFromRequest` tests for both context shapes; Go
     authorizer tests (valid ID token, valid access token, expired, wrong
     pool, garbage → deny; context values are scalars only); the existing
     handler tests pass unchanged; after `make deploy-test`, both a SPA
-    login and a ChatGPT call still work in test.
+    login and an MCP client call still work in test.
 - [ ] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
 - [ ] **12. PR and review.** Open the PR; Codex loop.
@@ -279,9 +290,9 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
        threshold, `Throttles` above zero, SNS topic.
   - Tests first: module test asserting the metrics, thresholds and topic.
 - [ ] **17. Verify in test (human).** The agent runs `make deploy-test` and
-       `make seed-test`; the human asks ChatGPT about the sample holiday —
-       "what's on Big shop's list?", "any shortfalls?" — and the numbers
-       match the app.
+       `make seed-test`; the human asks the MCP client about the sample
+       holiday — "what's on Big shop's list?", "any shortfalls?" — and the
+       numbers match the app.
 - [ ] **18. PR and review.** Open the PR; Codex loop.
 
 ## PR MCP.3: Write tools (stacked after phase 8)
@@ -310,9 +321,10 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     does not auto-retry; a recipe with no servings or empty name is
     rejected before any write.
 - [ ] **22. Verify in test (human).** The agent deploys; the human tells
-       ChatGPT to record a purchase on Big shop and to add a recipe, and
-       checks both in the app — including a conflict: edit the recipe in the
-       app between ChatGPT's read and write, and see the clear retry message.
+       the MCP client to record a purchase on Big shop and to add a recipe,
+       and checks both in the app — including a conflict: edit the recipe
+       in the app between the client's read and write, and see the clear
+       retry message.
 - [ ] **23. Docs and ticks.** MCP.md updated if anything diverged; this
        plan's boxes ticked.
 - [ ] **24. PR and review.** Open the PR; Codex loop.

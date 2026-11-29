@@ -24,21 +24,21 @@ domain behind the existing CloudFront. Nothing is held open: every MCP
 request is one short Lambda invocation, and an idle month costs nothing.
 
 ```plain
-  ChatGPT / Claude (MCP client)
+  An MCP client (Claude Code is the proven one; ChatGPT when its UI arrives)
     │
-    │ 1. OAuth 2.0 authorization code + PKCE (browser popup)
+    │ 1. OAuth 2.0 authorization code + PKCE against a pre-created client
     ▼
-  Cognito user pool (the app's own pool; dynamic client registration)
+  Cognito user pool (the app's own pool; dynamic registration stays OFF)
     │
     │ 2. JSON-RPC over HTTPS (streamable HTTP, stateless JSON),
     │    access token as the JWT bearer token
     ▼
   CloudFront (the app's own distribution)
-    /mcp* and /.well-known/* behaviours → the Lambda's function URL
+    /mcp* and /.well-known/* behaviours → an HTTP API
     │
     │ 3. validate the JWT, run the tool
     ▼
-  Lambda "mcp" (Node.js, function URL): bundles src/lib/engine,
+  Lambda "mcp" (Node.js, behind the HTTP API): bundles src/lib/engine,
     serves the MCP tools
     │
     │ 4. the caller's token, replayed against the app's own REST API
@@ -77,7 +77,7 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   sessions; billed per invocation only ($0.005 per 1,000), with no idle or
   session fee, so cost is not the problem. We would still write the tool code
   (its Lambda targets are our handlers), it only validates inbound JWTs rather
-  than running the OAuth flow ChatGPT needs, and it has no native custom
+  than serving the OAuth flow browser-based clients need, and it has no native custom
   domain (workaround: Lambda@Edge). Revisit if we later want Bedrock agents,
   tool federation, or semantic tool search across many servers.
 - **API Gateway's MCP proxy over the existing REST API** (REST stage as an
@@ -98,10 +98,11 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   enforces it.
 - **Runtime:** newest Node runtime Lambda offers at implementation time, arm64
   to match the Go Lambdas.
-- **Transport:** streamable HTTP, protocol revision `2025-06-18` (what current
-  clients speak; newer revisions exist and can be adopted when clients need
-  them). `POST /mcp` returns JSON; `GET /mcp` returns `405`; notifications get
-  `202`. No `Mcp-Session-Id` is issued, so no server-side session state.
+- **Transport:** streamable HTTP, stateless JSON. `initialize` negotiates the
+  protocol version: echo the client's if it's one we support (`2025-06-18`
+  through `2026-07-28`), else `2025-06-18`. `POST /mcp` returns JSON;
+  `GET /mcp` returns `405`; notifications get `202`. No `Mcp-Session-Id` is
+  issued, so no server-side session state.
 - **Data access:** the app's own REST API, called with the caller's token —
   `GET /api/holidays/{id}` and `GET /api/catalogue` are exactly the engine's
   inputs — then `plan(facts, catalogue, now)` in the holiday's time zone.
@@ -158,43 +159,72 @@ unrecoverable action, unless the human later decides otherwise.
 1. The MCP client fetches `GET /.well-known/oauth-protected-resource` —
    discovery lives at the **origin root** (RFC 9728), which is why the app's
    CloudFront gains a `/.well-known/*` behaviour. The Lambda serves it as a
-   constant pointing at the Cognito hosted-UI domain's OAuth
-   authorization-server metadata.
-2. ChatGPT registers itself via **dynamic client registration** (RFC 7591),
-   which Cognito added in November 2026; Claude and friends can use
-   pre-created app clients. The SPA's app client is untouched; the pool gains
-   the new redirect/callback URLs.
-3. The user signs in through the normal Cognito hosted UI
-   (authorization code + PKCE; admin-created users only, as today).
+   constant whose `authorization_servers` is the pool's issuer; Cognito
+   serves no RFC 8414 metadata of its own, and the spike showed clients
+   (Claude Code) follow that to the issuer's OIDC
+   `/.well-known/openid-configuration` happily.
+2. Clients authenticate against **pre-created app clients** — no dynamic
+   client registration. Claude Code connects with
+   `claude mcp add --transport http <url> --client-id <id>
+   --callback-port <port>`. **Dynamic registration stays off**: a security
+   review found open DCR creates a phishing-to-token path (anyone registers
+   a client with a redirect URI they control; one victim click mints
+   tokens), and containing it needs registration auditing we'd rather not
+   run. If a consumer client ever demands DCR (claude.ai's web connector,
+   ChatGPT's UI), turning it on with that containment is the documented
+   fallback. The SPA's `web` client is untouched.
+3. The user signs in through the Cognito hosted UI (managed login)
+   with authorization code + PKCE; admin-created users only, as today.
 4. Every MCP request bears the access token as a JWT. The Lambda validates
    signature against the pool's JWKS, plus `iss`, `exp`, `token_use =
    access`, and — as the MCP spec requires — the intended audience: the
-   server's resource identifier, `https://<site-domain>/mcp`. Clients that
-   follow the discovery document send Cognito's `resource` parameter
-   (RFC 8707), which sets the access token's `aud` to exactly that URL,
-   independently of any client ID — so dynamic client registration doesn't
-   weaken audience checking. A token whose `aud` isn't the resource is
-   rejected, and the spike confirms ChatGPT really sends `resource`. The
-   same token is replayed to the REST API on every data access — same
-   domain, one issuer and one operator, and the API already accepts pool
-   tokens without audience binding (the SPA's ID tokens), so MCP widens
-   nothing. Requests without a token, or with an invalid one, get `401`
-   with a `WWW-Authenticate` challenge naming the discovery document's
-   URL: the
-   header the MCP spec requires, and the only way a client facing `/mcp`
-   finds metadata that lives at the origin root.
+   server's resource identifier, `https://<site-domain>/mcp`. Spec-following
+   clients send Cognito's `resource` parameter (RFC 8707), which sets the
+   access token's `aud` to exactly that URL; the spike confirmed Claude Code
+   sends it and the returned token carried the right `aud`. A token whose
+   `aud` isn't the resource is rejected (a client that doesn't send
+   `resource` gets no `aud` at all, and is rejected too — every client we
+   configure is told to send it). The same token is replayed to the REST API
+   on every data access — same domain, one issuer and one operator, and the
+   API already accepts pool tokens without audience binding (the SPA's ID
+   tokens), so MCP widens nothing. Requests without a token, or with an
+   invalid one, get `401` with a `WWW-Authenticate` challenge naming the
+   discovery document's URL: the header the MCP spec requires, and the only
+   way a client facing `/mcp` finds metadata that lives at the origin root.
 
-One wrinkle the spike must settle: the API's Cognito authorizer is declared
-scope-less, which AWS documents as ID-token authorization — the SPA's mode —
-while access-token authorization needs OAuth scopes on the method, and ID
-tokens carry none. If the spike shows access tokens rejected, the fix is a
-small Lambda JWT authorizer on the REST API that accepts either Cognito
+One wrinkle is still to settle when the real endpoint lands: the API's
+Cognito authorizer is declared scope-less, which AWS documents as ID-token
+authorization — the SPA's mode — while access-token authorization needs
+OAuth scopes on the method, and ID tokens carry none. The spike proved the
+client side but not the API side. If access tokens are rejected, the fix is
+a small Lambda JWT authorizer on the REST API that accepts either Cognito
 token type, with **scalar** context keys (`sub`, `name`) — API Gateway
 forbids objects in Lambda-authorizer context, so the nested `claims` map
 can't be reproduced and `backend/internal/auth`'s `CallerFromRequest`
 learns to read either shape — leaving the SPA untouched. Declaring a
 custom scope instead would push the SPA onto the OAuth code flow — a
 rewrite out of proportion to the problem.
+
+### The Cognito checklist (each item spike-proven, 2026-11-29)
+
+The pool needs all of this, or the OAuth flow fails in ways that don't name
+the real cause:
+
+- a **schema attribute** (`email`) at pool creation — an empty schema makes
+  the login page fail with "Invalid request";
+- `SupportedIdentityProviders: ["COGNITO"]` on each OAuth client — the
+  API default (none) fails the same way;
+- **managed-login branding per client** (`UseCognitoProvidedValues`) —
+  without it the hosted UI shows "Login pages unavailable";
+- a **resource server whose identifier is the MCP endpoint URL** — with
+  `resource` in play and no matching resource server, the token exchange
+  fails with an opaque `invalid_grant`;
+- loopback redirect URIs **with an explicit port**
+  (`http://localhost:<port>/callback`) — the portless form is accepted by
+  the authorize endpoint but rejected by the login page;
+- complete configs on every update — **Cognito's update APIs reset every
+  omitted field** (an update sending only callbacks silently wipes the
+  client's OAuth grants).
 
 No CORS setup is needed: MCP calls are server-to-server, and the OAuth popup
 lands on Cognito's own pages.
@@ -237,25 +267,24 @@ escalation, not built now.
 ## Infrastructure and deployment
 
 - **Terraform:** a small `terraform/module/mcp/` beside the meal-planner
-  module, instantiated per environment: the Lambda, its function URL and
-  log group; two behaviours on the app's existing CloudFront
-  distribution — `/mcp*` with the same no-cache, Authorization-forwarding
-  policy `/api/*` uses, and `/.well-known/*` cached with a long TTL and
-  invalidated on deploy (the document only changes with infrastructure);
-  the Cognito hosted-UI domain — `managed_login_version = 2`, which Cognito
-  requires while dynamic client registration is on — and the pool's DCR
-  setting (open registration, scopes `openid`); and the extra callback
-  URLs. No new domain, certificate or DNS. Terraform is run only via Make
-  targets, as ever.
-- **No origin access control on the function URL.** It was considered and
-  rejected: Lambda-URL OAC requires `AWS_IAM`, and CloudFront's docs require
-  callers to supply a SigV4 payload hash (`x-amz-content-sha256`) on every
-  `POST` — which MCP clients don't send — while the no-override mode
-  validates the viewer's Authorization header as a SigV4 signature, which a
-  Cognito bearer token is not. The URL stays public but unguessable
-  (nothing in the discovery document or any response names it); a caller
+  module, instantiated per environment: the Lambda, an **API Gateway HTTP
+  API** in front of it (`$default` stage), and its log group; two behaviours
+  on the app's existing CloudFront distribution — `/mcp*` with the same
+  no-cache, Authorization-forwarding policy `/api/*` uses, and
+  `/.well-known/*` cached with a long TTL and invalidated on deploy (the
+  document only changes with infrastructure); and the Cognito surface from
+  the checklist above: hosted-UI domain (`managed_login_version = 2`),
+  per-client branding, the resource server, and the pre-created client. No
+  new domain, certificate or DNS. Terraform is run only via Make targets,
+  as ever.
+- **Why an HTTP API, not a function URL:** in this account, function URLs
+  return `Forbidden` for every unsigned request even with `AuthType NONE`
+  (recreated the config, same result; root cause unexplained). The HTTP API
+  is the spike-proven path. Like the app's existing REST API, its
+  execute-api endpoint is technically public and directly reachable —
+  nothing in the discovery document or any response names it, and a caller
   who finds it still faces JWT validation, the body cap and the quota. Edge
-  WAF is the escalation if direct-to-URL traffic ever shows up.
+  WAF is the escalation if direct traffic ever shows up.
 - **Make:** a target to esbuild and zip the MCP Lambda, folded into
   `make deploy-lambdas ENV=` so existing deploy flows carry it.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,
@@ -269,28 +298,32 @@ escalation, not built now.
 phase: PRs MCP.1 and MCP.2 are purely additive and can start any time; PR
 MCP.3 is stacked after phase 8, whose recorded purchases its write tools use.
 
-1. **Spike (decision gate):** stand up a hello-world MCP endpoint in the test
-   environment and connect **ChatGPT** to it through Cognito OAuth + dynamic
-   client registration; while there, confirm the REST API's Cognito
-   authorizer accepts **access** tokens (a scope-less authorizer may take ID
-   tokens only — see the wrinkle above). ChatGPT working end to end is the
-   definition of done for this feature, so if it can't be made to work, stop
-   and reconsider with the human before building the rest.
-2. **Server:** Lambda, read tools, auth, CloudFront behaviours, cost
-   controls.
-3. **Writes:** stock tools and recipe create/edit.
-4. **More:** the rest of the member plane, scoped with the human when
-   planning phase 3.
+The spike (2026-11-29, a throwaway pool + Lambda + HTTP API in the same
+account, since destroyed) already settled the gate: OAuth end to end
+against real Cognito, with a **predefined client and no DCR**, using
+Claude Code. `resource` was sent, `aud` came back as the MCP URL, and the
+Cognito checklist above was earned the hard way. What the spike did *not*
+test is the app's own API side (whether its authorizer accepts access
+tokens — the wrinkle above), which the first `list_holidays` call against
+the real endpoint settles.
+
+1. **Server:** HTTP API, Lambda, read tools, auth, CloudFront behaviours,
+   cost controls; verified in test with Claude Code against the real pool.
+2. **Writes:** stock tools and recipe create/edit.
+3. **More:** the rest of the member plane, scoped with the human when
+   planning phase 3; ChatGPT joins whenever its apps UI reaches the
+   family's accounts (OpenAI documents predefined clients, so it should
+   need no design change).
 
 ## Risks
 
-| Risk                                                     | Handling                                                                                                    |
-| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Cognito dynamic client registration is 10 days old       | Spike first; check Terraform provider support; fall back to a shim or static clients                        |
-| ChatGPT's OAuth flow is finicky (community reports)      | It gates the spike, before anything else is built; escalate early rather than detour                        |
-| A scope-less Cognito authorizer may reject access tokens | The spike proves it; the fix is a Lambda JWT authorizer taking either token type, SPA untouched             |
-| Node Lambda in a Go repo                                 | One package, one Make target, one zip; esbuild keeps it self-contained                                      |
-| A model makes a bad write                                | Writes ride the API's version conditions; reads come first; every change is visible and undoable in the app |
+| Risk                                                             | Handling                                                                                                                               |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| A scope-less Cognito authorizer may reject access tokens         | The first `list_holidays` against the real API settles it; the fix is a Lambda JWT authorizer taking either token type, SPA untouched  |
+| Consumer clients (claude.ai web, ChatGPT's UI) may insist on DCR | Predefined clients are what we build for; if a consumer client ever matters, DCR plus registration auditing is the documented fallback |
+| ChatGPT's apps UI hasn't reached the family's account            | Nothing blocks on it: Claude Code is the proven client, and OpenAI documents predefined clients                                        |
+| Node Lambda in a Go repo                                         | One package, one Make target, one zip; esbuild keeps it self-contained                                                                 |
+| A model makes a bad write                                        | Writes ride the API's version conditions; reads come first; every change is visible and undoable in the app                            |
 
 ## Open questions
 
@@ -298,5 +331,7 @@ MCP.3 is stacked after phase 8, whose recorded purchases its write tools use.
   attendees, holiday creation, membership — and in what order?
 
 Decided along the way: reads first, then writes; `/mcp` on the app's own
-domain, not a dedicated subdomain; ChatGPT is the client that must work
-(Claude gets checked opportunistically).
+domain, not a dedicated subdomain; OAuth stays (a static-header shortcut
+was considered and declined); predefined clients with DCR off —
+spike-proven with Claude Code; the endpoint is an HTTP API, because
+function URLs 403 in this account.
