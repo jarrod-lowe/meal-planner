@@ -71,9 +71,9 @@
   let editing = $state.raw<Purchase | undefined>();
   let draft = $state<PurchaseDraft>(newPurchaseDraft(null));
   let submitted = $state(false);
-  /** The recorded line the list is for, for Got more. */
   /** Opened for something else, so the ingredient can be changed. */
   let pickable = $state(false);
+  /** The recorded line the list is for, for Got more. */
   let lineFor = $state.raw<{ ingredientId: string; line: Line } | undefined>();
   let quantityInput = $state<HTMLInputElement>();
   let picker = $state<{ focus: () => void }>();
@@ -250,9 +250,11 @@
     focusView();
   }
 
+  /** Prefills with what's left after the line's current purchases, so a removal since opening counts. */
   function gotMore() {
     if (!lineFor) return;
-    startNew(lineFor.ingredientId, lineFor.line);
+    const recordedQuantity = linePurchases.reduce((sum, purchase) => sum + purchase.quantity, 0);
+    startNew(lineFor.ingredientId, { listQuantity: lineFor.line.listQuantity, recordedQuantity });
     focusView();
   }
 </script>

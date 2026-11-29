@@ -910,7 +910,8 @@ used to show member names.
 - **A recorded line's sheet** ("What you got: Beans") lists each of the
   line's purchases on this trip, in creation order, with its quantity and who
   recorded it, and **Edit** and **Remove** on each. **Got more** opens the Got
-  it sheet for another purchase of the same line.
+  it sheet for another purchase of the same line, prefilled with what's left
+  after the purchases the sheet lists now, so a removal counts.
   - **Edit** sends the version the purchase was opened at.
   - **Remove** deletes it without a confirm, since it's easy to redo. The
     sheet closes once no purchases are left.
@@ -925,9 +926,11 @@ used to show member names.
   **Reopen trip** lets you fix it. Each line shows what was planned and what
   was got, and a line with nothing recorded says "Not bought".
 - **Finish trip:**
-  - It first refetches the holiday, so a friend's purchases count; the button
-    is busy until the refetch ends. If the trip is already done by then,
-    nothing more happens.
+  - It first waits for the page's pending purchase writes to settle, since a
+    refetch keeps pending writes and can't tell they saved, so one that fails
+    and rolls back counts as short. Then it refetches the holiday, so a
+    friend's purchases count. The button is busy until the refetch ends. If
+    the trip is already done by then, nothing more happens.
   - When nothing is short, it's one `PUT` with `status: 'done'`, with no
     summary.
   - Otherwise a sheet, "Finish Big shop?", says "3 items not bought; this

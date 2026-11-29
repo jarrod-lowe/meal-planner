@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { SvelteMap } from 'svelte/reactivity';
+  import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
   import type { LocalDateTime, Plan } from '#lib/engine/index.js';
@@ -59,10 +59,14 @@
 
   /** Writes in flight, by ingredient: their lines show a spinner and take no taps. */
   const pending = new SvelteMap<string, number>();
+  /** The same writes, for Finish trip to wait on: a refetch keeps pending writes, so it can't tell they saved. */
+  const inFlight = new SvelteSet<Promise<unknown>>();
 
   function onwrite(ingredientId: string, write: Promise<unknown>) {
     pending.set(ingredientId, (pending.get(ingredientId) ?? 0) + 1);
+    inFlight.add(write);
     void write.finally(() => {
+      inFlight.delete(write);
       const left = (pending.get(ingredientId) ?? 1) - 1;
       if (left > 0) pending.set(ingredientId, left);
       else pending.delete(ingredientId);
@@ -99,7 +103,7 @@
     });
   }
 
-  /** Refetching before the summary, so a friend's purchases count. */
+  /** Waiting for this page's writes, then refetching before the summary, so a friend's purchases count. */
   let finishing = $state(false);
   let summaryOpen = $state(false);
   let summary = $state.raw<{ trip: Trip; summary: FinishSummary } | null>(null);
@@ -108,6 +112,7 @@
     if (finishing) return;
     finishing = true;
     try {
+      await Promise.allSettled(inFlight);
       await store.refresh();
     } finally {
       finishing = false;

@@ -357,6 +357,19 @@ describe('PurchaseSheet, a recorded line', () => {
     expect(writes()[0]?.body).toMatchObject({ ingredientId: beans.id, quantity: 1, version: 0 });
   });
 
+  it('prefills Got more from the purchases left after one is removed', async () => {
+    const { user, reply } = await setup(line, [purchase, second]);
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    await user.click(
+      button(t('purchase.sheet.removePurchase', { quantity: '2', unit: 'can', name: 'Ann' }))
+    );
+    await expect.poll(purchases).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
+    await user.click(button(t('purchase.sheet.gotMore')));
+
+    expect(quantity().value).toBe('3');
+  });
+
   it('reports each write to onwrite, by ingredient', async () => {
     const onwrite = vi.fn();
     const { user, reply } = await setup(gotBeans, [purchase], onwrite);

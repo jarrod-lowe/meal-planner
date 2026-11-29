@@ -6,7 +6,14 @@ import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { Users } from '#lib/stores/users.svelte.js';
-import { ingredient, json, loadedCatalogue, recipe, stored } from '#lib/test/catalogue.js';
+import {
+  apiError,
+  ingredient,
+  json,
+  loadedCatalogue,
+  recipe,
+  stored
+} from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import TripPage from './TripPage.svelte';
 
@@ -373,6 +380,38 @@ describe('TripPage, finish and reopen', () => {
         version: 1
       }
     });
+  });
+
+  it('waits for a pending purchase before refetching, so a failed one counts as short', async () => {
+    const dairy = trip({ sections: ['dairy'] });
+    const { user, reply, requests, writes } = await setup({ trips: [dairy] });
+    let answer: (response: Response) => void = () => {};
+    reply(
+      'PUT',
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      })
+    );
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(200, facts({ attendees: [ann], meals: [meal], trips: [dairy] }))
+    );
+
+    await user.click(gotIt('Milk'));
+    await user.click(button(t('purchase.sheet.save')));
+    await user.click(button(t('shopping.finish')));
+
+    expect(button(t('shopping.finish')).getAttribute('aria-busy')).toBe('true');
+    expect(requests.map((r) => r.method)).toEqual(['PUT']);
+
+    answer(apiError(400, 'validation'));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('finishSummary.title', { trip: 'Big shop' })
+    });
+    expect(within(dialog).getByText('Milk: 0.5 l not bought')).toBeTruthy();
+    expect(requests.map((r) => r.method)).toEqual(['PUT', 'GET']);
+    expect(writes()).toHaveLength(1);
   });
 
   it('refetches first, then summarises what’s short; Keep shopping sends nothing', async () => {
