@@ -194,7 +194,9 @@ lands on Cognito's own pages.
 | Lambda timeout       | 10 s (a plan of a 30-day holiday takes milliseconds)                     |
 | Lambda memory        | 512 MB, tuned down once measured                                         |
 | Reserved concurrency | 4 — caps simultaneous calls; excess gets `429` (a breaker, not a budget) |
-| Daily quota          | ~2,000 calls/day, enforced by a counter table; over-limit gets `429`     |
+| Daily quota          | ~2,000 signed-in calls/day, enforced by a counter table; `429` past it   |
+| Unauthenticated      | JWT-rejected before DynamoDB or any API replay; ~$1 per million          |
+| Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
 | Alarms               | Daily invocation count; reserved-concurrency saturation; budget          |
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
@@ -208,15 +210,29 @@ DynamoDB table, returning `429` past the quota. At a 2,000/day quota the
 absolute ceiling is about a cent of Lambda and API traffic. Alarms watch;
 the quota stops. No component bills for time rather than requests.
 
+Unauthenticated traffic can't reach anything expensive: CloudFront and one
+short Lambda invocation that fails JWT validation — no DynamoDB, no API
+replay, no Cognito — and validation runs **before** the quota increment, so
+a stranger can't spend the family's quota either. Rejections cost about $1
+per million, so a deliberate 24/7 flood, bounded by four concurrent
+invocations, lands in the tens of dollars a day at the very worst, and the
+invocation alarm fires that day. Large request bodies are the one
+nonlinear vector, closed by the 64 KB cap. If a flood ever materialises
+for real, a WAF rate-based rule on the behaviours (~$5/month) is the
+escalation, not built now.
+
 ## Infrastructure and deployment
 
 - **Terraform:** a small `terraform/module/mcp/` beside the meal-planner
-  module, instantiated per environment: the Lambda, its function URL and log
-  group; two behaviours on the app's existing CloudFront distribution —
-  `/mcp*` and `/.well-known/*`, with the same no-cache,
-  Authorization-forwarding policy `/api/*` uses; the pool's dynamic client
-  registration setting; and the extra callback URLs. No new domain,
-  certificate or DNS. Terraform is run only via Make targets, as ever.
+  module, instantiated per environment: the Lambda, its function URL (behind
+  CloudFront origin access control, so only the distribution can call it)
+  and log group; two behaviours on the app's existing CloudFront
+  distribution — `/mcp*` with the same no-cache, Authorization-forwarding
+  policy `/api/*` uses, and `/.well-known/*` cached with a long TTL and
+  invalidated on deploy (the document only changes with infrastructure);
+  the pool's dynamic client registration setting; and the extra callback
+  URLs. No new domain, certificate or DNS. Terraform is run only via Make
+  targets, as ever.
 - **Make:** a target to esbuild and zip the MCP Lambda, folded into
   `make deploy-lambdas ENV=` so existing deploy flows carry it.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,

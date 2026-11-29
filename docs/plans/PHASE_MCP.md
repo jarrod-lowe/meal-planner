@@ -50,13 +50,15 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
   `SITE_URL` for the discovery document's `resource` field, and
   `DAILY_CALL_QUOTA` backed by the `mcp_quota` counter table.
-- **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only) and
-  two ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` and
-  `/.well-known/*`, with the `/api/*` behaviour's managed policies
-  (`CachingDisabled` + `AllViewerExceptHostHeader`, so the Authorization
-  header reaches the Lambda) and the same security response headers policy.
-  Editing the meal-planner module replans the app stamp; `make deploy-test`
-  already handles that.
+- **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only,
+  behind origin access control so only the distribution can call it) and two
+  ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` with the `/api/*`
+  behaviour's managed policies (`CachingDisabled` +
+  `AllViewerExceptHostHeader`, so the Authorization header reaches the
+  Lambda) and the same security response headers policy; `/.well-known/*`
+  cached with a long TTL and invalidated on deploy, since the document only
+  changes with infrastructure. Editing the meal-planner module replans the
+  app stamp; `make deploy-test` already handles that.
 - **Cognito gains an OAuth surface.** Today the pool has no hosted UI domain
   and no OAuth at all (`cognito.tf`: Amplify SRP only). PR MCP.1 adds an
   `aws_cognito_user_pool_domain` and enables **dynamic client registration**
@@ -115,7 +117,12 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   one conditional increment against a per-day counter in a tiny `mcp_quota`
   DynamoDB table and answers `429` past the quota (default 2,000/day; env
   var `DAILY_CALL_QUOTA`). Alarms (daily `Invocations`, `Throttles`, SNS
-  topic the human subscribes to once) watch; the quota stops.
+  topic the human subscribes to once) watch; the quota stops. Unauthenticated
+  traffic is cheaper still: JWT validation runs before the increment, so it
+  never touches DynamoDB or the API (~$1 per million rejections, bounded by
+  reserved concurrency); bodies over 64 KB get `413`; and the discovery
+  document is served from the CloudFront cache. A WAF rate-based rule is the
+  escalation if a flood ever materialises.
 - **IMPLEMENTATION_PLAN.md is not renumbered.** This plan sources from
   MCP.md; when the phase is done a line can note it there without a number.
 
@@ -140,11 +147,13 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   - Tests first: module test asserting runtime, arch, memory, timeout,
     reserved concurrency, URL auth type, env vars, the quota table and its
     IAM, and the placeholder-zip lifecycle.
-- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin and the
-      `/mcp*`, `/.well-known/*` ordered behaviours in
-      `terraform/module/meal-planner/cdn.tf`, reusing the `/api/*` locals.
-  - Tests first: the distribution test asserts the origin and both
-    behaviours' policies, methods, and the security headers policy.
+- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (function
+      URL behind origin access control) and the ordered behaviours in
+      `terraform/module/meal-planner/cdn.tf`: `/mcp*` with the `/api/*`
+      locals (no cache, Authorization forwarded), `/.well-known/*` cached
+      with a long TTL and invalidated on deploy.
+  - Tests first: the distribution test asserts the origin and OAC, the
+    `/mcp*` policies and methods, and the well-known behaviour's cache TTL.
 - [ ] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
       Vitest node project (`vite.config.ts` include), `tsconfig.json` and
       `eslint.config.js`; Makefile rules to esbuild
@@ -154,18 +163,19 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     handler and only run once this wiring lands; `make build` produces the
     zip; `make validate` and `make test` stay green.
 - [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: Lambda
-      URL payload → routing, the daily-quota check first (one conditional
-      increment on the day's `mcp_quota` item, `429` past the limit), then
-      JSON-RPC parse, `initialize` (version negotiation, capabilities,
-      serverInfo), `ping`, `tools/list`, `tools/call` dispatch, `202` for
-      notifications, `405` for `GET /mcp`.
+      URL payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
+      `initialize` (version negotiation, capabilities, serverInfo), `ping`,
+      `tools/list`, `tools/call` dispatch, `202` for notifications, `405`
+      for `GET /mcp`. The daily-quota check (one conditional increment on
+      the day's `mcp_quota` item, `429` past the limit) runs **after** JWT
+      validation, so unauthenticated requests never touch DynamoDB.
   - Tests first: initialize round trip, including an unsupported version
     falling back to `2025-06-18`; `ping`; `tools/list` shape; dispatch to a
     registered fake tool; notification → `202`; malformed JSON → `-32700`;
     a non-request → `-32600`; a batch → `-32600`; unknown method →
     `-32601`; `GET /mcp` → `405`; no session header on any response; a call
     at the quota → `429` with a clear message, and the counter's key is the
-    UTC date.
+    UTC date; an oversized body → `413`.
 - [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
       protected-resource metadata pointing at the Cognito issuer.
   - Tests first: the exact document shape (`resource`, `authorization_servers`
@@ -175,7 +185,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
       `sub` passed to the tools.
   - Tests first (locally generated keys): a valid access token passes and
     yields its `sub`; expired, wrong issuer, `token_use = id` and garbage
-    each reject with `401`.
+    each reject with `401`; rejection happens before any quota write.
 - [ ] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
       with the tool registry, and a minimal API replay
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.
