@@ -1,9 +1,9 @@
 # Builds the `make seed-test` TransactWriteItems request: one sample holiday,
 # the user as its member, four attendees, a few one-off meals and a multi-day
-# meal that use the sample catalogue's recipes, some stock changes and two
-# shopping trips (DESIGN §4). Run with
+# meal that use the sample catalogue's recipes, some stock changes, two
+# shopping trips and some purchases on the first (DESIGN §4). Run with
 #   jq -n --arg table <table> --slurpfile user <admin-get-user JSON>
-#      --rawfile random <800+ hex digits from /dev/urandom>
+#      --rawfile random <928+ hex digits from /dev/urandom>
 #      --slurpfile catalogue scripts/seed-catalogue.json -f scripts/seed-test.jq
 # Dates and timestamps come from jq's clock, so it works the same on macOS
 # and Linux.
@@ -87,6 +87,19 @@ def sampleTrips: [
   {name: "Corner dairy", day: 4, time: "09:00", sections: ["bakery", "dairy"]}
 ];
 
+# The sample purchases (DESIGN §2.2): the trip by name, the catalogue
+# ingredient and the quantity. A purchase takes its trip's time, so it has no
+# `at` or note. Big shop stays planned, part way through: the chicken breast
+# (450 g) and bacon (1250 g) are got in full, the eggs short (12 of 14), and
+# 100 g of parmesan wasn't on the list. Finishing it shows the 2 eggs not
+# bought, and the shortfall that creates.
+def samplePurchases: [
+  {trip: "Big shop", ingredient: "Chicken breast", quantity: 450},
+  {trip: "Big shop", ingredient: "Bacon", quantity: 1250},
+  {trip: "Big shop", ingredient: "Eggs", quantity: 12},
+  {trip: "Big shop", ingredient: "Parmesan", quantity: 100}
+];
+
 ($random | gsub("[^0-9a-f]"; "")) as $hex
 | ($user[0].UserAttributes | map(select(.Name == "sub"))[0].Value
     // error("admin-get-user returned no sub")) as $sub
@@ -99,10 +112,11 @@ def sampleTrips: [
 # The stock change IDs come after the mealtime IDs.
 | ($mealtimeStarts[-1]) as $stockStart
 # Each ID's timestamp is one millisecond after the last, so the IDs sort in
-# the order below: holiday, attendees, meals, mealtimes, stock changes, then
-# trips.
+# the order below: holiday, attendees, meals, mealtimes, stock changes, trips,
+# then purchases.
 | ($stockStart + (sampleStockChanges | length)) as $tripStart
-| ($tripStart + (sampleTrips | length)) as $idCount
+| ($tripStart + (sampleTrips | length)) as $purchaseStart
+| ($purchaseStart + (samplePurchases | length)) as $idCount
 | if ($hex | length) < $idCount * 32 then error("need \($idCount * 32) random hex digits") else . end
 | [range($idCount) | uuid7($millis + .; $hex[. * 32:(. + 1) * 32])] as $ids
 | ($ids[0]) as $holidayId
@@ -170,5 +184,18 @@ def sampleTrips: [
         at: (($startSeconds + .day * 86400 | strftime("%Y-%m-%d")) + "T" + .time | s),
         sections: {L: [.sections[] | s]},
         status: ("planned" | s)
+      } | put),
+  (samplePurchases | to_entries[] | .key as $i | .value
+    | ($ids[$purchaseStart + $i]) as $purchaseId
+    | .trip as $trip
+    | (sampleTrips | map(.name) | index($trip)
+        // error("no sample trip \($trip)")) as $tripIndex
+    | {
+        PK: ($pk | s), SK: ("STOCK#" + $purchaseId | s), type: ("stockChange" | s),
+        id: ($purchaseId | s),
+        kind: ("purchase" | s),
+        tripId: ($ids[$tripStart + $tripIndex] | s),
+        ingredientId: (($ingredientIds[.ingredient] // error("no catalogue ingredient \(.ingredient)")) | s),
+        quantity: {N: (.quantity | tostring)}
       } | put)
 ]

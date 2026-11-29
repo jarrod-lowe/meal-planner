@@ -315,7 +315,7 @@ decision says so; the plan changes if the human answers differently.
     excluded and now included; a trip before a mealtime at the same time;
     Dinner A and Dinner B in the planner's order; the rows' text, links and
     shortfall mark; across a month end; the empty state.
-- [ ] **19. DESIGN.md.** §2.2 and §5.1 gain the purchase shape and the
+- [x] **19. DESIGN.md.** §2.2 and §5.1 gain the purchase shape and the
       `oneOf`; §5.2 replaces the phase-gated kind and status lines with the
       purchase checks and fixed `tripId`; §3.1 or §3.5 the `assumed` rule;
       §7.2 the trip page; §7.4 shopping mode (line states, multiple purchases,
@@ -337,7 +337,7 @@ decision says so; the plan changes if the human answers differently.
   - axe on the trip page (planned and done), the open Got it sheet, the
     finish summary, Stock with the banner, and Overview, at Pixel 7 and
     desktop
-- [ ] **21. Seed.** `scripts/seed-test.jq` records the purchases above on
+- [x] **21. Seed.** `scripts/seed-test.jq` records the purchases above on
       Big shop, with IDs after the trips'.
 - [ ] **22. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone, with

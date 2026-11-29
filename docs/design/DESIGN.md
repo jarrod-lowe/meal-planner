@@ -145,6 +145,12 @@ interface Ingredient extends Versioned {
 }
 ```
 
+On the wire, `StockChange` is a `oneOf` of `ManualStockChange` and `Purchase`
+([§5.1](#51-routes)). Their `kind` enums don't overlap, so exactly one branch
+matches without a `discriminator`, and the generated types are this union. In
+Go, which has no tagged unions, one `StockChange` struct has an optional
+`tripId` and `at`, checked by kind ([§5.2](#52-validation)).
+
 ### 2.3 Modelling decisions
 
 - **One-off and generic meals have the same shape.** A one-off meal is a meal
@@ -217,7 +223,7 @@ interface Shortfall {
 interface StockEntry {
   at: LocalDateTime;
   source: { type: 'manual'; stockChangeId: string }
-        | { type: 'trip'; tripId: string; assumed: boolean }  // assumed = planned trip
+        | { type: 'trip'; tripId: string; assumed: boolean }  // see below
         | { type: 'mealtime'; mealtimeId: string; mealId: string };
   delta: number;             // signed; what actually moved, so 0 when nothing did
   balance: number;           // after this entry, never negative
@@ -226,6 +232,12 @@ interface StockEntry {
 
 A mealtime's `delta` is minus what it actually took (`available` when it runs
 short), and a removal's is minus `taken`.
+
+A trip entry is `assumed` only when a planned covering trip contributes more
+than was recorded ([§3.5](#35-the-walk)), so part of its `delta` is still the
+list it's expected to buy. An extra purchase and a `done` trip move only what
+was recorded, so they're never assumed, and nor is a planned trip whose
+purchases already cover its list.
 
 Helper: `stockAt(plan, ingredientId, at)` gives the balance after every entry
 at or before `at`, or 0 when there is none. The stock view calls it with
@@ -350,7 +362,7 @@ shopper sees the extra item they recorded.
    if either is greater than zero. Lines are in ingredient order (name, unit, ID).
 5. **Timeline entry:** a `trip` entry is added only when the trip moves stock
    (its contribution is over `EPSILON`), so the history isn't padded with every
-   covering trip.
+   covering trip. It's `assumed` when the contribution is more than `recorded`.
 
 For a `done` covering trip, the line is `{ listQuantity: <computed as above>,
 recordedQuantity }`. The finished list still shows what was planned against
@@ -506,6 +518,18 @@ All paths are under `/api`, served through CloudFront.
   `deleted: false` shows a hidden item again. `DELETE` is idempotent: hiding
   a hidden item changes nothing.
 - The server sets `updatedAt` and `updatedBy` from the JWT.
+- `StockChangeInput` is a `oneOf` of `ManualStockChangeInput` and
+  `PurchaseInput`, and `StockChange` of `ManualStockChange` and `Purchase`
+  ([§2.2](#22-stored-facts)):
+  - `ManualStockChangeInput` is `{ kind: 'add' | 'remove', at, ingredientId,
+    quantity, note?, version }`.
+  - `PurchaseInput` is `{ kind: 'purchase', tripId, ingredientId, quantity,
+    version }`, all required. A purchase has no `at` and no `note`.
+  - The Terraform rewrite that marks optional fields `nullable` leaves the
+    `oneOf` schemas alone, and a `terraform test` pins that.
+- `TripInput.status` is `planned` or `done`. Finishing and reopening a trip
+  are ordinary trip `PUT`s with the version the page shows, so a stale one
+  conflicts like any edit.
 
 ### 5.2 Validation
 
@@ -532,19 +556,26 @@ All paths are under `/api`, served through CloudFront.
   IDs within each mealtime.
 - **Unique ingredients within a recipe:** each ingredient may appear in only
   one line.
-- **Stock-change kind is fixed:** an update can't change the `kind`, or turn a
-  purchase into a manual change or the reverse. The update's version
-  condition also requires the stored `kind`, so this needs no extra read.
-  When that condition fails but the stored version is the expected one, the
-  kind differed and the response is `400 validation`; otherwise it's the usual
-  `409 version-conflict`.
-- **Stock-change kinds:** until purchases arrive (phase 8), the schema's
-  `kind` enum and the Lambda accept only `add` and `remove`.
-- **Trips:** a name of 1–100 characters, a real `at`, and 1–9 shop sections
-  with none repeated, stored in the order sent. A trip covering no sections is
-  rejected, since it would never take part in any walk. Until purchases arrive
-  (phase 8), `TripInput.status` accepts only `planned` (`400 validation`:
-  "status must be planned").
+- **Stock changes, by kind:**
+  - `add` and `remove`: a real `at`, an optional note, and no `tripId`
+    ("tripId is only for purchases").
+  - `purchase`: UUIDs for `tripId` and `ingredientId`, a finite `quantity`
+    over 0, and no `at` or `note` ("a purchase takes its trip's time").
+    Whether the trip exists isn't checked: the engine ignores orphans
+    ([§3.2](#32-resolving-references)).
+- **Stock-change kind and a purchase's trip are fixed:** an update can't
+  change the `kind`, or turn a purchase into a manual change or the reverse,
+  and can't move a purchase to another trip. The update's version condition
+  also requires the stored `kind`, and for a purchase the stored `tripId`, so
+  this needs no extra read. When that condition fails but the stored version
+  is the expected one, a fixed attribute differed and the response is `400
+  validation` ("a stock change's kind can't be changed", or "a purchase's trip
+  can't be changed"); otherwise it's the usual `409 version-conflict`. A
+  purchase recorded on the wrong trip is removed and recorded again.
+- **Trips:** a name of 1–100 characters, a real `at`, 1–9 shop sections with
+  none repeated, stored in the order sent, and a `status` of `planned` or
+  `done`. A trip covering no sections is rejected, since it would never take
+  part in any walk.
 
 The Lambda deliberately doesn't check that referenced IDs exist. The engine
 handles dangling references.
@@ -644,7 +675,7 @@ backend/
 | `/holidays/[holidayId]/plan`                 | Planner grid                                              | Desktop        |
 | `/holidays/[holidayId]/meals/[mealId]`       | Meal editor (`new` creates)                               | Desktop        |
 | `/holidays/[holidayId]/trips`                | Trips list; add and edit trips in a sheet                 | Both           |
-| `/holidays/[holidayId]/trips/[tripId]`       | Trip page; shopping mode from phase 8                     | **Mobile**     |
+| `/holidays/[holidayId]/trips/[tripId]`       | Trip page: shopping mode; finish and reopen the trip      | **Mobile**     |
 | `/holidays/[holidayId]/stock`                | Stock now; add/remove                                     | **Mobile**     |
 | `/holidays/[holidayId]/stock/[ingredientId]` | One ingredient's stock history; add/remove; edit changes  | **Mobile**     |
 | `/holidays/[holidayId]/people`               | Attendees and members                                     | Both           |
@@ -652,7 +683,8 @@ backend/
 | `/ingredients`                               | Ingredient list and editor                                | Desktop        |
 
 Both stock routes take `?change=<id>`, which opens that stock change's sheet,
-so warnings can link to it. An unknown ID is ignored.
+so warnings can link to it. An unknown ID is ignored, and so is a purchase's,
+since that sheet is for manual changes; either way the parameter is cleared.
 
 The trips list takes `?new=<LocalDateTime>`, which opens the add sheet at that
 time (for *Add a trip before this*), and `?edit=<tripId>`, which opens that
@@ -837,46 +869,87 @@ used to show member names.
     next whole hour after now, taken when the sheet opens, unless `?new=`
     gives a time.
   - A name and at least one section are required.
-  - **Save** is one `PUT` with `status: 'planned'`. Editing sends the version
-    the sheet was opened at; **Delete** confirms first ("Delete Big shop?").
+  - **Save** is one `PUT`. A new trip is `planned`; editing sends the trip's
+    stored status, so changing a finished trip's name or time keeps it
+    `done`, and the version the sheet was opened at.
+  - **Delete** confirms first ("Delete Big shop?"). When the trip has
+    recorded purchases, the confirm counts them ("Its 3 recorded purchases
+    will stop counting."); nothing cascades ([§2.3](#23-modelling-decisions)).
 
 #### Shopping mode (`/trips/[tripId]`, mobile-first)
 
-Until phase 8 the trip page is read-only:
-
-- the header shows the name, day and time, and the covered sections, with an
-  *Edit trip* link to the trip's sheet (`?edit=`)
-- the list is grouped and sorted as below, each line showing the name and the
-  list quantity with its unit, as a plain list item
-- with no lines it says "Nothing to buy on this trip"; an unknown trip ID shows
-  "Can't find this trip", with a link back to the trips list
-
-From phase 8:
-
-- **Header:** the trip's name, time and covered sections, and a **Finish trip**
-  button (or **Reopen trip** when done).
+- **Header:** the trip's name, day and time, and covered sections, with an
+  *Edit trip* link to the trip's sheet (`?edit=`). A done trip also shows a
+  *Finished* status.
+  - **Finish trip** (planned) and **Reopen trip** (done) are one button whose
+    label changes, so focus stays on it as the trip finishes or reopens.
 - **List:**
   - lines from `plan.shoppingLists[tripId]`, grouped by shop section in
     `SHOP_SECTIONS` order
   - within a section, sorted by name, then unit, so same-named ingredients are
     side by side
-- **Each line** shows the name, the list quantity with unit, and a large
-  **Got it** button.
-  - Tapping **Got it** opens a quantity sheet prefilled with
-    `listQuantity − recordedQuantity`, with ± buttons. Confirming `PUT`s a new
-    `purchase`.
-  - Recorded lines show a tick and the recorded quantity. Tapping edits or
-    removes the purchase.
+  - with no lines it says "Nothing to buy on this trip"; an unknown trip ID
+    shows "Can't find this trip", with a link back to the trips list
+- **Each line**, on a planned trip, is in one of these states:
+  - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
+    large **Got it** button named "Got it: Beans".
+  - **Recorded:** a tick (`aria-hidden`) and the sum of the line's purchases:
+    "Got 4 can", "Got 2 of 4 can" when short of the list, or "Got 1 can, not
+    on the list" for a line with no list quantity. The whole line is a button
+    that opens the line's sheet.
   - Lines not obtained are simply left. There's no "not obtained" state to
     record.
-- **Add something else:** an ingredient picker that records a purchase not on
-  the list.
-- **Finishing a trip** whose lines still have unrecorded quantity shows a
-  summary ("3 items not bought; this creates 2 shortfalls") before confirming.
-  It sets `status: 'done'`.
+- **Got it sheet** (`PurchaseSheet.svelte`, on the shared `Sheet.svelte`):
+  - The quantity is prefilled with `listQuantity − recordedQuantity` (or 1
+    when nothing is left), in the display format with the unit beside it.
+    **−** and **+** step by 1, and **−** is disabled at 1 or less, so the
+    quantity stays over 0; other amounts are typed.
+  - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
+    A retry that meets `already-exists` is saved when the stored purchase
+    matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
+- **A recorded line's sheet** ("What you got: Beans") lists each of the
+  line's purchases on this trip, in creation order, with its quantity and who
+  recorded it, and **Edit** and **Remove** on each. **Got more** opens the Got
+  it sheet for another purchase of the same line.
+  - **Edit** sends the version the purchase was opened at.
+  - **Remove** deletes it without a confirm, since it's easy to redo. The
+    sheet closes once no purchases are left.
+  - Nothing merges: two shoppers ticking the same line make two purchases,
+    and the line shows their sum.
+- **Add something else:** a button under the list. Its sheet starts with the
+  shared ingredient picker, then the quantity, prefilled with 1, with a way
+  back to change the ingredient. Any ingredient can be picked: one the trip
+  doesn't cover becomes an extra purchase, with its own line (list quantity 0)
+  in its section; one already on the list adds to that line.
+- **Done trip:** read-only, with no **Got it** or **Add something else**;
+  **Reopen trip** lets you fix it. Each line shows what was planned and what
+  was got, and a line with nothing recorded says "Not bought".
+- **Finish trip:**
+  - It first refetches the holiday, so a friend's purchases count; the button
+    is busy until the refetch ends. If the trip is already done by then,
+    nothing more happens.
+  - When nothing is short, it's one `PUT` with `status: 'done'`, with no
+    summary.
+  - Otherwise a sheet, "Finish Big shop?", says "3 items not bought; this
+    creates 2 shortfalls", lists each line still short ("Beans: 2 can not
+    bought") and each new shortfall ("Brekkie · Fri 1 Jan 18:00"), then
+    offers **Keep shopping** and **Finish trip**.
+  - Items are lines recorded short of their list. Shortfalls are the upcoming
+    shortfall cards (one per mealtime, as the alerts badge counts them) that
+    planning with the trip `done` adds to the current plan's, from a pure
+    `finish-summary.ts`.
+  - Finishing sends the version the refetched trip had, so a friend's finish
+    in between conflicts as any edit does. A trip can be finished before its
+    time.
+- **Reopen trip** is one `PUT` with `status: 'planned'`, without a confirm.
+- **Shared shopping:** each **Got it** creates its own purchase item, so two
+  people ticking different lines never write the same item and never
+  conflict. Others' ticks show after a focus refetch or **Refresh**. Editing
+  one purchase from two phones gets the usual `409` toast.
 - **Size and connectivity:** touch targets are at least 44 px. The page works
-  from the loaded store; only the purchase writes use the network. A pending
-  write shows a small spinner on its line.
+  from the loaded store; only the writes use the network. A pending write
+  shows a small spinner on its line, with `aria-busy`, and the line takes no
+  taps until it settles, so a double tap can't make two purchases.
 
 #### Stock (`/stock`, mobile-first)
 
@@ -905,8 +978,14 @@ From phase 8:
     the kind (*Edit added stock*, *Edit removed stock*) and sends the version
     it was opened at; deleting confirms first.
   - **Add** and **Remove** here come prefilled with the ingredient.
-- **Unfinished trips:** if any `trip-not-finished` warnings exist, a banner
-  says stock includes assumed purchases from those trips.
+- **Unfinished trips:** on both stock routes, while any `trip-not-finished`
+  warning exists, a banner (`UnfinishedTripsBanner.svelte`) says "Stock
+  includes what Big shop is planned to buy. Finish it to count only what was
+  bought." It names each unfinished trip once, in the warnings' order, each
+  linking to its trip page; with two or more it reads "what Big shop and
+  Corner dairy are planned to buy. Finish them…".
+- **Purchases** show in the history only through their trip's entry, and the
+  stock-change sheet never opens for one.
 
 #### Overview (`/holidays/[holidayId]`)
 
@@ -927,12 +1006,30 @@ From phase 8:
   warnings (`removed-more-than-stock`, `outside-holiday-dates`,
   `missing-ingredient`) link to its sheet with `?change=`. A trip's
   `outside-holiday-dates` links to its sheet on the trips list with `?edit=`.
+  `trip-not-finished` is worded as a prompt ("Big shop's time has passed.
+  Finish it, or move it if it hasn't happened.") and links to the trip page.
+  It counts toward the alerts badge like every warning, so there's no
+  separate block for unfinished trips.
 - **Upcoming trips:** the next three trips at or after now, each with its
   name (linking to the trip page), day and time, and list size, then an *All
   trips* link. With none, it says "No upcoming trips" and links to the trips
   list.
-- **Next 48 hours:** a combined list of mealtimes and trips. Until it arrives
-  in phase 8, a placeholder says "The next 48 hours will show here."
+- **Next 48 hours:** a combined list of mealtimes and trips, from a pure
+  `next-48-hours.ts`:
+  - It includes items at or after now (so one at now is in) and before the
+    same wall-clock time two days on (so one at that end is out). Past
+    unfinished trips are left to the warnings.
+  - Items are by time. At the same time, trips (by name, then ID) come before
+    mealtimes, as in the walk. Parallel mealtimes such as Dinner A and Dinner
+    B go in the planner's order: by slot, then meal ID, then mealtime ID.
+  - A mealtime row shows the day and time, the meal's name (linking to its
+    editor), the recipe (or *No recipe yet*, or *Recipe missing*), the
+    servings ("6 eating") and, when it's short, the planner's shortfall mark,
+    named "short of 2 ingredients" for screen readers.
+  - A trip row shows the day and time, the name (linking to the trip page)
+    and the list size.
+  - With none, it says "Nothing in the next 48 hours". *Upcoming trips* stays
+    as its own section.
 
 #### People (`/people`)
 

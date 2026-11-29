@@ -227,11 +227,12 @@ create-user: $(if $(and $(EMAIL),$(NAME)),$(env-output-json))
 
 # Write a sample holiday to test: the user (by EMAIL) as its member, four
 # attendees, a few meals using the sample catalogue's recipes, some stock
-# changes and two shopping trips. The items are built by scripts/seed-test.jq
-# and written in one transaction, each only if it doesn't exist yet. Then write
-# the sample catalogue from scripts/seed-catalogue.json, which has fixed IDs:
-# one put per item, each only if it doesn't exist, so running it again adds
-# nothing new (a transaction would fail as a whole once any item exists).
+# changes, two shopping trips and some purchases on the first. The items are
+# built by scripts/seed-test.jq and written in one transaction, each only if it
+# doesn't exist yet. Then write the sample catalogue from
+# scripts/seed-catalogue.json, which has fixed IDs: one put per item, each only
+# if it doesn't exist, so running it again adds nothing new (a transaction
+# would fail as a whole once any item exists).
 seed-test: override ENV = test
 seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 	$(if $(EMAIL),,$(error Set EMAIL=<the user's email address>))
@@ -239,7 +240,7 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 	aws cognito-idp admin-get-user \
 		--user-pool-id $(call tf-output,user_pool_id) \
 		--username "$(EMAIL)" > build/seed-test-user.json
-	od -An -N400 -tx1 /dev/urandom > build/seed-test-random.txt
+	od -An -N512 -tx1 /dev/urandom > build/seed-test-random.txt
 	jq -n --arg table "$(call tf-output,table_name)" \
 		--slurpfile user build/seed-test-user.json \
 		--rawfile random build/seed-test-random.txt \
