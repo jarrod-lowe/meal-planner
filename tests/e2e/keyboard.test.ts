@@ -114,7 +114,7 @@ test('adds a meal from the planner, then deletes it', async ({ page, api }, test
   const add = (slot: string, date: string) =>
     page.getByRole('link', { name: fill(en.plan.addLabel, { slot, date }) });
 
-  if (testInfo.project.name === 'desktop') {
+  if (!testInfo.project.use.isMobile) {
     // Tab into the table, then the arrow keys move from cell to cell.
     await tabTo(page, add(en.slots.breakfast, 'Sat 26 Dec'));
     await page.keyboard.press('ArrowRight');
@@ -328,9 +328,12 @@ test('adds an attendee, then deletes them', async ({ page, api }) => {
   await page.keyboard.press('Enter');
   await expect.poll(names).toEqual(['Ann', 'Bob', 'Cat']);
 
+  // Cat's row is above the add field: Shift+Tab back to it. Only Chromium
+  // wraps a forward Tab from the page's end back to its start.
   await tabTo(
     page,
-    page.getByRole('button', { name: fill(en.people.attendees.deleteLabel, { name: 'Cat' }) })
+    page.getByRole('button', { name: fill(en.people.attendees.deleteLabel, { name: 'Cat' }) }),
+    { back: true }
   );
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', {

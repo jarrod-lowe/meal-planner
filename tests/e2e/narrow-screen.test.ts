@@ -132,4 +132,15 @@ test('the tab bar fits, with Overview’s badge showing', async ({ page }) => {
     });
     expect(fits, `${(await link.textContent()) ?? ''} fits its tab`).toBe(true);
   }
+  // The badge sits on the tab's top-right corner, half over its top edge.
+  const corner = await links.first().evaluate((element) => {
+    const tab = element.getBoundingClientRect();
+    const badge = element.querySelector('.badge')?.getBoundingClientRect();
+    return badge
+      ? { right: tab.right - badge.right, middle: badge.top + badge.height / 2 - tab.top }
+      : null;
+  });
+  expect(corner?.right).toBeGreaterThanOrEqual(0);
+  expect(corner?.right).toBeLessThan(8);
+  expect(Math.abs(corner?.middle ?? Infinity)).toBeLessThan(1);
 });

@@ -232,11 +232,11 @@ decision says so; the plan changes if the human answers differently.
       of `.github/workflows/pr-checks.yaml`, so layout tests see the same
       fonts as any Linux run.
   - Tests first: none (CI); the E2E job passes.
-- [ ] **18. More browsers** (only if question 9 says so). Firefox and WebKit
+- [x] **18. More browsers** (only if question 9 says so). Firefox and WebKit
       projects in `playwright.config.ts`, and their install in CI.
   - Tests first: the existing E2E suite on the new projects; the meal
     editor's Leave dialog after browser Back (question 10).
-- [ ] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
+- [x] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
       (the browsers), and §7.4 for anything the keyboard pass changed.
   - Tests first: none (docs); markdownlint and cSpell pass.
 - [ ] **20. PR and review.** Open the PR; Codex loop.

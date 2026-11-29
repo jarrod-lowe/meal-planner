@@ -707,11 +707,19 @@ The holiday layout (`/holidays/[holidayId]/+layout`) loads the holiday and the
 catalogue, and shows:
 
 - **Navigation:** a bottom tab bar on mobile (Overview, Plan, Trips, Stock,
-  People) or a sidebar on desktop.
+  People) or a sidebar on desktop. Every section is a link; there are no
+  placeholder items. The tab bar's five columns are equal
+  (`repeat(5, minmax(0, 1fr))`), so a long name can't widen its tab. Each
+  name has the tab's full width: 13px text, no side padding, and the current
+  tab is marked by colour and a bar along its top, not bold. The sidebar
+  marks it in bold with a bar down its side.
 - **Alerts badge:** on the Overview item, in both the tab bar and the
   sidebar. It counts what Overview lists: the upcoming shortfall cards (one
   per mealtime) plus the warnings, from a pure `alertCount(plan)`. The link's
-  accessible name is "Overview, 3 alerts", and there's no badge at 0.
+  accessible name is "Overview, 3 alerts", and there's no badge at 0. In the
+  tab bar it's pinned to the tab's top-right corner, half over its top edge,
+  so it takes none of the name's width; in the sidebar it sits beside the
+  name.
 - **Refresh:** a button at the sidebar's foot on desktop, and in a bar above
   the content on mobile. That bar also holds the *All holidays* link, which
   on desktop the app header's Holidays link covers.
@@ -849,6 +857,9 @@ gets the fallbacks below.
     shortcuts
   - for several days, a grid of mealtimes × attendees, with a whole-column
     toggle for "away for all of these" and a whole-row toggle per day
+  - on a phone the grid scrolls sideways in its own box, which is
+    `position: relative` so the cells' visually hidden text stays inside it
+    and can't widen the page
 - **Preview:** the scaled ingredients from `plan.consumption` for the first
   mealtime, or a per-day table for a series. It updates live while editing.
   - It plans the draft in place of the stored meal, so its consumption and
@@ -1025,7 +1036,9 @@ gets the fallbacks below.
   - **Save** is one `PUT`.
 - **Sheet:** a native `<dialog>` opened with `showModal()`. Below 48rem it's a
   full-width bottom sheet; wider screens show it centred. It traps focus,
-  closes on Escape and returns focus to the button that opened it.
+  closes on Escape and returns focus to the button that opened it, unless
+  focus has already moved on outside the sheet (the `close` event comes a
+  task after the dialog shuts, and a quick Tab mustn't be pulled back).
 - **History** (`/stock/[ingredientId]`): the ingredient's timeline from
   `plan.stock`, in order, with assumed trip entries marked *planned*.
   - Each entry shows the time, what it was (*Added*, *Removed*, the meal's
@@ -1129,7 +1142,12 @@ gets the fallbacks below.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
   cells.
-- **Checks:** axe checks run in Playwright E2E tests.
+- **Checks:** every E2E flow runs `expectNoAxeViolations` on each view and on
+  each sheet or dialog it opens, at every Playwright project.
+- **Keyboard:** each view was worked through with the keyboard alone at both
+  viewports. `tests/e2e/keyboard.test.ts` covers each view's main task with no
+  mouse (Tab, arrows, Enter, Space, Escape and typing), and `tabTo` checks
+  each control shows its focus ring when Tab reaches it.
 
 ---
 
@@ -1311,6 +1329,19 @@ constructs holidays in a few lines. Required scenarios:
 - **Against the dev server**, with the API mocked via route interception from
   fixture holidays: plan a meal, build a recipe, shop a trip at mobile
   viewport, and resolve a shortfall.
+- **Projects:** `desktop` (Chromium) and `phone` (Pixel 7) run every file;
+  `desktop-firefox` and `desktop-webkit` run all but the pixel-measuring
+  layout files (`planner-layout`, `narrow-screen`). The meal editor's delayed
+  Leave dialog after browser Back passes on all three engines.
+  - Playwright's WebKit on macOS delivers mouse events at the wrong point, so
+    `desktop-webkit` runs only off macOS (CI is Linux); `E2E_WEBKIT=1` forces
+    it.
+  - Playwright's Firefox crashes the page when a script reads an ARIA element
+    reflection property (`ariaLabelledByElements` and the like) after a
+    `getByLabel`. The E2E fixture hides those properties on Firefox, so axe
+    reads the ID attributes instead.
+- **CI** installs `fonts-dejavu-core`, so layout tests measure the same fonts
+  as any Linux run, and caches all three Playwright browsers.
 - **Smoke test against the test environment:** log in, open a seeded holiday,
   load the shopping list.
 

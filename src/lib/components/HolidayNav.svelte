@@ -94,14 +94,15 @@
   }
 
   a {
+    /* The badge's corner. */
+    position: relative;
     display: flex;
-    /* On a narrow phone the badge drops below the name rather than spill out. */
-    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     min-block-size: 3rem;
-    padding: var(--space-2) var(--space-1);
-    font-size: var(--font-size-sm);
+    /* No side padding: the name gets the tab's full width. */
+    padding: var(--space-2) 0;
+    font-size: var(--font-size-xs);
     text-align: center;
     color: var(--color-text);
     text-decoration: none;
@@ -111,18 +112,22 @@
     text-decoration: underline;
   }
 
+  /* Colour and the top bar, not bold, so the name keeps its width. */
   a[aria-current='page'] {
     color: var(--color-primary);
-    font-weight: var(--font-weight-bold);
     box-shadow: inset 0 var(--space-1) 0 var(--color-primary);
   }
 
+  /* Pinned to the tab's top-right corner, half over its edge, as on phones. */
   .badge {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: var(--space-1);
+    translate: 0 -50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     min-inline-size: 1.25rem;
-    margin-inline-start: var(--space-1);
     padding: 0 var(--space-1);
     border-radius: var(--radius-full);
     background: var(--color-danger);
@@ -179,7 +184,15 @@
     }
 
     a[aria-current='page'] {
+      font-weight: var(--font-weight-bold);
       box-shadow: inset var(--space-1) 0 0 var(--color-primary);
+    }
+
+    /* Beside the name again in the sidebar. */
+    .badge {
+      position: static;
+      translate: none;
+      margin-inline-start: var(--space-1);
     }
   }
 </style>
