@@ -198,45 +198,45 @@ decision says so; the plan changes if the human answers differently.
 - [x] **10. Deploy and verify (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human adds a nameless meal and checks each place
       it shows.
-- [ ] **11. PR and review.** Open the PR; Codex loop.
+- [x] **11. PR and review.** Open the PR; Codex loop.
 
 ## PR 9.2: Accessibility and UI follow-ups
 
-- [ ] **12. Axe everywhere.** Add `expectNoAxeViolations` where flows lack it:
+- [x] **12. Axe everywhere.** Add `expectNoAxeViolations` where flows lack it:
       `tests/e2e/planner-layout.test.ts`, People, the recipe editor and
       picker, and every open sheet and dialog not yet checked.
   - Tests first: these are the tests; each new check runs before any fix it
     needs.
-- [ ] **13. Keyboard-only pass.** The agent works through each view (holiday
+- [x] **13. Keyboard-only pass.** The agent works through each view (holiday
       list, Overview, plan, meal editor, recipe list and editor, ingredients,
       trips, trip page, stock and history, people, login) with the keyboard
       alone, at both viewports. Each problem gets a failing test, then a fix.
   - Tests first: a keyboard E2E per view's main task, with no mouse: add a
     meal from the grid with arrow keys and Enter; add a recipe line with
     Enter; record a purchase with **Got it**; add stock; delete an attendee.
-- [ ] **14. HolidayNav cleanup.** Remove the disabled "coming soon" branch
+- [x] **14. HolidayNav cleanup.** Remove the disabled "coming soon" branch
       from `HolidayNav.svelte`, `holiday.nav.comingSoon` from `en.ts`, and
       the optional `href`.
   - Tests first: the existing test that no link says "coming soon" becomes
     a type check that every section has an `href`.
-- [ ] **15. WhoIsEating overflow.** `position: relative` on `.scroll` in
+- [x] **15. WhoIsEating overflow.** `position: relative` on `.scroll` in
       `WhoIsEating.svelte`, so its visually hidden cell text can't widen the
       page.
   - Tests first: an E2E at 320 px wide with a long attendee name and a
     series, asserting the page doesn't scroll sideways.
-- [ ] **16. Phone tab bar.** `grid-template-columns: repeat(5, minmax(0,
+- [x] **16. Phone tab bar.** `grid-template-columns: repeat(5, minmax(0,
       1fr))` in `HolidayNav.svelte`.
   - Tests first: an E2E at 320 px with the Overview badge showing, asserting
     each tab fits and the bar doesn't overflow.
-- [ ] **17. Fonts for Linux E2E.** Install `fonts-dejavu-core` in the E2E job
+- [x] **17. Fonts for Linux E2E.** Install `fonts-dejavu-core` in the E2E job
       of `.github/workflows/pr-checks.yaml`, so layout tests see the same
       fonts as any Linux run.
   - Tests first: none (CI); the E2E job passes.
-- [ ] **18. More browsers** (only if question 9 says so). Firefox and WebKit
+- [x] **18. More browsers** (only if question 9 says so). Firefox and WebKit
       projects in `playwright.config.ts`, and their install in CI.
   - Tests first: the existing E2E suite on the new projects; the meal
     editor's Leave dialog after browser Back (question 10).
-- [ ] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
+- [x] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
       (the browsers), and §7.4 for anything the keyboard pass changed.
   - Tests first: none (docs); markdownlint and cSpell pass.
 - [ ] **20. PR and review.** Open the PR; Codex loop.

@@ -135,6 +135,14 @@ test('adding stock clears a shortfall, and removing too much warns with a link t
   await sheet(page, en.stock.sheet.addTitle)
     .getByRole('button', { name: en.stock.sheet.cancel })
     .click();
+  // The remove sheet, with its ingredient picker open.
+  await page.getByRole('button', { name: en.stock.removeLabel }).click();
+  const removing = sheet(page, en.stock.sheet.removeTitle);
+  await removing.getByRole('combobox', { name: en.stock.sheet.ingredient }).fill('Bea');
+  await expect(page.getByRole('option', { name: /^Beans · can/ })).toBeVisible();
+  await expectNoAxeViolations(page);
+  await removing.getByRole('button', { name: en.stock.sheet.cancel }).click();
+  await expect(removing).toBeHidden();
 
   await changeStock(page, 'add', 1);
   await openOverview(page);

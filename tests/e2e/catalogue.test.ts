@@ -78,7 +78,8 @@ test('adds an ingredient from a common suggestion, with no axe violations', asyn
   const form = page.getByRole('form', { name: en.ingredients.addForm });
   await form.getByLabel(en.ingredientForm.name).fill('flour');
   await form.getByLabel(en.ingredientForm.unit).fill('g');
-  await form.getByLabel(en.ingredientForm.unit).press('Enter');
+  // Save, not Enter: WebKit's Enter goes to the unit's datalist, not the form.
+  await form.getByRole('button', { name: en.ingredientForm.save }).click();
   await expect(page.getByRole('alert')).toContainText(
     fill(en.ingredientForm.duplicate, { name: 'Flour', unit: 'g' })
   );

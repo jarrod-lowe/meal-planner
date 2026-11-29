@@ -35,9 +35,21 @@
     });
   }
 
-  function closed() {
+  /**
+   * Gives focus back to the opener, unless it has already moved on outside
+   * the sheet: `close` comes a task after the dialog shuts, and a quick Tab
+   * mustn't be pulled back.
+   */
+  function closed(event: Event) {
     open = false;
-    if (opener?.isConnected) opener.focus();
+    const dialog = event.currentTarget as HTMLDialogElement;
+    const active = document.activeElement;
+    const movedOn =
+      active instanceof HTMLElement &&
+      active !== document.body &&
+      active !== opener &&
+      !dialog.contains(active);
+    if (!movedOn && opener?.isConnected) opener.focus();
     opener = null;
     onclose?.();
   }

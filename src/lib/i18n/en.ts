@@ -41,7 +41,6 @@ export const en = {
       trips: 'Trips',
       stock: 'Stock',
       people: 'People',
-      comingSoon: '(coming soon)',
       alert: '{section}, 1 alert',
       alerts: '{section}, {count} alerts'
     }

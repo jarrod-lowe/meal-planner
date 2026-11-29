@@ -161,12 +161,15 @@ test('creates a recipe from the meal editor and comes back with it chosen', asyn
   await page.getByLabel('Bob').uncheck();
 
   await recipeField(page).fill('Lasagne');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await expectNoAxeViolations(page);
   await page
     .getByRole('option', { name: fill(en.recipePicker.create, { query: 'Lasagne' }) })
     .click();
 
   await expect(heading(page, en.recipe.newHeading)).toBeVisible();
   await expect(page.getByLabel(en.recipe.name)).toHaveValue('Lasagne');
+  await expectNoAxeViolations(page);
   const line = page.getByRole('combobox', { name: fill(en.recipe.ingredientLabel, { n: 1 }) });
   await line.fill('mince');
   await line.press('ArrowDown');
@@ -211,6 +214,8 @@ test('going back from the recipe editor keeps the meal’s draft', async ({ page
 
 test('deletes an attendee who eats a meal, taking them off it first', async ({ page, api }) => {
   await page.goto(`/holidays/${holidayId}/people`);
+  await expect(heading(page, en.people.heading)).toBeVisible();
+  await expectNoAxeViolations(page);
   await page
     .getByRole('button', { name: fill(en.people.attendees.deleteLabel, { name: 'Ann' }) })
     .click();
@@ -218,6 +223,7 @@ test('deletes an attendee who eats a meal, taking them off it first', async ({ p
     name: fill(en.people.attendees.deleteHeading, { name: 'Ann' })
   });
   await expect(dialog.getByRole('listitem')).toHaveText(['Picnic']);
+  await expectNoAxeViolations(page);
   await dialog.getByRole('button', { name: en.people.attendees.deleteConfirm }).click();
 
   const attendees = page.getByRole('list', { name: en.people.attendees.heading });

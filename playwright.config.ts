@@ -3,6 +3,12 @@ import { defineConfig, devices } from '@playwright/test';
 // Its own port, so a `make dev` server (not in e2e mode) is never reused.
 const port = 5174;
 const ci = !!process.env.CI;
+// Pixel measurements of the planner and the narrowest phone.
+const layoutTests = ['**/planner-layout.test.ts', '**/narrow-screen.test.ts'];
+// Playwright's WebKit on macOS delivers mouse events at the wrong point (a
+// click lands on <html>), so it runs only off macOS, as in CI. E2E_WEBKIT=1
+// runs it anyway.
+const webkit = process.platform !== 'darwin' || !!process.env.E2E_WEBKIT;
 
 export default defineConfig({
   // Vitest owns `src/**/*.test.ts`; Playwright only looks here.
@@ -19,7 +25,13 @@ export default defineConfig({
   },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'phone', use: { ...devices['Pixel 7'] } }
+    { name: 'phone', use: { ...devices['Pixel 7'] } },
+    // The other engines at desktop size only, and not the layout tests, which
+    // measure pixels; the phone layout stays on Pixel 7.
+    { name: 'desktop-firefox', use: { ...devices['Desktop Firefox'] }, testIgnore: layoutTests },
+    ...(webkit
+      ? [{ name: 'desktop-webkit', use: { ...devices['Desktop Safari'] }, testIgnore: layoutTests }]
+      : [])
   ],
   webServer: {
     // `e2e` mode swaps in the in-memory auth fake (src/lib/auth/index.ts).

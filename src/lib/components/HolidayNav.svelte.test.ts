@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import HolidayNav from './HolidayNav.svelte';
+import { holidaySections } from './holiday-sections.js';
 
 const holidayId = '0190a0b0-0000-7000-8000-000000000001';
 
@@ -43,7 +44,18 @@ describe('HolidayNav', () => {
       t('holiday.nav.stock'),
       t('holiday.nav.people')
     ]);
-    expect(nav().textContent).not.toContain(t('holiday.nav.comingSoon'));
+  });
+
+  it('links every section, none disabled', () => {
+    render(HolidayNav, { holidayId, current: 'overview' });
+
+    const links = within(nav()).getAllByRole('link');
+    expect(links).toHaveLength(holidaySections.length);
+    for (const link of links) {
+      expect(link.tagName).toBe('A');
+      expect(link.getAttribute('href')).toMatch(/^\/holidays\//);
+      expect(link.hasAttribute('aria-disabled')).toBe(false);
+    }
   });
 
   it('marks the current section with aria-current', () => {

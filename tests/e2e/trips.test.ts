@@ -278,7 +278,7 @@ test('the planner marks both trips, and each marker opens its trip', async ({
   page,
   api
 }, testInfo) => {
-  test.skip(testInfo.project.name !== 'desktop', 'the markers are checked in the desktop table');
+  test.skip(!!testInfo.project.use.isMobile, 'the markers are checked in the desktop table');
   const secondTrip = { ...firstTrip, id: '0190a0b0-0000-7000-8000-0000000000b2', name: 'Top-up' };
   await seed(page, api, [firstTrip, { ...secondTrip, at: '2026-12-27T10:00' }]);
   await page.goto(`/holidays/${holidayId}/plan`);

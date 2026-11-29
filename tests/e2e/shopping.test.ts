@@ -217,9 +217,12 @@ test.describe('on a phone', () => {
     const pick = sheet(page, en.purchase.sheet.somethingElseTitle);
     await expect(pick).toBeVisible();
     await pick.getByRole('combobox', { name: en.purchase.sheet.ingredient }).fill('Mil');
+    await expect(page.getByRole('option', { name: /^Milk · bottle/ })).toBeVisible();
+    await expectNoAxeViolations(page);
     await page.getByRole('option', { name: /^Milk · bottle/ }).click();
     const milk = sheet(page, fill(en.purchase.sheet.title, { ingredient: 'Milk' }));
     await expect(milk.getByLabel(en.purchase.sheet.quantity)).toHaveValue('1');
+    await expectNoAxeViolations(page);
     await milk.getByRole('button', { name: en.purchase.sheet.save }).click();
     await expect(milk).toBeHidden();
     await expect(listLine(page, en.shopSections.dairy, 'Milk')).toContainText(
@@ -290,12 +293,14 @@ test.describe('on a phone', () => {
     await beans.getByRole('button').click();
     const beansList = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Beans' }));
     await expect(beansList).toBeVisible();
+    await expectNoAxeViolations(page);
     const params = { quantity: 4, unit: 'can', name: normal.name };
     await beansList
       .getByRole('button', { name: fill(en.purchase.sheet.editPurchase, params) })
       .click();
     const edit = sheet(page, fill(en.purchase.sheet.editTitle, { ingredient: 'Beans' }));
     await expect(edit.getByLabel(en.purchase.sheet.quantity)).toHaveValue('4');
+    await expectNoAxeViolations(page);
     await edit.getByLabel(en.purchase.sheet.quantity).fill('5');
     await edit.getByRole('button', { name: en.purchase.sheet.save }).click();
     await expect(edit).toBeHidden();
