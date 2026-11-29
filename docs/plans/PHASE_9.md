@@ -195,7 +195,7 @@ decision says so; the plan changes if the human answers differently.
       by recipe on the planner, its shortfall card and warning on Overview,
       and its stock history entry; give it a name and see the name instead;
       axe on the planner and editor, at both projects.
-- [ ] **10. Deploy and verify (human).** The agent runs `make deploy-test` and
+- [x] **10. Deploy and verify (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human adds a nameless meal and checks each place
       it shows.
 - [ ] **11. PR and review.** Open the PR; Codex loop.
