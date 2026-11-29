@@ -339,7 +339,7 @@ decision says so; the plan changes if the human answers differently.
     desktop
 - [x] **21. Seed.** `scripts/seed-test.jq` records the purchases above on
       Big shop, with IDs after the trips'.
-- [ ] **22. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **22. Verify in test (human).** The agent runs `make deploy-test` and
       `make seed-test`; the human checks the "You can" list on a phone, with
       a friend's phone or a second browser for the shared trip, and moves a
       trip into the past for the reminder.
