@@ -230,7 +230,7 @@ describe('TripPage, shopping mode', () => {
     expect(within(beansLine).queryByRole('button', { name: /^Got it/ })).toBeNull();
   });
 
-  it('shows a pending write on its line, busy and disabled, so a second tap sends nothing', async () => {
+  it('shows a pending write on its line, busy and aria-disabled, so a second tap sends nothing', async () => {
     const { user, reply, writes } = await setup();
     let answer: (response: Response) => void = () => {};
     reply(
@@ -249,16 +249,16 @@ describe('TripPage, shopping mode', () => {
     expect(beansLine.getAttribute('aria-busy')).toBe('true');
     expect(within(beansLine).getByText(t('shopping.saving'))).toBeTruthy();
     const target = within(beansLine).getByRole<HTMLButtonElement>('button');
-    expect(target.disabled).toBe(true);
+    expect(target.getAttribute('aria-disabled')).toBe('true');
     await user.click(target);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(writes()).toHaveLength(1);
 
     answer(json(200, { ...purchaseOf(beans.id, 1), id: writes()[0]?.path.split('/').at(-1) }));
     await expect.poll(() => line('pantry', 'Beans').getAttribute('aria-busy')).toBeNull();
-    expect(within(line('pantry', 'Beans')).getByRole<HTMLButtonElement>('button').disabled).toBe(
-      false
-    );
+    expect(
+      within(line('pantry', 'Beans')).getByRole('button').getAttribute('aria-disabled')
+    ).toBeNull();
   });
 
   it('opens a recorded line’s purchases on a tap', async () => {
@@ -476,5 +476,77 @@ describe('TripPage, finish and reopen', () => {
       body: { status: 'planned', version: 4 }
     });
     expect(screen.getByRole('button', { name: t('shopping.finish') })).toBeTruthy();
+  });
+});
+
+describe('TripPage, focus', () => {
+  const chocolate = ingredient('Chocolate', 'bar');
+  const removeLabel = (quantity: string, unit: string) =>
+    t('purchase.sheet.removePurchase', { quantity, unit, name: t('purchase.sheet.someone') });
+  const lineButton = (sectionName: string, name: string) =>
+    within(line(sectionName, name)).getByRole('button');
+
+  it('moves focus from Got it to the recorded line once a purchase is saved, while it’s pending', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', new Promise<Response>(() => {}));
+
+    gotIt('Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.keyboard('{Enter}');
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(lineButton('pantry', 'Beans'));
+    expect(text(line('pantry', 'Beans'))).toContain(
+      t('purchase.got', { quantity: '2', unit: 'can' })
+    );
+  });
+
+  it('moves focus from the recorded line to Got it once its last purchase is removed', async () => {
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(removeLabel('1', 'can')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('moves focus to Got it when the last purchase is removed from its edit form', async () => {
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.click(
+      button(
+        t('purchase.sheet.editPurchase', {
+          quantity: '1',
+          unit: 'can',
+          name: t('purchase.sheet.someone')
+        })
+      )
+    );
+    await user.click(button(t('purchase.sheet.remove')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('moves focus to Add something else when removing an extra line’s last purchase drops the line', async () => {
+    const { user, reply } = await setup({
+      extraIngredients: [chocolate],
+      stockChanges: [purchaseOf(chocolate.id, 1)]
+    });
+    reply('DELETE', new Response(null, { status: 204 }));
+
+    lineButton('pantry', 'Chocolate').focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(removeLabel('1', 'bar')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('Chocolate')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(button(t('shopping.addSomethingElse')));
   });
 });

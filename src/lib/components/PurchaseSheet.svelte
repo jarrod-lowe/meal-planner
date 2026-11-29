@@ -39,7 +39,8 @@
     store = appHoliday,
     catalogue = appCatalogue,
     users = appUsers,
-    onwrite
+    onwrite,
+    onclose
   }: {
     /** What to open the sheet for; `null` closes it. The sheet sets it back to `null` when it closes. */
     request?: PurchaseRequest | null;
@@ -49,6 +50,8 @@
     users?: Pick<Users, 'nameOf'>;
     /** Each write the sheet starts, by ingredient, so the page can show it pending. */
     onwrite?: (ingredientId: string, write: Promise<unknown>) => void;
+    /** The sheet has closed and given focus back, for a page whose opener may have been replaced. */
+    onclose?: () => void;
   } = $props();
 
   const uid = $props.id();
@@ -77,6 +80,7 @@
   let lineFor = $state.raw<{ ingredientId: string; line: Line } | undefined>();
   let quantityInput = $state<HTMLInputElement>();
   let picker = $state<{ focus: () => void }>();
+  let gotMoreButton = $state<HTMLButtonElement>();
 
   function startNew(ingredientId: string | null, line?: Line) {
     id = uuidv7();
@@ -148,6 +152,7 @@
   function closed() {
     request = null;
     shownFor = null;
+    onclose?.();
   }
 
   const ingredientById = (ingredientId: string | null) =>
@@ -221,9 +226,14 @@
     request = null;
   }
 
-  /** Removes one of the line's purchases; the sheet closes once none are left. */
+  /**
+   * Removes one of the line's purchases; the sheet closes once none are left.
+   * Otherwise focus moves to the next row's Remove (or the one before), as this one goes.
+   */
   function removeFromList(purchase: Purchase) {
+    const index = linePurchases.indexOf(purchase);
     const last = linePurchases.length <= 1;
+    const neighbour = linePurchases[index + 1] ?? linePurchases[index - 1];
     write(purchase.ingredientId, {
       kind: 'stockChanges',
       id: purchase.id,
@@ -231,6 +241,15 @@
       label
     });
     if (last) request = null;
+    else void focusRemove(neighbour);
+  }
+
+  const removeId = (purchase: Purchase) => fieldId(`remove-${purchase.id}`);
+
+  async function focusRemove(purchase: Purchase | undefined) {
+    await tick();
+    const target = purchase && document.getElementById(removeId(purchase));
+    (target ?? gotMoreButton)?.focus();
   }
 
   function pick(picked: Ingredient) {
@@ -289,6 +308,7 @@
                 {t('purchase.sheet.edit')}
               </button>
               <button
+                id={removeId(purchase)}
                 type="button"
                 class="danger"
                 aria-label={t('purchase.sheet.removePurchase', params)}
@@ -303,7 +323,7 @@
       <div class="buttons">
         <span class="spacer"></span>
         <button type="button" onclick={() => (request = null)}>{t('purchase.sheet.close')}</button>
-        <button type="button" class="primary" onclick={gotMore}>
+        <button type="button" class="primary" bind:this={gotMoreButton} onclick={gotMore}>
           {t('purchase.sheet.gotMore')}
         </button>
       </div>

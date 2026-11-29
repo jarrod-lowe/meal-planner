@@ -341,6 +341,27 @@ describe('PurchaseSheet, a recorded line', () => {
     expect(purchases()).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
   });
 
+  it('moves focus to the next purchase’s Remove once one is removed, or the one before for the last row', async () => {
+    const third: Schemas['Purchase'] = {
+      ...second,
+      id: '0190a0b0-0000-7000-8000-0000000000f3',
+      quantity: 3
+    };
+    const { user, reply } = await setup(line, [purchase, second, third]);
+    reply('DELETE', new Response(null, { status: 204 }), new Response(null, { status: 204 }));
+    const remove = (quantity: string, name: string) =>
+      button(t('purchase.sheet.removePurchase', { quantity, unit: 'can', name }));
+
+    remove('2', 'Ann').focus();
+    await user.keyboard('{Enter}');
+    await expect.poll(() => document.activeElement).toBe(remove('1', 'Bo'));
+
+    remove('3', 'Bo').focus();
+    await user.keyboard('{Enter}');
+    await expect.poll(() => document.activeElement).toBe(remove('1', 'Bo'));
+    expect(purchases()).toEqual([expect.stringMatching(/^1 can · Bo\b/)]);
+  });
+
   it('records more with Got more, prefilled with what’s left', async () => {
     const { user, reply, writes } = await setup(line, [purchase, second]);
     reply('PUT', stored);

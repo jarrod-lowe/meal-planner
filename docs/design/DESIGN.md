@@ -952,7 +952,12 @@ used to show member names.
 - **Size and connectivity:** touch targets are at least 44 px. The page works
   from the loaded store; only the writes use the network. A pending write
   shows a small spinner on its line, with `aria-busy`, and the line takes no
-  taps until it settles, so a double tap can't make two purchases.
+  taps until it settles, so a double tap can't make two purchases. Its
+  control is `aria-disabled` rather than `disabled`, so it keeps focus.
+- **Focus:** closing the sheet returns focus to the line that opened it, even
+  when saving or removing has swapped **Got it** for the recorded line or
+  back; if the line has gone, to **Add something else**. Removing one of a
+  line's purchases in its sheet moves focus to the next row's **Remove**.
 
 #### Stock (`/stock`, mobile-first)
 

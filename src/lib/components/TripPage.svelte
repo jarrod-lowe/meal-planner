@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { SvelteMap, SvelteSet } from 'svelte/reactivity';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
@@ -57,6 +57,25 @@
   /** The Got it sheet's request; `null` while it's closed. */
   let purchaseRequest = $state<PurchaseRequest | null>(null);
 
+  /**
+   * The line whose control opened the sheet. Saving or removing can swap Got it
+   * for the recorded line (or back), so the opener the sheet would refocus is gone.
+   */
+  let returnTo: string | null = null;
+  let addButton = $state<HTMLButtonElement>();
+
+  /** One id for a line's control, whichever it is, so focus can find it after a swap. */
+  const lineControlId = (ingredientId: string) => `${uid}-line-${ingredientId}`;
+
+  /** Back to the line's control, or Add something else if the line has gone. */
+  async function restoreFocus() {
+    const ingredientId = returnTo;
+    returnTo = null;
+    if (ingredientId === null) return;
+    await tick();
+    (document.getElementById(lineControlId(ingredientId)) ?? addButton)?.focus();
+  }
+
   /** Writes in flight, by ingredient: their lines show a spinner and take no taps. */
   const pending = new SvelteMap<string, number>();
   /** The same writes, for Finish trip to wait on: a refetch keeps pending writes, so it can't tell they saved. */
@@ -75,6 +94,7 @@
 
   function gotIt(row: ShoppingListRow) {
     if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
     purchaseRequest = {
       mode: 'new',
       tripId,
@@ -85,10 +105,12 @@
 
   function openLine(row: ShoppingListRow) {
     if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
     purchaseRequest = { mode: 'line', tripId, ingredientId: row.ingredient.id, line: row.line };
   }
 
   function addSomethingElse() {
+    returnTo = null;
     purchaseRequest = { mode: 'new', tripId, ingredientId: null };
   }
 
@@ -210,19 +232,21 @@
                   <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
                   <button
+                    id={lineControlId(row.ingredient.id)}
                     type="button"
                     class="got-it"
                     aria-label={t('shopping.gotItLabel', { ingredient: row.ingredient.name })}
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     onclick={() => gotIt(row)}
                   >
                     {t('shopping.gotIt')}
                   </button>
                 {:else}
                   <button
+                    id={lineControlId(row.ingredient.id)}
                     type="button"
                     class="recorded"
-                    disabled={busy}
+                    aria-disabled={busy || undefined}
                     onclick={() => openLine(row)}
                   >
                     <span class="name">{row.ingredient.name}</span>
@@ -245,12 +269,19 @@
     {/if}
 
     {#if !done}
-      <button type="button" class="add" onclick={addSomethingElse}>
+      <button type="button" class="add" bind:this={addButton} onclick={addSomethingElse}>
         {t('shopping.addSomethingElse')}
       </button>
     {/if}
 
-    <PurchaseSheet bind:request={purchaseRequest} {store} {catalogue} {users} {onwrite} />
+    <PurchaseSheet
+      bind:request={purchaseRequest}
+      {store}
+      {catalogue}
+      {users}
+      {onwrite}
+      onclose={restoreFocus}
+    />
 
     <Sheet
       bind:open={summaryOpen}
@@ -456,7 +487,7 @@
     font-weight: var(--font-weight-bold);
   }
 
-  .got-it:disabled {
+  .got-it[aria-disabled='true'] {
     border-color: var(--color-border);
   }
 
