@@ -305,6 +305,10 @@ export const en = {
     snacks: 'Snacks',
     other: 'Other'
   },
+  mealLabel: {
+    withSlot: '{label} · {slot}, {when}',
+    slotOnly: '{slot}, {when}'
+  },
   plan: {
     title: 'Plan · {name}',
     heading: 'Plan',

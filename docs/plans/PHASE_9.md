@@ -151,7 +151,7 @@ decision says so; the plan changes if the human answers differently.
     names; two nameless meals sort the same way; the order is the same for
     every input order of the facts; existing tests that relied on name order
     are updated to say which they now rely on.
-- [ ] **3. Meal labels.** A pure `src/lib/components/meal-label.ts` with
+- [x] **3. Meal labels.** A pure `src/lib/components/meal-label.ts` with
       `mealLabel` and `mealLabelOn`, and its strings in `src/lib/i18n/en.ts`.
   - Tests first: a named meal gives its name; a nameless one its recipe, or
     the slot with no recipe or a missing one; `mealLabelOn` for one
