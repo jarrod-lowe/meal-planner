@@ -68,13 +68,16 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   module replans the app stamp; `make deploy-test` already handles that.
 - **Cognito gains an OAuth surface.** Today the pool has no hosted UI domain
   and no OAuth at all (`cognito.tf`: Amplify SRP only). PR MCP.1 adds an
-  `aws_cognito_user_pool_domain` and enables **dynamic client registration**
-  on the pool (RFC 7591, added to Cognito in November 2026; open
-  registration, since ChatGPT can't hold a registration token). The SPA's
-  `web` client is untouched — `allowed_oauth_flows_user_pool_client` stays
-  `false` — and the SPA keeps using ID tokens over SRP. If the Terraform AWS
-  provider can't yet express the DCR setting, stop and ask: the fallbacks are
-  in MCP.md's risks.
+  `aws_cognito_user_pool_domain` — `managed_login_version = 2`, which
+  Cognito requires on every domain while dynamic client registration is on —
+  and enables **dynamic client registration** (RFC 7591, added to Cognito in
+  November 2026; open registration with the authorization-code grant, and
+  allowed scopes of `openid` only — ChatGPT can't hold a registration token,
+  and AWS warns against `aws.cognito.signin.user.admin` for registered
+  clients). The SPA's `web` client is untouched —
+  `allowed_oauth_flows_user_pool_client` stays `false` — and the SPA keeps
+  using ID tokens over SRP. If the Terraform AWS provider can't yet express
+  the DCR setting, stop and ask: the fallbacks are in MCP.md's risks.
 - **Tokens.** MCP clients run OAuth authorization code + PKCE against the
   hosted UI and send Cognito **access** tokens, where the SPA sends ID tokens.
   AWS documents that a scope-less `CognitoAuthorizer` — ours, `[]` in
@@ -139,12 +142,15 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 
 ## PR MCP.1: Walking skeleton and the ChatGPT gate
 
-- [ ] **1. Cognito OAuth surface.** `aws_cognito_user_pool_domain` and the
-      pool's dynamic client registration in
+- [ ] **1. Cognito OAuth surface.** `aws_cognito_user_pool_domain` with
+      `managed_login_version = 2` (Cognito rejects domain creation without
+      it once DCR is on) and the pool's DCR setting — open registration,
+      authorization-code grant, allowed scopes `openid` — in
       `terraform/module/meal-planner/cognito.tf`; AWS provider bump and
       `make lock` if needed. The `web` client's flags don't change.
-  - Tests first: the module's Terraform tests assert the domain exists, the
-    DCR setting is on, and `web` still has no OAuth flows.
+  - Tests first: the module's Terraform tests assert the domain exists with
+    managed login version 2, the DCR setting is on with those grant types
+    and scopes, and `web` still has no OAuth flows.
   - If the provider lacks the DCR setting: stop and ask the human.
 - [ ] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
       `variables.tf`, `outputs.tf`): function (Node runtime, arm64, 512 MB,
@@ -178,16 +184,22 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
       URL payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
       `initialize` (version negotiation, capabilities, serverInfo), `ping`,
       `tools/list`, `tools/call` dispatch, `202` for notifications, `405`
-      for `GET /mcp`. The daily-quota check (one conditional increment on
-      the day's `mcp_quota` item, `429` past the limit) runs **after** JWT
-      validation, so unauthenticated requests never touch DynamoDB.
+      for `GET /mcp`. Authentication failures are `401` with
+      `WWW-Authenticate: Bearer resource_metadata="<site
+      origin>/.well-known/oauth-protected-resource"` — the challenge the
+      MCP spec requires, and the only way a client facing `/mcp` finds
+      discovery that lives at the origin root. The daily-quota check (one
+      conditional increment on the day's `mcp_quota` item, `429` past the
+      limit) runs **after** JWT validation, so unauthenticated requests
+      never touch DynamoDB.
   - Tests first: initialize round trip, including an unsupported version
     falling back to `2025-06-18`; `ping`; `tools/list` shape; dispatch to a
     registered fake tool; notification → `202`; malformed JSON → `-32700`;
     a non-request → `-32600`; a batch → `-32600`; unknown method →
     `-32601`; `GET /mcp` → `405`; no session header on any response; a call
     at the quota → `429` with a clear message, and the counter's key is the
-    UTC date; an oversized body → `413`.
+    UTC date; an oversized body → `413`; a `401` carries `WWW-Authenticate`
+    with the `resource_metadata` URL.
 - [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
       protected-resource metadata — `resource` is the MCP endpoint URL
       (`MCP_RESOURCE`), which compliant clients then send as Cognito's
@@ -199,8 +211,9 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
       `aud` equal to `MCP_RESOURCE`; the `sub` passed to the tools.
   - Tests first (locally generated keys): a valid access token passes and
     yields its `sub`; expired, wrong issuer, `token_use = id`, a wrong
-    audience and a missing audience each reject with `401`; garbage too;
-    and rejection happens before any quota write.
+    audience and a missing audience each reject with `401`, every `401`
+    carrying the `WWW-Authenticate` challenge; garbage too; and rejection
+    happens before any quota write.
 - [ ] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
       with the tool registry, and a minimal API replay
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.

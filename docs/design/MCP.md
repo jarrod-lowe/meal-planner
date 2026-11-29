@@ -175,7 +175,14 @@ unrecoverable action, unless the human later decides otherwise.
    independently of any client ID — so dynamic client registration doesn't
    weaken audience checking. A token whose `aud` isn't the resource is
    rejected, and the spike confirms ChatGPT really sends `resource`. The
-   same token is replayed to the REST API on every data access.
+   same token is replayed to the REST API on every data access — same
+   domain, one issuer and one operator, and the API already accepts pool
+   tokens without audience binding (the SPA's ID tokens), so MCP widens
+   nothing. Requests without a token, or with an invalid one, get `401`
+   with a `WWW-Authenticate` challenge naming the discovery document's
+   URL: the
+   header the MCP spec requires, and the only way a client facing `/mcp`
+   finds metadata that lives at the origin root.
 
 One wrinkle the spike must settle: the API's Cognito authorizer is declared
 scope-less, which AWS documents as ID-token authorization — the SPA's mode —
@@ -235,7 +242,9 @@ escalation, not built now.
   distribution — `/mcp*` with the same no-cache, Authorization-forwarding
   policy `/api/*` uses, and `/.well-known/*` cached with a long TTL and
   invalidated on deploy (the document only changes with infrastructure);
-  the pool's dynamic client registration setting; and the extra callback
+  the Cognito hosted-UI domain — `managed_login_version = 2`, which Cognito
+  requires while dynamic client registration is on — and the pool's DCR
+  setting (open registration, scopes `openid`); and the extra callback
   URLs. No new domain, certificate or DNS. Terraform is run only via Make
   targets, as ever.
 - **No origin access control on the function URL.** It was considered and
