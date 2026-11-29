@@ -500,6 +500,10 @@ export const en = {
       delete: 'Delete',
       deleteHeading: 'Delete {trip}?',
       deleteMessage: 'This removes the trip and its shopping list. It can’t be undone.',
+      deleteMessageOnePurchase:
+        'This removes the trip and its shopping list. Its 1 recorded purchase will stop counting. It can’t be undone.',
+      deleteMessagePurchases:
+        'This removes the trip and its shopping list. Its {count} recorded purchases will stop counting. It can’t be undone.',
       deleteConfirm: 'Delete trip',
       errors: {
         nameRequired: 'Enter a name.',
@@ -528,6 +532,27 @@ export const en = {
     itemCount: '{count} items',
     notFoundHeading: 'Can’t find this trip',
     notFound: 'This trip doesn’t exist. It may have been deleted.'
+  },
+  purchase: {
+    got: 'Got {quantity} {unit}',
+    gotShort: 'Got {recorded} of {quantity} {unit}',
+    gotExtra: 'Got {quantity} {unit}, not on the list',
+    notBought: 'Not bought',
+    sheet: {
+      title: 'Got it: {ingredient}',
+      editTitle: 'Edit what you got: {ingredient}',
+      unknownIngredient: 'An ingredient that no longer exists',
+      quantity: 'Quantity',
+      less: 'One less',
+      more: 'One more',
+      save: 'Save',
+      cancel: 'Cancel',
+      remove: 'Remove',
+      errors: {
+        quantityRequired: 'Enter a quantity.',
+        quantityPositive: 'Enter a quantity more than 0.'
+      }
+    }
   },
 
   ingredients: {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import type { Schemas } from '#lib/api/client.js';
 import type { ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
-import { ingredient } from '#lib/test/catalogue.js';
+import { ingredient, meta } from '#lib/test/catalogue.js';
 import { listSizeText, shoppingListGroups, tripSectionsText } from './shopping-list.js';
 
 const line = (ingredientId: string, listQuantity: number): ShoppingListLine => ({
@@ -119,5 +120,130 @@ describe('listSizeText', () => {
 
   it('says "Nothing to buy" with no lines', () => {
     expect(listSizeText(0)).toBe('Nothing to buy');
+  });
+});
+
+describe('shoppingListGroups, recorded state', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000b1';
+  const otherTrip = '0190a0b0-0000-7000-8000-0000000000b2';
+  const beans = ingredient('Beans', 'can');
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+
+  const got = (
+    listQuantity: number,
+    recordedQuantity: number,
+    id = beans.id
+  ): ShoppingListLine => ({
+    ingredientId: id,
+    listQuantity,
+    recordedQuantity
+  });
+
+  const purchase = (
+    id: string,
+    quantity: number,
+    overrides: Partial<Schemas['Purchase']> = {}
+  ): Schemas['Purchase'] => ({
+    id,
+    kind: 'purchase',
+    tripId,
+    ingredientId: beans.id,
+    quantity,
+    version: 1,
+    ...meta,
+    ...overrides
+  });
+
+  const only = (
+    lines: ShoppingListLine[],
+    options: Parameters<typeof shoppingListGroups>[2] = { tripId, status: 'planned' }
+  ) => {
+    const row = shoppingListGroups(lines, [beans, milk], options)[0]?.lines[0];
+    if (!row) throw new Error('no row');
+    return row;
+  };
+
+  it('leaves a line with nothing recorded unrecorded, with no text', () => {
+    const row = only([got(4, 0)]);
+
+    expect(row.state).toBe('unrecorded');
+    expect(row.text).toBeNull();
+    expect(row.quantity).toBe('4 can');
+  });
+
+  it('says "Got 4 can" for a line got in full, or more', () => {
+    expect([only([got(4, 4)]).state, only([got(4, 4)]).text]).toEqual(['got', 'Got 4 can']);
+    expect(only([got(4, 5)]).text).toBe('Got 5 can');
+  });
+
+  it('says "Got 2 of 4 can" for a line got short', () => {
+    const row = only([got(4, 2)]);
+
+    expect(row.state).toBe('short');
+    expect(row.text).toBe('Got 2 of 4 can');
+  });
+
+  it('says "Got 1 can, not on the list" for an extra purchase', () => {
+    const row = only([got(0, 1)]);
+
+    expect(row.state).toBe('extra');
+    expect(row.text).toBe('Got 1 can, not on the list');
+  });
+
+  it('says "Not bought" for a line with nothing recorded on a done trip', () => {
+    const row = only([got(4, 0)], { tripId, status: 'done' });
+
+    expect(row.state).toBe('notBought');
+    expect(row.text).toBe('Not bought');
+    expect(only([got(4, 2)], { tripId, status: 'done' }).text).toBe('Got 2 of 4 can');
+  });
+
+  it('gives quantities in the display format', () => {
+    expect(only([got(1 / 3, 0.25)]).text).toBe('Got 0.25 of 0.33 can');
+    expect(only([got(1 / 3, 1 / 3)]).text).toBe('Got 0.33 can');
+  });
+
+  it('counts a line got to within EPSILON as got in full', () => {
+    expect(only([got(1, 1 - 1e-12)]).state).toBe('got');
+  });
+
+  it('gives each row its own purchases on this trip, in creation order', () => {
+    const second = purchase('0190a0b0-0000-7000-8000-0000000000f2', 1);
+    const first = purchase('0190a0b0-0000-7000-8000-0000000000f1', 2);
+    const elsewhere = purchase('0190a0b0-0000-7000-8000-0000000000f3', 1, { tripId: otherTrip });
+    const ofMilk = purchase('0190a0b0-0000-7000-8000-0000000000f4', 1, { ingredientId: milk.id });
+    const manual: Schemas['ManualStockChange'] = {
+      id: '0190a0b0-0000-7000-8000-0000000000f5',
+      kind: 'add',
+      ingredientId: beans.id,
+      quantity: 1,
+      at: '2026-12-26T08:00',
+      version: 1,
+      ...meta
+    };
+
+    const row = only([got(4, 3)], {
+      tripId,
+      status: 'planned',
+      stockChanges: [second, manual, elsewhere, first, ofMilk]
+    });
+
+    expect(row.purchases.map((item) => item.id)).toEqual([first.id, second.id]);
+  });
+
+  it('puts an extra purchase’s row in its own section', () => {
+    const groups = shoppingListGroups([got(4, 0), got(0, 1, milk.id)], [beans, milk], {
+      tripId,
+      status: 'planned'
+    });
+
+    expect(groups.map((group) => [group.section, group.lines.map((row) => row.state)])).toEqual([
+      ['dairy', ['extra']],
+      ['pantry', ['unrecorded']]
+    ]);
+  });
+
+  it('has no purchases without the stock changes', () => {
+    expect(only([got(4, 4)]).purchases).toEqual([]);
   });
 });

@@ -72,7 +72,8 @@
     if (id === null || id === shownChange || !loaded) return;
     shownChange = id;
     untrack(() => {
-      if (loaded.stockChanges.some((item) => item.id === id)) {
+      // The sheet is for manual changes: a purchase's id opens nothing, like an unknown one.
+      if (changesById.has(id)) {
         request = { mode: 'edit', changeId: id };
       }
       onchangeshown?.();

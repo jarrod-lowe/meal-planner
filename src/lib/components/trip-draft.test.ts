@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
+import { t } from '#lib/i18n/en.js';
 import { meta } from '#lib/test/api.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import {
@@ -8,6 +9,7 @@ import {
   newTripDraft,
   nextWholeHour,
   tripErrors,
+  tripDeleteMessage,
   tripFields,
   type TripDraft
 } from './trip-draft.js';
@@ -17,6 +19,7 @@ const draft = (overrides: Partial<TripDraft> = {}): TripDraft => ({
   date: '2027-01-02',
   time: '10:00',
   sections: [...SHOP_SECTIONS],
+  status: 'planned',
   ...overrides
 });
 
@@ -41,7 +44,8 @@ describe('newTripDraft', () => {
       name: 'Shopping trip',
       date: '2026-12-26',
       time: '10:00',
-      sections: [...SHOP_SECTIONS]
+      sections: [...SHOP_SECTIONS],
+      status: 'planned'
     });
   });
 
@@ -78,7 +82,8 @@ describe('draftFromTrip', () => {
       name: 'Corner dairy',
       date: '2026-12-29',
       time: '09:00',
-      sections: ['dairy', 'bakery']
+      sections: ['dairy', 'bakery'],
+      status: 'planned'
     });
   });
 });
@@ -123,5 +128,45 @@ describe('tripFields', () => {
       'dairy',
       'pantry'
     ]);
+  });
+});
+
+describe('the stored status', () => {
+  const doneTrip: Schemas['ShoppingTrip'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000f1',
+    name: 'Big shop',
+    at: '2026-12-27T10:00',
+    sections: ['bakery'],
+    status: 'done',
+    version: 4,
+    ...meta
+  };
+
+  it('is kept when editing a done trip, so a rename doesn’t reopen it', () => {
+    const edited = { ...draftFromTrip(doneTrip), name: 'Huge shop' };
+
+    expect(tripFields(edited)).toMatchObject({ name: 'Huge shop', status: 'done' });
+  });
+
+  it('is planned for a new trip', () => {
+    expect(tripFields(newTripDraft('2026-12-26T09:41')).status).toBe('planned');
+  });
+});
+
+describe('tripDeleteMessage', () => {
+  it('says nothing of purchases when there are none', () => {
+    expect(tripDeleteMessage(0)).toBe(t('trips.sheet.deleteMessage'));
+  });
+
+  it('counts one recorded purchase', () => {
+    expect(tripDeleteMessage(1)).toBe(
+      'This removes the trip and its shopping list. Its 1 recorded purchase will stop counting. It can’t be undone.'
+    );
+  });
+
+  it('counts several recorded purchases', () => {
+    expect(tripDeleteMessage(3)).toBe(
+      'This removes the trip and its shopping list. Its 3 recorded purchases will stop counting. It can’t be undone.'
+    );
   });
 });

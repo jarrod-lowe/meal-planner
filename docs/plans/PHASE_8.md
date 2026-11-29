@@ -245,11 +245,11 @@ decision says so; the plan changes if the human answers differently.
     "no `trip-not-finished`" test is replaced.
 - [x] **7. Deploy to test.** The agent runs `make deploy-test`; then the
       stock-change and trip routes still return `401` without a token.
-- [ ] **8. PR and review.** Open the PR; Codex loop.
+- [x] **8. PR and review.** Open the PR; Codex loop.
 
 ## PR 8.2: Shopping mode UI
 
-- [ ] **9. `mutate()` purchases and trip status.** Purchases through the
+- [x] **9. `mutate()` purchases and trip status.** Purchases through the
       `stockChanges` kind, and trips with `status: 'done'`;
       `tests/e2e/mock-api.ts` stores purchases (with `kind` and `tripId`
       fixed) and done trips.
@@ -258,23 +258,23 @@ decision says so; the plan changes if the human answers differently.
     `already-exists`, matches, and is saved once; edit with
     `expectedVersion`; delete; finish and reopen a trip; a stale finish
     conflicts.
-- [ ] **10. Trip sheet status and delete.** `trip-draft.ts` keeps the stored
+- [x] **10. Trip sheet status and delete.** `trip-draft.ts` keeps the stored
       status; `TripSheet.svelte`'s delete confirm counts the trip's
       purchases.
   - Tests first: editing a done trip sends `done`; a new trip sends
     `planned`; the confirm with 0, 1 and 3 purchases ("1 recorded purchase").
-- [ ] **11. Purchases on the stock routes.** `StockNow.svelte` and
+- [x] **11. Purchases on the stock routes.** `StockNow.svelte` and
       `StockHistory.svelte` ignore a purchase's ID in `?change=`, and narrow
       stock changes to manual ones wherever they read `at` or `note`.
   - Tests first: `?change=` with a purchase's ID opens nothing and clears the
     parameter; a manual change's ID still opens its sheet.
-- [ ] **12. Shopping list rows.** `shopping-list.ts` gains each row's
+- [x] **12. Shopping list rows.** `shopping-list.ts` gains each row's
       recorded state, its text ("Got 4 can", "Got 2 of 4 can", "Got 1 can,
       not on the list", "Not bought" on a done trip) and the row's purchases.
   - Tests first: each state and its text; a row's purchases in creation
     order; an extra purchase's row in its own section; quantities in the
     display format.
-- [ ] **13. Got it sheet.** `src/lib/components/PurchaseSheet.svelte` and a
+- [x] **13. Got it sheet.** `src/lib/components/PurchaseSheet.svelte` and a
       pure `purchase-draft.ts`: the prefill, **−** and **+**, save, edit and
       remove.
   - Tests first: draft tests for the prefill (`listQuantity −
