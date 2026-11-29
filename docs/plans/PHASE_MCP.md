@@ -45,20 +45,27 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   name joins the module's `lambda_function_names` output so
   `deploy-lambda/mcp` finds it.
 - **Function URL**, `AUTH_TYPE NONE`, no CORS: MCP calls are server-to-server
-  and the handler validates the JWT itself. Env vars: `API_BASE_URL` (the
+  and the handler validates the JWT itself. Origin access control was
+  rejected: Lambda-URL OAC requires `AWS_IAM` and a caller-supplied SigV4
+  payload hash on every `POST` (MCP clients send no such thing), and its
+  no-override mode validates the Authorization header as a SigV4 signature,
+  which a bearer token is not — so the URL stays public and unguessable,
+  still behind JWT validation, the body cap and the quota. Env vars:
+  `API_BASE_URL` (the
   execute-api stage URL, `https://<api-id>.execute-api.<region>.amazonaws.com/api`),
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
-  `SITE_URL` for the discovery document's `resource` field, and
-  `DAILY_CALL_QUOTA` backed by the `mcp_quota` counter table.
-- **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only,
-  behind origin access control so only the distribution can call it) and two
-  ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` with the `/api/*`
-  behaviour's managed policies (`CachingDisabled` +
+  `MCP_RESOURCE` (`https://<site-domain>/mcp` — the audience and the
+  discovery document's `resource`), and `DAILY_CALL_QUOTA` backed by the
+  `mcp_quota` counter table.
+- **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only) and
+  two ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` with the
+  `/api/*` behaviour's managed policies (`CachingDisabled` +
   `AllViewerExceptHostHeader`, so the Authorization header reaches the
   Lambda) and the same security response headers policy; `/.well-known/*`
   cached with a long TTL and invalidated on deploy, since the document only
-  changes with infrastructure. Editing the meal-planner module replans the
-  app stamp; `make deploy-test` already handles that.
+  changes with infrastructure. No OAC on the origin — it can't carry a
+  bearer token (see the Function URL decision). Editing the meal-planner
+  module replans the app stamp; `make deploy-test` already handles that.
 - **Cognito gains an OAuth surface.** Today the pool has no hosted UI domain
   and no OAuth at all (`cognito.tf`: Amplify SRP only). PR MCP.1 adds an
   `aws_cognito_user_pool_domain` and enables **dynamic client registration**
@@ -77,8 +84,12 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   and task 10b is the fix if access tokens are rejected: a Lambda JWT
   authorizer that takes either token type. The handler validates with
   `jose`: signature via a module-cached remote JWKS from the issuer, plus
-  `iss`, `exp` and `token_use = access`; no audience pinning, because DCR
-  clients get fresh client IDs.
+  `iss`, `exp`, `token_use = access`, and `aud` equal to the resource
+  identifier `https://<site-domain>/mcp` — the MCP spec requires
+  intended-audience validation, and Cognito's `resource` parameter
+  (RFC 8707) sets `aud` to that URL independently of client IDs, so DCR's
+  fresh clients don't weaken it. The spike confirms ChatGPT sends
+  `resource`; if it doesn't, that joins the gate's stop-and-ask.
 - **Transport is hand-written**, not an SDK: stateless JSON over the function
   URL's payload. Single JSON-RPC requests only — a batch gets `-32600`.
   `initialize` negotiates the protocol version (echo the client's if
@@ -147,13 +158,14 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   - Tests first: module test asserting runtime, arch, memory, timeout,
     reserved concurrency, URL auth type, env vars, the quota table and its
     IAM, and the placeholder-zip lifecycle.
-- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (function
-      URL behind origin access control) and the ordered behaviours in
+- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (the
+      function URL host) and the ordered behaviours in
       `terraform/module/meal-planner/cdn.tf`: `/mcp*` with the `/api/*`
       locals (no cache, Authorization forwarded), `/.well-known/*` cached
       with a long TTL and invalidated on deploy.
-  - Tests first: the distribution test asserts the origin and OAC, the
-    `/mcp*` policies and methods, and the well-known behaviour's cache TTL.
+  - Tests first: the distribution test asserts the origin and both
+    behaviours' policies and methods, and the well-known behaviour's cache
+    TTL.
 - [ ] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
       Vitest node project (`vite.config.ts` include), `tsconfig.json` and
       `eslint.config.js`; Makefile rules to esbuild
@@ -177,15 +189,18 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     at the quota → `429` with a clear message, and the counter's key is the
     UTC date; an oversized body → `413`.
 - [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
-      protected-resource metadata pointing at the Cognito issuer.
+      protected-resource metadata — `resource` is the MCP endpoint URL
+      (`MCP_RESOURCE`), which compliant clients then send as Cognito's
+      `resource` parameter — pointing at the Cognito issuer.
   - Tests first: the exact document shape (`resource`, `authorization_servers`
     with the issuer); other well-known paths → `404`.
 - [ ] **7. JWT validation.** `backend/mcp/src/auth.ts`: `jose` with a
-      module-cached remote JWKS; `iss`, `exp`, `token_use = access`; the
-      `sub` passed to the tools.
+      module-cached remote JWKS; `iss`, `exp`, `token_use = access`, and
+      `aud` equal to `MCP_RESOURCE`; the `sub` passed to the tools.
   - Tests first (locally generated keys): a valid access token passes and
-    yields its `sub`; expired, wrong issuer, `token_use = id` and garbage
-    each reject with `401`; rejection happens before any quota write.
+    yields its `sub`; expired, wrong issuer, `token_use = id`, a wrong
+    audience and a missing audience each reject with `401`; garbage too;
+    and rejection happens before any quota write.
 - [ ] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
       with the tool registry, and a minimal API replay
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.
@@ -197,20 +212,25 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 - [ ] **10. Spike gate (human).** In ChatGPT: add the connector, sign in via
        the Cognito hosted UI with real credentials, and ask "list my
        holidays" — real data comes back. That single answer is the decision
-       gate (DCR, OAuth, tokens through the authorizer). If it can't be made
-       to work, stop and ask the human before PR MCP.2.
+       gate (DCR, OAuth, `resource`-bound tokens through the authorizer).
+       If it can't be made to work, stop and ask the human before
+       PR MCP.2.
 - [ ] **10b. Authorizer contingency** (only if the gate showed access tokens
        rejected). A Go Lambda JWT authorizer (`backend/cmd/authorizer`)
        validating either Cognito token type against the pool's JWKS and
-       returning the policy and claims context `backend/internal/auth`
-       already reads, swapped for the Cognito authorizer in `openapi.yaml`
-       and `api.tf`. The SPA is untouched; a custom scope on the methods was
+       returning the policy plus scalar context keys (`sub`, `name`) — API
+       Gateway forbids objects in Lambda-authorizer context, so the nested
+       `claims` map can't be reproduced. `CallerFromRequest` in
+       `backend/internal/auth` learns to read either shape, and the
+       authorizer is swapped in for the Cognito one in `openapi.yaml` and
+       `api.tf`. The SPA is untouched; a custom scope on the methods was
        rejected because ID tokens carry none and the SPA would have to move
        to the OAuth code flow.
-  - Tests first: Go authorizer tests (valid ID token, valid access token,
-    expired, wrong pool, garbage → deny); the existing handler tests pass
-    unchanged; after `make deploy-test`, both a SPA login and a ChatGPT call
-    still work in test.
+  - Tests first: `CallerFromRequest` tests for both context shapes; Go
+    authorizer tests (valid ID token, valid access token, expired, wrong
+    pool, garbage → deny; context values are scalars only); the existing
+    handler tests pass unchanged; after `make deploy-test`, both a SPA
+    login and a ChatGPT call still work in test.
 - [ ] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
 - [ ] **12. PR and review.** Open the PR; Codex loop.

@@ -167,10 +167,14 @@ unrecoverable action, unless the human later decides otherwise.
 3. The user signs in through the normal Cognito hosted UI
    (authorization code + PKCE; admin-created users only, as today).
 4. Every MCP request bears the access token as a JWT. The Lambda validates
-   signature against the pool's JWKS, plus `iss`, `exp` and `token_use =
-   access` — deliberately **not** pinning an audience, because dynamically
-   registered clients get fresh client IDs. (That is also why the Lambda sits
-   behind a plain function URL rather than an API Gateway authorizer.) The
+   signature against the pool's JWKS, plus `iss`, `exp`, `token_use =
+   access`, and — as the MCP spec requires — the intended audience: the
+   server's resource identifier, `https://<site-domain>/mcp`. Clients that
+   follow the discovery document send Cognito's `resource` parameter
+   (RFC 8707), which sets the access token's `aud` to exactly that URL,
+   independently of any client ID — so dynamic client registration doesn't
+   weaken audience checking. A token whose `aud` isn't the resource is
+   rejected, and the spike confirms ChatGPT really sends `resource`. The
    same token is replayed to the REST API on every data access.
 
 One wrinkle the spike must settle: the API's Cognito authorizer is declared
@@ -178,10 +182,12 @@ scope-less, which AWS documents as ID-token authorization — the SPA's mode —
 while access-token authorization needs OAuth scopes on the method, and ID
 tokens carry none. If the spike shows access tokens rejected, the fix is a
 small Lambda JWT authorizer on the REST API that accepts either Cognito
-token type and returns the context the Go Lambdas already read
-(`backend/internal/auth`), leaving the SPA untouched. Declaring a custom
-scope instead would push the SPA onto the OAuth code flow — a rewrite out
-of proportion to the problem.
+token type, with **scalar** context keys (`sub`, `name`) — API Gateway
+forbids objects in Lambda-authorizer context, so the nested `claims` map
+can't be reproduced and `backend/internal/auth`'s `CallerFromRequest`
+learns to read either shape — leaving the SPA untouched. Declaring a
+custom scope instead would push the SPA onto the OAuth code flow — a
+rewrite out of proportion to the problem.
 
 No CORS setup is needed: MCP calls are server-to-server, and the OAuth popup
 lands on Cognito's own pages.
@@ -224,15 +230,23 @@ escalation, not built now.
 ## Infrastructure and deployment
 
 - **Terraform:** a small `terraform/module/mcp/` beside the meal-planner
-  module, instantiated per environment: the Lambda, its function URL (behind
-  CloudFront origin access control, so only the distribution can call it)
-  and log group; two behaviours on the app's existing CloudFront
+  module, instantiated per environment: the Lambda, its function URL and
+  log group; two behaviours on the app's existing CloudFront
   distribution — `/mcp*` with the same no-cache, Authorization-forwarding
   policy `/api/*` uses, and `/.well-known/*` cached with a long TTL and
   invalidated on deploy (the document only changes with infrastructure);
   the pool's dynamic client registration setting; and the extra callback
   URLs. No new domain, certificate or DNS. Terraform is run only via Make
   targets, as ever.
+- **No origin access control on the function URL.** It was considered and
+  rejected: Lambda-URL OAC requires `AWS_IAM`, and CloudFront's docs require
+  callers to supply a SigV4 payload hash (`x-amz-content-sha256`) on every
+  `POST` — which MCP clients don't send — while the no-override mode
+  validates the viewer's Authorization header as a SigV4 signature, which a
+  Cognito bearer token is not. The URL stays public but unguessable
+  (nothing in the discovery document or any response names it); a caller
+  who finds it still faces JWT validation, the body cap and the quota. Edge
+  WAF is the escalation if direct-to-URL traffic ever shows up.
 - **Make:** a target to esbuild and zip the MCP Lambda, folded into
   `make deploy-lambdas ENV=` so existing deploy flows carry it.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,
