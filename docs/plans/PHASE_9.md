@@ -240,7 +240,7 @@ decision says so; the plan changes if the human answers differently.
 - [x] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
       (the browsers), and §7.4 for anything the keyboard pass changed.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **20. PR and review.** Open the PR; Codex loop.
+- [x] **20. PR and review.** Open the PR; Codex loop.
 
 ## PR 9.3: Engine robustness
 
@@ -262,7 +262,7 @@ decision says so; the plan changes if the human answers differently.
   - Tests first: a plain Vitest test that the synthetic holiday plans
     without warnings it shouldn't have, so the benchmark measures a real
     plan.
-- [ ] **23. PR and review.** Open the PR; Codex loop.
+- [x] **23. PR and review.** Open the PR; Codex loop.
 
 ## PR 9.4: Smoke test and review
 
