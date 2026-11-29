@@ -285,7 +285,7 @@ decision says so; the plan changes if the human answers differently.
 - [x] **27. DESIGN.md.** §8 and §9 for the smoke test and whatever the review
       changes; §7.3 if the refetch changes.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **28. Deploy and verify (human).** The agent runs `make deploy-test`,
+- [x] **28. Deploy and verify (human).** The agent runs `make deploy-test`,
       which ends with the smoke test; the human reviews the findings.
 - [ ] **29. PR and review.** Open the PR; Codex loop.
 
