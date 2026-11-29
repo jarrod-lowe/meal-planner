@@ -72,6 +72,31 @@ describe('Sheet', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('leaves focus where it has moved on to before the close event comes', async () => {
+    // A browser fires `close` a task after `close()`, by which time a quick
+    // Tab may have moved on from the opener it gave focus back to.
+    const close = vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (
+      this: HTMLDialogElement
+    ) {
+      this.open = false;
+    });
+    const { view, opener, onclose } = setup(true);
+    const dialog = screen.getByRole('dialog');
+    const next = document.createElement('a');
+    next.href = '#next';
+    document.body.append(next);
+
+    await view.rerender({ open: false });
+    opener.focus();
+    next.focus();
+    dialog.dispatchEvent(new Event('close'));
+
+    expect(onclose).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(next);
+    close.mockRestore();
+    next.remove();
+  });
+
   it('follows a new title', async () => {
     const { view } = setup(true);
 

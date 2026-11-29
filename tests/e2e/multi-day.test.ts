@@ -184,6 +184,7 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   await page.getByRole('radio', { name: en.meal.oneDay }).click();
   const confirm = page.getByRole('dialog', { name: en.meal.toOneDay.heading });
   await expect(confirm).toContainText(fill(en.meal.toOneDay.otherDays, { count: 6 }));
+  await expectNoAxeViolations(page);
   await confirm.getByRole('button', { name: en.meal.toOneDay.confirm }).click();
   await expect(page.getByRole('radio', { name: en.meal.oneDay })).toBeChecked();
   await save(page, api, 'Bolognese · Lunch, Fri 1 Jan');

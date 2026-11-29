@@ -2,7 +2,14 @@
 // a run's chips line up with their days and join into one bar.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.js';
-import { en, fakeUsers, greeting, heading, submitSignIn } from './helpers.js';
+import {
+  en,
+  expectNoAxeViolations,
+  fakeUsers,
+  greeting,
+  heading,
+  submitSignIn
+} from './helpers.js';
 
 const { normal } = fakeUsers;
 const holidayId = '0190a0b0-0000-7000-8000-000000000001';
@@ -165,6 +172,7 @@ test('desktop: rows grow to fit their chips, and a run joins down its days', asy
     expect(Math.abs(here.left - above.left), `day ${String(n + 1)} left-aligned`).toBeLessThan(1);
     expect(Math.abs(here.width - above.width), `day ${String(n + 1)} same width`).toBeLessThan(1);
   }
+  await expectNoAxeViolations(page);
 });
 
 test('phone: each day lists its chips, with the run’s day labels', async ({ page }, testInfo) => {
@@ -198,4 +206,5 @@ test('phone: each day lists its chips, with the run’s day labels', async ({ pa
         y.left < x.right - 0.5;
       expect(overlaps, `links ${String(a)} and ${String(b)} overlap`).toBe(false);
     }
+  await expectNoAxeViolations(page);
 });

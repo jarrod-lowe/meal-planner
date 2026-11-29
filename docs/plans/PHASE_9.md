@@ -202,12 +202,12 @@ decision says so; the plan changes if the human answers differently.
 
 ## PR 9.2: Accessibility and UI follow-ups
 
-- [ ] **12. Axe everywhere.** Add `expectNoAxeViolations` where flows lack it:
+- [x] **12. Axe everywhere.** Add `expectNoAxeViolations` where flows lack it:
       `tests/e2e/planner-layout.test.ts`, People, the recipe editor and
       picker, and every open sheet and dialog not yet checked.
   - Tests first: these are the tests; each new check runs before any fix it
     needs.
-- [ ] **13. Keyboard-only pass.** The agent works through each view (holiday
+- [x] **13. Keyboard-only pass.** The agent works through each view (holiday
       list, Overview, plan, meal editor, recipe list and editor, ingredients,
       trips, trip page, stock and history, people, login) with the keyboard
       alone, at both viewports. Each problem gets a failing test, then a fix.
