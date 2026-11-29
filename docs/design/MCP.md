@@ -106,7 +106,8 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   `GET /api/holidays/{id}` and `GET /api/catalogue` are exactly the engine's
   inputs — then `plan(facts, catalogue, now)` in the holiday's time zone.
   Membership, validation and version conditions stay in the Go Lambdas, the
-  single source of truth; the MCP Lambda holds no AWS credentials at all.
+  single source of truth; the MCP Lambda's only AWS permission is a
+  conditional write on its own daily quota counter (below).
 - **Authorisation per call:** the Lambda validates the JWT (below) to
   identify the caller; membership and equal-rights rules are then whatever
   the REST API already enforces for that token. MCP adds no roles and no
@@ -138,8 +139,8 @@ operation so validation and version conditions are the Go Lambdas', not a
 reimplementation:
 
 - `record_purchase` — a purchase on a trip, written as a stock-change
-  **create** (client-generated UUIDv7, `version` 1, `attribute_not_exists`),
-  so it is idempotent and can never hit a `409`
+  **create** (client-generated UUIDv7, `version` `0` — DESIGN §5.1's create
+  sentinel — so `attribute_not_exists` applies), idempotent and never a `409`
 - `add_stock` / `consume_stock` — manual stock changes, as above
 - `create_recipe` / `update_recipe` — catalogue writes. A create is an
   idempotent `PUT`; an update is read-then-write under the version
@@ -170,28 +171,42 @@ unrecoverable action, unless the human later decides otherwise.
    access` — deliberately **not** pinning an audience, because dynamically
    registered clients get fresh client IDs. (That is also why the Lambda sits
    behind a plain function URL rather than an API Gateway authorizer.) The
-   same token is replayed to the REST API on every data access; the spike
-   confirms the API's Cognito authorizer accepts DCR-client tokens, with
-   direct read-only DynamoDB access as the fallback.
+   same token is replayed to the REST API on every data access.
+
+One wrinkle the spike must settle: the API's Cognito authorizer is declared
+scope-less, which AWS documents as ID-token authorization — the SPA's mode —
+while access-token authorization needs OAuth scopes on the method, and ID
+tokens carry none. If the spike shows access tokens rejected, the fix is a
+small Lambda JWT authorizer on the REST API that accepts either Cognito
+token type and returns the context the Go Lambdas already read
+(`backend/internal/auth`), leaving the SPA untouched. Declaring a custom
+scope instead would push the SPA onto the OAuth code flow — a rewrite out
+of proportion to the problem.
 
 No CORS setup is needed: MCP calls are server-to-server, and the OAuth popup
 lands on Cognito's own pages.
 
 ## Cost and abuse controls
 
-| Control              | Setting                                                         |
-| -------------------- | --------------------------------------------------------------- |
-| Transport            | Stateless JSON; no SSE, no sessions — nothing is ever held open |
-| Lambda timeout       | 10 s (a plan of a 30-day holiday takes milliseconds)            |
-| Lambda memory        | 512 MB, tuned down once measured                                |
-| Reserved concurrency | 4 — throttle and cost ceiling: excess calls get `429`           |
-| Alarms               | Daily invocation count; reserved-concurrency saturation; budget |
+| Control              | Setting                                                                  |
+| -------------------- | ------------------------------------------------------------------------ |
+| Transport            | Stateless JSON; no SSE, no sessions — nothing is ever held open          |
+| Lambda timeout       | 10 s (a plan of a 30-day holiday takes milliseconds)                     |
+| Lambda memory        | 512 MB, tuned down once measured                                         |
+| Reserved concurrency | 4 — caps simultaneous calls; excess gets `429` (a breaker, not a budget) |
+| Daily quota          | ~2,000 calls/day, enforced by a counter table; over-limit gets `429`     |
+| Alarms               | Daily invocation count; reserved-concurrency saturation; budget          |
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API
-calls — cents in total. Reserved concurrency also bounds the worst case: at
-four concurrent 10-second invocations, a runaway loop tops out around a
-dollar a day. No component bills for time rather than requests.
+calls — cents in total. But reserved concurrency caps *simultaneity*, not
+volume: at ~100 ms a call, four slots still admit millions of calls a day,
+each carrying its replayed API charges — tens of dollars a day in the worst
+case, not a timeout-scaled figure. So the server enforces its own budget:
+one conditional increment per request against a per-day counter in a tiny
+DynamoDB table, returning `429` past the quota. At a 2,000/day quota the
+absolute ceiling is about a cent of Lambda and API traffic. Alarms watch;
+the quota stops. No component bills for time rather than requests.
 
 ## Infrastructure and deployment
 
@@ -218,10 +233,10 @@ MCP.3 is stacked after phase 8, whose recorded purchases its write tools use.
 1. **Spike (decision gate):** stand up a hello-world MCP endpoint in the test
    environment and connect **ChatGPT** to it through Cognito OAuth + dynamic
    client registration; while there, confirm the REST API's Cognito
-   authorizer accepts tokens from a dynamically registered client. ChatGPT
-   working end to end is the definition of done for this feature, so if it
-   can't be made to work, stop and reconsider with the human before building
-   the rest.
+   authorizer accepts **access** tokens (a scope-less authorizer may take ID
+   tokens only — see the wrinkle above). ChatGPT working end to end is the
+   definition of done for this feature, so if it can't be made to work, stop
+   and reconsider with the human before building the rest.
 2. **Server:** Lambda, read tools, auth, CloudFront behaviours, cost
    controls.
 3. **Writes:** stock tools and recipe create/edit.
@@ -230,13 +245,13 @@ MCP.3 is stacked after phase 8, whose recorded purchases its write tools use.
 
 ## Risks
 
-| Risk                                                 | Handling                                                                                                    |
-| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Cognito dynamic client registration is 10 days old   | Spike first; check Terraform provider support; fall back to a shim or static clients                        |
-| ChatGPT's OAuth flow is finicky (community reports)  | It gates the spike, before anything else is built; escalate early rather than detour                        |
-| The REST API authorizer may reject DCR-client tokens | Confirmed in the spike; fallback is read-only DynamoDB access plus a membership check                       |
-| Node Lambda in a Go repo                             | One package, one Make target, one zip; esbuild keeps it self-contained                                      |
-| A model makes a bad write                            | Writes ride the API's version conditions; reads come first; every change is visible and undoable in the app |
+| Risk                                                     | Handling                                                                                                    |
+| -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Cognito dynamic client registration is 10 days old       | Spike first; check Terraform provider support; fall back to a shim or static clients                        |
+| ChatGPT's OAuth flow is finicky (community reports)      | It gates the spike, before anything else is built; escalate early rather than detour                        |
+| A scope-less Cognito authorizer may reject access tokens | The spike proves it; the fix is a Lambda JWT authorizer taking either token type, SPA untouched             |
+| Node Lambda in a Go repo                                 | One package, one Make target, one zip; esbuild keeps it self-contained                                      |
+| A model makes a bad write                                | Writes ride the API's version conditions; reads come first; every change is visible and undoable in the app |
 
 ## Open questions
 

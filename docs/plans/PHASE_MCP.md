@@ -48,7 +48,8 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   and the handler validates the JWT itself. Env vars: `API_BASE_URL` (the
   execute-api stage URL, `https://<api-id>.execute-api.<region>.amazonaws.com/api`),
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
-  and `SITE_URL` for the discovery document's `resource` field.
+  `SITE_URL` for the discovery document's `resource` field, and
+  `DAILY_CALL_QUOTA` backed by the `mcp_quota` counter table.
 - **CloudFront:** a new `mcp` origin (the function URL host, HTTPS-only) and
   two ordered behaviours beside `/api/*` in `cdn.tf`: `/mcp*` and
   `/.well-known/*`, with the `/api/*` behaviour's managed policies
@@ -67,12 +68,15 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   in MCP.md's risks.
 - **Tokens.** MCP clients run OAuth authorization code + PKCE against the
   hosted UI and send Cognito **access** tokens, where the SPA sends ID tokens.
-  API Gateway's `cognito_user_pools` authorizer accepts either and pins no
-  client or scope (`openapi.yaml` declares `CognitoAuthorizer: []`), but PR
-  MCP.1's `list_holidays` call proves access-token acceptance for real. The
-  handler validates with `jose`: signature via a module-cached remote JWKS
-  from the issuer, plus `iss`, `exp` and `token_use = access`; no audience
-  pinning, because DCR clients get fresh client IDs.
+  AWS documents that a scope-less `CognitoAuthorizer` — ours, `[]` in
+  `openapi.yaml` — is ID-token authorization, and that access tokens need
+  OAuth scopes on the method; ID tokens carry none, so the modes may not
+  mix. PR MCP.1's `list_holidays` call settles which way it really lands,
+  and task 10b is the fix if access tokens are rejected: a Lambda JWT
+  authorizer that takes either token type. The handler validates with
+  `jose`: signature via a module-cached remote JWKS from the issuer, plus
+  `iss`, `exp` and `token_use = access`; no audience pinning, because DCR
+  clients get fresh client IDs.
 - **Transport is hand-written**, not an SDK: stateless JSON over the function
   URL's payload. Single JSON-RPC requests only — a batch gets `-32600`.
   `initialize` negotiates the protocol version (echo the client's if
@@ -99,12 +103,19 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   `PUT /holidays/{holidayId}/stock-changes/{id}` — not `/stock/` — and
   recipes `PUT /catalogue/recipes/{id}`, with new ingredients created first
   via `PUT /catalogue/ingredients/{id}`, matching the pickers' helpfulness.
-  IDs are client-generated UUIDv7 reusing the app's generator, so every write
-  is an idempotent create or a version-conditioned update; `update_recipe` is
-  read-then-write, and a `409` returns "someone else changed this recipe —
-  re-read it and retry" rather than retrying silently.
-- **Alarms:** CloudWatch metric alarms on daily `Invocations` and on
-  `Throttles`, plus an SNS topic the human subscribes to once by email.
+  IDs are client-generated UUIDv7 reusing the app's generator; creates send
+  `version` `0` — DESIGN §5.1's create sentinel, which is what makes
+  `attribute_not_exists` apply in `backend/internal/store` — and updates are
+  version-conditioned. `update_recipe` is read-then-write, and a `409`
+  returns "someone else changed this recipe — re-read it and retry" rather
+  than retrying silently.
+- **The cost ceiling is enforced, not just alarmed.** Reserved concurrency
+  caps simultaneous calls, not volume (~100 ms calls through four slots ≈
+  millions a day, each with its replayed API charges), so the handler takes
+  one conditional increment against a per-day counter in a tiny `mcp_quota`
+  DynamoDB table and answers `429` past the quota (default 2,000/day; env
+  var `DAILY_CALL_QUOTA`). Alarms (daily `Invocations`, `Throttles`, SNS
+  topic the human subscribes to once) watch; the quota stops.
 - **IMPLEMENTATION_PLAN.md is not renumbered.** This plan sources from
   MCP.md; when the phase is done a line can note it there without a number.
 
@@ -120,13 +131,15 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 - [ ] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
       `variables.tf`, `outputs.tf`): function (Node runtime, arm64, 512 MB,
       10 s, `reserved_concurrency = 4`, placeholder zip + `ignore_changes`),
-      role with logs-only policy, log group (14-day retention), function URL
-      (`AUTH_TYPE NONE`, buffered), env vars from the meal-planner module;
+      role with logs-only policy plus one conditional-write permission on
+      the `mcp_quota` table, log group (14-day retention), function URL
+      (`AUTH_TYPE NONE`, buffered), the `mcp_quota` table itself (on-demand,
+      one item per UTC day), env vars from the meal-planner module;
       instantiated as `module "mcp"` in `lambdas.tf`, function name added to
       the `lambda_function_names` output.
   - Tests first: module test asserting runtime, arch, memory, timeout,
-    reserved concurrency, URL auth type, env vars, and the placeholder-zip
-    lifecycle.
+    reserved concurrency, URL auth type, env vars, the quota table and its
+    IAM, and the placeholder-zip lifecycle.
 - [ ] **3. CloudFront origin and behaviours.** The `mcp` origin and the
       `/mcp*`, `/.well-known/*` ordered behaviours in
       `terraform/module/meal-planner/cdn.tf`, reusing the `/api/*` locals.
@@ -141,14 +154,18 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     handler and only run once this wiring lands; `make build` produces the
     zip; `make validate` and `make test` stay green.
 - [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: Lambda
-      URL payload → routing, JSON-RPC parse, `initialize` (version
-      negotiation, capabilities, serverInfo), `ping`, `tools/list`,
-      `tools/call` dispatch, `202` for notifications, `405` for `GET /mcp`.
+      URL payload → routing, the daily-quota check first (one conditional
+      increment on the day's `mcp_quota` item, `429` past the limit), then
+      JSON-RPC parse, `initialize` (version negotiation, capabilities,
+      serverInfo), `ping`, `tools/list`, `tools/call` dispatch, `202` for
+      notifications, `405` for `GET /mcp`.
   - Tests first: initialize round trip, including an unsupported version
     falling back to `2025-06-18`; `ping`; `tools/list` shape; dispatch to a
     registered fake tool; notification → `202`; malformed JSON → `-32700`;
     a non-request → `-32600`; a batch → `-32600`; unknown method →
-    `-32601`; `GET /mcp` → `405`; no session header on any response.
+    `-32601`; `GET /mcp` → `405`; no session header on any response; a call
+    at the quota → `429` with a clear message, and the counter's key is the
+    UTC date.
 - [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
       protected-resource metadata pointing at the Cognito issuer.
   - Tests first: the exact document shape (`resource`, `authorization_servers`
@@ -172,6 +189,18 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
        holidays" — real data comes back. That single answer is the decision
        gate (DCR, OAuth, tokens through the authorizer). If it can't be made
        to work, stop and ask the human before PR MCP.2.
+- [ ] **10b. Authorizer contingency** (only if the gate showed access tokens
+       rejected). A Go Lambda JWT authorizer (`backend/cmd/authorizer`)
+       validating either Cognito token type against the pool's JWKS and
+       returning the policy and claims context `backend/internal/auth`
+       already reads, swapped for the Cognito authorizer in `openapi.yaml`
+       and `api.tf`. The SPA is untouched; a custom scope on the methods was
+       rejected because ID tokens carry none and the SPA would have to move
+       to the OAuth code flow.
+  - Tests first: Go authorizer tests (valid ID token, valid access token,
+    expired, wrong pool, garbage → deny); the existing handler tests pass
+    unchanged; after `make deploy-test`, both a SPA login and a ChatGPT call
+    still work in test.
 - [ ] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
 - [ ] **12. PR and review.** Open the PR; Codex loop.
@@ -225,10 +254,10 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
        /holidays/{holidayId}/stock-changes/{id}` with the kinds and
        trip-source semantics DESIGN §2.2/§5.2 have by then (phase 8's
        recorded purchases exist).
-  - Tests first: payload shape (generated id, `version` 1, kind, source,
-    `at` in the holiday's zone); membership `403` and unknown holiday/
-    ingredient errors render as tool errors; a retried call reuses its id
-    and cannot double-write.
+  - Tests first: payload shape (generated id, `version` `0` — the create
+    sentinel — kind, source, `at` in the holiday's zone); membership `403`
+    and unknown holiday/ingredient errors render as tool errors; a retried
+    call reuses its id and cannot double-write.
 - [ ] **21. Recipe tools.** `create_recipe` / `update_recipe` via
        `PUT /catalogue/recipes/{id}`; ingredients passed by name that don't
        exist are created first via `PUT /catalogue/ingredients/{id}`;
