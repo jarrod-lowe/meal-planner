@@ -74,13 +74,16 @@ decision says so; the plan changes if the human answers differently.
   - **Outside the dates:** `mealLabel` and the date, as now.
   - **Meal editor:** the heading and `<title>` use `mealLabelOn` for the whole
     meal (`null`, so a series names its range, "Pancakes · Breakfast,
-    2–5 Jan"); the delete confirm, "Delete Pancakes?", uses `mealLabel`.
+    2–5 Jan"); a named meal's stay its plain name. The delete confirm,
+    "Delete Pancakes?", uses `mealLabel`.
   - **Overview shortfall cards:** the heading is `mealLabelOn` for a nameless
     meal, since a recipe alone doesn't say which day; a named meal keeps its
     name, with the day only when it has several mealtimes.
   - **Warnings:** a meal's warnings use `mealLabelOn` with its first mealtime
     at or after now (or its last) for a nameless meal; `meal-without-recipe`
     becomes "Breakfast, Sat 2 Jan has no recipe yet."
+    `mealtime-without-attendees` uses the warning's own mealtime, and reads
+    "No one is eating Pancakes · Breakfast, Sat 2 Jan." with no second day.
   - **Next 48 hours:** a nameless row links its recipe text (or *No recipe
     yet*) to the editor, without repeating it; the time is already on the
     row.
@@ -178,17 +181,17 @@ decision says so; the plan changes if the human answers differently.
   - Tests first, per component: a nameless meal's text as the decisions give
     it, and a named meal's unchanged; Next 48 hours links the recipe text
     once; the finish summary's shortfall line.
-- [ ] **7. Seed.** `scripts/seed-test.jq` leaves names empty except Dinner A
+- [x] **7. Seed.** `scripts/seed-test.jq` leaves names empty except Dinner A
       and Dinner B.
   - Tests first: none exist for the seed; a `jq` check run against its
     output (with fixed inputs) that only the two dinners have names, then
     `make seed-test` in item 10.
-- [ ] **8. DESIGN.md.** §2.2 (`name` optional, may be empty), §3.4 and §3.1's
+- [x] **8. DESIGN.md.** §2.2 (`name` optional, may be empty), §3.4 and §3.1's
       shortfall order (the new tie-break), §5.2 (meal names 0–100), §7.4
       (planner chips, the meal editor's name, and how each view shows a
       nameless meal); IMPLEMENTATION_PLAN's "Optional meal names" marked done.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **9. E2E.** With the mocked API: add a meal with no name, see its chip
+- [x] **9. E2E.** With the mocked API: add a meal with no name, see its chip
       by recipe on the planner, its shortfall card and warning on Overview,
       and its stock history entry; give it a name and see the name instead;
       axe on the planner and editor, at both projects.
