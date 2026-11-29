@@ -323,7 +323,7 @@ decision says so; the plan changes if the human answers differently.
       sheet), the stock banner and the next 48 hours; whatever the open
       questions settle differently from DESIGN.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **20. E2E.** With the mocked API, at a Pixel 7 viewport:
+- [x] **20. E2E.** With the mocked API, at a Pixel 7 viewport:
   - shop a trip: **Got it** on two lines (one with the quantity lowered), add
     something else, finish with one item not bought, and see the summary,
     then the shortfall card on Overview and the badge go up
