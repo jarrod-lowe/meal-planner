@@ -643,10 +643,10 @@ backend/
   `catalogue`, and `USER_POOL_ID` for `users`.
 - **IAM (least privilege):**
   - `holidays`: `dynamodb:GetItem`, `PutItem`, `DeleteItem`, `Query`,
-    `BatchGetItem`, `BatchWriteItem` and `ConditionCheckItem` on the table,
-    and `Query` on `gsi1`. `TransactWriteItems` isn't an IAM action: each
-    item in a transaction is authorised as its own put, delete or condition
-    check.
+    `BatchGetItem` and `BatchWriteItem` on the table, and `Query` on `gsi1`.
+    `TransactWriteItems` isn't an IAM action: each item in a transaction is
+    authorised as its own put or delete. No transaction uses a condition
+    check, so `ConditionCheckItem` isn't granted.
   - `catalogue`: `GetItem`, `PutItem` and `Query` on the table.
   - `users`: `cognito-idp:ListUsers` on the pool.
 - **Logging:**
@@ -657,6 +657,16 @@ backend/
 - **Users Lambda:** calls `ListUsers` (paginated) and returns `sub` and the
   `name` attribute, falling back to the email's local part. It never returns
   email addresses.
+- **Cost and security review (phase 9):** from read-only CloudWatch metrics
+  over 7 days, nothing changed:
+  - memory: 128 MB kept, against a measured maximum of 38 MB across 664
+    calls
+  - duration: cold first calls take about 1.3 s; warm calls average 52 ms
+  - log retention: 14 days kept
+  - API Gateway throttling: 20 a second with a burst of 40 kept, against a
+    busiest second of 15 requests
+  - IAM: each policy checked against the list above; only the unused
+    `ConditionCheckItem` was removed from `holidays`
 
 ---
 
@@ -1233,15 +1243,31 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 | `make dev`                                        | Vite dev server; proxies `/api` to the test environment's CloudFront                            |
 | `make test`                                       | Lint, typecheck, validate, Vitest, Go and Terraform tests, Trivy                                |
 | `make test-e2e`                                   | Playwright against the dev server                                                               |
+| `make test-smoke`                                 | The read-only smoke test against the test environment; skipped without `.env.smoke`             |
 | `make api-types`                                  | Regenerate TS types from `openapi.yaml`                                                         |
 | `make build`                                      | UI build, then the Lambda binaries and reproducible zips                                        |
 | `make validate` / `make format`                   | Terraform validate/format, Prettier, gofmt                                                      |
 | `make setup-state` / `setup-aws` / `setup-github` | One-off bootstrap                                                                               |
-| `make deploy-test`                                | Terraform apply (test), `.env.local`, Lambda code, UI build, upload and invalidation            |
+| `make deploy-test`                                | Terraform apply (test), `.env.local`, Lambda code, UI build, upload, invalidation, smoke test   |
 | `make deploy-lambdas ENV=`                        | Build the Lambda zips and update the environment's functions (names from its Terraform outputs) |
 | `make build-ui ENV=` / `make push-ui ENV=`        | UI build with an environment's settings; upload and invalidation                                |
 | `make create-user ENV= EMAIL= NAME=`              | Admin-create a Cognito user                                                                     |
 | `make seed-test EMAIL=`                           | Write a sample holiday (that user as member, four attendees) and the sample catalogue           |
+
+### Smoke test
+
+`make test-smoke` runs the smoke test ([§10](#10-testing)) with
+`playwright.smoke.config.ts`, and is the last step of `make deploy-test`.
+
+- **Credentials:** `SMOKE_EMAIL`, `SMOKE_PASSWORD` and, optionally,
+  `SMOKE_HOLIDAY` (default `Sample holiday`), in the gitignored
+  `.env.smoke`. The checked-in `.env.smoke.example` has placeholders to copy.
+- **Without `.env.smoke`** the target prints how to set it up and skips,
+  rather than failing, so `deploy-test` still works without a smoke user.
+- **The smoke user** is a dedicated test-environment user. The human creates
+  it with `make create-user ENV=test EMAIL=… NAME=…`, signs in once at the
+  test site to replace the emailed temporary password, and the agent seeds
+  it with `make seed-test EMAIL=…`.
 
 ### GitHub Actions
 
@@ -1357,8 +1383,18 @@ constructs holidays in a few lines. Required scenarios:
     reads the ID attributes instead.
 - **CI** installs `fonts-dejavu-core`, so layout tests measure the same fonts
   as any Linux run, and caches all three Playwright browsers.
-- **Smoke test against the test environment:** log in, open a seeded holiday,
-  load the shopping list.
+- **Smoke test against the test environment** (`playwright.smoke.config.ts`,
+  `tests/smoke/`), at desktop and phone viewports:
+  - signs in as a dedicated smoke user and opens the seeded holiday from home
+  - checks that Overview, Plan, Trips, a trip's shopping list and Stock each
+    render their headings and titles
+  - fails on an error page, an uncaught page error, or any API request other
+    than `GET`, `HEAD` or `OPTIONS`
+  - is read-only: it never clicks anything that writes, and never sets a
+    password, so the smoke user must have signed in once by hand
+  - targets the test environment only; its base URL is fixed to
+    `meal-planner-test.wildsea.lowe.kiwi`, never prod
+  - is run by `make test-smoke`; see [§9](#9-build-run-and-deploy)
 
 ---
 

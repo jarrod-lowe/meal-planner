@@ -20,6 +20,10 @@ playwright/.cache/
 .env
 .env.*
 !.env.example
+# The smoke test's user (make test-smoke); only the placeholder example is
+# checked in.
+.env.smoke
+!.env.smoke.example
 
 # OS
 .DS_Store

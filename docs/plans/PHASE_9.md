@@ -240,7 +240,7 @@ decision says so; the plan changes if the human answers differently.
 - [x] **19. DESIGN.md.** §7.6 (axe on every flow, the keyboard pass), §10
       (the browsers), and §7.4 for anything the keyboard pass changed.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **20. PR and review.** Open the PR; Codex loop.
+- [x] **20. PR and review.** Open the PR; Codex loop.
 
 ## PR 9.3: Engine robustness
 
@@ -262,29 +262,30 @@ decision says so; the plan changes if the human answers differently.
   - Tests first: a plain Vitest test that the synthetic holiday plans
     without warnings it shouldn't have, so the benchmark measures a real
     plan.
-- [ ] **23. PR and review.** Open the PR; Codex loop.
+- [x] **23. PR and review.** Open the PR; Codex loop.
 
 ## PR 9.4: Smoke test and review
 
-- [ ] **24. Smoke test.** `playwright.smoke.config.ts`, `tests/smoke/`, a
+- [x] **24. Smoke test.** `playwright.smoke.config.ts`, `tests/smoke/`, a
       `test-smoke` target in the `Makefile`, run at the end of `deploy-test`;
       `.env.smoke` in `.gitignore`.
   - Tests first: the smoke test itself, run against test once the human has
     made its user (question 8).
-- [ ] **25. Refetch and conflicts.** Review the 30 s focus refetch and each
+- [x] **25. Refetch and conflicts.** Review the 30 s focus refetch and each
       conflict toast against the human's notes from real use (question 11);
       change only what they ask for.
   - Tests first: for each change, a store or component test of the new
     timing or text.
-- [ ] **26. Cost and security review.** Lambda memory (128 MB, from read-only
+  - No change was made: the human reported no problems.
+- [x] **26. Cost and security review.** Lambda memory (128 MB, from read-only
       CloudWatch durations), log retention (14 days), IAM policies against
       §6, and API Gateway throttling (20 a second, burst 40); changes in
       `terraform/module/`.
   - Tests first: a `terraform test` for each changed value or policy.
-- [ ] **27. DESIGN.md.** §8 and §9 for the smoke test and whatever the review
+- [x] **27. DESIGN.md.** §8 and §9 for the smoke test and whatever the review
       changes; §7.3 if the refetch changes.
   - Tests first: none (docs); markdownlint and cSpell pass.
-- [ ] **28. Deploy and verify (human).** The agent runs `make deploy-test`,
+- [x] **28. Deploy and verify (human).** The agent runs `make deploy-test`,
       which ends with the smoke test; the human reviews the findings.
 - [ ] **29. PR and review.** Open the PR; Codex loop.
 
