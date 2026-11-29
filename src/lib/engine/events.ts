@@ -1,4 +1,5 @@
 // Each ingredient's events, in walk order (DESIGN §3.4).
+import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 import type {
   ConsumptionLine,
   HolidayFacts,
@@ -37,8 +38,8 @@ export interface MealtimeEvent {
   type: 'mealtime';
   at: LocalDateTime;
   mealId: string;
-  /** For the tie-break between meals at the same time. */
-  mealName: string;
+  /** The meal's slot: with `mealId`, the tie-break between meals at the same time. */
+  slot: MealSlot;
   mealtimeId: string;
   /** What the mealtime consumes of the ingredient. */
   quantity: number;
@@ -64,6 +65,30 @@ export function compareIngredients(a: Ingredient, b: Ingredient): number {
   return compareText(a.name, b.name) || compareText(a.unit, b.unit) || compareIds(a.id, b.id);
 }
 
+/** A slot's position in `MEAL_SLOTS`, the planner's column order. */
+const SLOT_RANK = new Map<MealSlot | undefined, number>(MEAL_SLOTS.map((slot, i) => [slot, i]));
+
+/** What the mealtime tie-break of DESIGN §3.4 looks at. */
+export interface MealtimeKey {
+  /** Absent only for a meal that can't be found, which sorts after every slot. */
+  slot: MealSlot | undefined;
+  mealId: string;
+  mealtimeId: string;
+}
+
+/**
+ * The tie-break between mealtimes at the same time: by slot (in `MEAL_SLOTS`
+ * order), then meal id, then mealtime id. The planner's order, and not the
+ * meals' names, which may be empty.
+ */
+export function compareMealtimes(a: MealtimeKey, b: MealtimeKey): number {
+  return (
+    (SLOT_RANK.get(a.slot) ?? MEAL_SLOTS.length) - (SLOT_RANK.get(b.slot) ?? MEAL_SLOTS.length) ||
+    compareIds(a.mealId, b.mealId) ||
+    compareIds(a.mealtimeId, b.mealtimeId)
+  );
+}
+
 /** Manual changes, then trips (covering or extra purchases), then mealtimes at the same time. */
 const RANK: Record<StockEvent['type'], number> = { manual: 0, trip: 1, extra: 1, mealtime: 2 };
 
@@ -72,16 +97,14 @@ const isTrip = (e: StockEvent): e is TripEvent | ExtraPurchaseEvent =>
 
 /**
  * By `at`, then type rank, then manual changes and trips (covering or extra
- * purchases, together) by id, mealtimes by meal name and mealtime id.
+ * purchases, together) by id, mealtimes by `compareMealtimes`.
  */
 export function compareEvents(a: StockEvent, b: StockEvent): number {
   if (a.at !== b.at) return a.at < b.at ? -1 : 1;
   if (RANK[a.type] !== RANK[b.type]) return RANK[a.type] - RANK[b.type];
   if (a.type === 'manual' && b.type === 'manual') return compareIds(a.change.id, b.change.id);
   if (isTrip(a) && isTrip(b)) return compareIds(a.trip.id, b.trip.id);
-  if (a.type === 'mealtime' && b.type === 'mealtime') {
-    return compareText(a.mealName, b.mealName) || compareIds(a.mealtimeId, b.mealtimeId);
-  }
+  if (a.type === 'mealtime' && b.type === 'mealtime') return compareMealtimes(a, b);
   return 0;
 }
 
@@ -139,7 +162,7 @@ export function stockEvents(
           type: 'mealtime',
           at: mealtime.at,
           mealId: meal.id,
-          mealName: meal.name,
+          slot: meal.slot,
           mealtimeId: mealtime.id,
           quantity: line.quantity
         });

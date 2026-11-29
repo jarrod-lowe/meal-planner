@@ -44,6 +44,15 @@ var (
 // Name checks a name is 1–100 characters and not only whitespace.
 func Name(field, s string) error { return text(field, s, true, MaxNameLength) }
 
+// OptionalName checks a meal's name (DESIGN §2.2): empty, or otherwise a
+// Name. Only "" is nameless; a name of only whitespace is still rejected.
+func OptionalName(field, s string) error {
+	if s == "" {
+		return nil
+	}
+	return Name(field, s)
+}
+
 // text checks s is valid UTF-8 of at most limit characters, and, when
 // required, not only whitespace.
 func text(field, s string, required bool, limit int) error {
@@ -236,13 +245,14 @@ func MealSlot(field string, s model.MealSlot) error {
 	return nil
 }
 
-// MealInput checks the body of PUT /holidays/{holidayId}/meals/{id}.
+// MealInput checks the body of PUT /holidays/{holidayId}/meals/{id}. Its
+// name may be empty.
 // Mealtime IDs must be unique within the meal, and attendee IDs within each
 // mealtime. Whether the recipe and attendees exist isn't checked (DESIGN
 // §5.2).
 func MealInput(in model.MealInput) error {
 	if err := first(
-		Name("name", in.Name),
+		OptionalName("name", in.Name),
 		MealSlot("slot", in.Slot),
 		Version(in.Version),
 	); err != nil {

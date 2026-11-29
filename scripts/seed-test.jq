@@ -28,34 +28,20 @@ def s: {S: .};
 # Default mealtime times per slot (DESIGN §2.1).
 def slotTime: {breakfast: "08:00", lunch: "12:30", dinner: "18:30"}[.];
 
-# The app's date style for Unix seconds: day without a leading zero, and month.
-def dayOfMonth: strftime("%d") | tonumber | tostring;
-def month: strftime("%b");
-
-# The app's name for a meal over the days from $first to $last (Unix seconds):
-# "1 Jan", "1–4 Jan", or "30 Jan–2 Feb" across months.
-def dateRange($first; $last):
-  if ($first | strftime("%Y-%m-%d")) == ($last | strftime("%Y-%m-%d")) then
-    ($first | dayOfMonth) + " " + ($first | month)
-  elif ($first | month) == ($last | month) then
-    ($first | dayOfMonth) + "–" + ($last | dayOfMonth) + " " + ($last | month)
-  else
-    ($first | dayOfMonth) + " " + ($first | month) + "–" + ($last | dayOfMonth) + " " + ($last | month)
-  end;
-
-# The sample meals: slot, a suffix for parallel meals, the catalogue recipe
-# (null for none), and its mealtimes, each a day of the holiday (0 is the start
-# date) and which attendees eat it. Dinner A and Dinner B on the second day
-# show parallel meals; the third day's lunch has no recipe and no attendees, so
-# it shows warnings; the breakfast on days 4 to 7 is a multi-day meal with one
-# attendee away on day 5.
+# The sample meals: slot, name, the catalogue recipe (null for none), and its
+# mealtimes, each a day of the holiday (0 is the start date) and which
+# attendees eat it. A meal's name is optional (DESIGN §2.2), so only the
+# parallel meals have one: Dinner A and Dinner B on the second day show that a
+# name still works, and the rest show by their recipe or slot. The third day's
+# lunch has no recipe and no attendees, so it shows warnings; the breakfast on
+# days 4 to 7 is a multi-day meal with one attendee away on day 5.
 def sampleMeals: [
-  {slot: "dinner", suffix: "", recipe: "Spaghetti bolognese", mealtimes: [{day: 0, attendees: [0, 1, 2, 3]}]},
-  {slot: "breakfast", suffix: "", recipe: "Pancakes", mealtimes: [{day: 1, attendees: [0, 1, 2, 3]}]},
-  {slot: "dinner", suffix: " A", recipe: "Chicken stir-fry", mealtimes: [{day: 1, attendees: [0, 1, 2]}]},
-  {slot: "dinner", suffix: " B", recipe: null, mealtimes: [{day: 1, attendees: [3]}]},
-  {slot: "lunch", suffix: "", recipe: null, mealtimes: [{day: 2, attendees: []}]},
-  {slot: "breakfast", suffix: "", recipe: "Big breakfast", mealtimes: [
+  {slot: "dinner", name: "", recipe: "Spaghetti bolognese", mealtimes: [{day: 0, attendees: [0, 1, 2, 3]}]},
+  {slot: "breakfast", name: "", recipe: "Pancakes", mealtimes: [{day: 1, attendees: [0, 1, 2, 3]}]},
+  {slot: "dinner", name: "Dinner A", recipe: "Chicken stir-fry", mealtimes: [{day: 1, attendees: [0, 1, 2]}]},
+  {slot: "dinner", name: "Dinner B", recipe: null, mealtimes: [{day: 1, attendees: [3]}]},
+  {slot: "lunch", name: "", recipe: null, mealtimes: [{day: 2, attendees: []}]},
+  {slot: "breakfast", name: "", recipe: "Big breakfast", mealtimes: [
     {day: 3, attendees: [0, 1, 2, 3]},
     {day: 4, attendees: [0, 1, 2]},
     {day: 5, attendees: [0, 1, 2, 3]},
@@ -150,11 +136,10 @@ def samplePurchases: [
   (sampleMeals | to_entries[] | .key as $i | .value
     | ($ids[5 + $i]) as $mealId
     | (.slot | slotTime) as $time
-    | (.mealtimes | map(.day) | [min, max] | map($startSeconds + . * 86400)) as [$first, $last]
     | {
         PK: ($pk | s), SK: ("MEAL#" + $mealId | s), type: ("meal" | s),
         id: ($mealId | s),
-        name: (dateRange($first; $last) + " " + (.slot | .[0:1] | ascii_upcase) + .slot[1:] + .suffix | s),
+        name: (.name | s),
         slot: (.slot | s),
         recipeId: (if .recipe == null then {NULL: true}
           else ($recipeIds[.recipe] // error("no catalogue recipe \(.recipe)")) | s end),

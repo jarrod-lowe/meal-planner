@@ -5,6 +5,7 @@ import { t } from '#lib/i18n/en.js';
 import { api } from '#lib/api/client.js';
 import { HolidayStore } from '#lib/stores/holiday.svelte.js';
 import { Toasts } from '#lib/stores/toast.svelte.js';
+import { loadedCatalogue, recipe } from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import RecipeUsage from './RecipeUsage.svelte';
 
@@ -61,6 +62,28 @@ describe('RecipeUsage', () => {
     expect(heading()).toBeTruthy();
     expect(screen.getByText(t('recipe.notUsed', { holiday: 'Summer' }))).toBeTruthy();
     expect(screen.queryByRole('list')).toBeNull();
+  });
+
+  it('lists a nameless meal by the recipe, with its slot and day or days', async () => {
+    const roast = recipe('Roast', { id: recipeId });
+    const one = meal('', recipeId, '2026-12-26T18:00');
+    const several: Schemas['Meal'] = {
+      ...meal('', recipeId, '2026-12-27T18:00'),
+      mealtimes: [
+        { id: '0190a0b0-0000-7000-8000-2000000000a1', at: '2026-12-27T18:00', attendeeIds: [] },
+        { id: '0190a0b0-0000-7000-8000-2000000000a2', at: '2026-12-29T18:00', attendeeIds: [] }
+      ]
+    };
+    const { store } = await loadedHoliday(facts({ meals: [one, several] }));
+    const catalogue = await loadedCatalogue({ recipes: [roast] });
+    render(RecipeUsage, { holiday: store, catalogue: catalogue.store, recipeId });
+
+    const list = screen.getByRole('list', { name: t('recipe.usedIn') });
+    expect(
+      within(list)
+        .getAllByRole('link')
+        .map((a) => a.textContent?.trim())
+    ).toEqual(['Roast · Dinner, Sat 26 Dec', 'Roast · Dinner, 27–29 Dec']);
   });
 
   it('shows nothing when no holiday is loaded', () => {

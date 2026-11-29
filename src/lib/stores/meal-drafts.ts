@@ -8,7 +8,6 @@ export interface MealStash {
   id: string;
   /** The draft, with its mealtimes and their ids, in One day or Several days. */
   draft: MealDraft;
-  nameEdited: boolean;
   timeEdited: boolean;
   /** The stored version the draft is based on, and what it saved as then. */
   base: { version: number | undefined; fields: string };

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
+import { loadedCatalogue, recipe } from '#lib/test/catalogue.js';
 import { apiError, facts, holidayId, json, loadedHoliday, meta } from '#lib/test/holiday.js';
 import AttendeeList from './AttendeeList.svelte';
 
@@ -283,5 +284,66 @@ describe('AttendeeList, deleting someone who eats meals', () => {
     );
 
     expect(requests).toEqual([{ method: 'DELETE', path: path(annId), body: undefined }]);
+  });
+});
+
+describe('AttendeeList, deleting someone who eats nameless meals', () => {
+  const pancakes = recipe('Pancakes');
+  const nameless = (n: number, recipeId: string | null, days: number[]): Schemas['Meal'] => ({
+    id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
+    name: '',
+    slot: 'breakfast',
+    recipeId,
+    mealtimes: days.map((day) => ({
+      id: `0190a0b0-0000-7000-8000-000000000${n}d${day}`,
+      at: `2027-01-0${day}T08:00`,
+      attendeeIds: [annId]
+    })),
+    version: 1,
+    ...meta
+  });
+  const series = nameless(1, pancakes.id, [2, 3, 5]);
+  const toast = nameless(2, null, [4]);
+
+  async function askToDelete() {
+    const env = await loadedHoliday(facts({ attendees: [ann], meals: [series, toast] }));
+    const catalogue = await loadedCatalogue({ recipes: [pancakes] });
+    render(AttendeeList, { store: env.store, catalogue: catalogue.store });
+    const user = userEvent.setup();
+    await user.click(
+      screen.getByRole('button', { name: t('people.attendees.deleteLabel', { name: 'Ann' }) })
+    );
+    const dialog = screen.getByRole('dialog', {
+      name: t('people.attendees.deleteHeading', { name: 'Ann' })
+    });
+    return { ...env, user, dialog };
+  }
+
+  it('lists each nameless meal by its recipe or slot, with its slot and days', async () => {
+    const { dialog } = await askToDelete();
+
+    const meals = within(within(dialog).getByRole('list')).getAllByRole('listitem');
+    expect(meals.map((item) => item.textContent?.trim())).toEqual([
+      'Pancakes · Breakfast, 2–5 Jan',
+      'Breakfast, Mon 4 Jan'
+    ]);
+  });
+
+  it('names the nameless meal that couldn’t be saved', async () => {
+    const { reply, user, dialog } = await askToDelete();
+    reply('PUT', apiError(409, 'version-conflict', 'x', { ...series, version: 9 }));
+
+    await user.click(
+      within(dialog).getByRole('button', { name: t('people.attendees.deleteConfirm') })
+    );
+
+    expect(
+      await screen.findByText(
+        t('people.attendees.deleteMealsFailed', {
+          name: 'Ann',
+          meal: 'Pancakes · Breakfast, 2–5 Jan'
+        })
+      )
+    ).toBeTruthy();
   });
 });

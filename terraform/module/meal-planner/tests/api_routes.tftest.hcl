@@ -273,6 +273,35 @@ run "meal_schemas_follow_design" {
   }
 }
 
+# DESIGN §2.2, §5.2: a meal's name may be empty; every other name needs 1–100.
+run "only_a_meal_name_is_optional" {
+  command = plan
+
+  assert {
+    condition = [
+      for s in ["Meal", "MealInput"] :
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.name["$ref"]
+    ] == ["#/components/schemas/OptionalName", "#/components/schemas/OptionalName"]
+    error_message = "Meal and MealInput name must be OptionalName"
+  }
+
+  assert {
+    condition = (
+      !can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.OptionalName.minLength) &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.OptionalName.maxLength == 100
+    )
+    error_message = "OptionalName must have no minLength and a maxLength of 100"
+  }
+
+  assert {
+    condition = (
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.TripInput.properties.name["$ref"] == "#/components/schemas/Name" &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.Name.minLength == 1
+    )
+    error_message = "TripInput name must still be a Name with a minLength of 1"
+  }
+}
+
 run "catalogue_schemas_keep_section_order_and_positive_quantities" {
   command = plan
 

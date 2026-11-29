@@ -136,6 +136,7 @@ export const en = {
       unknownRecipe: 'A recipe',
       mealWithoutRecipe: '{meal} has no recipe yet.',
       mealtimeWithoutAttendees: 'No one is eating {meal} on {day}.',
+      mealtimeWithoutAttendeesOn: 'No one is eating {meal}.',
       missingRecipe: '{meal} uses a recipe that no longer exists.',
       missingIngredient: '{recipe} uses an ingredient that no longer exists.',
       chooseRecipe: 'Choose a recipe',
@@ -305,6 +306,10 @@ export const en = {
     snacks: 'Snacks',
     other: 'Other'
   },
+  mealLabel: {
+    withSlot: '{label} · {slot}, {when}',
+    slotOnly: '{slot}, {when}'
+  },
   plan: {
     title: 'Plan · {name}',
     heading: 'Plan',
@@ -336,8 +341,7 @@ export const en = {
     newTitle: 'New meal · {holiday}',
     newHeading: 'New meal',
     back: 'Back to the plan',
-    suggestedName: '{date} {slot}',
-    name: 'Name',
+    name: 'Name (optional)',
     slot: 'Meal slot',
     date: 'Date',
     from: 'From',
@@ -412,7 +416,6 @@ export const en = {
       message: 'This meal doesn’t exist. It may have been deleted.'
     },
     errors: {
-      nameRequired: 'Enter a name.',
       nameTooLong: 'Use 100 characters or fewer.',
       dateRequired: 'Enter a date.',
       timeRequired: 'Enter a time.',

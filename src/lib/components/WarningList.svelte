@@ -1,10 +1,11 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
-  import type { Warning } from '#lib/engine/index.js';
+  import type { LocalDateTime, Warning } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
+  import { mealLabelOn } from './meal-label.js';
 
   let {
     holidayId,
@@ -13,7 +14,8 @@
     recipes,
     ingredients,
     stockChanges,
-    trips
+    trips,
+    now
   }: {
     holidayId: string;
     /** In the plan's order. */
@@ -23,6 +25,8 @@
     ingredients: readonly Schemas['Ingredient'][];
     stockChanges: readonly Schemas['StockChange'][];
     trips: readonly Schemas['ShoppingTrip'][];
+    /** Holiday-local now, for which mealtime names a nameless meal; with none, its first. */
+    now: LocalDateTime | null;
   } = $props();
 
   interface Item {
@@ -37,6 +41,19 @@
   const ingredientsById = $derived(new Map(ingredients.map((item) => [item.id, item])));
   const changesById = $derived(new Map(stockChanges.map((change) => [change.id, change])));
   const tripsById = $derived(new Map(trips.map((trip) => [trip.id, trip])));
+
+  /**
+   * A named meal's name; a nameless meal's label with its slot and its first
+   * mealtime at or after now (or its last, once all have passed).
+   */
+  function mealText(mealId: string): string {
+    const meal = mealsById.get(mealId);
+    if (!meal) return t('overview.warnings.unknownMeal');
+    if (meal.name) return meal.name;
+    const sorted = meal.mealtimes.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    const next = now === null ? sorted[0] : sorted.find((mealtime) => mealtime.at >= now);
+    return mealLabelOn(meal, next ?? sorted.at(-1) ?? null, recipesById);
+  }
 
   const mealEditor = (mealId: string) =>
     resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId });
@@ -65,7 +82,7 @@
     switch (warning.code) {
       case 'meal-without-recipe':
       case 'missing-recipe': {
-        const meal = mealsById.get(warning.mealId)?.name ?? t('overview.warnings.unknownMeal');
+        const meal = mealText(warning.mealId);
         return {
           text:
             warning.code === 'meal-without-recipe'
@@ -78,13 +95,19 @@
       }
       case 'mealtime-without-attendees': {
         const found = mealsById.get(warning.mealId);
-        const meal = found?.name ?? t('overview.warnings.unknownMeal');
-        const at = found?.mealtimes.find((mealtime) => mealtime.id === warning.mealtimeId)?.at;
+        const mealtime = found?.mealtimes.find((each) => each.id === warning.mealtimeId);
+        // A nameless meal's label already gives the mealtime's day.
+        const nameless = found !== undefined && !found.name && mealtime !== undefined;
+        const meal = nameless
+          ? mealLabelOn(found, mealtime, recipesById)
+          : (found?.name ?? t('overview.warnings.unknownMeal'));
         return {
-          text: t('overview.warnings.mealtimeWithoutAttendees', {
-            meal,
-            day: at ? formatDay(at.slice(0, 10)) : ''
-          }),
+          text: nameless
+            ? t('overview.warnings.mealtimeWithoutAttendeesOn', { meal })
+            : t('overview.warnings.mealtimeWithoutAttendees', {
+                meal,
+                day: mealtime ? formatDay(mealtime.at.slice(0, 10)) : ''
+              }),
           href: mealEditor(warning.mealId),
           link: t('overview.warnings.chooseEaters'),
           label: t('overview.warnings.chooseEatersLabel', { meal })
@@ -127,7 +150,7 @@
       }
       case 'outside-holiday-dates': {
         if (warning.mealId !== undefined) {
-          const meal = mealsById.get(warning.mealId)?.name ?? t('overview.warnings.unknownMeal');
+          const meal = mealText(warning.mealId);
           return {
             text: t('overview.warnings.mealOutsideDates', { meal }),
             href: mealEditor(warning.mealId),

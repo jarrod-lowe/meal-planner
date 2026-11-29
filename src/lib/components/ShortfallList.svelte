@@ -5,6 +5,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
+  import { mealLabelOn } from './meal-label.js';
   import { shortfallCards, type ShortfallCard } from './shortfall-cards.js';
   import { tripTimeBefore } from './trip-before.js';
 
@@ -12,23 +13,34 @@
     holidayId,
     shortfalls,
     meals,
+    recipes,
     ingredients
   }: {
     holidayId: string;
     /** In the plan's order. */
     shortfalls: readonly Shortfall[];
     meals: readonly Schemas['Meal'][];
+    recipes: readonly Schemas['Recipe'][];
     ingredients: readonly Schemas['Ingredient'][];
   } = $props();
 
   const cards = $derived(shortfallCards(shortfalls));
   const mealsById = $derived(new Map(meals.map((meal) => [meal.id, meal])));
   const ingredientsById = $derived(new Map(ingredients.map((item) => [item.id, item])));
+  const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
 
-  /** The meal's name, and the day too when the meal has several mealtimes. */
+  /**
+   * A named meal's name, with the day too when it has several mealtimes; a
+   * nameless meal's label with its slot and day, since a recipe alone doesn't
+   * say which day.
+   */
   function heading(card: ShortfallCard): string {
     const meal = mealsById.get(card.mealId);
     if (!meal) return t('overview.shortfalls.unknownMeal');
+    if (!meal.name) {
+      const at = { id: card.mealtimeId, at: card.at, attendeeIds: [] };
+      return mealLabelOn(meal, at, recipesById);
+    }
     if (meal.mealtimes.length < 2) return meal.name;
     return t('overview.shortfalls.mealDay', {
       meal: meal.name,

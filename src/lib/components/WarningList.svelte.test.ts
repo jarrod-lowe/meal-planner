@@ -59,17 +59,39 @@ const earlyShop: Schemas['ShoppingTrip'] = {
   version: 1,
   ...meta
 };
+// Nameless: by recipe over three mornings, and with no recipe (the slot).
+const brekkies: Schemas['Meal'] = {
+  ...feast,
+  id: '0190a0b0-0000-7000-8000-0000000000c2',
+  name: '',
+  slot: 'breakfast',
+  recipeId: pie.id,
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d3', at: '2027-01-04T08:00', attendeeIds: [] },
+    { id: '0190a0b0-0000-7000-8000-0000000000d2', at: '2027-01-02T08:00', attendeeIds: [] },
+    { id: '0190a0b0-0000-7000-8000-0000000000d4', at: '2027-01-03T08:00', attendeeIds: [] }
+  ]
+};
+const supper: Schemas['Meal'] = {
+  ...feast,
+  id: '0190a0b0-0000-7000-8000-0000000000c3',
+  name: '',
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d5', at: '2027-01-02T18:00', attendeeIds: [] }
+  ]
+};
 const sheetPath = (id: string) => `/holidays/${holidayId}/stock?change=${id}`;
 
-function show(warnings: Warning[]) {
+function show(warnings: Warning[], now: string | null = null) {
   render(WarningList, {
     holidayId,
     warnings,
-    meals: [feast],
+    meals: [feast, brekkies, supper],
     recipes: [pie],
     ingredients: [beans],
     stockChanges: [removal, early, orphan],
-    trips: [earlyShop]
+    trips: [earlyShop],
+    now
   });
   const items = () => screen.queryAllByRole('listitem');
   return { items };
@@ -246,5 +268,69 @@ describe('WarningList', () => {
 
     expect(items()).toHaveLength(2);
     expect(items()[1]?.textContent).toContain('Pie');
+  });
+});
+
+describe('WarningList, nameless meals', () => {
+  it('names a nameless meal without a recipe by its slot and day', () => {
+    const { items } = show([{ code: 'meal-without-recipe', mealId: supper.id }]);
+
+    const item = only(items());
+    expect(item.textContent).toContain('Dinner, Sat 2 Jan has no recipe yet.');
+    expect(linkIn(item).getAttribute('aria-label')).toBe('Choose a recipe for Dinner, Sat 2 Jan');
+  });
+
+  it('gives a nameless meal its first mealtime at or after now', () => {
+    const { items } = show(
+      [{ code: 'outside-holiday-dates', mealId: brekkies.id }],
+      '2027-01-02T09:00'
+    );
+
+    expect(only(items()).textContent).toContain(
+      'Pie · Breakfast, Sun 3 Jan is outside the holiday’s dates.'
+    );
+  });
+
+  it('gives a nameless meal its last mealtime once all have passed', () => {
+    const { items } = show(
+      [{ code: 'outside-holiday-dates', mealId: brekkies.id }],
+      '2027-01-09T09:00'
+    );
+
+    expect(only(items()).textContent).toContain('Pie · Breakfast, Mon 4 Jan');
+  });
+
+  it('names a nameless meal whose recipe is gone by its slot', () => {
+    const gone = { ...supper, recipeId: goneRecipe };
+    render(WarningList, {
+      holidayId,
+      warnings: [{ code: 'missing-recipe', mealId: gone.id, recipeId: goneRecipe }],
+      meals: [gone],
+      recipes: [pie],
+      ingredients: [],
+      stockChanges: [],
+      trips: [],
+      now: null
+    });
+
+    expect(screen.getByRole('listitem').textContent).toContain(
+      'Dinner, Sat 2 Jan uses a recipe that no longer exists.'
+    );
+  });
+
+  it('names the mealtime no one eats, without repeating its day', () => {
+    const { items } = show([
+      {
+        code: 'mealtime-without-attendees',
+        mealId: brekkies.id,
+        mealtimeId: '0190a0b0-0000-7000-8000-0000000000d4'
+      }
+    ]);
+
+    const item = only(items());
+    expect(item.textContent).toContain('No one is eating Pie · Breakfast, Sun 3 Jan.');
+    expect(linkIn(item).getAttribute('aria-label')).toBe(
+      'Choose who’s eating Pie · Breakfast, Sun 3 Jan'
+    );
   });
 });

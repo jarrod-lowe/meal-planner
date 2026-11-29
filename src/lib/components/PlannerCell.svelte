@@ -39,6 +39,14 @@
   }
 </script>
 
+{#snippet recipeLine(recipeId: string | null, lead: boolean, hidden: boolean)}
+  <span
+    class={['recipe', recipeId === null && 'none', lead && 'lead', hidden && 'visually-hidden']}
+  >
+    {recipeText(recipeId)}
+  </span><span class="visually-hidden">, </span>
+{/snippet}
+
 <div class={['cell', hasRun && 'run']}>
   {#if chips.length > 0}
     <ul>
@@ -51,6 +59,8 @@
           <!--
             A bar's chips after its first continue it, and don't repeat the name
             or recipe. A run's chip on a day it shares its cell stands alone, named.
+            A nameless meal has no name line: its recipe leads, and a continued
+            chip keeps it for screen readers, so the link still says what it is.
           -->
           <a
             class={[
@@ -61,18 +71,20 @@
             href={editor(meal.id)}
             data-run={join === 'none' ? undefined : continued ? 'continued' : 'start'}
           >
-            <span class={['name', continued && 'visually-hidden']}>
-              {meal.name}
-            </span><span class="visually-hidden">, </span>
+            {#if meal.name}
+              <span class={['name', 'lead', continued && 'visually-hidden']}>
+                {meal.name}
+              </span><span class="visually-hidden">, </span>
+            {:else}
+              {@render recipeLine(meal.recipeId, true, continued)}
+            {/if}
             {#if run.length > 1}
               <span class="day">
                 {t('plan.runDay', { index: run.index, length: run.length })}
               </span><span class="visually-hidden">, </span>
             {/if}
-            {#if !continued}
-              <span class={['recipe', meal.recipeId === null && 'none']}>
-                {recipeText(meal.recipeId)}
-              </span><span class="visually-hidden">, </span>
+            {#if meal.name && !continued}
+              {@render recipeLine(meal.recipeId, false, false)}
             {/if}
             <span class="servings">
               {t('plan.servings', { count: servings })}
@@ -131,7 +143,7 @@
     overflow-wrap: anywhere;
   }
 
-  .chip:hover .name {
+  .chip:hover .lead {
     text-decoration: underline;
   }
 

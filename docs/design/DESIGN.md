@@ -88,7 +88,7 @@ interface Attendee extends Versioned {
 
 interface Meal extends Versioned {
   id: string;
-  name: string;           // e.g. "1 Jan Dinner", "1–5 Jan Lunch"; suggested by the UI, editable
+  name: string;           // optional: "" for none (the default), else e.g. "Dinner A"; see §2.3
   slot: MealSlot;         // places the meal on the planner grid
   recipeId: string | null;
   mealtimes: Mealtime[];  // 1..n, embedded; sorted by `at`
@@ -158,6 +158,12 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
 - **Dinner A and Dinner B** are two meals with the same slot and mealtimes at
   the same time. The grid shows them side by side; nothing else needs special
   handling.
+- **A meal's name is optional.** Names are rarely helpful and take up space,
+  so a meal has none by default, and is shown by its recipe, or by its slot
+  with no recipe (§7.4, *Meal labels*). `name` stays a required string that
+  may be `""`, so no reader handles it being absent. Meals stored with the
+  names the editor used to suggest ("1 Jan Dinner") keep them; there's no
+  migration.
 - **A purchase has no time of its own.** It takes its trip's time, so moving a
   trip moves its purchases with it.
 - **"Happened" is explicit.** A trip counts as happened when its `status` is
@@ -201,7 +207,7 @@ interface Catalogue { recipes: Recipe[]; ingredients: Ingredient[] }
 interface Plan {
   consumption: Map<string /* mealtimeId */, ConsumptionLine[]>;
   shoppingLists: Map<string /* tripId */, ShoppingListLine[]>;  // an entry for every trip, empty when it buys nothing
-  shortfalls: Shortfall[];                    // sorted by time, then ingredient name, unit and id, then §3.4's mealtime tie-break
+  shortfalls: Shortfall[];                    // sorted by time, then ingredient name, unit and id, then §3.4's mealtime tie-break (by slot and IDs, not name)
   stock: Map<string /* ingredientId */, StockEntry[]>;   // timeline per ingredient with a manual change, mealtime or recorded purchase
   warnings: Warning[];
 }
@@ -292,8 +298,9 @@ Events are sorted by:
    a trip at 17:00 supplies a dinner at 17:00, and stock brought "at 17:00" is
    there for both.
 3. a deterministic tie-break: manual by `id`; trips by `id`; mealtimes by meal
-   `name`, then mealtime `id`. This only decides which of Dinner A and Dinner B
-   reports a shortfall when both run short.
+   `slot` (in `MEAL_SLOTS` order), then meal `id`, then mealtime `id`, the
+   planner's order. Names may be empty, so they play no part. This only decides
+   which of Dinner A and Dinner B reports a shortfall when both run short.
 
 ### 3.5 The walk
 
@@ -536,7 +543,8 @@ All paths are under `/api`, served through CloudFront.
 #### API Gateway schemas enforce
 
 - required fields and field types
-- string lengths: names 1–100 characters, units 1–20, notes ≤ 10,000 characters
+- string lengths: names 1–100 characters, except a meal's name, 0–100
+  (`OptionalName`); units 1–20; notes ≤ 10,000 characters
 - quantities and servings > 0
 - the `ShopSection` and `MealSlot` enums
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
@@ -545,6 +553,9 @@ All paths are under `/api`, served through CloudFront.
 
 #### The Lambda additionally checks
 
+- **Names** aren't only whitespace. A meal's name may be empty, but `""` is
+  its one nameless form: a name of only spaces is still rejected, and the
+  meal editor trims before sending.
 - **Membership**, for every route under `/holidays/{holidayId}` except creating
   one. If the caller has no member item, the Lambda checks for `META`: a
   missing holiday is `404 not-found`, an existing one `403 not-a-member`.
@@ -742,6 +753,25 @@ used to show member names.
 
 ### 7.4 Key views
 
+#### Meal labels
+
+A meal's name is optional (§2.3), so one pure helper,
+`src/lib/components/meal-label.ts`, gives every view the same text for a
+meal. Named meals show their name everywhere, as before; only a nameless meal
+gets the fallbacks below.
+
+- `mealLabel(meal, recipes)` is the name if there is one; else the recipe's
+  name ("Pancakes"); else the slot ("Dinner"). A missing recipe counts as
+  none.
+- `mealLabelOn(meal, mealtime, recipes)` adds the slot and day: "Pancakes ·
+  Breakfast, Sat 2 Jan", leaving out the slot when the label already is the
+  slot ("Dinner, Sat 2 Jan"). With `null` for the mealtime it labels the
+  whole meal: its one day, or a series' range ("Pancakes · Breakfast,
+  2–5 Jan").
+- Where a view uses `mealLabelOn`, it does so only for a nameless meal: a
+  named meal keeps its plain name (and, where the view already added one, its
+  day).
+
 #### Planner grid (`/plan`)
 
 - **Layout:** rows are days from `startDate` to `endDate`; columns are the
@@ -749,14 +779,19 @@ used to show member names.
   84rem on viewports of 90rem and up, so its columns get the width.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), servings, and a red dot if it has a shortfall.
+  - A nameless meal's chip has no name line: the recipe line (or *No recipe
+    yet*) leads, so the chip stays short, and the row and column headers give
+    the day and slot. The phone list's cards do the same.
   - The dot shows for past and upcoming shortfalls, in `--color-danger` with
     an `aria-hidden` "!" glyph.
   - The chip link's name gains visually hidden text, ", short of 2
     ingredients" ("1 ingredient").
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
-  joined into one vertical bar, so "1–5 Jan Lunch" reads as one thing. Each
+  joined into one vertical bar, so a five-day lunch reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
   shows the name and recipe, and the rest continue it without repeating them.
+  A nameless meal's continued chips keep the recipe as visually hidden text,
+  so each chip's link name still says what it is.
   The phone list of days draws no bar: each day's card stands alone, with the
   name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
@@ -777,15 +812,25 @@ used to show member names.
   the top of each day.
 - **Outside the dates:** below the grid, a list of the meals with a mealtime
   before or after the holiday, then the trips dated outside it, in time order.
-  A meal links to its editor; a trip links to its sheet on the trips list
-  (`?edit=`), to move it.
+  A meal shows its `mealLabel` and first date, and links to its editor; a
+  trip links to its sheet on the trips list (`?edit=`), to move it.
 
 #### Meal editor
 
-- **Name:** suggested from the slot and dates ("1 Jan Dinner", "1–5 Jan
-  Lunch") until the user edits it.
+- **Name:** labelled "Name (optional)", empty for a new meal, and never
+  suggested. It's trimmed before saving, so blank saves as `""`; over 100
+  characters is an error.
+- **Heading and title:** a named meal's plain name. A nameless meal's is
+  `mealLabelOn` for the whole meal ("Pancakes · Breakfast, Sat 2 Jan", or a
+  series' range). The delete confirm ("Delete Pancakes?") and the save and
+  delete toasts use `mealLabel`, so a failure reads "Couldn't save Pancakes"
+  rather than "a meal".
 - **Recipe:** a fuzzy picker, with an option to *create new recipe*, which
   opens the recipe editor and returns.
+  - The detour keeps the draft in memory (`meal-drafts.ts`): the draft,
+    whether the time was edited, and the version it was opened at. A draft
+    kept from before names were optional, with its old `nameEdited` flag,
+    still loads; the flag is ignored.
 - **When:** a toggle between **One day** and **Several days**. The mealtime ID
   is kept stable when switching from one day to several.
   - *One day:* a date and time (defaulting to the slot time).
@@ -843,7 +888,9 @@ used to show member names.
 - **Keyboard flow:** Enter on the quantity adds a new line.
 - **Usage:** a "Used in" list shows meals in the user's holidays that use the
   recipe. This is computed client-side from loaded holidays only, as a
-  convenience, not a guarantee.
+  convenience, not a guarantee. Every entry has the same recipe, so a
+  nameless meal shows `mealLabelOn` for the whole meal, with its slot and day
+  or range.
 
 **Ingredient picker** (shared by recipes, stock and shopping):
 
@@ -938,7 +985,8 @@ used to show member names.
     summary.
   - Otherwise a sheet, "Finish Big shop?", says "3 items not bought; this
     creates 2 shortfalls", lists each line still short ("Beans: 2 can not
-    bought") and each new shortfall ("Brekkie · Fri 1 Jan 18:00"), then
+    bought") and each new shortfall by its meal's `mealLabel`, day and time
+    ("Brekkie · Fri 1 Jan 18:00"), then
     offers **Keep shopping** and **Finish trip**.
   - Items are lines recorded short of their list. Shortfalls are the upcoming
     shortfall cards (one per mealtime, as the alerts badge counts them) that
@@ -981,9 +1029,9 @@ used to show member names.
 - **History** (`/stock/[ingredientId]`): the ingredient's timeline from
   `plan.stock`, in order, with assumed trip entries marked *planned*.
   - Each entry shows the time, what it was (*Added*, *Removed*, the meal's
-    name, or the trip's name, such as "Big shop (planned)"), the change and
-    the balance after. A *Now* marker sits between past
-    and upcoming entries.
+    `mealLabel`, or the trip's name, such as "Big shop (planned)"), the
+    change and the balance after. A *Now* marker sits between past and
+    upcoming entries.
   - A meal's entry links to its editor, and a trip's to its trip page.
   - Manual entries open the sheet to edit or delete the change. Editing keeps
     the kind (*Edit added stock*, *Edit removed stock*) and sends the version
@@ -1003,7 +1051,9 @@ used to show member names.
 - **Shortfalls:** upcoming shortfalls, as one card per mealtime, in the plan's
   shortfall order:
   - the heading is the meal's name, linking to the meal editor; a meal with
-    several mealtimes adds the day ("1–5 Jan Lunch, Sun 3 Jan")
+    several mealtimes adds the day ("Lunches, Sun 3 Jan"). A nameless meal's
+    is `mealLabelOn` for the card's mealtime ("Pancakes · Breakfast, Sat 2
+    Jan"), since a recipe alone doesn't say which day.
   - each short ingredient is a line, "Short 2 can Beans (need 3, have 1)",
     with units as stored and no plurals, and a link to its history ("Beans
     stock")
@@ -1021,6 +1071,11 @@ used to show member names.
   Finish it, or move it if it hasn't happened.") and links to the trip page.
   It counts toward the alerts badge like every warning, so there's no
   separate block for unfinished trips.
+  - A meal's warnings name a nameless meal by `mealLabelOn`. For
+    `mealtime-without-attendees` that's the warning's own mealtime, so it
+    reads "No one is eating Pancakes · Breakfast, Sat 2 Jan." with no second
+    day. The others use the meal's first mealtime at or after now (or its
+    last, once all have passed): "Breakfast, Sat 2 Jan has no recipe yet."
 - **Upcoming trips:** the next three trips at or after now, each with its
   name (linking to the trip page), day and time, and list size, then an *All
   trips* link. With none, it says "No upcoming trips" and links to the trips
@@ -1036,7 +1091,9 @@ used to show member names.
   - A mealtime row shows the day and time, the meal's name (linking to its
     editor), the recipe (or *No recipe yet*, or *Recipe missing*), the
     servings ("6 eating") and, when it's short, the planner's shortfall mark,
-    named "short of 2 ingredients" for screen readers.
+    named "short of 2 ingredients" for screen readers. A nameless meal's row
+    links its recipe text (or *No recipe yet*) to the editor instead, without
+    repeating it; the row already gives the time.
   - A trip row shows the day and time, the name (linking to the trip page)
     and the list size.
   - With none, it says "Nothing in the next 48 hours". *Upcoming trips* stays
@@ -1046,7 +1103,9 @@ used to show member names.
 
 - **Attendees:** add, rename and delete.
   - Deleting an attendee assigned to mealtimes first lists them, then removes
-    the attendee from those meals (a `PUT` per meal) before deleting.
+    the attendee from those meals (a `PUT` per meal) before deleting. A
+    nameless meal in the list shows `mealLabelOn` for the whole meal, so like
+    meals differ.
 - **Members:** add from `GET /users`, and remove.
   - Removing yourself asks for confirmation and returns you to `/`.
 

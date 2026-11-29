@@ -1,8 +1,6 @@
 // The meal editor's working copy (DESIGN §7.4): what it saves, and the checks
 // before saving, in One day and Several days.
 import type { Schemas } from '#lib/api/client.js';
-import { formatShortDate, formatShortDateRange } from '#lib/format/dates.js';
-import { t } from '#lib/i18n/en.js';
 import { datesFrom, isLocalDate } from '#lib/model/dates.js';
 import {
   rangeErrors,
@@ -13,7 +11,7 @@ import {
   type RangeErrors
 } from '#lib/model/mealtimes.js';
 import type { MealSlot } from '#lib/model/slots.js';
-import { nameError, type NameError } from './names.js';
+import { optionalNameError } from './names.js';
 
 export interface MealDraft {
   name: string;
@@ -42,29 +40,10 @@ export interface MealDraft {
 export type MealFields = Omit<Schemas['MealInput'], 'version'>;
 
 export interface MealErrors {
-  name?: NameError;
+  name?: 'nameTooLong';
   date?: 'dateRequired';
   to?: RangeErrors['to'];
   time?: 'timeRequired';
-}
-
-/**
- * `"2027-01-01"`, `dinner` → `"1 Jan Dinner"`, and a range
- * `{ from: "2027-01-01", to: "2027-01-05" }`, `lunch` → `"1–5 Jan Lunch"`
- * (DESIGN §2.2, §7.4). An unfinished range is named by its from date.
- */
-export function suggestName(when: string | { from: string; to: string }, slot: MealSlot): string {
-  const slotName = t(`slots.${slot}`);
-  const { from, to } = typeof when === 'string' ? { from: when, to: when } : when;
-  if (!isLocalDate(from)) return slotName;
-  const date =
-    isLocalDate(to) && to >= from ? formatShortDateRange(from, to) : formatShortDate(from);
-  return t('meal.suggestedName', { date, slot: slotName });
-}
-
-/** The name the draft would be given: by its date, or by its range in Several days. */
-export function suggestedName(draft: MealDraft): string {
-  return suggestName(draft.several ? { from: draft.date, to: draft.to } : draft.date, draft.slot);
 }
 
 const rangeOfDraft = (draft: MealDraft): MealtimeRange => ({
@@ -164,7 +143,7 @@ export function toSeveralDays(draft: MealDraft): Pick<MealDraft, 'several' | 'to
 
 export function mealErrors(draft: MealDraft): MealErrors {
   const errors: MealErrors = {};
-  const name = nameError(draft.name);
+  const name = optionalNameError(draft.name);
   if (name) errors.name = name;
   if (draft.several) {
     const range = rangeErrors(rangeOfDraft(draft));

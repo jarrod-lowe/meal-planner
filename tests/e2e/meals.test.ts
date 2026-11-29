@@ -105,7 +105,7 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
   await expectNoAxeViolations(page);
 
   await page.getByRole('button', { name: en.meal.save }).click();
-  await expect(heading(page, '27 Dec Dinner')).toBeVisible();
+  await expect(heading(page, 'Bolognese · Dinner, Sun 27 Dec')).toBeVisible();
   await page.getByRole('link', { name: en.meal.back }).click();
 
   await page.getByRole('link', { name: fill(en.plan.addAnotherLabel, where) }).click();
@@ -117,7 +117,7 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
 
   // No stock yet: Bolognese is short of its mince and onions.
   const first = page.getByRole('link', {
-    name: /^27 Dec Dinner\s*, Bolognese\s*, 6 eating\s*, short of 2 ingredients$/
+    name: /^Bolognese\s*, 6 eating\s*, short of 2 ingredients$/
   });
   const secondName = /^Dinner B\s*, No recipe yet\s*, 6 eating$/;
   const second = page.getByRole('link', { name: secondName });

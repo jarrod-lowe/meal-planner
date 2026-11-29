@@ -105,7 +105,7 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   await recipeField(page).fill('bolog');
   await recipeField(page).press('ArrowDown');
   await recipeField(page).press('Enter');
-  await expect(page.getByLabel(en.meal.name)).toHaveValue('1–5 Jan Lunch');
+  await expect(page.getByLabel(en.meal.name)).toHaveValue('');
   await expect(grid(page).getByRole('row')).toHaveCount(6);
   await expect(page.getByRole('table', { name: en.meal.preview.days })).toBeVisible();
   // On phones the grid scrolls sideways inside itself, not the page: also on a
@@ -121,7 +121,7 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   if (viewport) await page.setViewportSize(viewport);
   await expectNoAxeViolations(page);
 
-  await save(page, api, '1–5 Jan Lunch');
+  await save(page, api, 'Bolognese · Lunch, 1–5 Jan');
   const first = lunch(api);
   expect(first.mealtimes).toHaveLength(5);
   const firstIds = first.mealtimes.map((mealtime) => mealtime.id);
@@ -130,7 +130,7 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   await grid(page).getByRole('checkbox', { name: 'Bob, Sun 3 Jan' }).uncheck();
   await page.getByLabel(en.meal.to, { exact: true }).fill('2027-01-07');
   await expect(grid(page).getByRole('checkbox', { name: 'Bob, Sun 3 Jan' })).not.toBeChecked();
-  await save(page, api, '1–7 Jan Lunch');
+  await save(page, api, 'Bolognese · Lunch, 1–7 Jan');
 
   const extended = lunch(api);
   expect(extended.mealtimes.map((mealtime) => mealtime.at)).toEqual(
@@ -147,11 +147,11 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   // One bar of 7 on the planner.
   await page.getByRole('link', { name: en.meal.back }).click();
   await expect(heading(page, en.plan.heading)).toBeVisible();
-  const chips = page.getByRole('link', { name: /^1–7 Jan Lunch\s*, day \d of 7/ });
+  const chips = page.getByRole('link', { name: /^Bolognese\s*, day \d of 7/ });
   await expect(chips).toHaveCount(7);
   for (let day = 1; day <= 7; day++) {
     await expect(chips.nth(day - 1)).toHaveAccessibleName(
-      new RegExp(`^1–7 Jan Lunch\\s*, day ${day} of 7\\s*,`)
+      new RegExp(`^Bolognese\\s*, day ${day} of 7\\s*,`)
     );
   }
   // Joined in the desktop table; the phone list's cards stand alone, each named.
@@ -161,14 +161,14 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
 
   // Cat is away for all of them.
   await chips.first().click();
-  await expect(heading(page, '1–7 Jan Lunch')).toBeVisible();
+  await expect(heading(page, 'Bolognese · Lunch, 1–7 Jan')).toBeVisible();
   const catEveryDay = page.getByRole('button', {
     name: fill(en.meal.grid.everyDayLabel, { name: 'Cat' })
   });
   await expect(catEveryDay).toHaveAttribute('aria-pressed', 'true');
   await catEveryDay.click();
   await expect(catEveryDay).toHaveAttribute('aria-pressed', 'false');
-  await save(page, api, '1–7 Jan Lunch');
+  await save(page, api, 'Bolognese · Lunch, 1–7 Jan');
   const withoutCat = lunch(api);
   expect(withoutCat.mealtimes.map((mealtime) => mealtime.attendeeIds)).toEqual([
     [ann.id, bob.id],
@@ -186,7 +186,7 @@ test('plans a lunch over several days, keeping who’s eating as the range chang
   await expect(confirm).toContainText(fill(en.meal.toOneDay.otherDays, { count: 6 }));
   await confirm.getByRole('button', { name: en.meal.toOneDay.confirm }).click();
   await expect(page.getByRole('radio', { name: en.meal.oneDay })).toBeChecked();
-  await save(page, api, '1 Jan Lunch');
+  await save(page, api, 'Bolognese · Lunch, Fri 1 Jan');
   const oneDay = lunch(api);
   expect(oneDay.mealtimes.map((mealtime) => mealtime.id)).toEqual([firstIds[0]]);
 });

@@ -17,7 +17,6 @@ const stash: MealStash = {
     ],
     removedDays: []
   },
-  nameEdited: true,
   timeEdited: true,
   base: { version: undefined, fields: '{}' }
 };

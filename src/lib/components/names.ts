@@ -1,4 +1,4 @@
-// Names are 1–100 characters once trimmed (DESIGN §5.2).
+// Names are 1–100 characters once trimmed (DESIGN §5.2); a meal’s may also be empty.
 
 export const maxNameLength = 100;
 
@@ -10,4 +10,9 @@ export function nameError(value: string): NameError | null {
   if (!trimmed) return 'nameRequired';
   if (trimmed.length > maxNameLength) return 'nameTooLong';
   return null;
+}
+
+/** A meal's name may be empty (PHASE_9): blank saves as none, but it's still at most 100 characters. */
+export function optionalNameError(value: string): 'nameTooLong' | null {
+  return value.trim().length > maxNameLength ? 'nameTooLong' : null;
 }

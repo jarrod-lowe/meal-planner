@@ -47,6 +47,11 @@ components:
       minLength: 1
       maxLength: 100
 
+    OptionalName:
+      description: A meal's name, which may be empty (DESIGN §2.2)
+      type: string
+      maxLength: 100
+
     LocalDate:
       description: YYYY-MM-DD
       type: string
@@ -207,7 +212,7 @@ components:
         id:
           $ref: '#/components/schemas/Uuid'
         name:
-          $ref: '#/components/schemas/Name'
+          $ref: '#/components/schemas/OptionalName'
         slot:
           $ref: '#/components/schemas/MealSlot'
         # A UUID or null. Uuid's pattern is written out rather than a $ref:
@@ -232,7 +237,7 @@ components:
       required: [name, slot, recipeId, mealtimes, version]
       properties:
         name:
-          $ref: '#/components/schemas/Name'
+          $ref: '#/components/schemas/OptionalName'
         slot:
           $ref: '#/components/schemas/MealSlot'
         recipeId: *nullable-recipe-id

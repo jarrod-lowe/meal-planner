@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { stockEvents, type StockEvent } from './events.js';
 import { plan } from './index.js';
 import { factsBuilder } from './test/facts-builder.js';
+import { permutations } from './test/permutations.js';
 
 const NOW = '2027-01-01T00:00';
 
@@ -69,7 +70,7 @@ describe('stockEvents', () => {
     ]);
   });
 
-  it('sorts Dinner A and Dinner B by meal name, then mealtime id', () => {
+  it('sorts mealtimes at the same time by slot, then meal id, then mealtime id, whatever their names', () => {
     const b = factsBuilder();
     const people = b.attendees('Ann');
     const beans = b.ingredient('Beans', 'can');
@@ -77,14 +78,63 @@ describe('stockEvents', () => {
     const at = '2027-01-01T18:30';
     const dinnerB = b.meal({ slot: 'dinner', name: 'Dinner B', at, recipe, eaters: people });
     const dinnerA = b.meal({ slot: 'dinner', name: 'Dinner A', at, recipe, eaters: people });
-    const twinA = b.meal({ slot: 'dinner', name: 'Dinner A', at, recipe, eaters: people });
-    twinA.mealtimes[0]!.id = b.id().replace(/^0/, '/');
+    const lunch = b.meal({ slot: 'lunch', name: 'Zebra', at, recipe, eaters: people });
+    const twice = b.meal({
+      slot: 'other',
+      name: 'Aardvark',
+      ats: [at, at],
+      recipe,
+      eaters: people
+    });
+    twice.mealtimes[1]!.id = b.id().replace(/^0/, '/');
 
     expect(eventsOf(b).get(beans)?.map(brief)).toEqual([
-      ['mealtime', at, twinA.mealtimes[0]!.id],
+      ['mealtime', at, lunch.mealtimes[0]!.id],
+      ['mealtime', at, dinnerB.mealtimes[0]!.id],
       ['mealtime', at, dinnerA.mealtimes[0]!.id],
-      ['mealtime', at, dinnerB.mealtimes[0]!.id]
+      ['mealtime', at, twice.mealtimes[1]!.id],
+      ['mealtime', at, twice.mealtimes[0]!.id]
     ]);
+  });
+
+  it('sorts two nameless meals at the same time by slot, then meal id', () => {
+    const b = factsBuilder();
+    const people = b.attendees('Ann');
+    const beans = b.ingredient('Beans', 'can');
+    const recipe = b.recipe('Beans on toast', 1, [[beans, 1]]);
+    const at = '2027-01-01T18:30';
+    const first = b.meal({ slot: 'dinner', name: '', at, recipe, eaters: people });
+    const second = b.meal({ slot: 'dinner', name: '', at, recipe, eaters: people });
+    const breakfast = b.meal({ slot: 'breakfast', name: '', at, recipe, eaters: people });
+    // Mealtime ids that sort the other way, so only the meal id decides.
+    first.mealtimes[0]!.id = 'z' + first.mealtimes[0]!.id;
+
+    expect(eventsOf(b).get(beans)?.map(brief)).toEqual([
+      ['mealtime', at, breakfast.mealtimes[0]!.id],
+      ['mealtime', at, first.mealtimes[0]!.id],
+      ['mealtime', at, second.mealtimes[0]!.id]
+    ]);
+  });
+
+  it('sorts mealtimes at the same time the same way for every order of the meals', () => {
+    const b = factsBuilder();
+    const people = b.attendees('Ann');
+    const beans = b.ingredient('Beans', 'can');
+    const recipe = b.recipe('Beans on toast', 1, [[beans, 1]]);
+    const at = '2027-01-01T18:30';
+    b.meal({ slot: 'dinner', name: 'Dinner B', at, recipe, eaters: people });
+    b.meal({ slot: 'dinner', name: '', at, recipe, eaters: people });
+    b.meal({ slot: 'lunch', name: 'Dinner A', at, recipe, eaters: people });
+    const { facts, catalogue } = b.build();
+    const { consumption } = plan(facts, catalogue, NOW);
+    const ingredients = new Map(catalogue.ingredients.map((i) => [i.id, i]));
+    const order = (meals: typeof facts.meals) =>
+      stockEvents({ ...facts, meals }, consumption, ingredients)
+        .get(beans)
+        ?.map(brief);
+    const expected = order(facts.meals);
+
+    for (const meals of permutations(facts.meals)) expect(order(meals)).toEqual(expected);
   });
 
   it("keeps each ingredient's events separate, with the mealtime's need", () => {
@@ -109,7 +159,7 @@ describe('stockEvents', () => {
         type: 'mealtime',
         at: '2027-01-01T12:30',
         mealId: meal.id,
-        mealName: meal.name,
+        slot: meal.slot,
         mealtimeId,
         quantity: 2
       }
@@ -120,7 +170,7 @@ describe('stockEvents', () => {
         type: 'mealtime',
         at: '2027-01-01T12:30',
         mealId: meal.id,
-        mealName: meal.name,
+        slot: meal.slot,
         mealtimeId,
         quantity: 4
       }

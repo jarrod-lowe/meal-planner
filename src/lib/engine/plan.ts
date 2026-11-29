@@ -1,4 +1,10 @@
-import { compareIds, compareIngredients, compareText, isManual, stockEvents } from './events.js';
+import {
+  compareIds,
+  compareIngredients,
+  compareMealtimes,
+  isManual,
+  stockEvents
+} from './events.js';
 import type {
   Catalogue,
   ConsumptionLine,
@@ -46,7 +52,7 @@ export { EPSILON } from './walk.js';
  *   it has nothing to buy or bought. Its lines are the ingredients with a list
  *   or recorded quantity over `EPSILON`, in ingredient order.
  * - Shortfalls are sorted by `at`, then ingredient (name, unit, id), then
- *   meal name and mealtime id. `past` is `at < now`.
+ *   slot (in `MEAL_SLOTS` order), meal id and mealtime id. `past` is `at < now`.
  * - A stock change or purchase whose ingredient is missing is skipped, with
  *   `missing-ingredient`. A purchase whose trip is missing is ignored, with
  *   no warning.
@@ -190,8 +196,10 @@ function compareShortfalls(
     const ib = ingredients.get(b.ingredientId);
     return (
       (ia && ib ? compareIngredients(ia, ib) : compareIds(a.ingredientId, b.ingredientId)) ||
-      compareText(meals.get(a.mealId)?.name ?? '', meals.get(b.mealId)?.name ?? '') ||
-      compareIds(a.mealtimeId, b.mealtimeId)
+      compareMealtimes(
+        { ...a, slot: meals.get(a.mealId)?.slot },
+        { ...b, slot: meals.get(b.mealId)?.slot }
+      )
     );
   };
 }

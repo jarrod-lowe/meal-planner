@@ -51,6 +51,27 @@ func TestName(t *testing.T) {
 	}
 }
 
+func TestOptionalName(t *testing.T) {
+	tests := []struct {
+		name    string
+		in      string
+		wantErr bool
+	}{
+		{name: "empty", in: ""},
+		{name: "one character", in: "a"},
+		{name: "100 characters", in: strings.Repeat("a", 100)},
+		{name: "100 multi-byte characters", in: strings.Repeat("é", 100)},
+		{name: "only whitespace", in: "   ", wantErr: true},
+		{name: "101 characters", in: strings.Repeat("a", 101), wantErr: true},
+		{name: "invalid UTF-8", in: "\xff", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			check(t, OptionalName("name", tt.in), tt.wantErr)
+		})
+	}
+}
+
 func TestLocalDate(t *testing.T) {
 	tests := []struct {
 		in      string
@@ -170,6 +191,7 @@ func TestHolidayInput(t *testing.T) {
 func TestAttendeeInput(t *testing.T) {
 	check(t, AttendeeInput(model.AttendeeInput{Name: "Sam", Version: 2}), false)
 	check(t, AttendeeInput(model.AttendeeInput{Name: " ", Version: 2}), true)
+	check(t, AttendeeInput(model.AttendeeInput{Name: "", Version: 2}), true)
 	check(t, AttendeeInput(model.AttendeeInput{Name: "Sam", Version: -1}), true)
 }
 
@@ -363,8 +385,8 @@ func TestMealInput(t *testing.T) {
 		{name: "empty recipe ID", mutate: func(in *model.MealInput) { in.RecipeID = ptr("") }, wantErr: true},
 		{name: "100-character name", mutate: func(in *model.MealInput) { in.Name = strings.Repeat("a", 100) }},
 		{name: "101-character name", mutate: func(in *model.MealInput) { in.Name = strings.Repeat("a", 101) }, wantErr: true},
-		{name: "empty name", mutate: func(in *model.MealInput) { in.Name = "" }, wantErr: true},
-		{name: "blank name", mutate: func(in *model.MealInput) { in.Name = " " }, wantErr: true},
+		{name: "empty name", mutate: func(in *model.MealInput) { in.Name = "" }},
+		{name: "blank name", mutate: func(in *model.MealInput) { in.Name = "   " }, wantErr: true},
 		{name: "unknown slot", mutate: func(in *model.MealInput) { in.Slot = "brunch" }, wantErr: true},
 		{name: "empty slot", mutate: func(in *model.MealInput) { in.Slot = "" }, wantErr: true},
 		{name: "0 mealtimes", mutate: func(in *model.MealInput) { in.Mealtimes = []model.Mealtime{} }, wantErr: true},
