@@ -16,6 +16,7 @@
     holidayId,
     current,
     children,
+    wide = false,
     store = appHoliday,
     catalogue = appCatalogue,
     now = appNow,
@@ -24,6 +25,8 @@
     holidayId: string;
     current: HolidaySection;
     children: Snippet;
+    /** A width-hungry page (the plan's grid) spreads wider on wide viewports. */
+    wide?: boolean;
     store?: HolidayStore;
     catalogue?: CatalogueStore;
     now?: NowStore;
@@ -78,15 +81,17 @@
 </svelte:head>
 
 {#if facts}
-  <div class="frame">
+  <div class={['frame', wide && 'wide']}>
     <!-- Not a <header>: the app header is the page's one banner landmark. -->
+    <!-- Phones only: desktop refreshes from the nav sidebar, and the app
+         header's Holidays link covers "All holidays". -->
     <section class="bar" aria-label={t('holiday.actions')}>
       <a class="home" href={resolve('/')}>{t('holiday.allHolidays')}</a>
       <button type="button" onclick={refresh} aria-disabled={refreshing} aria-busy={refreshing}>
         {refreshing ? t('holiday.refreshing') : t('holiday.refresh')}
       </button>
     </section>
-    <HolidayNav {holidayId} {current} {alerts} />
+    <HolidayNav {holidayId} {current} {alerts} onrefresh={refresh} {refreshing} />
     <div class="content">
       <!-- The catalogue as well as the holiday (§7.2), so the plan can resolve recipes. -->
       <CatalogueGate store={catalogue}>
@@ -140,16 +145,27 @@
   }
 
   @media (min-width: 48rem) {
+    /* The bar is phone-only: its row leaves the grid, and Refresh sits in the nav. */
+    .bar {
+      display: none;
+    }
+
     .frame {
       grid-template-columns: 12rem minmax(0, 1fr);
-      grid-template-areas:
-        'header header'
-        'nav content';
+      grid-template-areas: 'nav content';
       padding-block-end: 0;
     }
 
     .frame > :global(.holiday-nav) {
       grid-area: nav;
+    }
+  }
+
+  /* The plan's grid is the one width-hungry screen; on a wide viewport it
+     spreads past the usual measure (still centred, with real margins). */
+  @media (min-width: 90rem) {
+    .frame.wide {
+      max-inline-size: 84rem;
     }
   }
 

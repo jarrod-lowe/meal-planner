@@ -6,12 +6,17 @@
   let {
     holidayId,
     current,
-    alerts = 0
+    alerts = 0,
+    onrefresh,
+    refreshing = false
   }: {
     holidayId: string;
     current: HolidaySection;
     /** Overview's badge: its upcoming shortfall cards and warnings. */
     alerts?: number;
+    /** Refreshes the holiday; the sidebar's button (desktop only). */
+    onrefresh?: () => void;
+    refreshing?: boolean;
   } = $props();
 
   /** The sections built so far; the rest come with later phases. */
@@ -58,6 +63,18 @@
       </li>
     {/each}
   </ul>
+  {#if onrefresh}
+    <!-- Desktop only (phones refresh from the frame's bar): the sidebar's foot. -->
+    <button
+      type="button"
+      class="refresh"
+      onclick={onrefresh}
+      aria-disabled={refreshing}
+      aria-busy={refreshing}
+    >
+      {refreshing ? t('holiday.refreshing') : t('holiday.refresh')}
+    </button>
+  {/if}
 </nav>
 
 <style>
@@ -76,6 +93,11 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  /* Phones refresh from the frame's bar instead. */
+  .refresh {
+    display: none;
   }
 
   a,
@@ -138,12 +160,39 @@
       position: sticky;
       inset-block-start: var(--space-4);
       align-self: start;
+      display: flex;
+      flex-direction: column;
       border: 1px solid var(--color-border);
       border-radius: var(--radius-md);
     }
 
     ul {
       grid-template-columns: 1fr;
+    }
+
+    .refresh {
+      display: flex;
+      align-items: center;
+      margin-block-start: auto;
+      min-block-size: 2.75rem;
+      padding: var(--space-2) var(--space-4);
+      font: inherit;
+      font-size: var(--font-size-base);
+      text-align: start;
+      color: var(--color-text);
+      background: none;
+      border: 0;
+      border-block-start: 1px solid var(--color-border);
+      border-radius: 0 0 var(--radius-md) var(--radius-md);
+      cursor: pointer;
+    }
+
+    .refresh:hover {
+      text-decoration: underline;
+    }
+
+    .refresh[aria-disabled='true'] {
+      cursor: progress;
     }
 
     a,

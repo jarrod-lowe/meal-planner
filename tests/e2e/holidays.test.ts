@@ -76,8 +76,14 @@ test('creating a holiday lands on its overview', async ({ page, api }) => {
   );
   await expectNoAxeViolations(page);
 
-  // Back home, it's in the list.
-  await page.getByRole('link', { name: en.holiday.allHolidays }).click();
+  // Back home, it's in the list. The app header's link serves every width; the
+  // holiday bar's "All holidays" is phone-only now.
+  await page
+    .getByRole('navigation', { name: en.appNav.label })
+    .getByRole('link', {
+      name: en.appNav.holidays
+    })
+    .click();
   await expect(page.getByRole('link', { name: /Summer/ })).toBeVisible();
 });
 
