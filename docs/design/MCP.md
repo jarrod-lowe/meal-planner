@@ -283,8 +283,17 @@ escalation, not built now.
   is the spike-proven path. Like the app's existing REST API, its
   execute-api endpoint is technically public and directly reachable —
   nothing in the discovery document or any response names it, and a caller
-  who finds it still faces JWT validation, the body cap and the quota. Edge
-  WAF is the escalation if direct traffic ever shows up.
+  who finds it still faces JWT validation, the body cap and the quota. A
+  flood aimed at the execute-api URL bypasses CloudFront, and HTTP APIs
+  cannot carry a WAF — but the bounded-cost analysis is unchanged: reserved
+  concurrency caps the function, rejections cost a couple of dollars per
+  million, and the invocation alarm still fires. This is exactly the
+  posture of the app's existing REST API, whose execute-api endpoint is
+  equally public. The escalation, if direct-origin floods ever actually
+  happen, is the same fix for both APIs: a REST API stage with the default
+  endpoint disabled (CloudFront-only) behind a WAF web ACL. An edge WAF on
+  the distribution remains the mitigation for floods arriving through
+  CloudFront.
 - **Make:** a target to esbuild and zip the MCP Lambda, folded into
   `make deploy-lambdas ENV=` so existing deploy flows carry it.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,
