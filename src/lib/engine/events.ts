@@ -118,6 +118,7 @@ export const isManual = (change: StockChange): change is ManualStockChange =>
  *
  * - Manual changes and purchases count when their ingredient exists
  *   (soft-deleted or not). A purchase whose trip doesn't exist is ignored.
+ *   A trip's purchases of an ingredient are summed in id order.
  * - Mealtimes come from `consumption`, which already skips missing
  *   ingredients.
  * - A trip is a covering event for each of those ingredients whose shop
@@ -143,7 +144,10 @@ export function stockEvents(
   /** By trip id, then ingredient id: the sum of its purchases. */
   const bought = new Map<string, Map<string, number>>();
 
-  for (const change of facts.stockChanges) {
+  // By id, so purchases sum in the same order whatever the facts' order:
+  // floating-point addition isn't associative.
+  const changes = [...facts.stockChanges].sort((a, b) => compareIds(a.id, b.id));
+  for (const change of changes) {
     if (!ingredients.has(change.ingredientId)) continue;
     if (isManual(change)) {
       push(change.ingredientId, { type: 'manual', at: change.at, change });

@@ -188,3 +188,16 @@ describe('plan: extra purchases', () => {
     expect(result.shortfalls).toEqual([]);
   });
 });
+describe('plan: summing purchases', () => {
+  it("sums a trip's purchases of an ingredient the same whatever their order", () => {
+    // (0.1 + 0.2) + 0.3 and (0.3 + 0.2) + 0.1 differ in binary floating point.
+    const { b, beans } = setup();
+    const trip = b.trip('Shop', '2027-01-01T10:00', ['pantry'], { status: 'done' });
+    for (const quantity of [0.1, 0.2, 0.3]) b.purchase(trip.id, beans, quantity);
+    const { facts, catalogue } = b.build();
+    const recorded = (stockChanges: typeof facts.stockChanges) =>
+      plan({ ...facts, stockChanges }, catalogue, NOW).shoppingLists.get(trip.id);
+
+    expect(recorded([...facts.stockChanges].reverse())).toEqual(recorded(facts.stockChanges));
+  });
+});

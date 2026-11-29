@@ -418,6 +418,13 @@ outside them. The item still counts.
 - The whole plan is recomputed from scratch on every change, with no
   incremental update. The windowed walk is linear per ingredient, so a full
   plan takes well under a few milliseconds.
+- `pnpm bench` (`src/lib/engine/plan.bench.ts`, not part of `make test`)
+  plans a holiday ten times that size: 1,000 mealtimes, 100 trips, 2,000
+  stock changes and 3,000 ingredients. The target is under 30 ms. On an Apple
+  M4 Max (Node 26) it takes about 22 ms (mean 22.1 ms, p99 28.6 ms). About
+  17 ms of that is building and sorting each ingredient's events (every
+  covering trip is an event for every ingredient in its sections), and under
+  2 ms is the walk.
 - If profiling ever shows otherwise, memoise per-ingredient results.
 
 ---
@@ -1303,9 +1310,17 @@ constructs holidays in a few lines. Required scenarios:
   ignored, with the right warnings.
 - **Last-minute changes:** a mealtime added before a trip changes that trip's
   list; one removed or moved past the next trip shifts the need to that trip.
-- **Property test** (fast-check): for any facts, if every planned trip buys
-  exactly its list, there are no upcoming shortfalls for ingredients covered
-  by an earlier trip.
+- **Property tests** (fast-check, `properties.test.ts`), on random small
+  holidays:
+  - with every trip planned and nothing recorded, there are no upcoming
+    shortfalls for ingredients covered by a trip at or before the mealtime
+  - recording each trip's list and finishing it gives the same balances and
+    shortfalls
+  - the order of the facts doesn't change the plan
+  - balances never go below 0, and each shortfall's `missing` is
+    `needed - available`, over `EPSILON`
+  - a done trip, or a purchase outside the trip's sections, moves stock by
+    exactly what was recorded
 
 ### Components (Vitest + Testing Library)
 
