@@ -155,11 +155,10 @@ server's MCP `instructions` field summarises the domain model
 The tools say what the app says. A meal's name is optional, so a meal is
 shown by its label — its name, else its recipe's, else its slot — from the
 app's own `mealLabel`/`mealLabelOn`, and meals come in the planner's order.
-Those helpers, and the shopping list's grouping, live in `src/lib/plan/`,
-which the app and the server both import; their text stays in `en.ts`.
-The stock view's rows (`stockRows`) and the trips' order (`compareTrips`)
-are plain TypeScript in `src/lib/components/`, and the server imports them
-from there, so `get_stock` and `get_trips` match the Stock and Trips pages.
+Those helpers, the shopping list's grouping, the stock view's rows
+(`stockRows`) and the trips' order (`compareTrips`) live in `src/lib/plan/`,
+which the app and the server both import, so `get_stock` and `get_trips`
+match the Stock and Trips pages; their text stays in `en.ts`.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.

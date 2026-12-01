@@ -5,8 +5,8 @@
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { searchIngredients, searchRecipes } from '#lib/catalogue/search.js';
-import { stockRows } from '#lib/components/stock-rows.js';
-import { compareTrips } from '#lib/components/upcoming-trips.js';
+import { stockRows } from '#lib/plan/stock-rows.js';
+import { compareTrips } from '#lib/plan/upcoming-trips.js';
 import { compareIds, compareMealtimes } from '#lib/engine/events.js';
 import {
   EPSILON,

@@ -5,7 +5,7 @@ import type { LocalDateTime, ShoppingListLine } from '#lib/engine/index.js';
 import { formatDay } from '#lib/format/dates.js';
 import { t } from '#lib/i18n/en.js';
 import { listSizeText, tripSectionsText } from '#lib/plan/shopping-list.js';
-import { compareTrips } from './upcoming-trips.js';
+import { compareTrips } from '#lib/plan/upcoming-trips.js';
 
 export interface TripRow {
   readonly trip: Schemas['ShoppingTrip'];

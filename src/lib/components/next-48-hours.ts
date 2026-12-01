@@ -5,7 +5,7 @@ import type { LocalDateTime, Shortfall } from '#lib/engine/index.js';
 import { addDays } from '#lib/model/dates.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS } from '#lib/model/slots.js';
-import { compareTrips } from './upcoming-trips.js';
+import { compareTrips } from '#lib/plan/upcoming-trips.js';
 
 type Meal = Schemas['Meal'];
 type Trip = Schemas['ShoppingTrip'];

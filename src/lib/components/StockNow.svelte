@@ -10,7 +10,7 @@
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
   import type { SheetRequest } from './stock-change-draft.js';
-  import { stockRows } from './stock-rows.js';
+  import { stockRows } from '#lib/plan/stock-rows.js';
   import StockChangeSheet from './StockChangeSheet.svelte';
 
   let {
