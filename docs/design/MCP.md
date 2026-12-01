@@ -269,6 +269,10 @@ lands on Cognito's own pages.
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
 | Alarms               | Daily invocation count; reserved-concurrency saturation; budget          |
 
+Reserved concurrency is **not yet applied**: the account's Lambda
+concurrency quota is 10, all of which AWS keeps unreserved, so the
+setting is commented out until a quota increase is approved.
+
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API
 calls — cents in total. But reserved concurrency caps *simultaneity*, not

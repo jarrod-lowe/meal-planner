@@ -79,8 +79,10 @@ run "function_is_node_arm64_512mb_10s" {
   }
 
   assert {
-    condition     = aws_lambda_function.this.reserved_concurrent_executions == 4
-    error_message = "The function must have a reserved concurrency of 4"
+    # No reservation until the account's concurrency quota is raised from 10
+    # (AWS keeps 10 unreserved); restore "== 4" then. See MCP.md.
+    condition     = coalesce(aws_lambda_function.this.reserved_concurrent_executions, -1) == -1
+    error_message = "The function must not reserve concurrency until the account quota is raised"
   }
 
   assert {

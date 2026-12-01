@@ -116,8 +116,11 @@ resource "aws_lambda_function" "this" {
   memory_size   = 512
   timeout       = 10
 
-  # Caps simultaneous calls; the daily quota caps volume.
-  reserved_concurrent_executions = 4
+  # Caps simultaneous calls; the daily quota caps volume. Commented out
+  # until the account's Lambda concurrency quota is raised from 10: AWS
+  # keeps 10 unreserved, so any reservation fails. Restore it (and its
+  # test) then. See MCP.md.
+  # reserved_concurrent_executions = 4
 
   filename         = data.archive_file.placeholder.output_path
   source_code_hash = data.archive_file.placeholder.output_base64sha256

@@ -212,7 +212,7 @@ Branch: `phase-mcp`.
 
 ## PR MCP.1: Walking skeleton (the gate is already passed)
 
-- [ ] **1. Cognito OAuth surface.** In
+- [x] **1. Cognito OAuth surface.** In
       `terraform/module/meal-planner/cognito.tf`: the hosted-UI domain
       (`managed_login_version = 2`), managed-login branding for the new
       client (Cognito-provided values), the resource server whose
@@ -227,7 +227,7 @@ Branch: `phase-mcp`.
     login version, the branding resource, the resource server identifier,
     the client's flows/scopes/IdPs/callbacks, and that `web` still has no
     OAuth flows and no DCR is configured.
-- [ ] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
+- [x] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
       `variables.tf`, `outputs.tf`): function (`nodejs26.x`, arm64, 512 MB,
       10 s, `reserved_concurrency = 4`, placeholder zip + `ignore_changes`),
       the HTTP API in front of it (`$default` stage, a `$default` route to
@@ -249,7 +249,7 @@ Branch: `phase-mcp`.
     `UpdateItem`, only on that table), and the placeholder-zip lifecycle;
     the meal-planner module's `lambdas.tftest.hcl` asserts the `mcp` key
     in `lambda_function_names`.
-- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (the HTTP
+- [x] **3. CloudFront origin and behaviours.** The `mcp` origin (the HTTP
       API's execute-api host) and the ordered behaviours in
       `terraform/module/meal-planner/cdn.tf`: `/mcp*` with the `/api/*`
       locals (no cache, Authorization forwarded), `/.well-known/*` cached
@@ -257,7 +257,7 @@ Branch: `phase-mcp`.
   - Tests first: the distribution test asserts the origin and both
     behaviours' policies and methods, and the well-known behaviour's cache
     TTL.
-- [ ] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
+- [x] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
       Vitest node project (`vite.config.ts` include), `tsconfig.json` and
       `eslint.config.js`; Makefile rules to esbuild
       `backend/mcp/src/index.ts` into `dist/lambdas/mcp/index.mjs` and zip it
@@ -268,7 +268,7 @@ Branch: `phase-mcp`.
   - Tests first: the transport tests in task 5 are written before the
     handler and only run once this wiring lands; `make build` produces the
     zip; `make validate` and `make test` stay green.
-- [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: HTTP
+- [x] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: HTTP
       API payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
       `initialize` (version negotiation, capabilities, serverInfo), `ping`,
       `tools/list`, `tools/call` dispatch, `202` for notifications, `405`
@@ -288,13 +288,13 @@ Branch: `phase-mcp`.
     at the quota → `429` with a clear message, and the counter's key is the
     UTC date; an oversized body → `413`; a `401` carries `WWW-Authenticate`
     with the `resource_metadata` URL.
-- [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
+- [x] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
       protected-resource metadata — `resource` is the MCP endpoint URL
       (`MCP_RESOURCE`), which compliant clients then send as Cognito's
       `resource` parameter — pointing at the Cognito issuer.
   - Tests first: the exact document shape (`resource`, `authorization_servers`
     with the issuer); other well-known paths → `404`.
-- [ ] **7. JWT validation.** `backend/mcp/src/auth.ts`: `jose` with a
+- [x] **7. JWT validation.** `backend/mcp/src/auth.ts`: `jose` with a
       module-cached remote JWKS; `iss`, `exp`, `token_use = access`, and
       `aud` equal to `MCP_RESOURCE`; the `sub` passed to the tools.
   - Tests first (locally generated keys): a valid access token passes and
@@ -302,7 +302,7 @@ Branch: `phase-mcp`.
     audience and a missing audience each reject with `401`, every `401`
     carrying the `WWW-Authenticate` challenge; garbage too; and rejection
     happens before any quota write.
-- [ ] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
+- [x] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
       with the tool registry, and a minimal API replay
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.
   - Tests first: fields mapped compactly; the Authorization header is sent;
