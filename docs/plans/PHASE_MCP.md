@@ -19,9 +19,9 @@ You can:
 - have it create and edit recipes
 
 Source: [MCP.md](../design/MCP.md) — this phase implements that design.
-DESIGN.md is unchanged (no existing component's behaviour changes); its §5
-(API) and §6 (Lambdas) are the reference for the endpoints the server
-replays.
+DESIGN.md §5 (API) and §6 (Lambdas) are the reference for the endpoints
+the server replays. Task 10b changed one existing component, the REST
+API's authorizer, so DESIGN.md describes that change too.
 
 This is not a numbered phase in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), and it comes after phases
@@ -324,7 +324,7 @@ Branch: `phase-mcp`.
 - [x] **9. Deploy to test.** The agent runs `make deploy-test`, which ends
       with `make test-smoke`: the app's signed-in pass must still pass, and
       task 8b's MCP checks now pass against the real endpoint.
-- [ ] **10. Verify with a real client (human).** Connect Claude Code to the
+- [x] **10. Verify with a real client (human).** Connect Claude Code to the
        test environment — `claude mcp add --transport http meal-planner-test
        <site>/mcp --client-id <predefined-client-id> --callback-port <port>`
        — sign in with real credentials through the hosted UI, and ask
@@ -332,7 +332,7 @@ Branch: `phase-mcp`.
        including the still-unproven API authorizer accepting an access
        token. If that last link fails, task 10b is the fix; anything else
        failing, stop and ask the human before PR MCP.2.
-- [ ] **10b. Authorizer contingency** (only if task 10 showed access tokens
+- [x] **10b. Authorizer contingency** (only if task 10 showed access tokens
        rejected by the API). A Go Lambda JWT authorizer
        (`backend/cmd/authorizer`) validating either Cognito token type
        against the pool's JWKS and returning the policy plus scalar context
