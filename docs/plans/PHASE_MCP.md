@@ -320,7 +320,7 @@ Branch: `phase-mcp`.
   - Tests first: the spec is the test; it fails against test until task 9
     deploys the endpoint. Without `.env.smoke`, `make test-smoke` runs the
     MCP spec alone and doesn't load `smoke.test.ts`.
-- [ ] **9. Deploy to test.** The agent runs `make deploy-test`, which ends
+- [x] **9. Deploy to test.** The agent runs `make deploy-test`, which ends
       with `make test-smoke`: the app's signed-in pass must still pass, and
       task 8b's MCP checks now pass against the real endpoint.
 - [ ] **10. Verify with a real client (human).** Connect Claude Code to the
