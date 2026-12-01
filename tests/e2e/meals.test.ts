@@ -130,8 +130,8 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
   // Side by side: the two chips share a row, the second to the right.
   const [a, b] = [await first.boundingBox(), await second.boundingBox()];
   expect(a && b && Math.abs(a.y - b.y) < 2 && b.x > a.x).toBe(true);
-  const meals = api.facts(holidayId)?.meals.filter((meal) => meal.slot === 'dinner') ?? [];
-  expect(meals).toHaveLength(2);
+  const dinners = () => api.facts(holidayId)?.meals.filter((meal) => meal.slot === 'dinner');
+  await expect.poll(() => dinners()?.length).toBe(2);
   await expectNoAxeViolations(page);
 });
 
@@ -195,9 +195,9 @@ test('creates a recipe from the meal editor and comes back with it chosen', asyn
   await page.getByRole('button', { name: en.meal.save }).click();
   await expect(heading(page, 'Farewell')).toBeVisible();
   const lasagne = [...api.catalogue.recipes.values()].find((r) => r.name === 'Lasagne');
-  const saved = api.facts(holidayId)?.meals.find((meal) => meal.name === 'Farewell');
-  expect(saved?.recipeId).toBe(lasagne?.id);
-  expect(saved?.mealtimes[0]?.attendeeIds).toHaveLength(5);
+  const saved = () => api.facts(holidayId)?.meals.find((meal) => meal.name === 'Farewell');
+  await expect.poll(() => saved()?.recipeId).toBe(lasagne?.id);
+  expect(saved()?.mealtimes[0]?.attendeeIds).toHaveLength(5);
 });
 
 test('going back from the recipe editor keeps the meal’s draft', async ({ page }) => {
@@ -228,12 +228,15 @@ test('deletes an attendee who eats a meal, taking them off it first', async ({ p
 
   const attendees = page.getByRole('list', { name: en.people.attendees.heading });
   await expect(attendees.getByText('Ann', { exact: true })).toHaveCount(0);
+  // The list can update before the DELETE goes out, so wait for the requests.
+  await expect
+    .poll(() => api.requests.filter((r) => !r.startsWith('GET')))
+    .toEqual([
+      `PUT /holidays/${holidayId}/meals/${picnic.id}`,
+      `DELETE /holidays/${holidayId}/attendees/${ann.id}`
+    ]);
   const meal = api.facts(holidayId)?.meals.find((m) => m.id === picnic.id);
   expect(meal?.mealtimes[0]?.attendeeIds).toEqual([bob.id]);
-  expect(api.requests.filter((r) => !r.startsWith('GET'))).toEqual([
-    `PUT /holidays/${holidayId}/meals/${picnic.id}`,
-    `DELETE /holidays/${holidayId}/attendees/${ann.id}`
-  ]);
 });
 
 test('asks before an ingredient’s stock link drops unsaved edits', async ({ page }) => {

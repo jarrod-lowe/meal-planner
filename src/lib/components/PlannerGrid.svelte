@@ -5,7 +5,7 @@
   import { formatDate, formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { MEAL_SLOTS } from '#lib/model/slots.js';
-  import { mealLabel } from './meal-label.js';
+  import { mealLabel } from '#lib/plan/meal-label.js';
   import PlannerCell from './PlannerCell.svelte';
   import { plannerGrid } from './planner-grid.js';
 

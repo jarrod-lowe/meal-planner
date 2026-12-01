@@ -9,13 +9,18 @@
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
-  import { engineCatalogue, engineFacts, planStore } from '#lib/stores/plan.svelte.js';
+  import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
+  import { planStore } from '#lib/stores/plan.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
   import { finishSummary, type FinishSummary } from './finish-summary.js';
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
   import Sheet from './Sheet.svelte';
-  import { shoppingListGroups, tripSectionsText, type ShoppingListRow } from './shopping-list.js';
+  import {
+    shoppingListGroups,
+    tripSectionsText,
+    type ShoppingListRow
+  } from '#lib/plan/shopping-list.js';
 
   type Trip = Schemas['ShoppingTrip'];
 

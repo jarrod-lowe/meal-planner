@@ -36,6 +36,12 @@ mock_provider "aws" {
       invoke_arn = "arn:aws:apigateway:ap-southeast-2:lambda:path/2015-03-31/functions/mcp/invocations"
     }
   }
+
+  mock_resource "aws_sns_topic" {
+    defaults = {
+      arn = "arn:aws:sns:ap-southeast-2:123456789012:meal-planner-test-mcp-alarms"
+    }
+  }
 }
 
 variables {
@@ -79,10 +85,8 @@ run "function_is_node_arm64_512mb_10s" {
   }
 
   assert {
-    # No reservation until the account's concurrency quota is raised from 10
-    # (AWS keeps 10 unreserved); restore "== 4" then. See MCP.md.
-    condition     = coalesce(aws_lambda_function.this.reserved_concurrent_executions, -1) == -1
-    error_message = "The function must not reserve concurrency until the account quota is raised"
+    condition     = aws_lambda_function.this.reserved_concurrent_executions == 4
+    error_message = "The function must reserve a concurrency of 4"
   }
 
   assert {
@@ -281,5 +285,80 @@ run "only_this_api_may_invoke_the_function" {
   assert {
     condition     = aws_lambda_permission.api.source_arn == "arn:aws:execute-api:ap-southeast-2:123456789012:mcpapi123/*"
     error_message = "The permission must be scoped to this API"
+  }
+}
+
+# Alarms (MCP.md, "Cost and abuse controls"): they watch; the quota stops.
+run "alarms_notify_one_topic" {
+  command = plan
+
+  assert {
+    condition     = aws_sns_topic.alarms.name == "meal-planner-test-mcp-alarms"
+    error_message = "The alarms topic must be named from var.name"
+  }
+
+  assert {
+    condition = alltrue([
+      for alarm in [aws_cloudwatch_metric_alarm.invocations, aws_cloudwatch_metric_alarm.throttles] :
+      alarm.alarm_actions == toset([aws_sns_topic.alarms.arn])
+    ])
+    error_message = "Every alarm must notify the alarms topic"
+  }
+}
+
+run "alarm_on_a_day_of_invocations_above_the_quota" {
+  command = plan
+
+  variables {
+    daily_call_quota = 1500
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.namespace == "AWS/Lambda" && aws_cloudwatch_metric_alarm.invocations.metric_name == "Invocations"
+    error_message = "The invocation alarm must watch the function's Invocations"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.dimensions == tomap({ FunctionName = "meal-planner-test-mcp" })
+    error_message = "The invocation alarm must watch this function"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.statistic == "Sum" && aws_cloudwatch_metric_alarm.invocations.period == 86400 && aws_cloudwatch_metric_alarm.invocations.evaluation_periods == 1
+    error_message = "The invocation alarm must sum a day"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.invocations.threshold == 1500
+    error_message = "The invocation alarm must fire above the daily call quota"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.treat_missing_data == "notBreaching"
+    error_message = "A quiet day must not alarm"
+  }
+}
+
+run "alarm_on_any_throttle" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.throttles.namespace == "AWS/Lambda" && aws_cloudwatch_metric_alarm.throttles.metric_name == "Throttles"
+    error_message = "The throttle alarm must watch the function's Throttles"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.throttles.dimensions == tomap({ FunctionName = "meal-planner-test-mcp" })
+    error_message = "The throttle alarm must watch this function"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.throttles.statistic == "Sum" && aws_cloudwatch_metric_alarm.throttles.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.throttles.threshold == 0
+    error_message = "The throttle alarm must fire on any throttle"
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.throttles.treat_missing_data == "notBreaching"
+    error_message = "No throttles must not alarm"
   }
 }

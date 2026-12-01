@@ -821,7 +821,7 @@ used to show member names.
 #### Meal labels
 
 A meal's name is optional (§2.3), so one pure helper,
-`src/lib/components/meal-label.ts`, gives every view the same text for a
+`src/lib/plan/meal-label.ts`, gives every view the same text for a
 meal. Named meals show their name everywhere, as before; only a nameless meal
 gets the fallbacks below.
 

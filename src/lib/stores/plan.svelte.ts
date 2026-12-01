@@ -1,35 +1,11 @@
 // The derived plan (DESIGN §7.3): the engine run on the open holiday's facts,
 // the catalogue and holiday-local now. It re-derives whenever any of them
 // changes, optimistic writes included.
-import type { Schemas } from '#lib/api/client.js';
-import {
-  plan as runEngine,
-  type Catalogue,
-  type HolidayFacts as EngineFacts,
-  type LocalDateTime,
-  type Plan
-} from '#lib/engine/index.js';
+import { plan as runEngine, type LocalDateTime, type Plan } from '#lib/engine/index.js';
+import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { catalogue as appCatalogue, type CatalogueStore } from './catalogue.svelte.js';
 import { holiday as appHoliday, type HolidayStore } from './holiday.svelte.js';
 import { now as appNow } from './now.svelte.js';
-
-type ApiFacts = Schemas['HolidayFacts'];
-
-/** The engine's facts from the API's: the members aren't part of the plan. */
-export function engineFacts(facts: ApiFacts): EngineFacts {
-  return {
-    holiday: facts.holiday,
-    attendees: facts.attendees,
-    meals: facts.meals,
-    trips: facts.trips,
-    stockChanges: facts.stockChanges
-  };
-}
-
-/** The engine's catalogue from the store's lists. */
-export function engineCatalogue(store: Pick<CatalogueStore, 'recipes' | 'ingredients'>): Catalogue {
-  return { recipes: [...store.recipes], ingredients: [...store.ingredients] };
-}
 
 export interface PlanStoreOptions {
   readonly holiday: HolidayStore;

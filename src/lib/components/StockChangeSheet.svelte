@@ -12,7 +12,7 @@
   } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
-  import { engineCatalogue, engineFacts } from '#lib/stores/plan.svelte.js';
+  import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import IngredientPicker from './IngredientPicker.svelte';
   import Sheet from './Sheet.svelte';

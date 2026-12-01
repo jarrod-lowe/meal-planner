@@ -9,7 +9,7 @@
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
-  import { mealLabel } from './meal-label.js';
+  import { mealLabel } from '#lib/plan/meal-label.js';
   import type { SheetRequest } from './stock-change-draft.js';
   import StockChangeSheet from './StockChangeSheet.svelte';
 

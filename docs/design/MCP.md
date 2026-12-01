@@ -155,8 +155,15 @@ server's MCP `instructions` field summarises the domain model
 The tools say what the app says. A meal's name is optional, so a meal is
 shown by its label — its name, else its recipe's, else its slot — from the
 app's own `mealLabel`/`mealLabelOn`, and meals come in the planner's order.
-Those helpers, and the shopping list's grouping, live in `src/lib/plan/`,
-which the app and the server both import; their text stays in `en.ts`.
+Those helpers, the shopping list's grouping, the stock view's rows
+(`stockRows`) and the trips' order (`compareTrips`) live in `src/lib/plan/`,
+which the app and the server both import, so `get_stock` and `get_trips`
+match the Stock and Trips pages; their text stays in `en.ts`. At a given
+time, `get_stock` flags each ingredient's next shortfall from that time on,
+as the Stock page does from now.
+A tool answers in compact JSON, with quantities in the app's display format
+and their units ("625 g"); tool descriptions and the `instructions` text are
+protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
 A trip is `planned` until the shopper finishes it, and a planned trip whose
 time has passed is flagged as the engine's `trip-not-finished` warning
 flags it. A shopping list line carries both what the plan lists and what's
@@ -303,14 +310,13 @@ lands on Cognito's own pages.
 | Daily quota          | 2,000 signed-in calls/day, enforced by a counter table; `429` past it    |
 | Unauthenticated      | JWT-rejected before DynamoDB or any API replay; ~$1 per million          |
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
-| Alarms               | Daily invocation count; reserved-concurrency saturation; budget (MCP.2)  |
+| Alarms               | A day of invocations above the quota; any throttle; one SNS topic        |
 
-Reserved concurrency is **not yet applied**: the account's Lambda
-concurrency quota is 10, all of which AWS keeps unreserved, so the
-setting is commented out until a quota increase is approved. Until then the
-function draws on the account's unreserved pool, so the four-slot bounds
-below describe the design, not what runs today; the quota and the body cap
-are in force.
+The throttle alarm stands for reserved-concurrency saturation. The alarms'
+SNS topic has no subscriber yet, by choice, so for now they show only in the
+CloudWatch console; notifications come later. The topic is unencrypted (an
+accepted Trivy exception), since CloudWatch can't publish under the
+AWS-managed SNS key. No budget alarm is built yet.
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API

@@ -16,7 +16,7 @@ export interface StockRow {
   readonly ingredient: Ingredient;
   /** `stockAt(now)`. */
   readonly balance: number;
-  /** The first shortfall from now on, if any. */
+  /** The first shortfall at or after `now`, if any. */
   readonly shortfall?: Shortfall;
 }
 
@@ -53,9 +53,11 @@ export function stockRows(
 ): StockGroup[] {
   const byIngredient = new Map(ingredients.map((item) => [item.id, item]));
   const firstShort = new Map<string, Shortfall>();
-  // Shortfalls are in time order, so the first upcoming one per ingredient wins.
+  // Shortfalls are in time order, so the first one at or after `now` per
+  // ingredient wins. Not `shortfall.past`: that is relative to the plan's own
+  // now, which needn't be the time asked for.
   for (const shortfall of plan.shortfalls) {
-    if (!shortfall.past && !firstShort.has(shortfall.ingredientId)) {
+    if (shortfall.at >= now && !firstShort.has(shortfall.ingredientId)) {
       firstShort.set(shortfall.ingredientId, shortfall);
     }
   }

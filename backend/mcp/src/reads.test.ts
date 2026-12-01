@@ -1,0 +1,647 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ApiError, type ApiClient } from '#lib/api/core.js';
+import type { Catalogue, HolidayFacts } from '#lib/engine/index.js';
+import { factsBuilder } from '#lib/engine/test/facts-builder.js';
+import type { Replay } from './api.js';
+import {
+  getMeals,
+  getShoppingList,
+  getShortfalls,
+  getStock,
+  getTrips,
+  searchCatalogue
+} from './reads.js';
+import type { Tool, ToolResult } from './tools.js';
+
+const caller = { sub: 'user-1', token: 'the-token' };
+
+/** Fri 1 Jan 2027, 20:00 in Auckland (UTC+13). */
+const evening = () => new Date('2027-01-01T07:00:00Z');
+
+/** A replay answering the holiday and catalogue GETs from the builder's output. */
+function replaying(built: { facts: HolidayFacts; catalogue: Catalogue }) {
+  const get = vi.fn((path: string, params?: { holidayId?: string }) => {
+    if (path === '/catalogue') return Promise.resolve(built.catalogue);
+    if (path === '/holidays/{holidayId}' && params?.holidayId === built.facts.holiday.id) {
+      return Promise.resolve({ ...built.facts, members: [{ sub: 'user-1' }] });
+    }
+    return Promise.reject(new ApiError(403, 'not-a-member', 'raw'));
+  });
+  const unused = () => Promise.reject(new Error('not replayed'));
+  const replay: Replay = () => ({ get, put: unused, del: unused }) as unknown as ApiClient;
+  return Object.assign(replay, { get });
+}
+
+const run = (tool: Tool, args: Record<string, unknown>) => tool.run(args, caller);
+const body = (result: ToolResult): unknown => {
+  expect(result.isError).toBeUndefined();
+  return JSON.parse(result.content[0]?.text ?? '');
+};
+
+/**
+ * Three people; Bolognese for 4 (500 g mince, 2 onions). A named dinner on
+ * Friday for all three, a nameless Bolognese dinner on Saturday for two, a
+ * nameless lunch with no recipe on Saturday, and a Saturday breakfast named
+ * Brekkie. Big shop (every section) is Friday morning, still planned; the
+ * Corner dairy (dairy only) is Saturday morning.
+ */
+function sampleHoliday() {
+  const b = factsBuilder();
+  const [ann, bob, cat] = b.attendees('Ann', 'Bob', 'Cat');
+  const mince = b.ingredient('Mince', 'g', 'meat-fish');
+  const onion = b.ingredient('Onion', 'each', 'produce');
+  const milkL = b.ingredient('Milk', 'l', 'dairy');
+  const bolognese = b.recipe('Bolognese', 4, [
+    [mince, 500],
+    [onion, 2]
+  ]);
+  const welcome = b.meal({
+    slot: 'dinner',
+    name: 'Welcome dinner',
+    at: '2027-01-01T18:30',
+    recipe: bolognese,
+    eaters: [ann, bob, cat]
+  });
+  const saturdayDinner = b.meal({
+    slot: 'dinner',
+    name: '',
+    at: '2027-01-02T18:30',
+    recipe: bolognese,
+    eaters: [ann, bob]
+  });
+  const lunch = b.meal({ slot: 'lunch', name: '', at: '2027-01-02T12:00', eaters: [ann] });
+  const brekkie = b.meal({ slot: 'breakfast', name: 'Brekkie', at: '2027-01-02T08:00' });
+  const bigShop = b.trip('Big shop', '2027-01-01T10:00');
+  const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['dairy']);
+  return {
+    b,
+    ids: { mince, onion, milkL, bolognese },
+    meals: { welcome, saturdayDinner, lunch, brekkie },
+    trips: { bigShop, dairy }
+  };
+}
+
+describe('read tools', () => {
+  const holidayId = factsBuilder().build().facts.holiday.id;
+
+  it.each([
+    ['get_meals', getMeals],
+    ['get_trips', getTrips],
+    ['get_shortfalls', getShortfalls],
+    ['get_stock', getStock]
+  ] as const)('%s is read-only and requires a holidayId', (name, make) => {
+    const tool = make(replaying(factsBuilder().build()), evening);
+    expect(tool.name).toBe(name);
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tool.inputSchema.required).toContain('holidayId');
+    expect(tool.inputSchema.additionalProperties).toBe(false);
+  });
+
+  it.each([
+    ['get_meals', getMeals],
+    ['get_trips', getTrips],
+    ['get_shortfalls', getShortfalls],
+    ['get_stock', getStock],
+    ['get_shopping_list', getShoppingList]
+  ] as const)('%s says “no such holiday” for one the caller can’t see', async (_, make) => {
+    const replay = replaying(factsBuilder().build());
+    const result = await run(make(replay, evening), {
+      holidayId: 'nope',
+      tripId: 'nope'
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/no such holiday/i);
+    expect(result.content[0]?.text).toContain('nope');
+    expect(result.content[0]?.text).not.toContain('raw');
+  });
+
+  it('asks for a holidayId when it’s missing', async () => {
+    const result = await run(getMeals(replaying(factsBuilder().build()), evening), {});
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/holidayId/);
+  });
+
+  it('fetches the holiday and the catalogue once each, with the caller’s token', async () => {
+    const built = factsBuilder().build();
+    const replay = replaying(built);
+    await run(getMeals(replay, evening), { holidayId });
+    expect(replay.get).toHaveBeenCalledTimes(2);
+    expect(replay.get).toHaveBeenCalledWith('/holidays/{holidayId}', { holidayId });
+    expect(replay.get).toHaveBeenCalledWith('/catalogue');
+  });
+});
+
+describe('get_meals', () => {
+  it('lists meals in planner order, labelled as the app labels them', async () => {
+    const { b, meals } = sampleHoliday();
+    const built = b.build();
+    const result = await run(getMeals(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    const mealtime = (meal: (typeof meals)[keyof typeof meals]) => meal.mealtimes[0]?.id;
+    expect(body(result)).toEqual({
+      holiday: { id: built.facts.holiday.id, name: 'Test holiday' },
+      meals: [
+        {
+          id: meals.welcome.id,
+          label: 'Welcome dinner',
+          slot: 'dinner',
+          recipe: 'Bolognese',
+          mealtimes: [
+            {
+              id: mealtime(meals.welcome),
+              at: '2027-01-01T18:30',
+              label: 'Welcome dinner · Dinner, Fri 1 Jan',
+              eating: 3
+            }
+          ]
+        },
+        {
+          id: meals.brekkie.id,
+          label: 'Brekkie',
+          slot: 'breakfast',
+          recipe: null,
+          mealtimes: [
+            {
+              id: mealtime(meals.brekkie),
+              at: '2027-01-02T08:00',
+              label: 'Brekkie · Breakfast, Sat 2 Jan',
+              eating: 0
+            }
+          ]
+        },
+        {
+          id: meals.lunch.id,
+          label: 'Lunch',
+          slot: 'lunch',
+          recipe: null,
+          mealtimes: [
+            {
+              id: mealtime(meals.lunch),
+              at: '2027-01-02T12:00',
+              label: 'Lunch, Sat 2 Jan',
+              eating: 1
+            }
+          ]
+        },
+        {
+          id: meals.saturdayDinner.id,
+          label: 'Bolognese',
+          slot: 'dinner',
+          recipe: 'Bolognese',
+          mealtimes: [
+            {
+              id: mealtime(meals.saturdayDinner),
+              at: '2027-01-02T18:30',
+              label: 'Bolognese · Dinner, Sat 2 Jan',
+              eating: 2
+            }
+          ]
+        }
+      ]
+    });
+  });
+
+  it('breaks a tie in time by slot, as the planner does, not by name', async () => {
+    const b = factsBuilder();
+    const snack = b.meal({ slot: 'snacks', name: 'Apples', at: '2027-01-01T12:00' });
+    const lunch = b.meal({ slot: 'lunch', name: 'Zucchini slice', at: '2027-01-01T12:00' });
+    const built = b.build();
+    const result = body(
+      await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { meals: { id: string }[] };
+    expect(result.meals.map((meal) => meal.id)).toEqual([lunch.id, snack.id]);
+  });
+
+  it('counts only attendees the holiday still has as eating', async () => {
+    const b = factsBuilder();
+    const [ann, bob] = b.attendees('Ann', 'Bob');
+    b.meal({ slot: 'dinner', name: 'Roast', at: '2027-01-01T18:00', eaters: [ann, bob] });
+    const built = b.build();
+    // Deleting an attendee doesn't take them off mealtimes.
+    built.facts.attendees = built.facts.attendees.filter((each) => each.id !== bob);
+    const result = body(
+      await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { meals: { mealtimes: { eating: number }[] }[] };
+    expect(result.meals[0]?.mealtimes[0]?.eating).toBe(1);
+  });
+
+  it('lists every mealtime of a meal over several days', async () => {
+    const b = factsBuilder();
+    b.meal({ slot: 'breakfast', name: 'Cereal', ats: ['2027-01-02T08:00', '2027-01-01T08:00'] });
+    const built = b.build();
+    const result = body(
+      await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { meals: { mealtimes: { label: string }[] }[] };
+    expect(result.meals[0]?.mealtimes.map((each) => each.label)).toEqual([
+      'Cereal · Breakfast, Fri 1 Jan',
+      'Cereal · Breakfast, Sat 2 Jan'
+    ]);
+  });
+});
+
+describe('get_trips', () => {
+  it('lists trips by time with sections, status, item count and whether one is unfinished', async () => {
+    const { b, trips } = sampleHoliday();
+    const done = b.trip('Bakery run', '2027-01-01T09:00', ['bakery'], { status: 'done' });
+    const built = b.build();
+    const result = await run(getTrips(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    expect(body(result)).toEqual({
+      trips: [
+        {
+          id: done.id,
+          name: 'Bakery run',
+          at: '2027-01-01T09:00',
+          sections: 'Bakery',
+          status: 'done',
+          notFinished: false,
+          items: 0
+        },
+        {
+          id: trips.bigShop.id,
+          name: 'Big shop',
+          at: '2027-01-01T10:00',
+          sections: 'All sections',
+          status: 'planned',
+          notFinished: true,
+          items: 2
+        },
+        {
+          id: trips.dairy.id,
+          name: 'Corner dairy',
+          at: '2027-01-02T09:00',
+          sections: 'Dairy',
+          status: 'planned',
+          notFinished: false,
+          items: 0
+        }
+      ]
+    });
+  });
+});
+
+describe('get_shopping_list', () => {
+  it('requires a holidayId and a tripId', () => {
+    const tool = getShoppingList(replaying(factsBuilder().build()), evening);
+    expect(tool.name).toBe('get_shopping_list');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'tripId']);
+  });
+
+  it('groups a planned trip’s list by shop section, with what’s been recorded', async () => {
+    const { b, ids, trips } = sampleHoliday();
+    b.purchase(trips.bigShop.id, ids.mince, 625);
+    b.purchase(trips.bigShop.id, ids.onion, 2);
+    b.purchase(trips.bigShop.id, ids.milkL, 2);
+    const built = b.build();
+    const result = await run(getShoppingList(replaying(built), evening), {
+      holidayId: built.facts.holiday.id,
+      tripId: trips.bigShop.id
+    });
+    expect(body(result)).toEqual({
+      trip: {
+        id: trips.bigShop.id,
+        name: 'Big shop',
+        at: '2027-01-01T10:00',
+        status: 'planned',
+        notFinished: true
+      },
+      sections: [
+        {
+          section: 'Produce',
+          lines: [
+            {
+              ingredientId: ids.onion,
+              ingredient: 'Onion',
+              listed: '2.5 each',
+              recorded: '2 each',
+              state: 'short',
+              text: 'Got 2 of 2.5 each'
+            }
+          ]
+        },
+        {
+          section: 'Meat and fish',
+          lines: [
+            {
+              ingredientId: ids.mince,
+              ingredient: 'Mince',
+              listed: '625 g',
+              recorded: '625 g',
+              state: 'got',
+              text: 'Got 625 g'
+            }
+          ]
+        },
+        {
+          section: 'Dairy',
+          lines: [
+            {
+              ingredientId: ids.milkL,
+              ingredient: 'Milk',
+              listed: null,
+              recorded: '2 l',
+              state: 'extra',
+              text: 'Got 2 l, not on the list'
+            }
+          ]
+        }
+      ]
+    });
+  });
+
+  it('keeps same-named ingredients side by side, with their units', async () => {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const milkMl = b.ingredient('Milk', 'ml', 'dairy');
+    const butter = b.ingredient('Butter', 'g', 'dairy');
+    const milkL = b.ingredient('Milk', 'l', 'dairy');
+    const latte = b.recipe('Latte', 1, [
+      [milkMl, 200],
+      [butter, 10],
+      [milkL, 1]
+    ]);
+    b.meal({
+      slot: 'breakfast',
+      name: 'Coffee',
+      at: '2027-01-02T10:00',
+      recipe: latte,
+      eaters: [ann]
+    });
+    const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['dairy']);
+    const built = b.build();
+    const result = body(
+      await run(getShoppingList(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        tripId: dairy.id
+      })
+    ) as { sections: { section: string; lines: { ingredient: string; listed: string }[] }[] };
+    expect(
+      result.sections.map((s) => [s.section, s.lines.map((l) => `${l.ingredient} ${l.listed}`)])
+    ).toEqual([['Dairy', ['Butter 10 g', 'Milk 1 l', 'Milk 200 ml']]]);
+  });
+
+  it('shows a done trip’s lines with nothing bought as not bought', async () => {
+    const { b, ids, trips } = sampleHoliday();
+    trips.bigShop.status = 'done';
+    b.purchase(trips.bigShop.id, ids.mince, 625);
+    const built = b.build();
+    const result = body(
+      await run(getShoppingList(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        tripId: trips.bigShop.id
+      })
+    ) as {
+      trip: { status: string; notFinished: boolean };
+      sections: { lines: { ingredient: string; recorded: string | null; state: string }[] }[];
+    };
+    expect(result.trip).toMatchObject({ status: 'done', notFinished: false });
+    const lines = result.sections.flatMap((section) => section.lines);
+    expect(lines).toContainEqual(
+      expect.objectContaining({ ingredient: 'Onion', recorded: null, state: 'notBought' })
+    );
+    expect(lines).toContainEqual(
+      expect.objectContaining({ ingredient: 'Mince', recorded: '625 g', state: 'got' })
+    );
+  });
+
+  it('says so for a trip the holiday doesn’t have', async () => {
+    const built = factsBuilder().build();
+    const result = await run(getShoppingList(replaying(built), evening), {
+      holidayId: built.facts.holiday.id,
+      tripId: 'gone'
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/no such trip/i);
+  });
+});
+
+describe('get_shortfalls', () => {
+  it('names each short mealtime by its label and day, and the ingredient, past ones too', async () => {
+    const { b, ids, trips } = sampleHoliday();
+    // Big shop is done with only the onions bought, so the mince never came.
+    trips.bigShop.status = 'done';
+    b.purchase(trips.bigShop.id, ids.onion, 3);
+    b.add(ids.mince, 200, '2027-01-01T09:00');
+    const built = b.build();
+    const result = body(
+      await run(getShortfalls(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { shortfalls: Record<string, unknown>[] };
+    expect(result.shortfalls).toEqual([
+      expect.objectContaining({
+        meal: 'Welcome dinner · Dinner, Fri 1 Jan',
+        at: '2027-01-01T18:30',
+        ingredientId: ids.mince,
+        ingredient: 'Mince',
+        needed: '375 g',
+        available: '200 g',
+        missing: '175 g',
+        past: true,
+        text: 'Short 175 g Mince (need 375, have 200)'
+      }),
+      expect.objectContaining({
+        meal: 'Bolognese · Dinner, Sat 2 Jan',
+        at: '2027-01-02T18:30',
+        ingredient: 'Mince',
+        needed: '250 g',
+        available: '0 g',
+        missing: '250 g',
+        past: false
+      })
+    ]);
+  });
+
+  it('marks shortfalls before now as past', async () => {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const mince = b.ingredient('Mince', 'g', 'meat-fish');
+    const recipe = b.recipe('Burgers', 1, [[mince, 100]]);
+    b.meal({ slot: 'lunch', name: '', at: '2027-01-01T12:00', recipe, eaters: [ann] });
+    const built = b.build();
+    const result = body(
+      await run(getShortfalls(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { shortfalls: Record<string, unknown>[] };
+    expect(result.shortfalls).toEqual([
+      expect.objectContaining({ meal: 'Burgers · Lunch, Fri 1 Jan', past: true })
+    ]);
+  });
+
+  it('says when there are none', async () => {
+    const built = factsBuilder().build();
+    const result = await run(getShortfalls(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    expect(body(result)).toEqual({ shortfalls: [] });
+  });
+});
+
+describe('get_stock', () => {
+  /** 1 kg of mince on Friday morning; 375 g of it eaten Friday night. */
+  function stocked() {
+    const b = factsBuilder();
+    const [ann, bob, cat] = b.attendees('Ann', 'Bob', 'Cat');
+    const mince = b.ingredient('Mince', 'g', 'meat-fish');
+    const salt = b.ingredient('Salt', 'g', 'pantry');
+    const recipe = b.recipe('Bolognese', 4, [[mince, 500]]);
+    b.meal({ slot: 'dinner', at: '2027-01-01T18:30', recipe, eaters: [ann, bob, cat] });
+    b.add(mince, 1000, '2027-01-01T09:00');
+    b.add(salt, 50, '2027-01-01T09:00');
+    b.remove(salt, 50, '2027-01-01T19:00');
+    return { built: b.build(), mince };
+  }
+
+  it('takes an optional holiday-local time', () => {
+    const tool = getStock(replaying(factsBuilder().build()), evening);
+    expect(tool.inputSchema.required).toEqual(['holidayId']);
+    expect(tool.inputSchema.properties).toHaveProperty('at');
+  });
+
+  it('shows stock now, by shop section, by default', async () => {
+    const { built, mince } = stocked();
+    const result = await run(getStock(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    expect(body(result)).toEqual({
+      at: '2027-01-01T20:00',
+      sections: [
+        {
+          section: 'Meat and fish',
+          ingredients: [{ ingredientId: mince, ingredient: 'Mince', quantity: '625 g' }]
+        }
+      ]
+    });
+  });
+
+  it('shows stock at an explicit time', async () => {
+    const { built } = stocked();
+    const result = body(
+      await run(getStock(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        at: '2027-01-01T12:00'
+      })
+    ) as { at: string; sections: { section: string; ingredients: { quantity: string }[] }[] };
+    expect(result.at).toBe('2027-01-01T12:00');
+    expect(result.sections.map((s) => [s.section, s.ingredients[0]?.quantity])).toEqual([
+      ['Meat and fish', '1000 g'],
+      ['Pantry', '50 g']
+    ]);
+  });
+
+  it('flags an ingredient that will run short', async () => {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const mince = b.ingredient('Mince', 'g', 'meat-fish');
+    const recipe = b.recipe('Burgers', 1, [[mince, 300]]);
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-02T18:00', recipe, eaters: [ann] });
+    b.add(mince, 100, '2027-01-01T09:00');
+    const built = b.build();
+    const result = body(
+      await run(getStock(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    );
+    expect(result).toEqual({
+      at: '2027-01-01T20:00',
+      sections: [
+        {
+          section: 'Meat and fish',
+          ingredients: [
+            {
+              ingredientId: mince,
+              ingredient: 'Mince',
+              quantity: '100 g',
+              shortfall: 'Short 200 g by Sat 2 Jan'
+            }
+          ]
+        }
+      ]
+    });
+  });
+
+  it('flags shortfalls from an explicit time on, not from now', async () => {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const mince = b.ingredient('Mince', 'g', 'meat-fish');
+    const recipe = b.recipe('Burgers', 1, [[mince, 300]]);
+    b.meal({ slot: 'lunch', name: '', at: '2027-01-01T12:00', recipe, eaters: [ann] });
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-02T18:00', recipe, eaters: [ann] });
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-04T18:00', recipe, eaters: [ann] });
+    b.add(mince, 100, '2027-01-01T09:00');
+    const built = b.build();
+    const shortfallAt = async (at: string) => {
+      const result = body(
+        await run(getStock(replaying(built), evening), { holidayId: built.facts.holiday.id, at })
+      ) as { sections: { ingredients: { shortfall?: string }[] }[] };
+      return result.sections[0]?.ingredients[0]?.shortfall;
+    };
+    // Friday lunch is past at now (Friday evening), but still ahead on Friday morning.
+    expect(await shortfallAt('2027-01-01T10:00')).toBe('Short 200 g by Fri 1 Jan');
+    // Saturday dinner is ahead of now, but past by Sunday.
+    expect(await shortfallAt('2027-01-03T12:00')).toBe('Short 300 g by Mon 4 Jan');
+  });
+
+  it.each(['tomorrow', '2027-01-01', '2027-01-01T25:00', 3])(
+    'refuses an `at` of %j',
+    async (at) => {
+      const built = factsBuilder().build();
+      const result = await run(getStock(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        at
+      });
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/YYYY-MM-DDTHH:mm/);
+    }
+  );
+});
+
+describe('search_catalogue', () => {
+  function catalogue() {
+    const b = factsBuilder();
+    const tomato = b.ingredient('Tomato', 'each', 'produce');
+    const tinned = b.ingredient('Tomatoes', 'can', 'pantry');
+    b.ingredient('Tomato paste', 'g', 'pantry', { deleted: true });
+    b.ingredient('Mince', 'g', 'meat-fish');
+    const soup = b.recipe('Tomato soup', 4, [[tinned, 2]]);
+    b.recipe('Tomato salad', 2, [[tomato, 3]], { deleted: true });
+    return { built: b.build(), tomato, tinned, soup };
+  }
+
+  it('is read-only and takes a query and an optional limit', () => {
+    const tool = searchCatalogue(replaying(factsBuilder().build()));
+    expect(tool.name).toBe('search_catalogue');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tool.inputSchema.required).toEqual(['query']);
+    expect(tool.inputSchema.properties).toHaveProperty('limit');
+  });
+
+  it('fuzzy-matches recipes and ingredients as the pickers do, leaving hidden ones out', async () => {
+    const { built, tomato, tinned, soup } = catalogue();
+    const replay = replaying(built);
+    const result = await run(searchCatalogue(replay), { query: 'tomatos' });
+    expect(body(result)).toEqual({
+      recipes: [{ id: soup, name: 'Tomato soup', servings: 4 }],
+      ingredients: [
+        { id: tomato, name: 'Tomato', unit: 'each', section: 'Produce' },
+        { id: tinned, name: 'Tomatoes', unit: 'can', section: 'Pantry' }
+      ]
+    });
+    expect(replay.get).toHaveBeenCalledExactlyOnceWith('/catalogue');
+  });
+
+  it('returns at most `limit` of each', async () => {
+    const { built } = catalogue();
+    const result = body(
+      await run(searchCatalogue(replaying(built)), { query: 'tomato', limit: 1 })
+    ) as { recipes: unknown[]; ingredients: unknown[] };
+    expect(result.recipes).toHaveLength(1);
+    expect(result.ingredients).toHaveLength(1);
+  });
+
+  it.each([{}, { query: 3 }, { query: 'x', limit: 0 }, { query: 'x', limit: 'two' }])(
+    'refuses %j',
+    async (args) => {
+      const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
+      expect(result.isError).toBe(true);
+    }
+  );
+});

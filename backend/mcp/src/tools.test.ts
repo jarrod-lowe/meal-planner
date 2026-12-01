@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { ApiError, NetworkError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
+import type { Replay } from './api.js';
 import { createTools, listHolidays } from './tools.js';
-import { ReplayError, type Replay } from './replay.js';
 
 type Holiday = components['schemas']['Holiday'];
 
@@ -19,8 +20,15 @@ const holiday = (overrides: Partial<Holiday>): Holiday => ({
   ...overrides
 });
 
-function replaying(get: Replay['get']): Replay {
-  return { get };
+/** A replay whose clients answer GETs with `get`; `tokens` records who called. */
+function replaying(get: (path: string, ...params: unknown[]) => Promise<unknown>) {
+  const tokens: string[] = [];
+  const unused = () => Promise.reject(new Error('not replayed'));
+  const replay: Replay = (token) => {
+    tokens.push(token);
+    return { get, put: unused, del: unused } as unknown as ApiClient;
+  };
+  return Object.assign(replay, { tokens });
 }
 
 describe('list_holidays', () => {
@@ -37,8 +45,10 @@ describe('list_holidays', () => {
 
   it('replays GET /holidays with the caller’s token', async () => {
     const get = vi.fn(() => Promise.resolve({ holidays: [] }));
-    await listHolidays({ get }).run({}, caller);
-    expect(get).toHaveBeenCalledWith('/holidays', 'the-token');
+    const replay = replaying(get);
+    await listHolidays(replay).run({}, caller);
+    expect(replay.tokens).toEqual(['the-token']);
+    expect(get).toHaveBeenCalledWith('/holidays');
   });
 
   it('renders each holiday compactly: id, name, dates and time zone, by start date', async () => {
@@ -79,24 +89,57 @@ describe('list_holidays', () => {
   });
 
   it.each([
-    [401, /sign-in/],
-    [403, /access/],
-    [404, /found/],
-    [500, /problem/],
-    [503, /problem/],
-    [0, /reach/]
-  ])('turns a %i from the API into a tool error with human text', async (status, text) => {
-    const replay = replaying(() => Promise.reject(new ReplayError(status, undefined, 'raw')));
+    [401, 'unauthorized', /sign-in/],
+    [403, 'forbidden', /access/],
+    [403, 'not-a-member', /access/],
+    [404, 'not-found', /found/],
+    [409, 'version-conflict', /status 409/],
+    [500, 'internal', /problem/],
+    [503, 'internal', /problem/]
+  ] as const)(
+    'turns a %i %s from the API into a tool error with human text',
+    async (status, code, text) => {
+      const replay = replaying(() => Promise.reject(new ApiError(status, code, 'raw')));
+      const result = await listHolidays(replay).run({}, caller);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(text);
+      expect(result.content[0]?.text).not.toContain('raw');
+    }
+  );
+
+  it('turns a network failure or timeout into a tool error saying it couldn’t reach the API', async () => {
+    const replay = replaying(() => Promise.reject(new NetworkError(new Error('raw'))));
     const result = await listHolidays(replay).run({}, caller);
     expect(result.isError).toBe(true);
-    expect(result.content[0]?.text).toMatch(text);
+    expect(result.content[0]?.text).toMatch(/reach/);
     expect(result.content[0]?.text).not.toContain('raw');
+  });
+
+  it('lets anything else propagate', async () => {
+    const replay = replaying(() => Promise.reject(new TypeError('a bug')));
+    await expect(listHolidays(replay).run({}, caller)).rejects.toThrow('a bug');
   });
 });
 
 describe('createTools', () => {
-  it('registers list_holidays', () => {
+  it('registers list_holidays and the read tools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
-    expect(tools.map((tool) => tool.name)).toEqual(['list_holidays']);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'list_holidays',
+      'get_meals',
+      'get_trips',
+      'get_shopping_list',
+      'get_shortfalls',
+      'get_stock',
+      'search_catalogue'
+    ]);
+  });
+
+  it('describes every tool, and marks every one read-only', () => {
+    const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
+    for (const tool of tools) {
+      expect(tool.description.length).toBeGreaterThan(40);
+      expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    }
   });
 });

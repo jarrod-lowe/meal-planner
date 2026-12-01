@@ -4,8 +4,8 @@
   import type { LocalDateTime, ShoppingListLine } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
-  import { listSizeText } from './shopping-list.js';
-  import { upcomingTrips } from './upcoming-trips.js';
+  import { listSizeText } from '#lib/plan/shopping-list.js';
+  import { upcomingTrips } from '#lib/plan/upcoming-trips.js';
 
   let {
     holidayId,

@@ -5,7 +5,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
-  import { mealLabelOn } from './meal-label.js';
+  import { mealLabelOn } from '#lib/plan/meal-label.js';
 
   let {
     holidayId,
