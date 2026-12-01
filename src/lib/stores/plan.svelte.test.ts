@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { ingredient, loadedCatalogue, recipe, stored } from '#lib/test/catalogue.js';
 import { facts, loadedHoliday, meta } from '#lib/test/holiday.js';
-import { engineFacts, PlanStore } from './plan.svelte.js';
+import { PlanStore } from './plan.svelte.js';
 
 const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
 const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
@@ -165,44 +165,5 @@ describe('PlanStore', () => {
     expect(store.plan).not.toBeNull();
     holiday.store.clear();
     expect(store.plan).toBeNull();
-  });
-});
-
-describe('engineFacts', () => {
-  it('keeps the holiday, attendees and meals, and drops the members', () => {
-    const input = facts({ attendees: [ann], meals: [dinner([ann.id])], members: [] });
-
-    expect(engineFacts(input)).toEqual({
-      holiday: input.holiday,
-      attendees: [ann],
-      meals: [dinner([ann.id])],
-      trips: [],
-      stockChanges: []
-    });
-  });
-
-  it('passes stock changes and trips through', () => {
-    const brought: Schemas['StockChange'] = {
-      id: '0190a0b0-0000-7000-8000-0000000000e1',
-      kind: 'add',
-      ingredientId: mince.id,
-      quantity: 500,
-      at: '2027-01-01T09:00',
-      note: 'Brought from home',
-      version: 1,
-      ...meta
-    };
-    const bigShop: Schemas['ShoppingTrip'] = {
-      id: '0190a0b0-0000-7000-8000-0000000000f1',
-      name: 'Big shop',
-      at: '2027-01-01T10:00',
-      sections: ['bakery', 'dairy'],
-      status: 'planned',
-      version: 1,
-      ...meta
-    };
-    const input = facts({ stockChanges: [brought], trips: [bigShop] });
-
-    expect(engineFacts(input)).toMatchObject({ trips: [bigShop], stockChanges: [brought] });
   });
 });

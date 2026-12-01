@@ -21,7 +21,7 @@
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { mealDraftKey, mealDrafts, type MealDrafts } from '#lib/stores/meal-drafts.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
-  import { engineCatalogue, engineFacts } from '#lib/stores/plan.svelte.js';
+  import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import {
     afterSave,
