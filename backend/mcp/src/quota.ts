@@ -1,6 +1,6 @@
 // The daily call quota (docs/design/MCP.md, "Cost and abuse controls"): one
 // conditional increment per authenticated request against the UTC day's item
-// in the `mcp_quota` table. Past the limit the condition fails and the
+// in the `meal-planner-<env>-mcp-quota` table. Past the limit the condition fails and the
 // handler answers 429.
 import { ConditionalCheckFailedException, UpdateItemCommand } from '@aws-sdk/client-dynamodb';
 

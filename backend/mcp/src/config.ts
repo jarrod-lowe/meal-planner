@@ -9,7 +9,7 @@ export interface Config {
   readonly resource: string;
   /** Signed-in calls allowed per UTC day (`DAILY_CALL_QUOTA`, default 2,000). */
   readonly dailyCallQuota: number;
-  /** The `mcp_quota` counter table's name (`QUOTA_TABLE_NAME`). */
+  /** The `meal-planner-<env>-mcp-quota` counter table's name (`QUOTA_TABLE_NAME`). */
   readonly quotaTable: string;
 }
 

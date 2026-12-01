@@ -62,7 +62,7 @@ Branch: `phase-mcp`.
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
   `MCP_RESOURCE` (`https://<site-domain>/mcp` — the audience and the
   discovery document's `resource`), and `DAILY_CALL_QUOTA` backed by the
-  `mcp_quota` counter table.
+  `meal-planner-<env>-mcp-quota` counter table.
 - **CloudFront:** a new `mcp` origin (the HTTP API's execute-api host,
   HTTPS-only) and two ordered behaviours beside `/api/*` in `cdn.tf`:
   `/mcp*` with the `/api/*` behaviour's managed policies (`CachingDisabled`
@@ -198,7 +198,7 @@ Branch: `phase-mcp`.
 - **The cost ceiling is enforced, not just alarmed.** Reserved concurrency
   caps simultaneous calls, not volume (~100 ms calls through four slots ≈
   millions a day, each with its replayed API charges), so the handler takes
-  one conditional increment against a per-day counter in a tiny `mcp_quota`
+  one conditional increment against a per-day counter in a tiny `meal-planner-<env>-mcp-quota`
   DynamoDB table and answers `429` past the quota (default 2,000/day; env
   var `DAILY_CALL_QUOTA`). Alarms (daily `Invocations`, `Throttles`, SNS
   topic the human subscribes to once) watch; the quota stops. Unauthenticated
@@ -232,11 +232,12 @@ Branch: `phase-mcp`.
       10 s, `reserved_concurrency = 4`, placeholder zip + `ignore_changes`),
       the HTTP API in front of it (`$default` stage, a `$default` route to
       a Lambda-proxy integration, the invoke permission), role with
-      logs-only policy plus `dynamodb:UpdateItem` on the `mcp_quota` table
+      logs-only policy plus `dynamodb:UpdateItem` on the quota table
+      (`meal-planner-<env>-mcp-quota`)
       (the conditional increment; no `ConditionCheckItem`, which a
       condition on an update doesn't need — the same least privilege
       phase 9 gave the holidays Lambda), log group (14-day retention), the
-      `mcp_quota` table itself (on-demand, one item per UTC day), env vars
+      quota table itself (on-demand, one item per UTC day), env vars
       from the meal-planner module; instantiated as `module "mcp"` in
       `lambdas.tf`, function name added to the `lambda_function_names`
       output in `outputs.tf` (beside `holidays`, `users`, `catalogue`). In
@@ -277,7 +278,7 @@ Branch: `phase-mcp`.
       origin>/.well-known/oauth-protected-resource"` — the challenge the
       MCP spec requires, and the only way a client facing `/mcp` finds
       discovery that lives at the origin root. The daily-quota check (one
-      conditional increment on the day's `mcp_quota` item, `429` past the
+      conditional increment on the day's quota-table item, `429` past the
       limit) runs **after** JWT validation, so unauthenticated requests
       never touch DynamoDB.
   - Tests first: initialize round trip, including an unsupported version
@@ -347,7 +348,7 @@ Branch: `phase-mcp`.
     pool, garbage → deny; context values are scalars only); the existing
     handler tests pass unchanged; after `make deploy-test`, both a SPA
     login and an MCP client call still work in test.
-- [ ] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
+- [x] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
 - [ ] **12. PR and review.** Open the PR; Codex loop.
 
