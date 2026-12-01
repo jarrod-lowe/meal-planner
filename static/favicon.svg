@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Colours are literal copies of src/lib/theme.css: the tile is the
+       primary colour and the plate the surface colour, light and dark.
+       Keep them in step (DESIGN 7.1). -->
+  <style>
+    .tile { fill: #2f6b3a; }
+    .plate { fill: #fbfaf7; }
+    .rim { fill: none; stroke: #2f6b3a; }
+    @media (prefers-color-scheme: dark) {
+      .tile { fill: #7fc58b; }
+      .plate { fill: #191816; }
+      .rim { stroke: #7fc58b; }
+    }
+  </style>
+  <rect class="tile" width="32" height="32" rx="7"/>
+  <circle class="plate" cx="16" cy="16" r="8.5"/>
+  <circle class="rim" cx="16" cy="16" r="5" stroke-width="1.5"/>
+  <!-- Fork -->
+  <path class="plate" d="M3.5 6h1v5h1V6h1v5h1V6h1v6.5a1.5 1.5 0 0 1-1.5 1.5h-.25V26a1 1 0 0 1-2 0V14h-.25A1.5 1.5 0 0 1 3.5 12.5Z"/>
+  <!-- Knife -->
+  <path class="plate" d="M27.5 6c-1.6 1-2.5 3.5-2.5 7v2h1.25V26a1 1 0 0 0 2 0V6Z"/>
+</svg>
