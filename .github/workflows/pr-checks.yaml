@@ -1,16 +1,13 @@
 name: PR checks
 
-# Also reusable: environment-prod-deploy.yaml calls it before applying. The
-# prod plan runs in its own workflow alongside this one, so a PR runs these
-# checks once and the required `test` check keeps its name.
+# The prod plan runs in its own workflow alongside this one. The prod deploy
+# doesn't re-run these checks: branch protection requires `test` on an
+# up-to-date PR before it can merge.
 on:
   pull_request:
   workflow_dispatch:
-  workflow_call:
 
-# Cancel a superseded run when a PR gets a new push. When called, the
-# workflow and event are the caller's, so a deploy's checks are never
-# cancelled.
+# Cancel a superseded run when a PR gets a new push.
 concurrency:
   group: ${{ github.workflow }}-pr-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -19,11 +16,14 @@ permissions:
   contents: read
 
 jobs:
-  # Everything but the browsers: lint, typecheck, validate, unit, Go and
-  # Terraform tests. Runs on the bare runner, where `make test-go` starts
-  # DynamoDB Local with Docker.
-  checks:
-    name: checks
+  # `make test` is three groups that need different tools, so each runs as
+  # its own job, in parallel with each other and with `e2e`. Each job sets up
+  # only its own toolchain.
+
+  # Lint (ESLint, Prettier, markdownlint, cspell), typecheck, the API types
+  # check and Vitest.
+  js:
+    name: js
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -41,6 +41,20 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
 
+      - name: Lint, typecheck, API types and unit tests
+        run: make test-js
+
+  # gofmt, go vet and the Go tests. `make test-go` starts DynamoDB Local with
+  # the runner's Docker.
+  backend:
+    name: backend
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       # setup-go reads the `toolchain` line in backend/go.mod.
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -48,10 +62,27 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      - name: gofmt, go vet and Go tests
+        run: make test-backend
+
+  # terraform fmt, the version pin check, validate and `terraform test`. The
+  # tests mock their providers, so no AWS credentials are needed. Trivy isn't
+  # installed here, so `make trivy` skips; security.yaml runs it.
+  infra:
+    name: infra
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       # .terraform-version is the one place the Terraform version is set.
       - name: Read Terraform version
         id: terraform-version
-        run: echo "version=$(< .terraform-version)" >> "$GITHUB_OUTPUT"
+        run: |
+          read -r version < .terraform-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       # No wrapper, so Make sees Terraform's own exit codes and output.
       - name: Set up Terraform
@@ -60,15 +91,31 @@ jobs:
           terraform_version: ${{ steps.terraform-version.outputs.version }}
           terraform_wrapper: false
 
-      # `make test` runs `pnpm install --frozen-lockfile` first. Its Terraform
-      # tests mock their providers, so no AWS credentials are needed. Trivy
-      # isn't installed here; security.yaml runs it.
-      - name: Lint, typecheck, validate, unit, Go and Terraform tests
-        run: make test
+      # Each of the ten inits (five environments, five test modules) would
+      # otherwise download the AWS provider again, at 5 to 9 seconds each.
+      # With a plugin cache, restored from earlier runs, they link it instead.
+      # The modules have no committed lock file, so Terraform may only use the
+      # cache for them with TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE; the
+      # environments' lock files still check every cached provider's hash.
+      - name: Use a Terraform plugin cache
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
+          echo "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true" >> "$GITHUB_ENV"
 
-  # The E2E tests, in parallel with `checks`, inside Playwright's own image:
-  # it has Chromium, Firefox and WebKit and their OS packages, so nothing is
-  # downloaded or apt-installed for them. The tag must be the exact
+      - name: Restore the Terraform plugin cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: terraform-plugins-${{ runner.os }}-${{ hashFiles('terraform/environment/*/.terraform.lock.hcl') }}
+          restore-keys: terraform-plugins-${{ runner.os }}-
+
+      - name: Terraform format, validate and tests
+        run: make test-infra
+
+  # The E2E tests, in parallel with the jobs above, inside Playwright's own
+  # image: it has Chromium, Firefox and WebKit and their OS packages, so
+  # nothing is downloaded or apt-installed for them. The tag must be the exact
   # @playwright/test version in pnpm-lock.yaml; a step checks it.
   # The tests need no Docker: the dev server fakes auth and the API.
   e2e:
@@ -132,20 +179,19 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  # Branch protection requires `test` by name, and environment-prod-deploy.yaml
-  # waits on it; it passes only when both jobs above pass.
+  # Branch protection requires `test` by name; it passes only when every job
+  # above passes.
   test:
     name: test
-    needs: [checks, e2e]
+    needs: [js, backend, infra, e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Check both jobs passed
+      - name: Check every job passed
         env:
-          CHECKS: ${{ needs.checks.result }}
-          E2E: ${{ needs.e2e.result }}
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "checks: $CHECKS, e2e: $E2E"
-          [ "$CHECKS" = success ] && [ "$E2E" = success ]
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS" > /dev/null

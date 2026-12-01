@@ -1,4 +1,4 @@
-.PHONY: help install dev build lint check test test-unit test-go test-e2e test-smoke format validate gofmt-check clean \
+.PHONY: help install dev build lint lint-js go-vet check test test-js test-backend test-infra test-unit test-go test-e2e test-smoke format validate gofmt-check clean \
 	terraform-fmt-check terraform-version-check test-terraform trivy lock setup-state setup-aws setup-github \
 	env-local build-ui push-ui deploy-test create-user seed-test build-lambdas deploy-lambdas
 
@@ -7,8 +7,9 @@ default: help
 PROJECT ?= meal-planner
 
 # Use the gofmt from the toolchain pinned in backend/go.mod, not whichever Go
-# is first on PATH, so formatting matches CI.
-GOFMT := $(shell cd backend && go env GOROOT)/bin/gofmt
+# is first on PATH, so formatting matches CI. Looked up on first use, so CI
+# jobs without Go can still run Make.
+GOFMT = $(eval GOFMT := $(shell cd backend && go env GOROOT)/bin/gofmt)$(GOFMT)
 
 # ============================================
 # AWS and GitHub
@@ -433,11 +434,16 @@ build: install
 # Code quality
 # ============================================
 
-lint: install gofmt-check
+lint: lint-js gofmt-check go-vet
+
+# ESLint, Prettier, markdownlint and cspell: everything lint needs only Node for.
+lint-js: install
 	pnpm lint
 	pnpm format:check
 	pnpm exec markdownlint-cli2 "**/*.md"
 	pnpm exec cspell lint --no-progress --gitignore "**/*.md"
+
+go-vet:
 	cd backend && go vet ./...
 
 # Typecheck (svelte-check over .ts and .svelte, including tests/)
@@ -522,7 +528,14 @@ test-go:
 	docker stop $(DYNAMODB_LOCAL_NAME) > /dev/null; \
 	exit $${status:-0}
 
-test: lint check validate api-types-check test-unit test-go test-terraform trivy
+# `make test` is three groups, which need different tools, so CI runs each as
+# its own job in parallel. Together they are lint, typecheck, validate,
+# api-types-check, Vitest, Go and Terraform tests, and Trivy.
+test-js: lint-js check api-types-check test-unit
+test-backend: gofmt-check go-vet test-go
+test-infra: terraform-fmt-check terraform-version-check $(addprefix validate-,$(TF_ENVS)) test-terraform trivy
+
+test: test-js test-backend test-infra
 
 # Playwright starts the dev server itself (or reuses one locally).
 test-e2e: install
@@ -564,6 +577,9 @@ help:
 	@echo ""
 	@echo "Testing:"
 	@echo "  make test            Lint, typecheck, validate, Vitest, Go, Terraform tests, Trivy"
+	@echo "  make test-js         The Node part of make test: lint, typecheck, api-types check, Vitest"
+	@echo "  make test-backend    The Go part of make test: gofmt, go vet, Go tests"
+	@echo "  make test-infra      The Terraform part of make test: fmt, validate, terraform test, Trivy"
 	@echo "  make test-unit       Run Vitest unit tests"
 	@echo "  make test-go         Run Go tests"
 	@echo "  make test-terraform  Run terraform test (mocked providers, no AWS)"

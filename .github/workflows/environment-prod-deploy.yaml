@@ -1,8 +1,9 @@
 name: Environment prod - deploy
 
-# On merge to main: the PR checks, then apply the prod plan approved on the
-# merged PR, then deploy the Lambda code, then build and upload the UI with
-# prod's settings.
+# On merge to main: apply the prod plan approved on the merged PR, then deploy
+# the Lambda code, then build and upload the UI with prod's settings. The tests
+# aren't re-run: branch protection on main requires the `test` check on a PR
+# that's up to date with main, so the merged commit has already passed them.
 
 on:
   push:
@@ -20,13 +21,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: test
-    uses: ./.github/workflows/pr-checks.yaml
-
   deploy:
     name: deploy
-    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: prod-rw
@@ -100,9 +96,11 @@ jobs:
       # Make builds the Lambda zips, inits prod against the real backend (the
       # apply action used its own data directory, so there's no .terraform
       # yet), writes output.json, and updates each function's code. CI=true
-      # makes Make use the credentials above rather than a profile.
+      # makes Make use the credentials above rather than a profile. The five
+      # functions build and update in parallel (-j), each waiting only for its
+      # own update; --output-sync keeps each one's log together.
       - name: Deploy the Lambdas
-        run: make deploy-lambdas ENV=prod STATE_BUCKET="$STATE_BUCKET"
+        run: make -j 8 --output-sync=target deploy-lambdas ENV=prod STATE_BUCKET="$STATE_BUCKET"
         env:
           CI: true
           STATE_BUCKET: ${{ vars.STATE_BUCKET }}

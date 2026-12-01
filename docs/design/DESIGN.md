@@ -1325,10 +1325,17 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 
 ### GitHub Actions
 
-- **`pr-checks.yaml`** (on pull request, and reusable): two jobs in
-  parallel, then the required `test` job, which passes only when both do:
-  - `checks`: lint, typecheck, validate, unit, Go and Terraform tests
-    (`make test`) on the runner, which has Docker for DynamoDB Local
+- **`pr-checks.yaml`** (on pull request): four jobs in
+  parallel, then the required `test` job, which passes only when all of them
+  do. `make test` is split into its three groups (`make test-js`,
+  `test-backend` and `test-infra`), one per job, each setting up only the
+  toolchain it needs:
+  - `js`: ESLint, Prettier, markdownlint, cspell, svelte-check, the API
+    types check and Vitest
+  - `backend`: gofmt, `go vet` and the Go tests, with the runner's Docker for
+    DynamoDB Local
+  - `infra`: `terraform fmt`, the version pin check, `terraform validate` and
+    `terraform test`
   - `e2e`: `make test-e2e` inside the official Playwright image
     (`mcr.microsoft.com/playwright`), pinned by digest to the exact
     `@playwright/test` version in `pnpm-lock.yaml`. The image has the
@@ -1343,9 +1350,11 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
   version comes from the app environments' exact `required_version`, which
   `make validate` checks against `.terraform-version`.
 - **`environment-prod-deploy.yaml`** (on push to `main`):
-  - the same tests
-  - `terraform apply`, then the Lambda deploy, then the UI upload and
-    invalidation
+  - no test run: branch protection on `main` requires the `test` check on
+    a PR that's up to date with `main`, so the merged commit has already
+    passed it
+  - `terraform apply`, then the Lambda deploy (the five functions build and
+    update in parallel, with `make -j`), then the UI upload and invalidation
   - pnpm and Node are set up before the Lambda deploy, which builds the
     MCP Lambda with esbuild
   - the apply uses the plan approved on the merged PR, and fails if prod
