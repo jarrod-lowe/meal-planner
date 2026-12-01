@@ -228,6 +228,17 @@ shop section. A manual change retried without `at` resolves a new now, which
 may have moved on, so its match ignores `at`: the stored time is the
 original call's, and the tool answers with it. A retried `create_recipe`
 finds the ingredients it created by name, so it doesn't create them again.
+A retry can also overlap the call it retries, both reading the catalogue
+before either creates a missing ingredient, so a new ingredient's ID isn't
+random: it's a UUIDv7 with the recipe ID's timestamp bits and the rest from
+a SHA-256 of the recipe ID and the ingredient's normalised name and unit.
+Both calls then create the same ingredient, the second's `409
+already-exists` matches, and both save the same recipe, so only a
+genuinely different record gets the "different record" error. A create
+without `id` gets a new recipe ID, so its ingredients are new too.
+`update_recipe` derives them the same way from the recipe ID and the
+version it read: overlapping updates create one ingredient, the loser gets
+the version conflict, and calling it again finds that ingredient by name.
 When a create's outcome is unknown — the API couldn't be reached, timed out
 or answered `5xx` — the tool error names the ID to retry with, and a manual
 change's error also names the `at` it resolved.

@@ -2,6 +2,7 @@
 // UUIDv7 IDs as the app's sheets make them, the create step that makes every
 // create safe to retry, argument checks, and error text that keeps a 409's
 // detail. Each write is one API operation; the Lambdas still validate.
+import { createHash } from 'node:crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { ApiError, isRetryable, NetworkError } from '#lib/api/core.js';
 import { EPSILON } from '#lib/engine/index.js';
@@ -30,6 +31,27 @@ export const idProperty = {
 
 /** A new record's ID: a UUIDv7, as the app's sheets generate them. */
 export const newId = (): string => uuidv7();
+
+/**
+ * A child record's ID, the same every time for the same parent ID and parts,
+ * so overlapping retries of one create make the same children: a UUIDv7 with
+ * the parent's 48 timestamp bits, and the rest from a SHA-256 of the parent
+ * and parts, version 7 and variant 10.
+ */
+export function derivedId(parent: string, ...parts: readonly string[]): string {
+  const hash = createHash('sha256')
+    .update(JSON.stringify([parent, ...parts]))
+    .digest('hex');
+  const variant = ((parseInt(hash.charAt(15), 16) & 0x3) | 0x8).toString(16);
+  const time = parent.replaceAll('-', '').slice(0, 12);
+  return [
+    time.slice(0, 8),
+    time.slice(8, 12),
+    `7${hash.slice(12, 15)}`,
+    `${variant}${hash.slice(16, 19)}`,
+    hash.slice(19, 31)
+  ].join('-');
+}
 
 /** The argument as a UUID, or a failure naming it. */
 export function uuidArg(args: Args, name: string, what: string): string {

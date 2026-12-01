@@ -64,6 +64,48 @@ function replaying(
   return Object.assign(replay, { puts, gets });
 }
 
+/**
+ * A replay over one stored catalogue that its PUTs create into (`409
+ * already-exists` for a taken ID, `409 version-conflict` for a stale recipe
+ * update), and whose first two catalogue reads both wait until both are made,
+ * so two overlapping calls read before either writes.
+ */
+function sharedCatalogue(start: Schemas['Catalogue']) {
+  const state = { recipes: [...start.recipes], ingredients: [...start.ingredients] };
+  let waiting = 2;
+  let release = () => {};
+  const bothRead = new Promise<void>((resolve) => (release = resolve));
+  const get = async () => {
+    const snapshot = { recipes: [...state.recipes], ingredients: [...state.ingredients] };
+    if (waiting > 0) {
+      waiting -= 1;
+      if (waiting === 0) release();
+      await bothRead;
+    }
+    return snapshot;
+  };
+  const put = (path: string, { id }: { id: string }, sent: unknown) => {
+    const record = { id, ...(sent as object), ...stamp } as never;
+    const list: { id: string; version: number }[] =
+      path === '/catalogue/recipes/{id}' ? state.recipes : state.ingredients;
+    const index = list.findIndex((each) => each.id === id);
+    const { version: at } = sent as { version: number };
+    if (at === 0 && index >= 0) {
+      return Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+    }
+    if (at !== 0 && list[index]?.version !== at) {
+      return Promise.reject(new ApiError(409, 'version-conflict', 'stale'));
+    }
+    const saved = { ...(record as object), version: at + 1 } as never;
+    if (index >= 0) list[index] = saved;
+    else list.push(saved);
+    return Promise.resolve(saved);
+  };
+  const replay: Replay = () =>
+    ({ get, put, del: () => Promise.reject(new Error('no')) }) as never as ApiClient;
+  return { replay, state };
+}
+
 const body = (result: ToolResult) =>
   JSON.parse(result.content[0]?.text ?? '') as Record<string, unknown>;
 
@@ -372,6 +414,59 @@ describe('create_recipe', () => {
     expect(replay.puts).not.toHaveBeenCalled();
   });
 
+  it('derives a new ingredient’s ID from the recipe’s ID and its normalised name and unit', async () => {
+    const first = replaying(catalogue());
+    const second = replaying(catalogue());
+    await createRecipe(first).run(
+      {
+        id: recipeId,
+        name: 'Omelette',
+        servings: 1,
+        ingredients: [{ name: 'Eggs', unit: 'each', quantity: 3 }]
+      },
+      caller
+    );
+    await createRecipe(second).run(
+      {
+        id: recipeId,
+        name: 'Omelette',
+        servings: 1,
+        ingredients: [{ name: ' eggs ', unit: 'EACH', quantity: 3 }]
+      },
+      caller
+    );
+    const made = putsTo(first, '/catalogue/ingredients/{id}')[0]?.[1].id ?? '';
+    expect(version(made)).toBe(7);
+    expect(putsTo(second, '/catalogue/ingredients/{id}')[0]?.[1].id).toBe(made);
+  });
+
+  it('gives a create without an id fresh ingredient IDs each time', async () => {
+    const args = {
+      name: 'Omelette',
+      servings: 1,
+      ingredients: [{ name: 'Eggs', unit: 'each', quantity: 3 }]
+    };
+    const first = replaying(catalogue());
+    const second = replaying(catalogue());
+    await createRecipe(first).run(args, caller);
+    await createRecipe(second).run(args, caller);
+    expect(putsTo(second, '/catalogue/ingredients/{id}')[0]?.[1].id).not.toBe(
+      putsTo(first, '/catalogue/ingredients/{id}')[0]?.[1].id
+    );
+  });
+
+  it('two overlapping calls with the same id both succeed, with one set of ingredients', async () => {
+    const shared = sharedCatalogue(catalogue());
+    const results = await Promise.all([
+      createRecipe(shared.replay).run(retryArgs, caller),
+      createRecipe(shared.replay).run(retryArgs, caller)
+    ]);
+    expect(results.map((result) => result.isError)).toEqual([undefined, undefined]);
+    expect(results.map((result) => body(result).id)).toEqual([recipeId, recipeId]);
+    expect(shared.state.ingredients.filter((each) => each.name === 'Eggs')).toHaveLength(1);
+    expect(shared.state.recipes).toHaveLength(1);
+  });
+
   it('when creating a new ingredient fails unanswered, names the recipe’s ID to retry with', async () => {
     const replay = replaying(catalogue(), () =>
       Promise.reject(new NetworkError(new Error('down')))
@@ -505,6 +600,36 @@ describe('update_recipe', () => {
       lines: [{ ingredientId: made, quantity: 250 }],
       version: 3
     });
+  });
+
+  it('two overlapping calls creating an ingredient create it once: one saves, the other says retry', async () => {
+    const shared = sharedCatalogue(catalogue(undefined, [pancakes]));
+    const args = { recipeId, ingredients: [{ name: 'Eggs', unit: 'each', quantity: 2 }] };
+    const results = await Promise.all([
+      updateRecipe(shared.replay).run(args, caller),
+      updateRecipe(shared.replay).run(args, caller)
+    ]);
+    expect(results.map((result) => result.isError ?? false).sort()).toEqual([false, true]);
+    expect(results.find((result) => result.isError)?.content[0]?.text).toMatch(
+      /someone else changed this recipe/i
+    );
+    expect(shared.state.ingredients.filter((each) => each.name === 'Eggs')).toHaveLength(1);
+    const again = await updateRecipe(shared.replay).run(args, caller);
+    expect(again.isError).toBeUndefined();
+    expect(shared.state.ingredients.filter((each) => each.name === 'Eggs')).toHaveLength(1);
+  });
+
+  it('derives a new ingredient’s ID from the recipe’s ID and version, so a later update makes a fresh one', async () => {
+    const at = (recipe: Schemas['Recipe']) => {
+      const replay = replaying(catalogue(undefined, [recipe]));
+      return updateRecipe(replay)
+        .run({ recipeId, ingredients: [{ name: 'Eggs', unit: 'each', quantity: 2 }] }, caller)
+        .then(() => putsTo(replay, '/catalogue/ingredients/{id}')[0]?.[1].id);
+    };
+    const first = await at(pancakes);
+    expect(version(first ?? '')).toBe(7);
+    expect(await at(pancakes)).toBe(first);
+    expect(await at({ ...pancakes, version: 4 })).not.toBe(first);
   });
 
   it('on a version conflict says someone else changed it, and doesn’t retry', async () => {

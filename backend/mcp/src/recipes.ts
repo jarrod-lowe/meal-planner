@@ -3,7 +3,10 @@
 // named rather than given by ID: a name finds a visible ingredient as the
 // pickers do, and one that doesn't exist is created first through
 // `PUT /catalogue/ingredients/{id}`, so a retried create finds it by name and
-// doesn't create it twice. Everything is checked before the first write.
+// doesn't create it twice. A new ingredient's ID is derived from the recipe's
+// ID (and, for an update, its version) and the normalised name and unit, so
+// overlapping calls that both missed it create the same one. Everything is
+// checked before the first write.
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { t } from '#lib/i18n/en.js';
@@ -19,8 +22,8 @@ import {
   idArg,
   idProperty,
   nameArg,
+  derivedId,
   near,
-  newId,
   noSuchIngredient,
   quantityArg,
   textArg,
@@ -110,12 +113,14 @@ function linesArg(args: Args, name: string): readonly Args[] {
 /**
  * Each line's ingredient: by ID (hidden ones included, since they still
  * resolve), or by name among the visible ones, told apart by unit; a name
- * with a unit that matches nothing is a new ingredient. No ingredient may
+ * with a unit that matches nothing is a new ingredient, with the ID
+ * `newIngredientId` gives its normalised name and unit. No ingredient may
  * appear twice.
  */
 function resolveLines(
   items: readonly Args[],
-  ingredients: readonly Schemas['Ingredient'][]
+  ingredients: readonly Schemas['Ingredient'][],
+  newIngredientId: (name: string, unit: string) => string
 ): Resolved {
   const byId = new Map(ingredients.map((item) => [item.id, item]));
   const visible = ingredients.filter((item) => !item.deleted);
@@ -166,7 +171,12 @@ function resolveLines(
         (each) => `new:${normal(each.name)}:${normal(each.unit)}` === key
       );
       if (already) return already;
-      const fresh = { id: newId(), name: wanted, unit, shopSection: shopSection as ShopSection };
+      const fresh = {
+        id: newIngredientId(normal(wanted), normal(unit)),
+        name: wanted,
+        unit,
+        shopSection: shopSection as ShopSection
+      };
       created.push(fresh);
       return fresh;
     });
@@ -265,7 +275,9 @@ export function createRecipe(replay: Replay): Tool {
         const id = idArg(args);
         const api = replay(caller.token);
         const { ingredients } = await api.get('/catalogue');
-        const { lines, created } = resolveLines(items, ingredients);
+        const { lines, created } = resolveLines(items, ingredients, (each, unit) =>
+          derivedId(id, each, unit)
+        );
         // One create step for the lot: if anything goes unanswered, the error
         // names the recipe's ID, and a retry finds the new ingredients by name.
         let newIngredients: Awaited<ReturnType<typeof createIngredients>> = [];
@@ -438,7 +450,9 @@ export function updateRecipe(replay: Replay): Tool {
             `No recipe has the ID ${recipeId}; search_catalogue finds recipes.`
           );
         }
-        const { lines: set, created } = resolveLines(changes.items, ingredients);
+        const { lines: set, created } = resolveLines(changes.items, ingredients, (each, unit) =>
+          derivedId(recipeId, String(recipe.version), each, unit)
+        );
         const names = new Map<string, Shown>(ingredients.map((item) => [item.id, item]));
         for (const removed of removals) {
           if (!recipe.lines.some((line) => line.ingredientId === removed)) {

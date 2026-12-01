@@ -6,6 +6,7 @@ import {
   createOnce,
   createOrMatch,
   createdResult,
+  derivedId,
   idArg,
   nameArg,
   near,
@@ -36,6 +37,25 @@ describe('newId', () => {
     expect(validate(id)).toBe(true);
     expect(version(id)).toBe(7);
     expect(newId()).not.toBe(id);
+  });
+});
+
+describe('derivedId', () => {
+  it('derives the same UUIDv7 from the same parent and parts, with the parent’s timestamp', () => {
+    const id = derivedId(anId, 'eggs', 'each');
+    expect(validate(id)).toBe(true);
+    expect(version(id)).toBe(7);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(id.slice(0, 13)).toBe(anId.slice(0, 13));
+    expect(derivedId(anId, 'eggs', 'each')).toBe(id);
+  });
+
+  it('derives different IDs from a different parent or parts', () => {
+    const id = derivedId(anId, 'eggs', 'each');
+    expect(derivedId('0193a000-0000-7000-8000-0000000000ab', 'eggs', 'each')).not.toBe(id);
+    expect(derivedId(anId, 'eggs', 'dozen')).not.toBe(id);
+    expect(derivedId(anId, 'eggse', 'ach')).not.toBe(id);
+    expect(derivedId(anId, '3', 'eggs', 'each')).not.toBe(id);
   });
 });
 
