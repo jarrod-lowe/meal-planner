@@ -94,6 +94,25 @@ jobs:
           terraform_version: ${{ steps.terraform-version.outputs.version }}
           terraform_wrapper: false
 
+      # Each of the ten inits (five environments, five test modules) would
+      # otherwise download the AWS provider again, at 5 to 9 seconds each.
+      # With a plugin cache, restored from earlier runs, they link it instead.
+      # The modules have no committed lock file, so Terraform may only use the
+      # cache for them with TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE; the
+      # environments' lock files still check every cached provider's hash.
+      - name: Use a Terraform plugin cache
+        run: |
+          mkdir -p "$HOME/.terraform.d/plugin-cache"
+          echo "TF_PLUGIN_CACHE_DIR=$HOME/.terraform.d/plugin-cache" >> "$GITHUB_ENV"
+          echo "TF_PLUGIN_CACHE_MAY_BREAK_DEPENDENCY_LOCK_FILE=true" >> "$GITHUB_ENV"
+
+      - name: Restore the Terraform plugin cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.terraform.d/plugin-cache
+          key: terraform-plugins-${{ runner.os }}-${{ hashFiles('terraform/environment/*/.terraform.lock.hcl') }}
+          restore-keys: terraform-plugins-${{ runner.os }}-
+
       - name: Terraform format, validate and tests
         run: make test-infra
 
