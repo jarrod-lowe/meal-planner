@@ -1,12 +1,14 @@
 import { validate, version } from 'uuid';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ApiError, NetworkError } from '#lib/api/core.js';
 import { ToolFailure, type ToolResult } from './results.js';
 import {
   createOnce,
+  createOrMatch,
   createdResult,
   idArg,
   nameArg,
+  near,
   newId,
   noteArg,
   quantityArg,
@@ -108,16 +110,39 @@ describe('argument validation', () => {
 });
 
 describe('createOnce', () => {
-  it('reports a write as created, with its ID', async () => {
-    await expect(createOnce(anId, () => Promise.resolve({}))).resolves.toEqual({
+  const same = () => Promise.resolve(true);
+  const exists = () => Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+
+  it('reports a write as created, with its ID, without checking what’s stored', async () => {
+    const matches = vi.fn(same);
+    await expect(createOnce(anId, () => Promise.resolve({}), matches)).resolves.toEqual({
       id: anId,
       created: true
     });
+    expect(matches).not.toHaveBeenCalled();
   });
 
-  it('reports already-exists for that ID as success: a retry never writes twice', async () => {
-    const write = () => Promise.reject(new ApiError(409, 'already-exists', 'exists'));
-    await expect(createOnce(anId, write)).resolves.toEqual({ id: anId, created: false });
+  it('on already-exists, compares what’s stored, and a match is success: a retry never writes twice', async () => {
+    const matches = vi.fn(same);
+    await expect(createOnce(anId, exists, matches)).resolves.toEqual({ id: anId, created: false });
+    expect(matches).toHaveBeenCalledTimes(1);
+  });
+
+  it('on already-exists with a different record stored, says the ID is taken', async () => {
+    const failure = await createOnce(anId, exists, () => Promise.resolve(false)).catch(
+      (caught: unknown) => caught
+    );
+    expect(failure).toBeInstanceOf(ToolFailure);
+    expect((failure as ToolFailure).message).toContain(anId);
+    expect((failure as ToolFailure).message).toMatch(/already holds a different record/);
+  });
+
+  it('names the ID to retry with when the comparison’s read goes unanswered', async () => {
+    const failure = await createOnce(anId, exists, () =>
+      Promise.reject(new NetworkError(new Error('down')))
+    ).catch((caught: unknown) => caught);
+    expect(failure).toBeInstanceOf(ToolFailure);
+    expect((failure as ToolFailure).message).toContain(`id ${anId}`);
   });
 
   it.each([
@@ -125,13 +150,13 @@ describe('createOnce', () => {
     new ApiError(409, 'last-member', 'last'),
     new ApiError(400, 'validation', 'bad')
   ])('lets %s through as a failure', async (error) => {
-    await expect(createOnce(anId, () => Promise.reject(error))).rejects.toBe(error);
+    await expect(createOnce(anId, () => Promise.reject(error), same)).rejects.toBe(error);
   });
 
   it.each([new NetworkError(new Error('down')), new ApiError(503, 'internal', 'raw')])(
     'when %s leaves it unknown whether it saved, names the ID to retry with',
     async (error) => {
-      const failure = await createOnce(anId, () => Promise.reject(error)).catch(
+      const failure = await createOnce(anId, () => Promise.reject(error), same).catch(
         (caught: unknown) => caught
       );
       expect(failure).toBeInstanceOf(ToolFailure);
@@ -140,6 +165,37 @@ describe('createOnce', () => {
       expect((failure as ToolFailure).message).not.toContain('raw');
     }
   );
+});
+
+describe('createOrMatch', () => {
+  it('lets an unanswered write through as it is, for an enclosing create to name its own ID', async () => {
+    const error = new NetworkError(new Error('down'));
+    await expect(
+      createOrMatch(
+        anId,
+        () => Promise.reject(error),
+        () => Promise.resolve(true)
+      )
+    ).rejects.toBe(error);
+  });
+
+  it('compares on already-exists, as createOnce does', async () => {
+    const exists = () => Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+    await expect(createOrMatch(anId, exists, () => Promise.resolve(true))).resolves.toEqual({
+      id: anId,
+      created: false
+    });
+    await expect(createOrMatch(anId, exists, () => Promise.resolve(false))).rejects.toThrow(
+      /already holds a different record/
+    );
+  });
+});
+
+describe('near', () => {
+  it('treats numbers within the engine’s EPSILON as equal', () => {
+    expect(near(2, 2 + 1e-12)).toBe(true);
+    expect(near(2, 2.001)).toBe(false);
+  });
 });
 
 describe('createdResult', () => {

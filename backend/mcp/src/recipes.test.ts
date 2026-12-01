@@ -50,7 +50,7 @@ const catalogue = (
 
 /** A replay serving `cat` for GET /catalogue, whose PUTs answer with `put`. */
 function replaying(
-  cat: Schemas['Catalogue'],
+  cat: Schemas['Catalogue'] | (() => Schemas['Catalogue']),
   put: (path: string, params: { id: string }, body: unknown) => Promise<unknown> = (
     path,
     params,
@@ -58,7 +58,7 @@ function replaying(
   ) => Promise.resolve({ id: params.id, ...(body as object), version: 1, ...stamp })
 ) {
   const puts = vi.fn(put);
-  const gets = vi.fn(() => Promise.resolve(cat));
+  const gets = vi.fn(() => Promise.resolve(typeof cat === 'function' ? cat() : cat));
   const replay: Replay = () =>
     ({ get: gets, put: puts, del: () => Promise.reject(new Error('no')) }) as never as ApiClient;
   return Object.assign(replay, { puts, gets });
@@ -167,26 +167,27 @@ describe('create_recipe', () => {
     expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ shopSection: 'other' });
   });
 
-  it('retried with the returned id: finds the new ingredient by name and reports success on already-exists', async () => {
-    const replay = replaying(
-      catalogue([ingredient(flour, 'Flour', 'g'), ingredient(eggs, 'Eggs', 'each')]),
-      (path, params, sent) =>
-        path === '/catalogue/recipes/{id}'
-          ? Promise.reject(new ApiError(409, 'already-exists', 'exists'))
-          : Promise.resolve({ id: params.id, ...(sent as object) })
-    );
-    const result = await createRecipe(replay).run(
-      {
-        id: recipeId,
-        name: 'Pancakes',
-        servings: 4,
-        ingredients: [
-          { ingredientId: flour, quantity: 200 },
-          { name: 'Eggs', unit: 'each', shopSection: 'dairy', quantity: 2 }
-        ]
-      },
-      caller
-    );
+  const retryArgs = {
+    id: recipeId,
+    name: 'Pancakes',
+    servings: 4,
+    notes: 'Rest the batter.',
+    ingredients: [
+      { ingredientId: flour, quantity: 200 },
+      { name: 'Eggs', unit: 'each', shopSection: 'dairy', quantity: 2 }
+    ]
+  };
+  const stored = { ...pancakes, lines: [...pancakes.lines, { ingredientId: eggs, quantity: 2 }] };
+  const recipeExists = (path: string, params: { id: string }, sent: unknown) =>
+    path === '/catalogue/recipes/{id}'
+      ? Promise.reject(new ApiError(409, 'already-exists', 'exists'))
+      : Promise.resolve({ id: params.id, ...(sent as object) });
+  const withEggs = (recipes: Schemas['Recipe'][]) =>
+    catalogue([ingredient(flour, 'Flour', 'g'), ingredient(eggs, 'Eggs', 'each')], recipes);
+
+  it('retried with the returned id: finds the new ingredient by name, and already-exists with a matching recipe is success', async () => {
+    const replay = replaying(withEggs([stored]), recipeExists);
+    const result = await createRecipe(replay).run(retryArgs, caller);
     expect(putsTo(replay, '/catalogue/ingredients/{id}')).toEqual([]);
     const recipePuts = putsTo(replay, '/catalogue/recipes/{id}');
     expect(recipePuts).toHaveLength(1);
@@ -197,8 +198,86 @@ describe('create_recipe', () => {
         { ingredientId: eggs, quantity: 2 }
       ]
     });
+    expect(replay.gets).toHaveBeenCalledTimes(2);
     expect(result.isError).toBeUndefined();
     expect(body(result)).toMatchObject({ id: recipeId, created: false, newIngredients: [] });
+  });
+
+  it('counts a stored recipe as matching whatever its lines’ order, with quantities within EPSILON', async () => {
+    const reordered = {
+      ...stored,
+      lines: [
+        { ingredientId: eggs, quantity: 2 + 1e-12 },
+        { ingredientId: flour, quantity: 200 }
+      ]
+    };
+    const result = await createRecipe(replaying(withEggs([reordered]), recipeExists)).run(
+      retryArgs,
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+  });
+
+  it.each([
+    ['another name', { name: 'Waffles' }],
+    ['other servings', { servings: 2 }],
+    ['other notes', { notes: '' }],
+    [
+      'another quantity',
+      {
+        lines: [
+          { ingredientId: flour, quantity: 200 },
+          { ingredientId: eggs, quantity: 3 }
+        ]
+      }
+    ],
+    ['fewer lines', { lines: [{ ingredientId: flour, quantity: 200 }] }]
+  ])(
+    'on already-exists with %s stored, says the ID holds a different record',
+    async (_, change) => {
+      const replay = replaying(withEggs([{ ...stored, ...change }]), recipeExists);
+      const result = await createRecipe(replay).run(retryArgs, caller);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(recipeId);
+      expect(result.content[0]?.text).toMatch(/already holds a different record/);
+    }
+  );
+
+  it('on already-exists with no recipe under the ID, says the ID holds a different record', async () => {
+    const result = await createRecipe(replaying(withEggs([]), recipeExists)).run(retryArgs, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/already holds a different record/);
+  });
+
+  it('compares a new ingredient on already-exists too: a match carries on, a different one fails', async () => {
+    let madeId = '';
+    const ingredientExists = (path: string, params: { id: string }, sent: unknown) => {
+      if (path === '/catalogue/ingredients/{id}') {
+        madeId = params.id;
+        return Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+      }
+      return Promise.resolve({ id: params.id, ...(sent as object) });
+    };
+    const args = {
+      name: 'Omelette',
+      servings: 1,
+      ingredients: [{ name: 'Eggs', unit: 'each', shopSection: 'dairy', quantity: 3 }]
+    };
+    const storedAs = (unit: string) => () =>
+      catalogue(madeId ? [ingredient(madeId, 'Eggs', unit, { shopSection: 'dairy' })] : []);
+
+    const same = replaying(storedAs('each'), ingredientExists);
+    const ok = await createRecipe(same).run(args, caller);
+    expect(ok.isError).toBeUndefined();
+    expect(putsTo(same, '/catalogue/recipes/{id}')).toHaveLength(1);
+
+    madeId = '';
+    const other = replaying(storedAs('dozen'), ingredientExists);
+    const bad = await createRecipe(other).run(args, caller);
+    expect(bad.isError).toBe(true);
+    expect(bad.content[0]?.text).toContain(madeId);
+    expect(bad.content[0]?.text).toMatch(/already holds a different record/);
+    expect(putsTo(other, '/catalogue/recipes/{id}')).toEqual([]);
   });
 
   it('leaves hidden ingredients out of the name match, as the pickers do', async () => {

@@ -14,6 +14,33 @@ const changeId = '0193a000-0000-7000-8000-0000000000cc';
 // 2027-01-02T05:30Z is 18:30 in Auckland (NZDT, +13).
 const clock = () => new Date('2027-01-02T05:30:00Z');
 
+const exists = () => Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+
+const stamp = { version: 1, updatedAt: '2026-11-01T00:00:00Z', updatedBy: 'user-1' };
+const storedPurchase = {
+  id: changeId,
+  kind: 'purchase',
+  tripId,
+  ingredientId,
+  quantity: 2,
+  ...stamp
+};
+const storedManual = {
+  id: changeId,
+  kind: 'add',
+  ingredientId,
+  quantity: 1.5,
+  at: '2027-01-03T09:00',
+  ...stamp
+};
+
+/** A GET of the holiday whose stock changes hold `stored`. */
+const holding = (stored: object | undefined) => () =>
+  Promise.resolve({
+    holiday: { id: holidayId, timeZone: 'Pacific/Auckland' },
+    stockChanges: stored ? [stored] : []
+  });
+
 /** A replay whose clients answer with `put` and `get`, recording each call. */
 function replaying(
   put: (...args: unknown[]) => Promise<unknown> = () => Promise.resolve({}),
@@ -69,14 +96,32 @@ describe('record_purchase', () => {
     expect(body(result)).toEqual({ id: params.id, created: true });
   });
 
-  it('retries with the returned id: the same ID, and already-exists is success', async () => {
-    const replay = replaying(() => Promise.reject(new ApiError(409, 'already-exists', 'exists')));
+  it('retries with the returned id: the same ID, and already-exists with a matching purchase is success', async () => {
+    const replay = replaying(exists, holding({ ...storedPurchase, quantity: 2 + 1e-12 }));
     const result = await recordPurchase(replay).run({ ...args, id: changeId }, caller);
     expect(replay.puts).toHaveBeenCalledTimes(1);
     expect(replay.puts.mock.calls[0]?.[1]).toEqual({ holidayId, id: changeId });
+    expect(replay.gets).toHaveBeenCalledWith('/holidays/{holidayId}', { holidayId });
     expect(result.isError).toBeUndefined();
     expect(body(result)).toMatchObject({ id: changeId, created: false });
   });
+
+  it.each([
+    ['another quantity', { ...storedPurchase, quantity: 3 }],
+    ['another trip', { ...storedPurchase, tripId: ingredientId }],
+    ['another ingredient', { ...storedPurchase, ingredientId: tripId }],
+    ['a manual change', { ...storedManual, kind: 'add' }],
+    ['nothing in this holiday', undefined]
+  ])(
+    'on already-exists with %s under the ID, says the ID holds a different record',
+    async (_, stored) => {
+      const replay = replaying(exists, holding(stored));
+      const result = await recordPurchase(replay).run({ ...args, id: changeId }, caller);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(changeId);
+      expect(result.content[0]?.text).toMatch(/already holds a different record/);
+    }
+  );
 
   it.each([
     [{ ...args, quantity: 0 }, /quantity/],
@@ -151,14 +196,50 @@ describe.each([
     );
   });
 
-  it('retries with the returned id: the same ID, and already-exists is success', async () => {
-    const replay = replaying(() => Promise.reject(new ApiError(409, 'already-exists', 'exists')));
+  it('retries with the returned id: the same ID, and already-exists with a matching change is success', async () => {
+    const replay = replaying(
+      exists,
+      holding({ ...storedManual, kind, quantity: 1.5, at: '2027-01-03T09:00' })
+    );
     const result = await make(replay, clock).run(
       { ...args, at: '2027-01-03T09:00', id: changeId },
       caller
     );
     expect(replay.puts).toHaveBeenCalledTimes(1);
     expect(body(result)).toMatchObject({ id: changeId, created: false });
+  });
+
+  it.each([
+    ['another time', { at: '2027-01-03T10:00' }],
+    ['another quantity', { quantity: 2 }],
+    ['another note', { note: 'Spoiled' }],
+    ['the other kind', { kind: kind === 'add' ? 'remove' : 'add' }]
+  ])(
+    'on already-exists with %s under the ID, says the ID holds a different record',
+    async (_, change) => {
+      const replay = replaying(
+        exists,
+        holding({ ...storedManual, kind, quantity: 1.5, at: '2027-01-03T09:00', ...change })
+      );
+      const result = await make(replay, clock).run(
+        { ...args, at: '2027-01-03T09:00', id: changeId },
+        caller
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/already holds a different record/);
+    }
+  );
+
+  it('counts an empty note and no note as the same, as the API stores them', async () => {
+    const replay = replaying(
+      exists,
+      holding({ ...storedManual, kind, quantity: 1.5, at: '2027-01-03T09:00' })
+    );
+    const result = await make(replay, clock).run(
+      { ...args, at: '2027-01-03T09:00', note: '', id: changeId },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
   });
 
   it.each([

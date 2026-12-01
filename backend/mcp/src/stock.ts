@@ -15,6 +15,7 @@ import {
   creating,
   idArg,
   idProperty,
+  near,
   noteArg,
   quantityArg,
   uuidArg,
@@ -22,6 +23,7 @@ import {
 } from './writes.js';
 
 type StockChangeInput = components['schemas']['StockChangeInput'];
+type StockChange = components['schemas']['StockChange'];
 type Args = Readonly<Record<string, unknown>>;
 
 const ingredientIdProperty = {
@@ -50,11 +52,37 @@ async function onHoliday<T>(holidayId: string, run: () => Promise<T>): Promise<T
   }
 }
 
-/** Creates the stock change `id` on the holiday: version 0, safe to retry. */
+/**
+ * Whether a stored stock change is the one sent: the same kind, ingredient
+ * and quantity (within EPSILON), and a purchase's trip or a manual change's
+ * time and note (an empty note is stored as none).
+ */
+export function sameChange(stored: StockChange, sent: StockChangeInput): boolean {
+  if (
+    stored.kind !== sent.kind ||
+    stored.ingredientId !== sent.ingredientId ||
+    !near(stored.quantity, sent.quantity)
+  ) {
+    return false;
+  }
+  if (sent.kind === 'purchase') return 'tripId' in stored && stored.tripId === sent.tripId;
+  return 'at' in stored && stored.at === sent.at && (stored.note ?? '') === (sent.note ?? '');
+}
+
+/**
+ * Creates the stock change `id` on the holiday: version 0, safe to retry. On
+ * `already-exists` it reads the holiday to compare what's stored.
+ */
 const putChange = (api: ApiClient, holidayId: string, id: string, change: StockChangeInput) =>
   onHoliday(holidayId, () =>
-    createOnce(id, () =>
-      api.put('/holidays/{holidayId}/stock-changes/{id}', { holidayId, id }, change)
+    createOnce(
+      id,
+      () => api.put('/holidays/{holidayId}/stock-changes/{id}', { holidayId, id }, change),
+      async () => {
+        const { stockChanges } = await api.get('/holidays/{holidayId}', { holidayId });
+        const stored = stockChanges.find((each) => each.id === id);
+        return stored !== undefined && sameChange(stored, change);
+      }
     )
   );
 

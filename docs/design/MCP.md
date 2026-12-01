@@ -205,8 +205,17 @@ reimplementation:
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
-`409 already-exists` rather than writing twice, and the tool reports that
-as success. A retried `create_recipe` finds the ingredients it created by
+`409 already-exists` rather than writing twice. As DESIGN §5.3 says, the
+tool then reads the stored record and compares it with what it sent: if it
+matches, the create succeeded, with that ID; if not, the ID was reused, and
+the tool error names the ID and says it already holds a different record.
+A match is the fields the tool sent, quantities and servings within the
+engine's `EPSILON`: a purchase's kind, trip, ingredient and quantity; a
+manual change's kind, ingredient, quantity, `at` and note (an empty note
+and no note alike, as the API stores them); a recipe's name, servings,
+notes and lines, in any order (not whether it's hidden, since hiding it
+doesn't make it another recipe); and a new ingredient's name, unit and
+shop section. A retried `create_recipe` finds the ingredients it created by
 name, so it doesn't create them again. When a create's outcome is unknown —
 the API couldn't be reached, timed out or answered `5xx` — the tool error
 names the ID to retry with.

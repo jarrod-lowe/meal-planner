@@ -4,6 +4,7 @@
 // detail. Each write is one API operation; the Lambdas still validate.
 import { v7 as uuidv7 } from 'uuid';
 import { ApiError, isRetryable, NetworkError } from '#lib/api/core.js';
+import { EPSILON } from '#lib/engine/index.js';
 import {
   errorResult,
   jsonResult,
@@ -83,17 +84,49 @@ export interface Created {
   readonly created: boolean;
 }
 
+/** Numbers equal within the engine's EPSILON, as stored quantities compare. */
+export const near = (a: number, b: number): boolean => Math.abs(a - b) <= EPSILON;
+
 /**
  * Runs a create of the record `id` (sent with version 0, the create
- * sentinel). The API's `409 already-exists` means an earlier call with this
- * ID saved it, so it's success: a retry passing the same ID never writes twice.
+ * sentinel). The API's `409 already-exists` means the ID is taken: by an
+ * earlier call with this ID, if what's stored matches what was sent
+ * (`matches`), which is success, so a retry never writes twice; otherwise by
+ * a different record, which is a failure naming the ID (DESIGN §5.3). Other
+ * failures, an unanswered write included, propagate as they are.
  */
-export async function createOnce(id: string, write: () => Promise<unknown>): Promise<Created> {
+export async function createOrMatch(
+  id: string,
+  write: () => Promise<unknown>,
+  matches: () => Promise<boolean>
+): Promise<Created> {
   try {
     await write();
     return { id, created: true };
   } catch (error) {
-    if (error instanceof ApiError && error.code === 'already-exists') return { id, created: false };
+    if (!(error instanceof ApiError && error.code === 'already-exists')) throw error;
+  }
+  if (!(await matches())) {
+    throw new ToolFailure(
+      `The ID ${id} already holds a different record, so nothing was saved. Leave id out to create a new one.`
+    );
+  }
+  return { id, created: false };
+}
+
+/**
+ * `createOrMatch`, for a tool's own create: when the outcome is unknown (the
+ * API had a problem or didn't answer, on the write or the comparison's read),
+ * the failure names the ID to retry with.
+ */
+export async function createOnce(
+  id: string,
+  write: () => Promise<unknown>,
+  matches: () => Promise<boolean>
+): Promise<Created> {
+  try {
+    return await createOrMatch(id, write, matches);
+  } catch (error) {
     if (isRetryable(error)) {
       throw new ToolFailure(
         `The meal planner had a problem or didn’t answer, so this may not have been saved. Retry with id ${id}, so it can’t be saved twice.`

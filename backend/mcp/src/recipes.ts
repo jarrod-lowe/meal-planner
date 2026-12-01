@@ -14,10 +14,12 @@ import type { Tool } from './tools.js';
 import {
   createdResult,
   createOnce,
+  createOrMatch,
   creating,
   idArg,
   idProperty,
   nameArg,
+  near,
   newId,
   quantityArg,
   textArg,
@@ -180,15 +182,47 @@ function resolveLines(
   return { lines, created };
 }
 
-/** Creates the new ingredients, one by one, before the recipe that uses them. */
+/** Whether two recipes' lines name the same ingredients in the same quantities, in any order. */
+function sameLines(a: readonly Line[], b: readonly Line[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((line) =>
+      b.some(
+        (other) => other.ingredientId === line.ingredientId && near(other.quantity, line.quantity)
+      )
+    )
+  );
+}
+
+/**
+ * Creates the new ingredients, one by one, before the recipe that uses them.
+ * An ID already holding the same ingredient (name, unit and section) counts
+ * as created; an unanswered write propagates for the recipe's create to name
+ * its own ID.
+ */
 async function createIngredients(api: ApiClient, created: readonly NewIngredient[]) {
   for (const { id, name, unit, shopSection } of created) {
-    await api.put(
-      '/catalogue/ingredients/{id}',
-      { id },
-      { name, unit, shopSection, deleted: false, version: 0 }
+    await createOrMatch(
+      id,
+      () =>
+        api.put(
+          '/catalogue/ingredients/{id}',
+          { id },
+          { name, unit, shopSection, deleted: false, version: 0 }
+        ),
+      async () => {
+        const { ingredients } = await api.get('/catalogue');
+        const stored = ingredients.find((each) => each.id === id);
+        return (
+          stored !== undefined &&
+          stored.name === name &&
+          stored.unit === unit &&
+          stored.shopSection === shopSection
+        );
+      }
     );
   }
+
   return created.map(({ id, name, unit, shopSection }) => ({
     id,
     name,
@@ -236,14 +270,29 @@ export function createRecipe(replay: Replay): Tool {
         // One create step for the lot: if anything goes unanswered, the error
         // names the recipe's ID, and a retry finds the new ingredients by name.
         let newIngredients: Awaited<ReturnType<typeof createIngredients>> = [];
-        const done = await createOnce(id, async () => {
-          newIngredients = await createIngredients(api, created);
-          return api.put(
-            '/catalogue/recipes/{id}',
-            { id },
-            { name, servings, lines: [...lines], notes, deleted: false, version: 0 }
-          );
-        });
+        const done = await createOnce(
+          id,
+          async () => {
+            newIngredients = await createIngredients(api, created);
+            return api.put(
+              '/catalogue/recipes/{id}',
+              { id },
+              { name, servings, lines: [...lines], notes, deleted: false, version: 0 }
+            );
+          },
+          // The fields sent, not `deleted`: hiding it since doesn't make it another recipe.
+          async () => {
+            const { recipes } = await api.get('/catalogue');
+            const stored = recipes.find((each) => each.id === id);
+            return (
+              stored !== undefined &&
+              stored.name === name &&
+              near(stored.servings, servings) &&
+              stored.notes === notes &&
+              sameLines(stored.lines, lines)
+            );
+          }
+        );
         return createdResult(done, { newIngredients });
       })
   };
