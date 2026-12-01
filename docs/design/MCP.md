@@ -226,25 +226,39 @@ unrecoverable action, unless the human later decides otherwise.
    `aud` isn't the resource is rejected (a client that doesn't send
    `resource` gets no `aud` at all, and is rejected too — every client we
    configure is told to send it). The same token is replayed to the REST API
-   on every data access — same domain, one issuer and one operator, and the
-   API already accepts pool tokens without audience binding (the SPA's ID
-   tokens), so MCP widens nothing. Requests without a token, or with an
-   invalid one, get `401` with a `WWW-Authenticate` challenge naming the
-   discovery document's URL: the header the MCP spec requires, and the only
-   way a client facing `/mcp` finds metadata that lives at the origin root.
+   on every data access — same domain, one issuer and one operator. The
+   API's Lambda authorizer (below) accepts an access token only from the MCP
+   client and only for this audience, so MCP widens nothing. Requests
+   without a token, or with an invalid one, get `401` with a
+   `WWW-Authenticate` challenge naming the discovery document's URL: the
+   header the MCP spec requires, and the only way a client facing `/mcp`
+   finds metadata that lives at the origin root.
 
-One wrinkle is still to settle when the real endpoint lands: the API's
-Cognito authorizer is declared scope-less, which AWS documents as ID-token
+The REST API's authorizer had to change for this. Its original Cognito
+user-pool authorizer was declared scope-less, which AWS documents as ID-token
 authorization — the SPA's mode — while access-token authorization needs
-OAuth scopes on the method, and ID tokens carry none. The spike proved the
-client side but not the API side. If access tokens are rejected, the fix is
-a small Lambda JWT authorizer on the REST API that accepts either Cognito
-token type, with **scalar** context keys (`sub`, `name`) — API Gateway
-forbids objects in Lambda-authorizer context, so the nested `claims` map
-can't be reproduced and `backend/internal/auth`'s `CallerFromRequest`
-learns to read either shape — leaving the SPA untouched. Declaring a
-custom scope instead would push the SPA onto the OAuth code flow — a
-rewrite out of proportion to the problem.
+OAuth scopes on the method, and ID tokens carry none. The first real
+`list_holidays` call (task 10) confirmed it: the replay's access token got
+`401`. The fix ([PHASE_MCP.md](../plans/PHASE_MCP.md) task 10b) is a Go
+Lambda TOKEN authorizer, `backend/cmd/authorizer`, which verifies either
+Cognito token type against the pool's JWKS (RS256, `iss`, `exp`):
+
+- an **ID token** (`token_use = id`) whose `aud` is the SPA's `web`
+  client;
+- an **access token** (`token_use = access`) whose `client_id` is the MCP
+  client and whose `aud` includes the MCP resource,
+  `https://<site-domain>/mcp`.
+
+Everything else, the `web` client's access tokens included, gets `401`. The
+result is cached per `Authorization` header for 5 minutes, with a policy
+covering the whole stage. API Gateway forbids objects in Lambda-authorizer
+context, so it passes **scalar** keys (`sub`, `name`, `email`, `tokenUse`,
+`clientId`), and `backend/internal/auth`'s `CallerFromRequest` reads either
+these or the old nested `claims` map. An access token has no `name` or
+`email`, so an MCP caller's name falls back to the sub. The SPA is
+untouched. Declaring a custom scope instead would have pushed the SPA onto
+the OAuth code flow — a rewrite out of proportion to the problem. See
+DESIGN.md §5, "Authorizer".
 
 ### The Cognito checklist (each item spike-proven, 2026-11-29)
 
@@ -408,9 +422,9 @@ account, since destroyed) already settled the gate: OAuth end to end
 against real Cognito, with a **predefined client and no DCR**, using
 Claude Code. `resource` was sent, `aud` came back as the MCP URL, and the
 Cognito checklist above was earned the hard way. What the spike did *not*
-test is the app's own API side (whether its authorizer accepts access
-tokens — the wrinkle above), which the first `list_holidays` call against
-the real endpoint settles.
+test is the app's own API side: the first `list_holidays` call against the
+real endpoint showed its Cognito authorizer refusing access tokens, and the
+Lambda authorizer above replaced it.
 
 1. **Server:** HTTP API, Lambda, read tools, auth, CloudFront behaviours,
    cost controls; verified in test with Claude Code against the real pool.
@@ -424,7 +438,7 @@ the real endpoint settles.
 
 | Risk                                                             | Handling                                                                                                                               |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| A scope-less Cognito authorizer may reject access tokens         | The first `list_holidays` against the real API settles it; the fix is a Lambda JWT authorizer taking either token type, SPA untouched  |
+| A scope-less Cognito authorizer rejects access tokens            | Happened; a Lambda JWT authorizer taking either token type replaced it, SPA untouched                                                  |
 | Consumer clients (claude.ai web, ChatGPT's UI) may insist on DCR | Predefined clients are what we build for; if a consumer client ever matters, DCR plus registration auditing is the documented fallback |
 | ChatGPT's apps UI hasn't reached the family's account            | Nothing blocks on it: Claude Code is the proven client, and OpenAI documents predefined clients                                        |
 | Node Lambda in a Go repo                                         | One package, one Make target, one zip; esbuild keeps it self-contained                                                                 |

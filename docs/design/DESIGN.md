@@ -493,7 +493,7 @@ Defined in `terraform/module/meal-planner/openapi.yaml` (OpenAPI 3.0) and
 imported into an API Gateway REST API:
 
 - request validators on bodies and parameters
-- a Cognito user-pool authorizer on every route
+- a Lambda TOKEN authorizer on every route (see [Authorizer](#authorizer))
 - `AWS_PROXY` Lambda integrations
 
 The frontend generates its types with `openapi-typescript` (`make api-types`).
@@ -501,6 +501,30 @@ The frontend generates its types with `openapi-typescript` (`make api-types`).
 All paths are under `/api`, served through CloudFront. The MCP server
 replays these routes with the caller's token rather than adding any; see
 [MCP.md](MCP.md).
+
+### Authorizer
+
+The `authorizer` Lambda (`backend/cmd/authorizer`) checks the
+`Authorization` header (with or without a `Bearer` prefix) and verifies the
+Cognito JWT against the pool's JWKS: RS256 signature, `iss` (the pool), `exp`, and
+then by `token_use`:
+
+- `id`: `aud` must be the SPA's `web` client. This is what the SPA sends.
+- `access`: `client_id` must be the MCP client, and `aud` must include the
+  MCP resource (`https://<site-domain>/mcp`). This is what the MCP server
+  replays ([MCP.md](MCP.md)).
+
+Anything else gets `401`, the `web` client's own access tokens included. A
+valid token gets a policy allowing every method of the stage, since API
+Gateway caches the result per token for 5 minutes, and a flat context:
+`sub`, `name`, `email`, `tokenUse` and `clientId`. API Gateway allows only
+scalars there, so `backend/internal/auth` reads these keys, or the Cognito
+authorizer's nested `claims` map, which it replaced. An access token carries
+no `name` or `email`, so the caller's name falls back to the sub.
+
+The Cognito user-pool authorizer it replaced accepted only ID tokens: with no
+OAuth scopes on a method, that is how API Gateway uses it, and a custom scope
+would have pushed the SPA onto the OAuth code flow.
 
 ### 5.1 Routes
 
@@ -629,8 +653,9 @@ backend/
     holidays/main.go     # routes on (httpMethod, resource) from the proxy event
     catalogue/main.go
     users/main.go
+    authorizer/main.go   # the API's Lambda TOKEN authorizer (§5)
   internal/
-    auth/       # caller sub + name from requestContext.authorizer.claims
+    auth/       # caller sub + name from the authorizer's context
     httpx/      # JSON responses, error mapping
     model/      # structs mirroring §2.2, with JSON + dynamodbav tags
     store/      # all DynamoDB access: Get/Put/Delete with version conditions,
@@ -642,7 +667,8 @@ backend/
   into `dist/lambdas/<name>/bootstrap`, zipped, and deployed with
   `aws lambda update-function-code`, following the dnd-planner flow.
 - **Configuration:** environment variables `TABLE_NAME` for `holidays` and
-  `catalogue`, and `USER_POOL_ID` for `users`.
+  `catalogue`, `USER_POOL_ID` for `users`, and `USER_POOL_ISSUER`,
+  `WEB_CLIENT_ID`, `MCP_CLIENT_ID` and `MCP_RESOURCE` for `authorizer`.
 - **IAM (least privilege):**
   - `holidays`: `dynamodb:GetItem`, `PutItem`, `DeleteItem`, `Query`,
     `BatchGetItem` and `BatchWriteItem` on the table, and `Query` on `gsi1`.
@@ -651,9 +677,13 @@ backend/
     check, so `ConditionCheckItem` isn't granted.
   - `catalogue`: `GetItem`, `PutItem` and `Query` on the table.
   - `users`: `cognito-idp:ListUsers` on the pool.
+  - `authorizer`: nothing beyond its logs; it fetches the pool's public JWKS
+    over HTTPS.
 - **Logging:**
   - one structured JSON line per request: route, holiday ID, caller sub,
     status and duration
+  - the `authorizer` logs each decision with the token's `token_use`,
+    `client_id` and `sub` (and why, when it refuses), never the token
   - never item contents
   - 14-day retention
 - **Users Lambda:** calls `ListUsers` (paginated) and returns `sub` and the
@@ -1223,8 +1253,12 @@ pieces below.
 
 ### 8.2 API Gateway
 
-- **API:** a REST API built from `openapi.yaml` (templated with the Lambda ARNs
-  and user pool ARN), with a single stage named `api`.
+- **API:** a REST API built from `openapi.yaml` (templated with the Lambda ARNs,
+  the authorizer's included), with a single stage named `api`.
+- **Authorizer:** the `authorizer` Lambda, as a TOKEN authorizer on the
+  `Authorization` header with a 5-minute result cache ([§5](#authorizer)).
+  Its invoke permission is the same `<api>/*/*` grant as the other
+  functions', which covers its `authorizers/<id>` ARN.
 - **Throttling:** 20 requests/s, burst 40.
 - **Logging:** access logs to CloudWatch, 14-day retention.
 
