@@ -291,10 +291,10 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 # Lambdas
 # ============================================
 
-# One per backend/cmd directory, plus the MCP Lambda (backend/mcp). Terraform
-# creates each function from a placeholder; these targets replace its code
-# (DESIGN §9).
-LAMBDAS := holidays users catalogue mcp
+# One per backend/cmd directory (the API's authorizer included), plus the MCP
+# Lambda (backend/mcp). Terraform creates each function from a placeholder;
+# these targets replace its code (DESIGN §9).
+LAMBDAS := holidays users catalogue authorizer mcp
 LAMBDA_ARCHIVES := $(addprefix dist/archives/,$(addsuffix .zip,$(LAMBDAS)))
 
 # Every Lambda rebuilds when the shared packages or the module change.

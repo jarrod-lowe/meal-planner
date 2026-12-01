@@ -51,9 +51,10 @@ output "table_name" {
 output "lambda_function_names" {
   description = "Lambda function names, by Lambda (for make deploy-lambdas)"
   value = {
-    holidays  = module.holidays.function_name
-    users     = module.users.function_name
-    catalogue = module.catalogue.function_name
-    mcp       = module.mcp.function_name
+    holidays   = module.holidays.function_name
+    users      = module.users.function_name
+    catalogue  = module.catalogue.function_name
+    mcp        = module.mcp.function_name
+    authorizer = module.authorizer.function_name
   }
 }

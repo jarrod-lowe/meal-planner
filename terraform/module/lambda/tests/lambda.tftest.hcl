@@ -146,7 +146,7 @@ run "role_has_the_given_policy" {
   command = plan
 
   assert {
-    condition     = jsondecode(aws_iam_role_policy.app.policy) == jsondecode(var.policy)
+    condition     = jsondecode(aws_iam_role_policy.app[0].policy) == jsondecode(var.policy)
     error_message = "The role must have the given inline policy"
   }
 
@@ -172,5 +172,30 @@ run "api_gateway_may_invoke_from_this_api_only" {
   assert {
     condition     = aws_lambda_permission.api.source_arn == "arn:aws:execute-api:ap-southeast-2:123456789012:abc123/*/*"
     error_message = "The permission must be scoped to this API's stages and methods"
+  }
+}
+
+# A function that calls no AWS service (the authoriser) gets no inline policy
+# beyond its logs: IAM rejects a policy with no statements.
+run "no_policy_means_no_inline_policy" {
+  command = plan
+
+  variables {
+    policy = null
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.app) == 0
+    error_message = "With no policy, the role must have no app policy"
+  }
+
+  assert {
+    condition     = output.policy == null
+    error_message = "With no policy, the module must output null"
+  }
+
+  assert {
+    condition     = length(aws_iam_role_policy.logs.policy) > 0
+    error_message = "The role must still be able to write its logs"
   }
 }

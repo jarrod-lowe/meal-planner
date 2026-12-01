@@ -19,8 +19,8 @@ output "role_name" {
 }
 
 output "policy" {
-  description = "JSON of the role's inline policy"
-  value       = aws_iam_role_policy.app.policy
+  description = "JSON of the role's inline policy, or null for none"
+  value       = one(aws_iam_role_policy.app[*].policy)
 }
 
 output "api_source_arn" {

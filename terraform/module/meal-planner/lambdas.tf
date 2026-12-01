@@ -7,6 +7,12 @@ locals {
     holidays  = { TABLE_NAME = aws_dynamodb_table.data.name }
     users     = { USER_POOL_ID = aws_cognito_user_pool.users.id }
     catalogue = { TABLE_NAME = aws_dynamodb_table.data.name }
+    authorizer = {
+      USER_POOL_ISSUER = local.user_pool_issuer
+      WEB_CLIENT_ID    = aws_cognito_user_pool_client.web.id
+      MCP_CLIENT_ID    = aws_cognito_user_pool_client.mcp.id
+      MCP_RESOURCE     = local.mcp_resource
+    }
   }
 }
 
@@ -84,6 +90,19 @@ module "catalogue" {
       Resource = aws_dynamodb_table.data.arn
     }]
   })
+}
+
+# The REST API's Lambda TOKEN authoriser (DESIGN §5, §6): it accepts the
+# SPA's ID tokens and MCP clients' access tokens, verified against the pool's
+# public keys, so it calls no AWS service and needs no policy beyond its logs.
+# API Gateway invokes it through the same permission as the other functions,
+# whose `/*/*` covers the API's `authorizers/<id>` ARNs.
+module "authorizer" {
+  source = "../lambda"
+
+  name                  = "${local.resource_prefix}-authorizer"
+  environment_variables = local.lambda_environment.authorizer
+  api_execution_arn     = aws_api_gateway_rest_api.api.execution_arn
 }
 
 # The MCP server (MCP.md): a Node Lambda behind its own HTTP API, which

@@ -218,19 +218,24 @@ run "health_is_a_public_mock" {
   }
 }
 
-run "cognito_authoriser_uses_the_user_pool" {
+run "token_authoriser_is_the_authorizer_lambda" {
   command = plan
 
+  # The Lambda authoriser replaces the Cognito one (PHASE_MCP task 10b): it
+  # trusts the pool through its issuer and client IDs (lambdas.tftest.hcl).
   assert {
-    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.CognitoAuthorizer["x-amazon-apigateway-authorizer"].providerARNs == [
-      "arn:aws:cognito-idp:ap-southeast-2:123456789012:userpool/ap-southeast-2_example",
-    ]
-    error_message = "The Cognito authoriser must trust this user pool"
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.TokenAuthorizer["x-amazon-apigateway-authorizer"].authorizerUri == module.authorizer.invoke_arn
+    error_message = "The token authoriser must invoke the authorizer Lambda"
   }
 
   assert {
-    condition     = yamldecode(aws_api_gateway_rest_api.api.body).security == [{ CognitoAuthorizer = [] }]
-    error_message = "Routes must require the Cognito authoriser unless they opt out"
+    condition     = !can(yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.CognitoAuthorizer)
+    error_message = "The Cognito user-pool authoriser must be gone: it accepts only ID tokens"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).security == [{ TokenAuthorizer = [] }]
+    error_message = "Routes must require the token authoriser unless they opt out"
   }
 }
 

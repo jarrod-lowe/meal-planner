@@ -56,10 +56,11 @@ run "functions_are_named_from_the_prefix" {
 
   assert {
     condition = output.lambda_function_names == {
-      holidays  = "meal-planner-test-holidays"
-      users     = "meal-planner-test-users"
-      catalogue = "meal-planner-test-catalogue"
-      mcp       = "meal-planner-test-mcp"
+      holidays   = "meal-planner-test-holidays"
+      users      = "meal-planner-test-users"
+      catalogue  = "meal-planner-test-catalogue"
+      mcp        = "meal-planner-test-mcp"
+      authorizer = "meal-planner-test-authorizer"
     }
     error_message = "lambda_function_names must map each Lambda to its function name"
   }
@@ -174,5 +175,44 @@ run "mcp_gets_the_api_issuer_and_its_resource" {
   assert {
     condition     = local.mcp_resource == "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
     error_message = "The MCP resource must be the site's /mcp"
+  }
+}
+
+# The API's authoriser (DESIGN §5, §6): it verifies tokens against the pool's
+# public keys, so it needs the issuer and the two clients it accepts, and no
+# AWS permissions beyond its logs.
+run "authorizer_gets_the_issuer_clients_and_resource" {
+  command = plan
+
+  override_resource {
+    target          = aws_cognito_user_pool_client.web
+    override_during = plan
+    values          = { id = "webclientid" }
+  }
+
+  override_resource {
+    target          = aws_cognito_user_pool_client.mcp
+    override_during = plan
+    values          = { id = "mcpclientid" }
+  }
+
+  assert {
+    condition = local.lambda_environment.authorizer == {
+      USER_POOL_ISSUER = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
+      WEB_CLIENT_ID    = "webclientid"
+      MCP_CLIENT_ID    = "mcpclientid"
+      MCP_RESOURCE     = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+    }
+    error_message = "The authoriser must get the issuer, the web and MCP client IDs and the MCP resource, and nothing else"
+  }
+
+  assert {
+    condition     = module.authorizer.policy == null
+    error_message = "The authoriser must have no inline policy beyond its logs"
+  }
+
+  assert {
+    condition     = module.authorizer.api_source_arn == "arn:aws:execute-api:ap-southeast-2:123456789012:restapi456/*/*"
+    error_message = "The authoriser must be invokable only by this API (its authorizers/ ARNs included)"
   }
 }
