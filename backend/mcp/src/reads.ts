@@ -25,16 +25,13 @@ import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
 import { shoppingListGroups, tripSectionsText } from '#lib/plan/shopping-list.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
-import { errorResult, jsonResult, replaying, type ToolResult } from './results.js';
+import { guarded, jsonResult, ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
 
 type Schemas = components['schemas'];
 
 /** The current time; the Lambda's clock outside tests. */
 export type Clock = () => Date;
-
-/** A failure the model can act on: its message is the tool error's text. */
-class ToolFailure extends Error {}
 
 const holidayIdProperty = {
   type: 'string',
@@ -54,16 +51,6 @@ function stringArg(args: Readonly<Record<string, unknown>>, name: string, what: 
 
 const holidayIdArg = (args: Readonly<Record<string, unknown>>) =>
   stringArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
-
-/** Runs a tool, turning failures into tool errors with human text. */
-async function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
-  try {
-    return await replaying(run);
-  } catch (error) {
-    if (error instanceof ToolFailure) return errorResult(error.message);
-    throw error;
-  }
-}
 
 interface Loaded {
   readonly facts: Schemas['HolidayFacts'];
