@@ -12,8 +12,8 @@ import {
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
-import { mealLabel } from './meal-label.js';
-import { shoppingListGroups } from './shopping-list.js';
+import { mealLabel } from '#lib/plan/meal-label.js';
+import { shoppingListGroups } from '#lib/plan/shopping-list.js';
 import { shortfallCards, type ShortfallCard } from './shortfall-cards.js';
 
 export interface FinishSummaryLine {

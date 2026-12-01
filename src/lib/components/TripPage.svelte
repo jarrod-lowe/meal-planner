@@ -16,7 +16,11 @@
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
   import Sheet from './Sheet.svelte';
-  import { shoppingListGroups, tripSectionsText, type ShoppingListRow } from './shopping-list.js';
+  import {
+    shoppingListGroups,
+    tripSectionsText,
+    type ShoppingListRow
+  } from '#lib/plan/shopping-list.js';
 
   type Trip = Schemas['ShoppingTrip'];
 

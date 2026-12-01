@@ -6,7 +6,7 @@
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
-  import { mealLabelOn } from './meal-label.js';
+  import { mealLabelOn } from '#lib/plan/meal-label.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
 
   type Attendee = Schemas['Attendee'];
