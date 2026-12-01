@@ -1,5 +1,6 @@
 # Users sign in on the app's own /login page with SRP (DESIGN §7.5, §8.3).
-# There is no identity pool, no hosted login domain and no OAuth.
+# There is no identity pool. The hosted UI and OAuth below are only for MCP
+# clients (MCP.md); the app's `web` client doesn't use them.
 
 resource "aws_cognito_user_pool" "users" {
   name                     = local.resource_prefix
@@ -85,4 +86,82 @@ resource "aws_cognito_user_pool_client" "web" {
     id_token      = "minutes"
     refresh_token = "days"
   }
+}
+
+# ---------------------------------------------------------------------------
+# The OAuth surface for MCP clients (MCP.md, "The Cognito checklist"). Each
+# piece is spike-proven: without any one of them, the flow fails in ways that
+# don't name the real cause.
+
+locals {
+  # The MCP endpoint: the resource server's identifier, the access token's
+  # `aud`, and the Lambda's MCP_RESOURCE.
+  mcp_resource = "${local.site_url}/mcp"
+
+  # The loopback port MCP clients listen on (`claude mcp add --callback-port`).
+  # The login page rejects a portless loopback redirect.
+  mcp_callback_port = 33418
+}
+
+# A Cognito prefix domain, so no certificate or DNS of our own.
+resource "aws_cognito_user_pool_domain" "hosted_ui" {
+  domain                = local.resource_prefix
+  user_pool_id          = aws_cognito_user_pool.users.id
+  managed_login_version = 2
+}
+
+# With RFC 8707's `resource` in play, the token exchange fails with
+# `invalid_grant` unless a resource server has exactly that identifier.
+resource "aws_cognito_resource_server" "mcp" {
+  identifier   = local.mcp_resource
+  name         = "mcp"
+  user_pool_id = aws_cognito_user_pool.users.id
+}
+
+# The pre-created public client every MCP client uses. There's no dynamic
+# client registration (MCP.md, "Authentication and authorisation").
+#
+# Cognito's update API resets every omitted field, so the config is complete.
+resource "aws_cognito_user_pool_client" "mcp" {
+  name         = "${local.resource_prefix}-mcp"
+  user_pool_id = aws_cognito_user_pool.users.id
+
+  generate_secret               = false
+  explicit_auth_flows           = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  prevent_user_existence_errors = "ENABLED"
+  enable_token_revocation       = true
+
+  # Authorization code with PKCE (Cognito requires PKCE of public clients
+  # that ask for it; MCP clients always do).
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["openid"]
+  supported_identity_providers         = ["COGNITO"]
+  callback_urls = [
+    "http://localhost:${local.mcp_callback_port}/callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
+  ]
+
+  access_token_validity  = 60
+  id_token_validity      = 60
+  refresh_token_validity = 30
+
+  token_validity_units {
+    access_token  = "minutes"
+    id_token      = "minutes"
+    refresh_token = "days"
+  }
+
+  # The resource server must exist before a client can ask for its tokens.
+  depends_on = [aws_cognito_resource_server.mcp]
+}
+
+# Without branding for the client, managed login shows "Login pages
+# unavailable".
+resource "aws_cognito_managed_login_branding" "mcp" {
+  user_pool_id                = aws_cognito_user_pool.users.id
+  client_id                   = aws_cognito_user_pool_client.mcp.id
+  use_cognito_provided_values = true
+
+  depends_on = [aws_cognito_user_pool_domain.hosted_ui]
 }

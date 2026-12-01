@@ -33,6 +33,11 @@ output "user_pool_client_id" {
   value       = aws_cognito_user_pool_client.web.id
 }
 
+output "mcp_client_id" {
+  description = "Cognito client ID for MCP clients (claude mcp add --client-id)"
+  value       = aws_cognito_user_pool_client.mcp.id
+}
+
 output "api_id" {
   description = "API Gateway REST API ID"
   value       = aws_api_gateway_rest_api.api.id

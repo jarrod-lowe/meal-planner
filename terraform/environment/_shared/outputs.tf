@@ -36,6 +36,11 @@ output "user_pool_client_id" {
   value       = module.meal_planner.user_pool_client_id
 }
 
+output "mcp_client_id" {
+  description = "Cognito client ID for MCP clients (claude mcp add --client-id)"
+  value       = module.meal_planner.mcp_client_id
+}
+
 output "api_id" {
   description = "API Gateway REST API ID"
   value       = module.meal_planner.api_id

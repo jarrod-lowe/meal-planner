@@ -246,7 +246,9 @@ the real cause:
   fails with an opaque `invalid_grant`;
 - loopback redirect URIs **with an explicit port**
   (`http://localhost:<port>/callback`) — the portless form is accepted by
-  the authorize endpoint but rejected by the login page;
+  the authorize endpoint but rejected by the login page. The client allows
+  port 33418 (so `--callback-port 33418`) and ChatGPT's redirect,
+  `https://chatgpt.com/connector_platform_oauth_redirect`;
 - complete configs on every update — **Cognito's update APIs reset every
   omitted field** (an update sending only callbacks silently wipes the
   client's OAuth grants).
