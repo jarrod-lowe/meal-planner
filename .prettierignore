@@ -10,8 +10,9 @@ build/
 test-results/
 playwright-report/
 
-# Go is formatted by gofmt
-backend/
+# Go is formatted by gofmt; the MCP Lambda is TypeScript
+backend/*
+!backend/mcp/
 
 # Markdown is checked by markdownlint-cli2 and cspell instead
 *.md

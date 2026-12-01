@@ -41,7 +41,8 @@ export default defineConfig(({ mode }) => {
           test: {
             name: 'node',
             // terraform/: the CloudFront Function's tests sit next to it.
-            include: ['src/**/*.test.ts', 'terraform/**/*.test.ts'],
+            // backend/mcp/: the MCP Lambda (docs/design/MCP.md).
+            include: ['src/**/*.test.ts', 'terraform/**/*.test.ts', 'backend/mcp/**/*.test.ts'],
             exclude: ['src/**/*.svelte.test.ts'],
             environment: 'node'
           }

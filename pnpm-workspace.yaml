@@ -4,3 +4,7 @@ minimumReleaseAgeExclude:
   - '@eslint/config-array@0.23.7'
   - eslint-config-prettier@10.1.9
   - eslint@10.16.0
+  - '@aws-sdk/client-dynamodb@3.1183.0'
+  - '@aws-sdk/credential-provider-http@3.972.89'
+  - '@aws-sdk/credential-provider-ini@3.973.33'
+  - '@aws-sdk/credential-provider-node@3.972.100'
