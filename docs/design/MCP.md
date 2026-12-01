@@ -276,7 +276,11 @@ volume: at ~100 ms a call, four slots still admit millions of calls a day,
 each carrying its replayed API charges — tens of dollars a day in the worst
 case, not a timeout-scaled figure. So the server enforces its own budget:
 one conditional increment per request against a per-day counter in a tiny
-DynamoDB table, returning `429` past the quota. At a 2,000/day quota the
+DynamoDB table, returning `429` past the quota. The Lambda reads the table
+from `QUOTA_TABLE_NAME` and the limit from `DAILY_CALL_QUOTA`; the item for
+each UTC day is keyed by its date in the string attribute `day`, and a single
+`UpdateItem` adds one to its `calls` on condition that they are under the
+limit, the only permission the role grants. At a 2,000/day quota the
 absolute ceiling is about a cent of Lambda and API traffic. Alarms watch;
 the quota stops. No component bills for time rather than requests.
 

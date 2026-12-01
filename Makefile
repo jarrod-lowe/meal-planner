@@ -289,9 +289,10 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 # Lambdas
 # ============================================
 
-# One per backend/cmd directory. Terraform creates each function from a
-# placeholder; these targets replace its code (DESIGN §9).
-LAMBDAS := holidays users catalogue
+# One per backend/cmd directory, plus the MCP Lambda (backend/mcp). Terraform
+# creates each function from a placeholder; these targets replace its code
+# (DESIGN §9).
+LAMBDAS := holidays users catalogue mcp
 LAMBDA_ARCHIVES := $(addprefix dist/archives/,$(addsuffix .zip,$(LAMBDAS)))
 
 # Every Lambda rebuilds when the shared packages or the module change.
@@ -314,6 +315,30 @@ dist/archives/%.zip: dist/lambdas/%/bootstrap
 	touch -t 198001010000 $<
 	rm -f $@
 	cd $(<D) && zip -X -q ../../archives/$*.zip bootstrap
+	touch $< $@
+
+# The MCP Lambda (docs/design/MCP.md) is TypeScript, not Go: esbuild bundles
+# backend/mcp/src/index.ts, with the engine and its dependencies, into one
+# ES module for the nodejs26.x runtime (handler `index.handler`). These
+# explicit rules take precedence over the Go pattern rules above, so
+# `deploy-lambda/mcp` works unchanged. Some bundled dependencies are CommonJS
+# that `require` Node's built-ins, which an ES module can't do without the
+# banner's `require`.
+MCP_SOURCES := $(filter-out %.test.ts,$(shell find backend/mcp/src src/lib data -name '*.ts' -o -name '*.json'))
+MCP_BUNDLE := dist/lambdas/mcp/index.mjs
+
+$(MCP_BUNDLE): $(MCP_SOURCES) node_modules/.stamp
+	@mkdir -p $(@D)
+	pnpm exec esbuild backend/mcp/src/index.ts --bundle --platform=node --target=node26 \
+		--format=esm --minify --legal-comments=none --log-level=warning --outfile=$@ \
+		--banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+
+# Reproducible, like the Go zips.
+dist/archives/mcp.zip: $(MCP_BUNDLE)
+	@mkdir -p $(@D)
+	touch -t 198001010000 $<
+	rm -f $@
+	cd $(<D) && zip -X -q ../../archives/mcp.zip index.mjs
 	touch $< $@
 
 build-lambdas: $(LAMBDA_ARCHIVES)
