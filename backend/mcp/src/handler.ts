@@ -3,6 +3,7 @@
 // stateless JSON mode: POST /mcp answers with JSON, GET gets 405, and no
 // Mcp-Session-Id is ever issued.
 import { AuthError, type Authenticate, type Caller } from './auth.js';
+import { discoveryDocument, discoveryPath } from './discovery.js';
 import {
   answer,
   ErrorCode,
@@ -73,7 +74,8 @@ export function createHandler(options: HandlerOptions): (event: HttpEvent) => Pr
   const now = options.now ?? (() => new Date());
   const origin = new URL(options.resource).origin;
   const resourcePath = new URL(options.resource).pathname;
-  const metadataUrl = `${origin}/.well-known/oauth-protected-resource`;
+  const metadataUrl = `${origin}${discoveryPath}`;
+  const discovery = jsonResult(200, discoveryDocument(options));
   // The challenge the MCP spec requires: the only way a client facing /mcp
   // finds discovery that lives at the origin root.
   const unauthorized = rpcError(401, ErrorCode.invalidRequest, 'Unauthorized', {
@@ -129,6 +131,10 @@ export function createHandler(options: HandlerOptions): (event: HttpEvent) => Pr
     if (path === resourcePath) {
       if (method === 'POST') return post(event);
       return { statusCode: 405, headers: { allow: 'POST' }, body: '' };
+    }
+    if (path === discoveryPath) {
+      if (method === 'GET') return discovery;
+      return { statusCode: 405, headers: { allow: 'GET' }, body: '' };
     }
     return jsonResult(404, { error: 'Not found' });
   };

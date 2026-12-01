@@ -340,3 +340,41 @@ describe('quota', () => {
     noSessionHeader(result);
   });
 });
+
+describe('discovery', () => {
+  const get = (rawPath: string, method = 'GET'): HttpEvent => ({
+    rawPath,
+    headers: {},
+    requestContext: { http: { method } }
+  });
+
+  it('serves the protected-resource metadata without a token', async () => {
+    const { handler, authenticate, quota } = setup();
+    const result = await handler(get('/.well-known/oauth-protected-resource'));
+    expect(result.statusCode).toBe(200);
+    expect(result.headers?.['content-type']).toBe('application/json');
+    expect(json(result)).toEqual({
+      resource,
+      authorization_servers: ['https://cognito-idp.ap-southeast-2.amazonaws.com/pool']
+    });
+    expect(authenticate).not.toHaveBeenCalled();
+    expect(quota.take).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '/.well-known/openid-configuration',
+    '/.well-known/oauth-authorization-server',
+    '/.well-known/oauth-protected-resource/mcp',
+    '/.well-known/'
+  ])('answers %s with 404', async (path) => {
+    const { handler } = setup();
+    expect((await handler(get(path))).statusCode).toBe(404);
+  });
+
+  it('answers a POST to the metadata with 405', async () => {
+    const { handler } = setup();
+    const result = await handler(get('/.well-known/oauth-protected-resource', 'POST'));
+    expect(result.statusCode).toBe(405);
+    expect(result.headers?.allow).toBe('GET');
+  });
+});
