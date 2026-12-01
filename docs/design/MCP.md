@@ -191,9 +191,11 @@ reimplementation:
   tool checks them instead, since a model's made-up ID would otherwise save
   an orphan that's reported as created
 - `add_stock` / `consume_stock` — manual stock changes (kind `add` or
-  `remove`, with an `at` and an optional note), created as above. `at`
-  defaults to now in the holiday's time zone, which takes one read of the
-  holiday first
+  `remove`, with an `at` and an optional note), created as above. Before
+  writing, each reads the catalogue and refuses an `ingredientId` it
+  doesn't have, as `record_purchase` does, since the engine skips a change
+  to an unknown ingredient. `at` defaults to now in the holiday's time
+  zone, which takes a read of the holiday alongside the catalogue's
 - `create_recipe` / `update_recipe` — catalogue writes. A create is a `PUT`
   that creates missing ingredients by name first; an update is
   read-then-write under the version condition, and a `409` comes back to

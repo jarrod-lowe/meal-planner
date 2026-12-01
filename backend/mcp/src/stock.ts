@@ -54,6 +54,20 @@ async function onHoliday<T>(holidayId: string, run: () => Promise<T>): Promise<T
 }
 
 /**
+ * Fails with `noSuchIngredient` unless the catalogue's `ingredients` have
+ * `ingredientId`. The API doesn't check references (DESIGN §5.2) and the
+ * engine skips a change to an unknown ingredient, so the tools check here.
+ */
+function requireIngredient(
+  ingredients: readonly { readonly id: string }[],
+  ingredientId: string
+): void {
+  if (!ingredients.some((each) => each.id === ingredientId)) {
+    throw new ToolFailure(noSuchIngredient(ingredientId));
+  }
+}
+
+/**
  * Whether a stored stock change is the one sent: the same kind, ingredient
  * and quantity (within EPSILON), and a purchase's trip or a manual change's
  * time and note (an empty note is stored as none).
@@ -131,9 +145,7 @@ export function recordPurchase(replay: Replay): Tool {
           api.get('/catalogue')
         ]);
         if (!trips.some((trip) => trip.id === tripId)) throw new ToolFailure(noSuchTrip(tripId));
-        if (!ingredients.some((each) => each.id === ingredientId)) {
-          throw new ToolFailure(noSuchIngredient(ingredientId));
-        }
+        requireIngredient(ingredients, ingredientId);
         const created = await putChange(api, holidayId, id, {
           kind: 'purchase',
           tripId,
@@ -181,13 +193,16 @@ function manualChange(
         const note = noteArg(args);
         const id = idArg(args);
         const api = replay(caller.token);
-        const at =
+        // The catalogue, to check the ingredient, alongside the holiday when
+        // `at` defaults to now in its time zone.
+        const [at, { ingredients }] = await Promise.all([
           given ??
-          localNow(
-            clock(),
-            (await onHoliday(holidayId, () => api.get('/holidays/{holidayId}', { holidayId })))
-              .holiday.timeZone
-          );
+            onHoliday(holidayId, () => api.get('/holidays/{holidayId}', { holidayId })).then(
+              ({ holiday }) => localNow(clock(), holiday.timeZone)
+            ),
+          api.get('/catalogue')
+        ]);
+        requireIngredient(ingredients, ingredientId);
         const change: StockChangeInput = {
           kind: tool.kind,
           ingredientId,
@@ -226,7 +241,7 @@ export const addStock = (replay: Replay, clock: Clock): Tool =>
     name: 'add_stock',
     kind: 'add',
     description:
-      'Add food to a holiday’s stock by hand, such as something brought from home, at a time (default: now). For something bought on a shopping trip, use record_purchase instead. Returns the stock change’s ID and its time.'
+      'Add food to a holiday’s stock by hand, such as something brought from home, at a time (default: now). The ingredient must be in the catalogue. For something bought on a shopping trip, use record_purchase instead. Returns the stock change’s ID and its time.'
   });
 
 /** `consume_stock`: food removed from the holiday's stock by hand. */
@@ -235,5 +250,5 @@ export const consumeStock = (replay: Replay, clock: Clock): Tool =>
     name: 'consume_stock',
     kind: 'remove',
     description:
-      'Remove food from a holiday’s stock by hand, such as something eaten outside a planned meal, spoiled or given away, at a time (default: now). Planned meals use their ingredients already. Returns the stock change’s ID and its time.'
+      'Remove food from a holiday’s stock by hand, such as something eaten outside a planned meal, spoiled or given away, at a time (default: now). The ingredient must be in the catalogue. Planned meals use their ingredients already. Returns the stock change’s ID and its time.'
   });
