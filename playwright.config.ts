@@ -15,6 +15,10 @@ export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
   forbidOnly: ci,
+  // Every core in CI (a standard runner has 4); locally, Playwright's default
+  // of half of them, leaving room for the dev server and the rest of the
+  // machine.
+  workers: ci ? '100%' : undefined,
   retries: ci ? 2 : 0,
   // `list` for the console; the HTML report is written but never opened, so
   // CI can upload it and local runs don't block on a browser.

@@ -118,9 +118,16 @@ jobs:
   # nothing is downloaded or apt-installed for them. The tag must be the exact
   # @playwright/test version in pnpm-lock.yaml; a step checks it.
   # The tests need no Docker: the dev server fakes auth and the API.
+  # One runner's 4 CPUs are the limit (browsers are CPU-bound), so the tests
+  # are split across 4 jobs, each running 4 workers.
   e2e:
-    name: e2e
+    name: e2e (${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      # Every shard reports its own failures, not just the first.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
@@ -166,7 +173,7 @@ jobs:
       # The container runs as root, and Firefox refuses to start as root with
       # a HOME it doesn't own (the runner's /github/home).
       - name: E2E tests
-        run: make test-e2e
+        run: make test-e2e E2E_ARGS=--shard=${{ matrix.shard }}/4
         env:
           CI: true
           HOME: /root
@@ -175,12 +182,12 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report/
           retention-days: 14
 
   # Branch protection requires `test` by name; it passes only when every job
-  # above passes.
+  # above, and every `e2e` shard, passes.
   test:
     name: test
     needs: [js, backend, infra, e2e]
