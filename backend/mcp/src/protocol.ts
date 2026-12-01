@@ -1,6 +1,7 @@
 // JSON-RPC 2.0 and the MCP methods this server answers (docs/design/MCP.md,
 // "The MCP server"): stateless, single messages only, no sessions.
 import type { Caller } from './auth.js';
+import { instructions } from './instructions.js';
 import type { Tool } from './tools.js';
 
 export type Id = string | number;
@@ -108,7 +109,8 @@ export async function answer(
       return ok({
         protocolVersion: negotiateVersion(params.protocolVersion),
         capabilities: { tools: {} },
-        serverInfo
+        serverInfo,
+        instructions
       });
     case 'ping':
       return ok({});

@@ -157,6 +157,12 @@ shown by its label — its name, else its recipe's, else its slot — from the
 app's own `mealLabel`/`mealLabelOn`, and meals come in the planner's order.
 Those helpers, and the shopping list's grouping, live in `src/lib/plan/`,
 which the app and the server both import; their text stays in `en.ts`.
+The stock view's rows (`stockRows`) and the trips' order (`compareTrips`)
+are plain TypeScript in `src/lib/components/`, and the server imports them
+from there, so `get_stock` and `get_trips` match the Stock and Trips pages.
+A tool answers in compact JSON, with quantities in the app's display format
+and their units ("625 g"); tool descriptions and the `instructions` text are
+protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
 A trip is `planned` until the shopper finishes it, and a planned trip whose
 time has passed is flagged as the engine's `trip-not-finished` warning
 flags it. A shopping list line carries both what the plan lists and what's

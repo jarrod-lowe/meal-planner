@@ -1,0 +1,13 @@
+// The server's MCP `instructions` (docs/design/MCP.md, "Tools"): the domain
+// terms, so the model doesn't guess. Protocol text for the model, not app text,
+// so it lives here rather than in en.ts.
+export const instructions = [
+  'The meal planner plans what a group eats on a holiday, and what to buy for it.',
+  'Terms:',
+  '- A holiday has dates, a time zone, attendees and members (the people who can plan it). Every time is holiday-local, written YYYY-MM-DDTHH:mm.',
+  '- A meal has a slot (breakfast, lunch, dinner, snacks or other), an optional name and an optional recipe. It happens at one or more mealtimes, each with a time and the attendees eating then. A meal with no name goes by its recipe’s name, else its slot: use the labels the tools give.',
+  '- A recipe serves a number of people; at each mealtime its ingredients are scaled to the attendees eating.',
+  '- A shopping trip happens at a time and covers some shop sections. Its shopping list is what the plan says to buy there. A trip is planned until the shopper finishes it in the app, then done; a planned trip whose time has passed is not finished. Purchases recorded on a trip are what was bought.',
+  '- Stock is what the holiday has of each ingredient over time: added and removed by hand, bought on trips and used at mealtimes. A shortfall is a mealtime that won’t have enough of an ingredient.',
+  'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.'
+].join('\n');

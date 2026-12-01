@@ -122,8 +122,24 @@ describe('list_holidays', () => {
 });
 
 describe('createTools', () => {
-  it('registers list_holidays', () => {
+  it('registers list_holidays and the read tools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
-    expect(tools.map((tool) => tool.name)).toEqual(['list_holidays']);
+    expect(tools.map((tool) => tool.name)).toEqual([
+      'list_holidays',
+      'get_meals',
+      'get_trips',
+      'get_shopping_list',
+      'get_shortfalls',
+      'get_stock',
+      'search_catalogue'
+    ]);
+  });
+
+  it('describes every tool, and marks every one read-only', () => {
+    const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
+    for (const tool of tools) {
+      expect(tool.description.length).toBeGreaterThan(40);
+      expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    }
   });
 });

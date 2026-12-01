@@ -74,7 +74,8 @@ describe('initialize', () => {
       result: {
         protocolVersion: '2025-11-25',
         capabilities: { tools: {} },
-        serverInfo: { name: 'meal-planner', version: expect.any(String) as unknown }
+        serverInfo: { name: 'meal-planner', version: expect.any(String) as unknown },
+        instructions: expect.any(String) as unknown
       }
     });
     noSessionHeader(result);
@@ -94,6 +95,18 @@ describe('initialize', () => {
       expect(json(result)).toMatchObject({ result: { protocolVersion: '2025-06-18' } });
     }
   );
+
+  it('gives instructions that explain the domain terms and the workflow', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const term of ['holiday', 'meal', 'mealtime', 'trip', 'stock', 'shortfall']) {
+      expect(instructions.toLowerCase()).toContain(term);
+    }
+    expect(instructions).toContain('list_holidays');
+    expect(instructions).toContain('planned');
+    expect(instructions).toContain('done');
+  });
 });
 
 describe('methods', () => {
