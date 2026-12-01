@@ -36,7 +36,7 @@
     /**
      * Offers "Save and add another" (not when editing): the form clears the
      * name, keeps the unit and shop section, says what was added and stays
-     * open while this saves.
+     * open while this saves. Keeping an existing duplicate stays open too.
      */
     onsaveandadd?: (fields: IngredientFields) => void | Promise<void>;
     oncancel: () => void;
@@ -58,8 +58,8 @@
   let duplicate = $state.raw<Ingredient | null>(null);
   /** Whether the last submit was "Save and add another", for "Create anyway". */
   let another = false;
-  /** Says which ingredient "Save and add another" last added. */
-  let added = $state('');
+  /** Says what "Save and add another" last did with an ingredient. */
+  let status = $state('');
 
   let nameField = $state<HTMLInputElement>();
   let unitField = $state<HTMLInputElement>();
@@ -96,30 +96,41 @@
     }
   }
 
-  /**
-   * Clears the form for the next ingredient straight away, keeping the unit
-   * and shop section, then saves. A failed save toasts, as when the form closes.
-   */
-  async function saveAndAdd() {
-    const saving = fields;
+  /** Clears the name for the next ingredient, keeping the unit and shop section. */
+  function next(message: string) {
     name = '';
     submitted = false;
     duplicate = null;
-    added = t('ingredientForm.added', { name: saving.name, unit: saving.unit });
+    status = message;
     nameField?.focus();
+  }
+
+  /**
+   * Clears the form for the next ingredient straight away, then saves. A
+   * failed save toasts, as when the form closes.
+   */
+  async function saveAndAdd() {
+    const saving = fields;
+    next(t('ingredientForm.added', { name: saving.name, unit: saving.unit }));
     await onsaveandadd?.(saving);
+  }
+
+  /** Keeps the existing ingredient: adding another goes on, otherwise the caller uses it. */
+  function keep(existing: Ingredient) {
+    if (!another) return onuseexisting?.(existing);
+    next(t('ingredientForm.kept', { name: existing.name, unit: existing.unit }));
   }
 
   async function useExisting() {
     const existing = duplicate;
     if (!existing || busy) return;
-    if (!existing.deleted) return onuseexisting?.(existing);
+    if (!existing.deleted) return keep(existing);
     busy = true;
     try {
       // On a failure or conflict the store toasts; the form stays open to retry.
       const { outcome } = await store.show('ingredients', existing.id);
       const shown = store.ingredients.find((item) => item.id === existing.id);
-      if (outcome === 'saved' && shown && !shown.deleted) onuseexisting?.(shown);
+      if (outcome === 'saved' && shown && !shown.deleted) keep(shown);
       else if (shown) duplicate = shown;
     } finally {
       busy = false;
@@ -237,7 +248,7 @@
     <button type="button" onclick={oncancel}>{t('ingredientForm.cancel')}</button>
     {#if canAddAnother}
       <!-- Always present, so screen readers announce each change. -->
-      <p class="added" role="status">{added}</p>
+      <p class="status" role="status">{status}</p>
     {/if}
   </div>
 </form>
@@ -299,7 +310,7 @@
     font-weight: var(--font-weight-bold);
   }
 
-  .added {
+  .status {
     align-self: center;
     color: var(--color-success);
     font-weight: var(--font-weight-bold);

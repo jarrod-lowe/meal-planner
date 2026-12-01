@@ -328,6 +328,46 @@ describe('IngredientList', () => {
     expect(document.activeElement).toBe(name);
   });
 
+  it('keeps the existing duplicate and keeps adding', async () => {
+    const { user, writes } = await setup();
+
+    await user.click(button(t('ingredients.add')));
+    const name = screen.getByLabelText(t('ingredientForm.name'));
+    await user.type(name, 'sugar');
+    await user.type(screen.getByLabelText(t('ingredientForm.unit')), 'g');
+    await user.click(button(t('ingredientForm.saveAndAdd')));
+    await user.click(button(t('ingredientForm.keepExisting')));
+
+    expect(writes()).toHaveLength(0);
+    expect(screen.getByRole('form', { name: t('ingredients.addForm') })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(name).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(name);
+    expect(screen.getByRole('status').textContent).toBe(
+      t('ingredientForm.kept', { name: 'Sugar', unit: 'g' })
+    );
+  });
+
+  it('shows a hidden duplicate again and keeps adding', async () => {
+    const { user, reply, writes } = await setup();
+    reply(`PUT /catalogue/ingredients/${oldSpice.id}`, stored);
+
+    await user.click(button(t('ingredients.add')));
+    const name = screen.getByLabelText(t('ingredientForm.name'));
+    await user.type(name, 'Old spice');
+    await user.type(screen.getByLabelText(t('ingredientForm.unit')), 'jar');
+    await user.click(button(t('ingredientForm.saveAndAdd')));
+    await user.click(button(t('ingredientForm.showExisting')));
+
+    expect(writes()[0]?.body).toMatchObject({ deleted: false });
+    expect(screen.getByRole('form', { name: t('ingredients.addForm') })).toBeTruthy();
+    expect(name).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(name);
+    expect(screen.getByRole('status').textContent).toBe(
+      t('ingredientForm.kept', { name: 'Old spice', unit: 'jar' })
+    );
+  });
+
   it('offers save and add another only when adding', async () => {
     const { user } = await setup();
 
