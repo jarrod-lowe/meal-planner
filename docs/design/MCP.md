@@ -310,19 +310,11 @@ lands on Cognito's own pages.
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
 | Alarms               | A day of invocations above the quota; any throttle; one SNS topic        |
 
-Reserved concurrency is **not yet applied**: the account's Lambda
-concurrency quota is 10, all of which AWS keeps unreserved, so the
-setting is commented out until a quota increase is approved. Until then the
-function draws on the account's unreserved pool, so the four-slot bounds
-below describe the design, not what runs today; the quota and the body cap
-are in force.
-The throttle alarm stands for reserved-concurrency saturation and stays
-live: until the reservation is restored it fires when the account's
-unreserved pool runs out. The alarms' SNS topic has no subscriber yet, by
-choice, so for now they show only in the CloudWatch console; notifications
-come later. The topic is unencrypted (an accepted Trivy exception), since
-CloudWatch can't publish under the AWS-managed SNS key. No budget alarm is
-built yet.
+The throttle alarm stands for reserved-concurrency saturation. The alarms'
+SNS topic has no subscriber yet, by choice, so for now they show only in the
+CloudWatch console; notifications come later. The topic is unencrypted (an
+accepted Trivy exception), since CloudWatch can't publish under the
+AWS-managed SNS key. No budget alarm is built yet.
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API

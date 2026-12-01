@@ -27,9 +27,7 @@ resource "aws_cloudwatch_metric_alarm" "invocations" {
   alarm_actions       = [aws_sns_topic.alarms.arn]
 }
 
-# The reserved-concurrency saturation alarm. Until the reservation in
-# main.tf is restored, throttles mean the account's unreserved pool ran out,
-# which is still worth knowing.
+# The reserved-concurrency saturation alarm.
 resource "aws_cloudwatch_metric_alarm" "throttles" {
   alarm_name          = "${var.name}-throttles"
   alarm_description   = "The MCP server was throttled: its concurrency is saturated"
