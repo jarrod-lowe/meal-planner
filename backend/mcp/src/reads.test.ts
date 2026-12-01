@@ -545,6 +545,28 @@ describe('get_stock', () => {
     });
   });
 
+  it('flags shortfalls from an explicit time on, not from now', async () => {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const mince = b.ingredient('Mince', 'g', 'meat-fish');
+    const recipe = b.recipe('Burgers', 1, [[mince, 300]]);
+    b.meal({ slot: 'lunch', name: '', at: '2027-01-01T12:00', recipe, eaters: [ann] });
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-02T18:00', recipe, eaters: [ann] });
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-04T18:00', recipe, eaters: [ann] });
+    b.add(mince, 100, '2027-01-01T09:00');
+    const built = b.build();
+    const shortfallAt = async (at: string) => {
+      const result = body(
+        await run(getStock(replaying(built), evening), { holidayId: built.facts.holiday.id, at })
+      ) as { sections: { ingredients: { shortfall?: string }[] }[] };
+      return result.sections[0]?.ingredients[0]?.shortfall;
+    };
+    // Friday lunch is past at now (Friday evening), but still ahead on Friday morning.
+    expect(await shortfallAt('2027-01-01T10:00')).toBe('Short 200 g by Fri 1 Jan');
+    // Saturday dinner is ahead of now, but past by Sunday.
+    expect(await shortfallAt('2027-01-03T12:00')).toBe('Short 300 g by Mon 4 Jan');
+  });
+
   it.each(['tomorrow', '2027-01-01', '2027-01-01T25:00', 3])(
     'refuses an `at` of %j',
     async (at) => {

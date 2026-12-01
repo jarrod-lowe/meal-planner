@@ -158,7 +158,9 @@ app's own `mealLabel`/`mealLabelOn`, and meals come in the planner's order.
 Those helpers, the shopping list's grouping, the stock view's rows
 (`stockRows`) and the trips' order (`compareTrips`) live in `src/lib/plan/`,
 which the app and the server both import, so `get_stock` and `get_trips`
-match the Stock and Trips pages; their text stays in `en.ts`.
+match the Stock and Trips pages; their text stays in `en.ts`. At a given
+time, `get_stock` flags each ingredient's next shortfall from that time on,
+as the Stock page does from now.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
