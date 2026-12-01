@@ -5,6 +5,8 @@ import { createAuthenticator } from './auth.js';
 import { readConfig } from './config.js';
 import { createHandler } from './handler.js';
 import { createQuota } from './quota.js';
+import { createReplay } from './replay.js';
+import { createTools } from './tools.js';
 
 const config = readConfig(process.env);
 
@@ -18,5 +20,5 @@ export const handler = createHandler({
     limit: config.dailyCallQuota,
     now: () => new Date()
   }),
-  tools: []
+  tools: createTools(createReplay({ baseUrl: config.apiBaseUrl }))
 });

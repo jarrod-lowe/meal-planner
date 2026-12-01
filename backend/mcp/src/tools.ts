@@ -2,6 +2,7 @@
 // arguments, replays the REST API with the caller's token, and renders
 // compact text.
 import type { Caller } from './auth.js';
+import { ReplayError, type Replay } from './replay.js';
 
 /** A tool's result, as MCP's `tools/call` returns it. */
 export interface ToolResult {
@@ -33,3 +34,58 @@ export const errorResult = (text: string): ToolResult => ({
   content: [{ type: 'text', text }],
   isError: true
 });
+
+/** Human text for a failed replay, for the model to relay; never the raw detail. */
+export function replayErrorResult(error: ReplayError): ToolResult {
+  const { status } = error;
+  if (status === 0) return errorResult('Couldn’t reach the meal planner. Try again shortly.');
+  if (status === 401) {
+    return errorResult('The meal planner didn’t accept your sign-in. Try signing in again.');
+  }
+  if (status === 403) return errorResult('You don’t have access to that in the meal planner.');
+  if (status === 404) return errorResult('That wasn’t found in the meal planner.');
+  if (status >= 500) {
+    return errorResult('The meal planner had a problem answering. Try again shortly.');
+  }
+  return errorResult(`The meal planner refused the request (status ${status}).`);
+}
+
+/** Runs a tool's replay, turning API failures into tool errors. */
+async function replaying(run: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ReplayError) return replayErrorResult(error);
+    throw error;
+  }
+}
+
+/** `list_holidays`: the holidays the caller is a member of. */
+export function listHolidays(replay: Replay): Tool {
+  return {
+    name: 'list_holidays',
+    description:
+      'List the holidays you are a member of: each one’s ID, name, start and end dates, and time zone. Use a holiday’s ID with the other tools.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true },
+    run: (_, caller) =>
+      replaying(async () => {
+        const { holidays } = await replay.get('/holidays', caller.token);
+        const rows = holidays
+          .map(({ id, name, startDate, endDate, timeZone }) => ({
+            id,
+            name,
+            startDate,
+            endDate,
+            timeZone
+          }))
+          .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.name.localeCompare(b.name));
+        return textResult(JSON.stringify({ holidays: rows }));
+      })
+  };
+}
+
+/** Every tool the server offers, replaying the API through `replay`. */
+export function createTools(replay: Replay): readonly Tool[] {
+  return [listHolidays(replay)];
+}
