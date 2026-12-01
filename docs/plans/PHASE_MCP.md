@@ -412,7 +412,7 @@ Branch: `phase-mcp`.
 - [x] **16. Alarms.** `terraform/module/mcp/alarms.tf`: daily `Invocations`
        threshold, `Throttles` above zero, SNS topic.
   - Tests first: module test asserting the metrics, thresholds and topic.
-- [ ] **17. Verify in test (human).** The agent runs `make deploy-test` and
+- [x] **17. Verify in test (human).** The agent runs `make deploy-test` and
        `make seed-test`; the human asks the MCP client about the sample
        holiday — "what's on Big shop's list?", "any shortfalls?", "what's
        for dinner on day two?" — and the numbers and meal labels match the
