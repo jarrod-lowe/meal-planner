@@ -498,7 +498,9 @@ imported into an API Gateway REST API:
 
 The frontend generates its types with `openapi-typescript` (`make api-types`).
 
-All paths are under `/api`, served through CloudFront.
+All paths are under `/api`, served through CloudFront. The MCP server
+replays these routes with the caller's token rather than adding any; see
+[MCP.md](MCP.md).
 
 ### 5.1 Routes
 
@@ -667,6 +669,8 @@ backend/
     busiest second of 15 requests
   - IAM: each policy checked against the list above; only the unused
     `ConditionCheckItem` was removed from `holidays`
+- **The MCP Lambda** (`backend/mcp/`) is Node.js, not Go, with its own
+  Terraform module, HTTP API and quota table; see [MCP.md](MCP.md).
 
 ---
 
@@ -1197,6 +1201,8 @@ pieces below.
   - request headers: the `AllViewerExceptHostHeader` policy, which forwards
     `Authorization`
   - methods: all HTTP methods allowed
+- **`/mcp*` and `/.well-known/*` behaviours:** the MCP server's HTTP API
+  origin; see [MCP.md](MCP.md), "Infrastructure and deployment".
 - **Response headers policy:**
   - HSTS
   - `X-Content-Type-Options`
@@ -1228,6 +1234,9 @@ pieces below.
 - **Sign-in:** by email; required attribute `name`.
 - **Passwords:** at least 12 characters; MFA off.
 - **App client:** public (no secret); SRP auth; refresh token valid 30 days.
+- **MCP:** a hosted-UI domain, a resource server and a second app client,
+  with OAuth, for MCP clients only; the app's client doesn't use them. See
+  [MCP.md](MCP.md), "The Cognito checklist".
 - **Invitations:** Cognito's default email sends the temporary password.
   `make create-user ENV=test EMAIL=… NAME=…` wraps `admin-create-user`.
 
@@ -1238,6 +1247,7 @@ pieces below.
 - **DynamoDB:** as in [§4](#4-dynamodb-storage).
 - **Lambdas:** via the reusable `lambda` module, each with its own role and log
   group.
+  The MCP Lambda has its own `mcp` module ([MCP.md](MCP.md)).
 - **Tags:** `project = meal-planner` and `environment = <env>` on everything.
 
 ---
@@ -1251,7 +1261,7 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 | `make dev`                                        | Vite dev server; proxies `/api` to the test environment's CloudFront                            |
 | `make test`                                       | Lint, typecheck, validate, Vitest, Go and Terraform tests, Trivy                                |
 | `make test-e2e`                                   | Playwright against the dev server                                                               |
-| `make test-smoke`                                 | The read-only smoke test against the test environment; skipped without `.env.smoke`             |
+| `make test-smoke`                                 | The read-only smoke test against test; the signed-in pass is skipped without `.env.smoke`       |
 | `make api-types`                                  | Regenerate TS types from `openapi.yaml`                                                         |
 | `make build`                                      | UI build, then the Lambda binaries and reproducible zips                                        |
 | `make validate` / `make format`                   | Terraform validate/format, Prettier, gofmt                                                      |
@@ -1270,8 +1280,10 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 - **Credentials:** `SMOKE_EMAIL`, `SMOKE_PASSWORD` and, optionally,
   `SMOKE_HOLIDAY` (default `Sample holiday`), in the gitignored
   `.env.smoke`. The checked-in `.env.smoke.example` has placeholders to copy.
-- **Without `.env.smoke`** the target prints how to set it up and skips,
-  rather than failing, so `deploy-test` still works without a smoke user.
+- **Without `.env.smoke`** the target prints how to set it up and skips
+  the signed-in pass, rather than failing, so `deploy-test` still works
+  without a smoke user. The MCP checks (`mcp` project) need no credentials
+  and always run; see [MCP.md](MCP.md).
 - **The smoke user** is a dedicated test-environment user. The human creates
   it with `make create-user ENV=test EMAIL=… NAME=…`, signs in once at the
   test site to replace the emailed temporary password, and the agent seeds
@@ -1292,6 +1304,8 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
   - the same tests
   - `terraform apply`, then the Lambda deploy, then the UI upload and
     invalidation
+  - pnpm and Node are set up before the Lambda deploy, which builds the
+    MCP Lambda with esbuild
   - the apply uses the plan approved on the merged PR, and fails if prod
     would now change differently. A manual run plans and applies `main` as
     it is.
@@ -1403,6 +1417,9 @@ constructs holidays in a few lines. Required scenarios:
   - targets the test environment only; its base URL is fixed to
     `meal-planner-test.wildsea.lowe.kiwi`, never prod
   - is run by `make test-smoke`; see [§9](#9-build-run-and-deploy)
+- **MCP smoke checks** (`tests/smoke/mcp.test.ts`, the browser-free `mcp`
+  project): the discovery document and the `401` challenge, without
+  credentials; see [MCP.md](MCP.md).
 
 ---
 

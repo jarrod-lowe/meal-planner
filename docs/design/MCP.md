@@ -92,21 +92,35 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
 
 ## The MCP server
 
-- **Location:** `backend/mcp/`, its own package (esbuild-bundled, no runtime
-  `node_modules` in the zip). It imports `src/lib/engine` directly; the
-  engine's existing purity rule keeps that safe, and the existing lint already
-  enforces it.
+- **Location:** `backend/mcp/src/`, inside the root package rather than a
+  package of its own: the root `package.json`, `tsconfig.json`, ESLint and
+  Vitest's node project cover it. esbuild bundles `index.ts` into a single
+  `index.mjs` (no runtime `node_modules` in the zip). It imports
+  `src/lib/engine` directly; the engine's existing purity rule keeps that
+  safe, and the existing lint already enforces it.
 - **Runtime:** `nodejs26.x`, the newest Node runtime Lambda offers and the
   version `.nvmrc` and `package.json`'s `engines` pin; arm64 to match the
-  Go Lambdas.
+  Go Lambdas; handler `index.handler`.
+- **Event:** the HTTP API's payload format 2.0 (`rawPath`,
+  `requestContext.http.method`, lower-cased headers). The handler does its
+  own routing: `/mcp` and `/.well-known/oauth-protected-resource`, anything
+  else `404`.
+- **Configuration:** environment variables `API_BASE_URL` (the REST API's
+  `api` stage URL), `USER_POOL_ISSUER`, `MCP_RESOURCE` (the endpoint URL),
+  `DAILY_CALL_QUOTA` (default 2,000) and `QUOTA_TABLE_NAME`, all set by
+  Terraform.
 - **Transport:** streamable HTTP, stateless JSON. `initialize` negotiates the
   protocol version: echo the client's if it's one we support (`2025-06-18`
   through `2026-07-28`), else `2025-06-18`. `POST /mcp` returns JSON;
-  `GET /mcp` returns `405`; notifications get `202`. No `Mcp-Session-Id` is
-  issued, so no server-side session state.
+  `GET /mcp` returns `405`; a notification, or a JSON-RPC response from the
+  client, gets `202` with an empty body. Batches are refused with `-32600`,
+  and bodies over 64 KB get `413`. No `Mcp-Session-Id` is issued, so no
+  server-side session state.
 - **Data access:** the app's own REST API, called with the caller's token
-  through the app's own API client (its request and error mapping split
-  from the SPA's Amplify token source) —
+  (sent as-is, with no `Bearer`, as the SPA sends it) through the app's own
+  API client (its request and error mapping split from the SPA's Amplify
+  token source; PR MCP.1's `list_holidays` uses a minimal replay in
+  `replay.ts` until then) —
   `GET /api/holidays/{id}` and `GET /api/catalogue` are exactly the engine's
   inputs — then `plan(facts, catalogue, now)` in the holiday's time zone.
   Membership, validation and version conditions stay in the Go Lambdas, the
@@ -189,16 +203,18 @@ unrecoverable action, unless the human later decides otherwise.
    (Claude Code) follow that to the issuer's OIDC
    `/.well-known/openid-configuration` happily.
 2. Clients authenticate against **pre-created app clients** — no dynamic
-   client registration. Claude Code connects with
-   `claude mcp add --transport http <url> --client-id <id>
-   --callback-port <port>`. **Dynamic registration stays off**: a security
-   review found open DCR creates a phishing-to-token path (anyone registers
-   a client with a redirect URI they control; one victim click mints
-   tokens), and containing it needs registration auditing we'd rather not
-   run. If a consumer client ever demands DCR (claude.ai's web connector,
-   ChatGPT's UI), turning it on with that containment is the documented
-   fallback. The SPA's `web` client is untouched.
-3. The user signs in through the Cognito hosted UI (managed login)
+   client registration. There is one, shared by every MCP client; each
+   environment's Terraform output `mcp_client_id` gives its ID. Claude Code
+   connects with `claude mcp add --transport http <site>/mcp --client-id
+   <mcp_client_id> --callback-port 33418`. **Dynamic registration stays
+   off**: a security review found open DCR creates a phishing-to-token
+   path (anyone registers a client with a redirect URI they control; one
+   victim click mints tokens), and containing it needs registration
+   auditing we'd rather not run. If a consumer client ever demands DCR
+   (claude.ai's web connector, ChatGPT's UI), turning it on with that
+   containment is the documented fallback. The SPA's `web` client is untouched.
+3. The user signs in through the Cognito hosted UI (managed login, on a
+   Cognito prefix domain named after the environment's resource prefix)
    with authorization code + PKCE; admin-created users only, as today.
 4. Every MCP request bears the access token as a JWT. The Lambda validates
    signature against the pool's JWKS, plus `iss`, `exp`, `token_use =
@@ -264,14 +280,17 @@ lands on Cognito's own pages.
 | Lambda timeout       | 10 s (a plan of a 30-day holiday takes milliseconds)                     |
 | Lambda memory        | 512 MB, tuned down once measured                                         |
 | Reserved concurrency | 4 — caps simultaneous calls; excess gets `429` (a breaker, not a budget) |
-| Daily quota          | ~2,000 signed-in calls/day, enforced by a counter table; `429` past it   |
+| Daily quota          | 2,000 signed-in calls/day, enforced by a counter table; `429` past it    |
 | Unauthenticated      | JWT-rejected before DynamoDB or any API replay; ~$1 per million          |
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
-| Alarms               | Daily invocation count; reserved-concurrency saturation; budget          |
+| Alarms               | Daily invocation count; reserved-concurrency saturation; budget (MCP.2)  |
 
 Reserved concurrency is **not yet applied**: the account's Lambda
 concurrency quota is 10, all of which AWS keeps unreserved, so the
-setting is commented out until a quota increase is approved.
+setting is commented out until a quota increase is approved. Until then the
+function draws on the account's unreserved pool, so the four-slot bounds
+below describe the design, not what runs today; the quota and the body cap
+are in force.
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API
@@ -280,13 +299,20 @@ volume: at ~100 ms a call, four slots still admit millions of calls a day,
 each carrying its replayed API charges — tens of dollars a day in the worst
 case, not a timeout-scaled figure. So the server enforces its own budget:
 one conditional increment per request against a per-day counter in a tiny
-DynamoDB table, returning `429` past the quota. The Lambda reads the table
-from `QUOTA_TABLE_NAME` and the limit from `DAILY_CALL_QUOTA`; the item for
-each UTC day is keyed by its date in the string attribute `day`, and a single
-`UpdateItem` adds one to its `calls` on condition that they are under the
-limit, the only permission the role grants. At a 2,000/day quota the
-absolute ceiling is about a cent of Lambda and API traffic. Alarms watch;
-the quota stops. No component bills for time rather than requests.
+DynamoDB table, returning `429` past the quota. The table is
+`meal-planner-<env>-mcp-quota` (on-demand, no point-in-time recovery: a lost
+day's count costs nothing). The Lambda reads its name from
+`QUOTA_TABLE_NAME` and the limit from `DAILY_CALL_QUOTA`; the item for each
+UTC day is keyed by its `YYYY-MM-DD` date in the string attribute `day`, and
+a single `UpdateItem` adds one to its `calls` on condition that they are
+under the limit: beside writing its own logs, the only permission the role
+grants. Every signed-in
+`POST /mcp` takes one, notifications included. Past the limit the answer is
+`429` with a JSON-RPC error (code `-32000`) saying the limit resets at
+midnight UTC, and a `Retry-After` header giving the seconds until then.
+At a 2,000/day quota the absolute ceiling is about a cent of Lambda and API
+traffic. Alarms watch; the quota stops. No component bills for time rather
+than requests.
 
 Unauthenticated traffic can't reach anything expensive: CloudFront and one
 short Lambda invocation that fails JWT validation — no DynamoDB, no API
@@ -304,17 +330,32 @@ escalation, not built now.
 - **Terraform:** a small `terraform/module/mcp/` beside the meal-planner
   module, instantiated from that module's `lambdas.tf` (so each environment
   gets one, and `cdn.tf` can reach its host): the Lambda, an **API Gateway
-  HTTP API** in front of it (`$default` stage), its log group and the
-  `mcp_quota` table; the function joins the `lambda_function_names`
-  output; two behaviours
-  on the app's existing CloudFront distribution — `/mcp*` with the same
-  no-cache, Authorization-forwarding policy `/api/*` uses, and
-  `/.well-known/*` cached with a long TTL and invalidated on deploy (the
-  document only changes with infrastructure); and the Cognito surface from
-  the checklist above: hosted-UI domain (`managed_login_version = 2`),
-  per-client branding, the resource server, and the pre-created client. No
-  new domain, certificate or DNS. Terraform is run only via Make targets,
-  as ever.
+  HTTP API** in front of it (a `$default` route to a Lambda-proxy
+  integration with payload format 2.0, on an auto-deployed `$default` stage,
+  which has no path prefix, so `/mcp` reaches the function as `/mcp`), its
+  log group (JSON logs, 14-day retention) and the quota table; the
+  function joins the `lambda_function_names` output, so
+  `deploy-lambda/mcp` finds it. The meal-planner module sets the function's
+  environment from its own REST API stage, user pool and site URL.
+- **CloudFront:** an `mcp` origin (the HTTP API's execute-api host,
+  HTTPS-only) and two behaviours on the app's existing distribution:
+  - `/mcp*` (no slash, so `/mcp` itself matches), with the same
+    `CachingDisabled` and `AllViewerExceptHostHeader` policies `/api/*`
+    uses, all methods allowed;
+  - `/.well-known/*`, `GET` and `HEAD` only, with its own cache policy: a
+    one-year default and maximum TTL (minimum 0, so the origin could ask
+    for less), keyed on the path alone — no headers, cookies or query
+    strings. The document only changes with infrastructure, and
+    `make push-ui`'s `/*` invalidation clears it on every deploy.
+
+  Both use the site's security response headers.
+- **Cognito**, from the checklist above: the hosted-UI domain
+  (`managed_login_version = 2`), the client's managed-login branding, the
+  resource server, and the pre-created `meal-planner-<env>-mcp` client
+  (public, code + PKCE, scope `openid`, one-hour access and ID tokens,
+  30-day refresh). Its ID is the environment output `mcp_client_id`. No new
+  domain, certificate or DNS. Terraform is run only via Make targets, as
+  ever.
 - **Why an HTTP API, not a function URL:** in this account, function URLs
   return `Forbidden` for every unsigned request even with `AuthType NONE`
   (recreated the config, same result; root cause unexplained). The HTTP API
@@ -332,15 +373,27 @@ escalation, not built now.
   endpoint disabled (CloudFront-only) behind a WAF web ACL. An edge WAF on
   the distribution remains the mitigation for floods arriving through
   CloudFront.
-- **Make:** a target to esbuild and zip the MCP Lambda, folded into
-  `make deploy-lambdas ENV=` so existing deploy flows carry it.
+- **Make:** `mcp` joins `LAMBDAS`, with explicit rules (which take
+  precedence over the Go pattern rules) that esbuild
+  `backend/mcp/src/index.ts` into `dist/lambdas/mcp/index.mjs` and zip it
+  reproducibly to `dist/archives/mcp.zip`. So `make build-lambdas`,
+  `deploy-lambda/mcp` and `make deploy-lambdas ENV=` carry it unchanged.
+  The environments' plan and init stamps also watch
+  `terraform/module/mcp/*.tf`.
+- **GitHub Actions:** the prod deploy workflow sets up pnpm and Node
+  **before** deploying the Lambdas, since building the MCP zip needs
+  esbuild.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,
-  validation, tools, API replay) run in Vitest alongside the engine's.
+  validation, tools, API replay) run in Vitest alongside the engine's, and
+  `terraform/module/mcp/tests/` joins `make test-terraform`.
   `make deploy-test` ends with the smoke test (`make test-smoke`), which
-  gains API-only MCP checks: the discovery document, and a `401` with the
-  `WWW-Authenticate` challenge for a request without a token. They need no
-  credentials, so they run on every deploy, even without the `.env.smoke`
-  that the signed-in pass needs. `make test` stays the gate.
+  gains API-only MCP checks in `tests/smoke/mcp.test.ts`: the discovery
+  document (its `resource` and the Cognito issuer, whose OIDC configuration
+  must exist), and a `401` with the `WWW-Authenticate` challenge for a
+  request without a token. They run as the smoke config's browser-free `mcp`
+  project and need no credentials, so `make test-smoke` runs them on every
+  deploy, even without `.env.smoke`, and runs the signed-in pass only when
+  that file exists. `make test` stays the gate.
 
 ## Delivery order
 
