@@ -354,14 +354,14 @@ Branch: `phase-mcp`.
 
 ## PR MCP.2: Read tools
 
-- [ ] **13. Engine inputs extracted.** `engineFacts()`/`engineCatalogue()`
+- [x] **13. Engine inputs extracted.** `engineFacts()`/`engineCatalogue()`
        move to `src/lib/engine/inputs.ts` (pure; generated types only);
        `src/lib/stores/plan.svelte.ts` imports them.
   - Tests first: the mapping strips `members` and passes attendees, meals,
     trips and stock changes through (the `engineFacts` cases move from
     `plan.svelte.test.ts` to `inputs.test.ts`); the store's and the
     components' existing tests pass unchanged.
-- [ ] **14. API client split, and the replay client.** First,
+- [x] **14. API client split, and the replay client.** First,
        `createApiClient` with its request logic and error mapping moves
        from `src/lib/api/client.ts` to a module with no Amplify import
        (e.g. `src/lib/api/core.ts`; `ApiError`, `NetworkError` and the
@@ -378,7 +378,7 @@ Branch: `phase-mcp`.
     network failure message, each status mapping (`409`
     `version-conflict` keeps `current`; `409` `already-exists` is told
     apart).
-- [ ] **14b. Shared plan views moved.** `meal-label.ts` and
+- [x] **14b. Shared plan views moved.** `meal-label.ts` and
        `shopping-list.ts`, with their tests, move from
        `src/lib/components/` to `src/lib/plan/` (a `README.md` there says
        what it holds, as `src/lib/model/` and `src/lib/stores/` have);
@@ -387,7 +387,7 @@ Branch: `phase-mcp`.
   - Tests first: the moved tests pass unchanged at their new paths; the
     components' tests pass unchanged; `make test`'s lint and typecheck
     find no stale imports.
-- [ ] **15. Read tools and instructions.** The registry grows `get_meals`,
+- [x] **15. Read tools and instructions.** The registry grows `get_meals`,
        `get_trips`, `get_shopping_list`, `get_shortfalls`, `get_stock`
        (uses `stockAt`, optional `at`), `search_catalogue`; each read
        fetches holiday + catalogue once, in parallel, and runs `plan()`,
@@ -409,7 +409,7 @@ Branch: `phase-mcp`.
     (the pickers' Fuse.js matcher, already pure), hidden items left out
     as the pickers do; an unknown holiday yields "no such holiday", not a
     stack trace.
-- [ ] **16. Alarms.** `terraform/module/mcp/alarms.tf`: daily `Invocations`
+- [x] **16. Alarms.** `terraform/module/mcp/alarms.tf`: daily `Invocations`
        threshold, `Throttles` above zero, SNS topic.
   - Tests first: module test asserting the metrics, thresholds and topic.
 - [ ] **17. Verify in test (human).** The agent runs `make deploy-test` and
