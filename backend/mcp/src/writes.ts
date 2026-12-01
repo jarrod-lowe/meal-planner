@@ -3,7 +3,7 @@
 // create safe to retry, argument checks, and error text that keeps a 409's
 // detail. Each write is one API operation; the Lambdas still validate.
 import { v7 as uuidv7 } from 'uuid';
-import { ApiError, NetworkError } from '#lib/api/core.js';
+import { ApiError, isRetryable, NetworkError } from '#lib/api/core.js';
 import {
   errorResult,
   jsonResult,
@@ -84,6 +84,11 @@ export async function createOnce(id: string, write: () => Promise<unknown>): Pro
     return { id, created: true };
   } catch (error) {
     if (error instanceof ApiError && error.code === 'already-exists') return { id, created: false };
+    if (isRetryable(error)) {
+      throw new ToolFailure(
+        `The meal planner had a problem or didn’t answer, so this may not have been saved. Retry with id ${id}, so it can’t be saved twice.`
+      );
+    }
     throw error;
   }
 }

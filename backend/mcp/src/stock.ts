@@ -1,0 +1,178 @@
+// The stock write tools (docs/design/MCP.md, "Tools"): each one stock-change
+// create, `PUT /holidays/{holidayId}/stock-changes/{id}` with version 0 and a
+// client-made ID, so a retry passing the returned `id` never writes twice.
+// None of them finishes a trip; the shopper does that in the app.
+import { ApiError, type ApiClient } from '#lib/api/core.js';
+import type { components } from '#lib/api/types.js';
+import { localNow } from '#lib/stores/local-now.js';
+import type { Replay } from './api.js';
+import { atArg, holidayIdProperty, noSuchHoliday, type Clock } from './reads.js';
+import { ToolFailure } from './results.js';
+import type { InputSchema, Tool } from './tools.js';
+import {
+  createdResult,
+  createOnce,
+  idArg,
+  noteArg,
+  quantityArg,
+  uuidArg,
+  writing
+} from './writes.js';
+
+type StockChangeInput = components['schemas']['StockChangeInput'];
+type Args = Readonly<Record<string, unknown>>;
+
+/** A create: not read-only, and it changes nothing already there. */
+export const creating = { readOnlyHint: false, destructiveHint: false } as const;
+
+export const idProperty = {
+  type: 'string',
+  description:
+    'Optional. Leave it out to create a new record; to retry a call that may not have finished, pass the ID it returned, or one you generated, and nothing is written twice.'
+} as const;
+
+const ingredientIdProperty = {
+  type: 'string',
+  description: 'The ingredient’s ID, from search_catalogue or get_shopping_list.'
+} as const;
+
+const quantityProperty = {
+  type: 'number',
+  exclusiveMinimum: 0,
+  description: 'How much, in the ingredient’s unit.'
+} as const;
+
+const holidayIdArg = (args: Args) =>
+  uuidArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
+
+/** Runs `run` against the holiday, saying an unknown holiday (or one you're not in) is no such holiday. */
+async function onHoliday<T>(holidayId: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      throw new ToolFailure(noSuchHoliday(holidayId));
+    }
+    throw error;
+  }
+}
+
+/** Creates the stock change `id` on the holiday: version 0, safe to retry. */
+const putChange = (api: ApiClient, holidayId: string, id: string, change: StockChangeInput) =>
+  onHoliday(holidayId, () =>
+    createOnce(id, () =>
+      api.put('/holidays/{holidayId}/stock-changes/{id}', { holidayId, id }, change)
+    )
+  );
+
+/** `record_purchase`: something bought on a trip, planned or done. */
+export function recordPurchase(replay: Replay): Tool {
+  const inputSchema: InputSchema = {
+    type: 'object',
+    properties: {
+      holidayId: holidayIdProperty,
+      tripId: { type: 'string', description: 'The trip’s ID, from get_trips.' },
+      ingredientId: ingredientIdProperty,
+      quantity: quantityProperty,
+      id: idProperty
+    },
+    required: ['holidayId', 'tripId', 'ingredientId', 'quantity'],
+    additionalProperties: false
+  };
+  return {
+    name: 'record_purchase',
+    description:
+      'Record that something was bought on a shopping trip, planned or done: it counts at the trip’s time and shows as got on the trip’s list. Each call records one more purchase. Returns the purchase’s ID. It doesn’t finish the trip; the shopper does that in the app.',
+    inputSchema,
+    annotations: creating,
+    run: (args, caller) =>
+      writing(async () => {
+        const holidayId = holidayIdArg(args);
+        const tripId = uuidArg(args, 'tripId', 'a trip’s ID from get_trips');
+        const ingredientId = uuidArg(args, 'ingredientId', 'an ingredient’s ID');
+        const quantity = quantityArg(args, 'quantity');
+        const id = idArg(args);
+        const created = await putChange(replay(caller.token), holidayId, id, {
+          kind: 'purchase',
+          tripId,
+          ingredientId,
+          quantity,
+          version: 0
+        });
+        return createdResult(created);
+      })
+  };
+}
+
+/** A manual stock change tool: `add_stock` or `consume_stock`. */
+function manualChange(
+  replay: Replay,
+  clock: Clock,
+  tool: { name: string; description: string; kind: 'add' | 'remove' }
+): Tool {
+  return {
+    name: tool.name,
+    description: tool.description,
+    inputSchema: {
+      type: 'object',
+      properties: {
+        holidayId: holidayIdProperty,
+        ingredientId: ingredientIdProperty,
+        quantity: quantityProperty,
+        at: {
+          type: 'string',
+          description: 'When, holiday-local, as YYYY-MM-DDTHH:mm. Defaults to now.'
+        },
+        note: { type: 'string', description: 'Optional, such as "Brought from home".' },
+        id: idProperty
+      },
+      required: ['holidayId', 'ingredientId', 'quantity'],
+      additionalProperties: false
+    },
+    annotations: creating,
+    run: (args, caller) =>
+      writing(async () => {
+        const holidayId = holidayIdArg(args);
+        const ingredientId = uuidArg(args, 'ingredientId', 'an ingredient’s ID');
+        const quantity = quantityArg(args, 'quantity');
+        const given = args.at === undefined ? undefined : atArg(args.at);
+        const note = noteArg(args);
+        const id = idArg(args);
+        const api = replay(caller.token);
+        const at =
+          given ??
+          localNow(
+            clock(),
+            (await onHoliday(holidayId, () => api.get('/holidays/{holidayId}', { holidayId })))
+              .holiday.timeZone
+          );
+        const created = await putChange(api, holidayId, id, {
+          kind: tool.kind,
+          ingredientId,
+          quantity,
+          at,
+          ...(note === undefined ? {} : { note }),
+          version: 0
+        });
+        return createdResult(created, { at });
+      })
+  };
+}
+
+/** `add_stock`: food added to the holiday's stock by hand. */
+export const addStock = (replay: Replay, clock: Clock): Tool =>
+  manualChange(replay, clock, {
+    name: 'add_stock',
+    kind: 'add',
+    description:
+      'Add food to a holiday’s stock by hand, such as something brought from home, at a time (default: now). For something bought on a shopping trip, use record_purchase instead. Returns the stock change’s ID and its time.'
+  });
+
+/** `consume_stock`: food removed from the holiday's stock by hand. */
+export const consumeStock = (replay: Replay, clock: Clock): Tool =>
+  manualChange(replay, clock, {
+    name: 'consume_stock',
+    kind: 'remove',
+    description:
+      'Remove food from a holiday’s stock by hand, such as something eaten outside a planned meal, spoiled or given away, at a time (default: now). Planned meals use their ingredients already. Returns the stock change’s ID and its time.'
+  });

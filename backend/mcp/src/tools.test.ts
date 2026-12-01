@@ -122,7 +122,7 @@ describe('list_holidays', () => {
 });
 
 describe('createTools', () => {
-  it('registers list_holidays and the read tools', () => {
+  it('registers list_holidays, the read tools and the write tools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
     expect(tools.map((tool) => tool.name)).toEqual([
       'list_holidays',
@@ -131,15 +131,19 @@ describe('createTools', () => {
       'get_shopping_list',
       'get_shortfalls',
       'get_stock',
-      'search_catalogue'
+      'search_catalogue',
+      'record_purchase',
+      'add_stock',
+      'consume_stock'
     ]);
   });
 
-  it('describes every tool, and marks every one read-only', () => {
+  it('describes every tool, and marks the reads read-only and the writes not', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
     for (const tool of tools) {
       expect(tool.description.length).toBeGreaterThan(40);
-      expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+      const reads = tool.name === 'list_holidays' || /^(get|search)_/.test(tool.name);
+      expect(tool.annotations).toMatchObject({ readOnlyHint: reads });
     }
   });
 });

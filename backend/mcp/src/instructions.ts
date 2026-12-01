@@ -9,5 +9,9 @@ export const instructions = [
   '- A recipe serves a number of people; at each mealtime its ingredients are scaled to the attendees eating.',
   '- A shopping trip happens at a time and covers some shop sections. Its shopping list is what the plan says to buy there. A trip is planned until the shopper finishes it in the app, then done; a planned trip whose time has passed is not finished. Purchases recorded on a trip are what was bought.',
   '- Stock is what the holiday has of each ingredient over time: added and removed by hand, bought on trips and used at mealtimes. A shortfall is a mealtime that won’t have enough of an ingredient.',
-  'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.'
+  'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.',
+  'Writes:',
+  '- record_purchase records something bought on a trip, planned or done; add_stock and consume_stock add or remove stock by hand. Find ingredient IDs with search_catalogue or get_shopping_list. None of them finishes a trip: the shopper finishes trips in the app.',
+  '- Each create takes an optional id and returns the new record’s id. To retry a create that failed or timed out, pass the same id again: the one its error names, or one you chose up front. It can’t be saved twice; an id that’s already saved is reported as success.',
+  '- A write the meal planner refuses comes back as an error saying why; nothing was saved.'
 ].join('\n');

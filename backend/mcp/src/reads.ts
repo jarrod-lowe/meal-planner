@@ -33,7 +33,7 @@ type Schemas = components['schemas'];
 /** The current time; the Lambda's clock outside tests. */
 export type Clock = () => Date;
 
-const holidayIdProperty = {
+export const holidayIdProperty = {
   type: 'string',
   description: 'The holiday’s ID, from list_holidays.'
 } as const;
@@ -51,6 +51,10 @@ function stringArg(args: Readonly<Record<string, unknown>>, name: string, what: 
 
 const holidayIdArg = (args: Readonly<Record<string, unknown>>) =>
   stringArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
+
+/** A holiday the API won't show: missing, not a member, or a malformed ID. */
+export const noSuchHoliday = (holidayId: string) =>
+  `No such holiday: ${holidayId}. It may not exist, or you may not be a member of it; list_holidays shows yours.`;
 
 interface Loaded {
   readonly facts: Schemas['HolidayFacts'];
@@ -70,9 +74,7 @@ async function load(api: ApiClient, holidayId: string, clock: Clock): Promise<Lo
   const [facts, catalogue] = await Promise.all([
     api.get('/holidays/{holidayId}', { holidayId }).catch((error: unknown) => {
       if (error instanceof ApiError && [400, 403, 404].includes(error.status)) {
-        throw new ToolFailure(
-          `No such holiday: ${holidayId}. It may not exist, or you may not be a member of it; list_holidays shows yours.`
-        );
+        throw new ToolFailure(noSuchHoliday(holidayId));
       }
       throw error;
     }),
@@ -124,7 +126,7 @@ function holidayTool(
 }
 
 /** "625 g": a quantity in the display format, with its unit. */
-const amount = (quantity: number, unit: string) =>
+export const amount = (quantity: number, unit: string) =>
   t('stock.quantity', { quantity: formatQuantity(quantity), unit });
 
 const sectionName = (section: ShopSection) => t(`shopSections.${section}`);
@@ -300,7 +302,7 @@ export function getShortfalls(replay: Replay, clock: Clock): Tool {
 const localDateTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
 /** A holiday-local `YYYY-MM-DDTHH:mm`, or a failure saying so. */
-function atArg(value: unknown): LocalDateTime {
+export function atArg(value: unknown): LocalDateTime {
   const match = typeof value === 'string' ? localDateTime.exec(value) : null;
   const [month, day, hour, minute] = (match?.slice(2) ?? []).map(Number);
   if (

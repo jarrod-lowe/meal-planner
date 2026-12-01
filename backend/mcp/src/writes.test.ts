@@ -123,11 +123,23 @@ describe('createOnce', () => {
   it.each([
     new ApiError(409, 'version-conflict', 'changed', { id: anId }),
     new ApiError(409, 'last-member', 'last'),
-    new ApiError(400, 'validation', 'bad'),
-    new NetworkError(new Error('down'))
+    new ApiError(400, 'validation', 'bad')
   ])('lets %s through as a failure', async (error) => {
     await expect(createOnce(anId, () => Promise.reject(error))).rejects.toBe(error);
   });
+
+  it.each([new NetworkError(new Error('down')), new ApiError(503, 'internal', 'raw')])(
+    'when %s leaves it unknown whether it saved, names the ID to retry with',
+    async (error) => {
+      const failure = await createOnce(anId, () => Promise.reject(error)).catch(
+        (caught: unknown) => caught
+      );
+      expect(failure).toBeInstanceOf(ToolFailure);
+      expect((failure as ToolFailure).message).toMatch(/may not have been saved/);
+      expect((failure as ToolFailure).message).toContain(`id ${anId}`);
+      expect((failure as ToolFailure).message).not.toContain('raw');
+    }
+  );
 });
 
 describe('createdResult', () => {
