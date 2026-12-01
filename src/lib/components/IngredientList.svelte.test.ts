@@ -254,6 +254,88 @@ describe('IngredientList', () => {
     expect(screen.getByText(t('ingredients.row', { name: 'Flour', unit: 'kg' }))).toBeTruthy();
   });
 
+  it('saves and adds another, keeping the unit and shop section', async () => {
+    const { user, reply, writes } = await setup();
+    reply('PUT', stored, stored);
+
+    await user.click(button(t('ingredients.add')));
+    const form = screen.getByRole('form', { name: t('ingredients.addForm') });
+    const name = within(form).getByLabelText(t('ingredientForm.name'));
+    const unit = within(form).getByLabelText(t('ingredientForm.unit'));
+    const section = within(form).getByLabelText(t('ingredientForm.shopSection'));
+    await user.type(name, 'Flour');
+    await user.type(unit, 'kg');
+    await user.selectOptions(section, t('shopSections.pantry'));
+    await user.click(within(form).getByRole('button', { name: t('ingredientForm.saveAndAdd') }));
+
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]?.body).toMatchObject({ name: 'Flour', unit: 'kg', shopSection: 'pantry' });
+    expect(screen.getByText(t('ingredients.row', { name: 'Flour', unit: 'kg' }))).toBeTruthy();
+    expect(screen.getByRole('form', { name: t('ingredients.addForm') })).toBe(form);
+    expect(within(form).getByRole('status').textContent).toBe(
+      t('ingredientForm.added', { name: 'Flour', unit: 'kg' })
+    );
+    expect(name).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(name);
+    expect(unit).toHaveProperty('value', 'kg');
+    expect(section).toHaveProperty('value', 'pantry');
+
+    await user.type(name, 'Rice');
+    await user.click(within(form).getByRole('button', { name: t('ingredientForm.saveAndAdd') }));
+
+    expect(writes()).toHaveLength(2);
+    expect(writes()[1]?.body).toMatchObject({ name: 'Rice', unit: 'kg', shopSection: 'pantry' });
+    expect(within(form).getByRole('status').textContent).toBe(
+      t('ingredientForm.added', { name: 'Rice', unit: 'kg' })
+    );
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('form')).toBeNull();
+    expect(document.activeElement).toBe(button(t('ingredients.add')));
+  });
+
+  it('checks the fields before saving and adding another', async () => {
+    const { user, writes } = await setup();
+
+    await user.click(button(t('ingredients.add')));
+    await user.type(screen.getByLabelText(t('ingredientForm.name')), 'Flour');
+    await user.click(button(t('ingredientForm.saveAndAdd')));
+
+    expect(writes()).toHaveLength(0);
+    expect(screen.getByText(t('ingredientForm.errors.unitRequired'))).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByLabelText(t('ingredientForm.unit')));
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('creates a duplicate anyway and keeps adding', async () => {
+    const { user, reply, writes } = await setup();
+    reply('PUT', stored);
+
+    await user.click(button(t('ingredients.add')));
+    const name = screen.getByLabelText(t('ingredientForm.name'));
+    await user.type(name, 'sugar');
+    await user.type(screen.getByLabelText(t('ingredientForm.unit')), 'g');
+    await user.click(button(t('ingredientForm.saveAndAdd')));
+    expect(screen.getByRole('alert').textContent).toContain(
+      t('ingredientForm.duplicate', { name: 'Sugar', unit: 'g' })
+    );
+    await user.click(button(t('ingredientForm.createAnyway')));
+
+    expect(writes()).toHaveLength(1);
+    expect(screen.getByRole('form', { name: t('ingredients.addForm') })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(name).toHaveProperty('value', '');
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('offers save and add another only when adding', async () => {
+    const { user } = await setup();
+
+    await user.click(button(t('ingredients.editLabel', { name: 'Sugar', unit: 'g' })));
+
+    expect(screen.queryByRole('button', { name: t('ingredientForm.saveAndAdd') })).toBeNull();
+  });
+
   it('warns before adding a duplicate, and can keep the existing one', async () => {
     const { user, writes } = await setup();
 

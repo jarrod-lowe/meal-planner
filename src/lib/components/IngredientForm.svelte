@@ -19,6 +19,7 @@
     label,
     focus = 'name',
     onsave,
+    onsaveandadd,
     oncancel,
     onuseexisting
   }: {
@@ -32,6 +33,12 @@
     label: string;
     focus?: 'name' | 'unit';
     onsave: (fields: IngredientFields) => void | Promise<void>;
+    /**
+     * Offers "Save and add another" (not when editing): the form clears the
+     * name, keeps the unit and shop section, says what was added and stays
+     * open while this saves.
+     */
+    onsaveandadd?: (fields: IngredientFields) => void | Promise<void>;
     oncancel: () => void;
     /** Use the duplicate instead (once shown again, if it was hidden). */
     onuseexisting?: (ingredient: Ingredient) => void;
@@ -49,12 +56,17 @@
   let submitted = $state(false);
   let busy = $state(false);
   let duplicate = $state.raw<Ingredient | null>(null);
+  /** Whether the last submit was "Save and add another", for "Create anyway". */
+  let another = false;
+  /** Says which ingredient "Save and add another" last added. */
+  let added = $state('');
 
   let nameField = $state<HTMLInputElement>();
   let unitField = $state<HTMLInputElement>();
 
   const errors = $derived(submitted ? ingredientErrors({ name, unit }) : {});
   const units = $derived(unitSuggestions(store.ingredients, name));
+  const canAddAnother = $derived(purpose !== 'edit' && onsaveandadd !== undefined);
   const fields = $derived<IngredientFields>({ name: name.trim(), unit: unit.trim(), shopSection });
 
   function edited() {
@@ -63,6 +75,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    another = canAddAnother && event.submitter?.dataset.another !== undefined;
     submitted = true;
     const found = ingredientErrors({ name, unit });
     if (found.name) return nameField?.focus();
@@ -74,12 +87,27 @@
 
   async function save() {
     if (busy) return;
+    if (another && onsaveandadd) return saveAndAdd();
     busy = true;
     try {
       await onsave(fields);
     } finally {
       busy = false;
     }
+  }
+
+  /**
+   * Clears the form for the next ingredient straight away, keeping the unit
+   * and shop section, then saves. A failed save toasts, as when the form closes.
+   */
+  async function saveAndAdd() {
+    const saving = fields;
+    name = '';
+    submitted = false;
+    duplicate = null;
+    added = t('ingredientForm.added', { name: saving.name, unit: saving.unit });
+    nameField?.focus();
+    await onsaveandadd?.(saving);
   }
 
   async function useExisting() {
@@ -201,7 +229,16 @@
 
   <div class="buttons">
     <button type="submit" class="primary" aria-disabled={busy}>{t('ingredientForm.save')}</button>
+    {#if canAddAnother}
+      <button type="submit" data-another aria-disabled={busy}>
+        {t('ingredientForm.saveAndAdd')}
+      </button>
+    {/if}
     <button type="button" onclick={oncancel}>{t('ingredientForm.cancel')}</button>
+    {#if canAddAnother}
+      <!-- Always present, so screen readers announce each change. -->
+      <p class="added" role="status">{added}</p>
+    {/if}
   </div>
 </form>
 
@@ -259,6 +296,12 @@
 
   .error {
     color: var(--color-danger);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .added {
+    align-self: center;
+    color: var(--color-success);
     font-weight: var(--font-weight-bold);
   }
 

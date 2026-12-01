@@ -219,6 +219,8 @@ export const en = {
     unit: 'Unit',
     shopSection: 'Shop section',
     save: 'Save',
+    saveAndAdd: 'Save and add another',
+    added: 'Added {name} ({unit}).',
     cancel: 'Cancel',
     duplicate: 'There’s already an ingredient called {name}, measured in {unit}.',
     duplicateHidden:
