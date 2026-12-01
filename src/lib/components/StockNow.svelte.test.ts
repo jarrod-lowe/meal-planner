@@ -15,6 +15,15 @@ const beanStew = recipe('Bean stew', {
   servings: 1,
   lines: [{ ingredientId: beans.id, quantity: 3 }]
 });
+const cerealBox = ingredient('Cereal', 'box', { shopSection: 'pantry' });
+const cerealKg = ingredient('Cereal', 'kg', { shopSection: 'pantry' });
+const mixedCereal = recipe('Mixed cereal', {
+  servings: 1,
+  lines: [
+    { ingredientId: cerealBox.id, quantity: 1 },
+    { ingredientId: cerealKg.id, quantity: 0.5 }
+  ]
+});
 const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
 const dinner: Schemas['Meal'] = {
   id: '0190a0b0-0000-7000-8000-0000000000c1',
@@ -23,6 +32,17 @@ const dinner: Schemas['Meal'] = {
   recipeId: beanStew.id,
   mealtimes: [
     { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2027-01-03T18:30', attendeeIds: [ann.id] }
+  ],
+  version: 1,
+  ...meta
+};
+const breakfast: Schemas['Meal'] = {
+  id: '0190a0b0-0000-7000-8000-0000000000c2',
+  name: '3 Jan Breakfast',
+  slot: 'breakfast',
+  recipeId: mixedCereal.id,
+  mealtimes: [
+    { id: '0190a0b0-0000-7000-8000-0000000000d2', at: '2027-01-03T08:00', attendeeIds: [ann.id] }
   ],
   version: 1,
   ...meta
@@ -47,7 +67,10 @@ async function setup(
   change: string | null = null
 ) {
   const holiday = await loadedHoliday(facts({ attendees: [ann], meals, stockChanges }));
-  const catalogue = await loadedCatalogue({ recipes: [beanStew], ingredients: [beans, milk] });
+  const catalogue = await loadedCatalogue({
+    recipes: [beanStew, mixedCereal],
+    ingredients: [beans, milk, cerealBox, cerealKg]
+  });
   const now = { current: '2026-12-27T12:00' };
   const plan = new PlanStore({ holiday: holiday.store, catalogue: catalogue.store, now });
   const onchangeshown = vi.fn();
@@ -96,15 +119,29 @@ describe('StockNow', () => {
     );
   });
 
-  it('says a row with nothing in stock is out, rather than showing 0', async () => {
+  it('marks a row with nothing in stock as out, keeping its quantity and unit', async () => {
     await setup([], [dinner]);
 
     const link = screen.getByRole('link');
     expect(link.textContent).toContain(t('stock.out'));
-    expect(link.textContent).not.toContain(t('stock.quantity', { quantity: '0', unit: 'can' }));
+    expect(link.textContent).toContain(t('stock.quantity', { quantity: '0', unit: 'can' }));
     expect(link.textContent).toContain(
       t('stock.shortBy', { missing: '3', unit: 'can', day: 'Sun 3 Jan' })
     );
+  });
+
+  it('keeps same-named ingredients apart by unit when both are out', async () => {
+    await setup([], [breakfast]);
+
+    const links = screen.getAllByRole('link', { name: /^Cereal/ });
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      `/holidays/${holidayId}/stock/${cerealBox.id}`,
+      `/holidays/${holidayId}/stock/${cerealKg.id}`
+    ]);
+    const [box, kg] = links;
+    expect(box?.textContent).toContain(t('stock.quantity', { quantity: '0', unit: 'box' }));
+    expect(kg?.textContent).toContain(t('stock.quantity', { quantity: '0', unit: 'kg' }));
+    for (const link of links) expect(link.textContent).toContain(t('stock.out'));
   });
 
   it('opens Add and Remove', async () => {
