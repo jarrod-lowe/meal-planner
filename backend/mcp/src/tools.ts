@@ -1,8 +1,9 @@
 // The tool registry (docs/design/MCP.md, "Tools"). Each tool validates its
 // arguments, replays the REST API with the caller's token, and renders
 // compact text.
+import { ApiError, NetworkError } from '#lib/api/core.js';
+import type { Replay } from './api.js';
 import type { Caller } from './auth.js';
-import { ReplayError, type Replay } from './replay.js';
 
 /** A tool's result, as MCP's `tools/call` returns it. */
 export interface ToolResult {
@@ -36,9 +37,11 @@ export const errorResult = (text: string): ToolResult => ({
 });
 
 /** Human text for a failed replay, for the model to relay; never the raw detail. */
-export function replayErrorResult(error: ReplayError): ToolResult {
+export function replayErrorResult(error: ApiError | NetworkError): ToolResult {
+  if (error instanceof NetworkError) {
+    return errorResult('Couldn’t reach the meal planner. Try again shortly.');
+  }
   const { status } = error;
-  if (status === 0) return errorResult('Couldn’t reach the meal planner. Try again shortly.');
   if (status === 401) {
     return errorResult('The meal planner didn’t accept your sign-in. Try signing in again.');
   }
@@ -55,7 +58,7 @@ async function replaying(run: () => Promise<ToolResult>): Promise<ToolResult> {
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ReplayError) return replayErrorResult(error);
+    if (error instanceof ApiError || error instanceof NetworkError) return replayErrorResult(error);
     throw error;
   }
 }
@@ -70,7 +73,7 @@ export function listHolidays(replay: Replay): Tool {
     annotations: { readOnlyHint: true },
     run: (_, caller) =>
       replaying(async () => {
-        const { holidays } = await replay.get('/holidays', caller.token);
+        const { holidays } = await replay(caller.token).get('/holidays');
         const rows = holidays
           .map(({ id, name, startDate, endDate, timeZone }) => ({
             id,

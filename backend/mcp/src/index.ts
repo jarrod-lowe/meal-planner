@@ -1,11 +1,11 @@
 // The MCP Lambda's entry point (handler `index.handler`): wires the handler to
 // its settings, DynamoDB and the tools, once per cold start.
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { createReplay } from './api.js';
 import { createAuthenticator } from './auth.js';
 import { readConfig } from './config.js';
 import { createHandler } from './handler.js';
 import { createQuota } from './quota.js';
-import { createReplay } from './replay.js';
 import { createTools } from './tools.js';
 
 const config = readConfig(process.env);

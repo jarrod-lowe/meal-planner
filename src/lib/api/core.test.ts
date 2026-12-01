@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, NetworkError, createApiClient, isRetryable, type Schemas } from './client.js';
+import { ApiError, NetworkError, createApiClient, isRetryable, type Schemas } from './core.js';
 
 const holidayId = '0190a0b0-0000-7000-8000-000000000001';
 const attendeeId = '0190a0b0-0000-7000-8000-000000000002';
