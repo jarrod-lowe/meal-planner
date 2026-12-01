@@ -134,8 +134,14 @@ terraform/environment/github/.stamp: $(wildcard terraform/environment/github/*.t
 	@touch $@
 
 # The app environments symlink their files from _shared; wildcard follows the
-# links. The module's openapi.yaml and CloudFront Function count too.
-APP_MODULE_FILES := $(wildcard $(addprefix terraform/module/meal-planner/,*.tf *.yaml *.js))
+# links. The module's openapi.yaml and CloudFront Function count too, and so
+# does the mcp module it instantiates.
+APP_MODULE_FILES := $(wildcard $(addprefix terraform/module/meal-planner/,*.tf *.yaml *.js)) \
+	$(wildcard terraform/module/mcp/*.tf)
+# A module file change can add a module (as mcp was), which needs an init
+# before validate or plan, so both inits watch the module files too.
+terraform/environment/test/.init-local terraform/environment/prod/.init-local \
+		terraform/environment/test/.terraform terraform/environment/prod/.terraform: $(APP_MODULE_FILES)
 terraform/environment/test/.stamp terraform/environment/prod/.stamp: terraform/environment/%/.stamp: \
 		$$(wildcard terraform/environment/$$*/*.tf) $(APP_MODULE_FILES)
 	@touch $@

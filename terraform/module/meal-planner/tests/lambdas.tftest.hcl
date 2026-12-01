@@ -1,4 +1,4 @@
-# Plan-only checks of the holidays, users and catalogue functions' configuration and
+# Plan-only checks of the holidays, users, catalogue and MCP functions' configuration and
 # least-privilege policies (DESIGN §6). The function itself (runtime, memory,
 # logs) is tested in the lambda module. The providers are mocked, so no AWS
 # calls are made.
@@ -9,6 +9,13 @@ mock_provider "aws" {
   mock_resource "aws_dynamodb_table" {
     defaults = {
       arn = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-data"
+    }
+  }
+
+  mock_resource "aws_api_gateway_rest_api" {
+    defaults = {
+      id            = "restapi456"
+      execution_arn = "arn:aws:execute-api:ap-southeast-2:123456789012:restapi456"
     }
   }
 
@@ -52,6 +59,7 @@ run "functions_are_named_from_the_prefix" {
       holidays  = "meal-planner-test-holidays"
       users     = "meal-planner-test-users"
       catalogue = "meal-planner-test-catalogue"
+      mcp       = "meal-planner-test-mcp"
     }
     error_message = "lambda_function_names must map each Lambda to its function name"
   }
@@ -142,5 +150,29 @@ run "catalogue_may_get_put_and_query_only_the_table" {
       Resource = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-data"
     }]
     error_message = "The catalogue function must have only §6's table actions (GetItem, PutItem, Query), on the table only"
+  }
+}
+
+run "mcp_gets_the_api_issuer_and_its_resource" {
+  command = plan
+
+  assert {
+    condition     = module.mcp.function_name == "meal-planner-test-mcp"
+    error_message = "The MCP function must be named from the prefix"
+  }
+
+  assert {
+    condition     = local.mcp_api_base_url == "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
+    error_message = "The MCP server must replay the REST API's execute-api stage URL"
+  }
+
+  assert {
+    condition     = local.user_pool_issuer == "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
+    error_message = "The MCP server must trust the user pool's issuer"
+  }
+
+  assert {
+    condition     = local.mcp_resource == "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+    error_message = "The MCP resource must be the site's /mcp"
   }
 }

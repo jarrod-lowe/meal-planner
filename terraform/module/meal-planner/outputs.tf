@@ -54,5 +54,6 @@ output "lambda_function_names" {
     holidays  = module.holidays.function_name
     users     = module.users.function_name
     catalogue = module.catalogue.function_name
+    mcp       = module.mcp.function_name
   }
 }
