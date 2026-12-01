@@ -21,6 +21,7 @@ import {
   nameArg,
   near,
   newId,
+  noSuchIngredient,
   quantityArg,
   textArg,
   uuidArg,
@@ -132,9 +133,7 @@ function resolveLines(
         const ingredientId = uuidArg(item, 'ingredientId', 'an ingredient’s ID');
         const found = byId.get(ingredientId);
         if (!found) {
-          throw new ToolFailure(
-            `No ingredient has the ID ${ingredientId}; search_catalogue finds ingredients.`
-          );
+          throw new ToolFailure(noSuchIngredient(ingredientId));
         }
         return found;
       }

@@ -40,6 +40,10 @@ export function uuidArg(args: Args, name: string, what: string): string {
   return value;
 }
 
+/** An ingredient ID the catalogue doesn't have. */
+export const noSuchIngredient = (ingredientId: string) =>
+  `No ingredient has the ID ${ingredientId}; search_catalogue finds ingredients.`;
+
 /** The optional `id` to create with, as is; a new UUIDv7 when there's none. */
 export function idArg(args: Args): string {
   if (args.id === undefined) return newId();

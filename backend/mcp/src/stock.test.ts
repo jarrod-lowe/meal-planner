@@ -67,6 +67,23 @@ const body = (result: ToolResult) =>
 describe('record_purchase', () => {
   const args = { holidayId, tripId, ingredientId, quantity: 2 };
 
+  /**
+   * A GET answering the holiday (with `known`'s trips, and `stored` among its
+   * stock changes) and the catalogue (with `known`'s ingredients).
+   */
+  const reading =
+    (stored?: object, known = { trips: [{ id: tripId }], ingredients: [{ id: ingredientId }] }) =>
+    (path: unknown) =>
+      Promise.resolve(
+        path === '/catalogue'
+          ? { ingredients: known.ingredients, recipes: [] }
+          : {
+              holiday: { id: holidayId, timeZone: 'Pacific/Auckland' },
+              trips: known.trips,
+              stockChanges: stored ? [stored] : []
+            }
+      );
+
   it('is a write that takes the trip, ingredient, quantity and an optional id', () => {
     const tool = recordPurchase(replaying());
     expect(tool.name).toBe('record_purchase');
@@ -82,11 +99,12 @@ describe('record_purchase', () => {
   });
 
   it('creates a purchase with a new UUIDv7, version 0, the trip and no at or note', async () => {
-    const replay = replaying();
+    const replay = replaying(undefined, reading());
     const result = await recordPurchase(replay).run(args, caller);
     expect(result.isError).toBeUndefined();
     expect(replay.tokens).toEqual(['the-token']);
-    expect(replay.gets).not.toHaveBeenCalled();
+    expect(replay.gets).toHaveBeenCalledWith('/holidays/{holidayId}', { holidayId });
+    expect(replay.gets).toHaveBeenCalledWith('/catalogue');
     expect(replay.puts).toHaveBeenCalledTimes(1);
     const [path, params, sent] = replay.puts.mock.calls[0] as [string, { id: string }, unknown];
     expect(path).toBe('/holidays/{holidayId}/stock-changes/{id}');
@@ -97,7 +115,7 @@ describe('record_purchase', () => {
   });
 
   it('retries with the returned id: the same ID, and already-exists with a matching purchase is success', async () => {
-    const replay = replaying(exists, holding({ ...storedPurchase, quantity: 2 + 1e-12 }));
+    const replay = replaying(exists, reading({ ...storedPurchase, quantity: 2 + 1e-12 }));
     const result = await recordPurchase(replay).run({ ...args, id: changeId }, caller);
     expect(replay.puts).toHaveBeenCalledTimes(1);
     expect(replay.puts.mock.calls[0]?.[1]).toEqual({ holidayId, id: changeId });
@@ -115,11 +133,48 @@ describe('record_purchase', () => {
   ])(
     'on already-exists with %s under the ID, says the ID holds a different record',
     async (_, stored) => {
-      const replay = replaying(exists, holding(stored));
+      const replay = replaying(exists, reading(stored));
       const result = await recordPurchase(replay).run({ ...args, id: changeId }, caller);
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain(changeId);
       expect(result.content[0]?.text).toMatch(/already holds a different record/);
+    }
+  );
+
+  it('refuses a trip the holiday doesn’t have, as get_shopping_list does, and writes nothing', async () => {
+    const otherTrip = '00000000-0000-0000-0000-000000000000';
+    const replay = replaying(undefined, reading());
+    const result = await recordPurchase(replay).run({ ...args, tripId: otherTrip }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe(
+      `No such trip on this holiday: ${otherTrip}. get_trips lists the holiday’s trips.`
+    );
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses an ingredient the catalogue doesn’t have, and writes nothing', async () => {
+    const replay = replaying(
+      undefined,
+      reading(undefined, { trips: [{ id: tripId }], ingredients: [] })
+    );
+    const result = await recordPurchase(replay).run(args, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toBe(
+      `No ingredient has the ID ${ingredientId}; search_catalogue finds ingredients.`
+    );
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it.each([[new ApiError(403, 'not-a-member', 'raw')], [new ApiError(404, 'not-found', 'raw')]])(
+    'says no such holiday when reading it fails with %s, and writes nothing',
+    async (error) => {
+      const replay = replaying(undefined, (path) =>
+        path === '/catalogue' ? reading()(path) : Promise.reject(error)
+      );
+      const result = await recordPurchase(replay).run(args, caller);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(/No such holiday/);
+      expect(replay.puts).not.toHaveBeenCalled();
     }
   );
 
@@ -143,8 +198,11 @@ describe('record_purchase', () => {
     [new ApiError(404, 'not-found', 'raw'), /No such holiday/],
     [new ApiError(400, 'validation', 'a purchase takes its trip’s time'), /trip’s time/],
     [new ApiError(409, 'version-conflict', 'stale'), /someone else changed/i]
-  ])('renders %s as a tool error', async (error, text) => {
-    const result = await recordPurchase(replaying(() => Promise.reject(error))).run(args, caller);
+  ])('renders %s from the write as a tool error', async (error, text) => {
+    const result = await recordPurchase(replaying(() => Promise.reject(error), reading())).run(
+      args,
+      caller
+    );
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(text);
   });

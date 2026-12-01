@@ -182,7 +182,14 @@ reimplementation:
   stock-change **create** (client-generated UUIDv7, `version` `0` — DESIGN
   §5.1's create sentinel — so `attribute_not_exists` applies). A purchase
   is `{ kind: purchase, tripId, ingredientId, quantity }` with no time of
-  its own: it happens at its trip's time
+  its own: it happens at its trip's time. Before writing, it reads the
+  holiday and the catalogue together, and refuses a `tripId` that isn't one
+  of the holiday's trips (in `get_shopping_list`'s words) or an
+  `ingredientId` the catalogue doesn't have, writing nothing. The API itself
+  doesn't check references (DESIGN §5.2): the engine ignores orphans, and
+  the app's offline queue can send a purchase before its trip, so the MCP
+  tool checks them instead, since a model's made-up ID would otherwise save
+  an orphan that's reported as created
 - `add_stock` / `consume_stock` — manual stock changes (kind `add` or
   `remove`, with an `at` and an optional note), created as above. `at`
   defaults to now in the holiday's time zone, which takes one read of the

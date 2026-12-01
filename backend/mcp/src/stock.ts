@@ -6,7 +6,7 @@ import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
-import { atArg, holidayIdProperty, noSuchHoliday, type Clock } from './reads.js';
+import { atArg, holidayIdProperty, noSuchHoliday, noSuchTrip, type Clock } from './reads.js';
 import { ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
 import {
@@ -16,6 +16,7 @@ import {
   idArg,
   idProperty,
   near,
+  noSuchIngredient,
   noteArg,
   quantityArg,
   uuidArg,
@@ -103,7 +104,7 @@ export function recordPurchase(replay: Replay): Tool {
   return {
     name: 'record_purchase',
     description:
-      'Record that something was bought on a shopping trip, planned or done: it counts at the trip’s time and shows as got on the trip’s list. Each call records one more purchase. Returns the purchase’s ID. It doesn’t finish the trip; the shopper does that in the app.',
+      'Record that something was bought on a shopping trip, planned or done: it counts at the trip’s time and shows as got on the trip’s list. Each call records one more purchase. The trip must be one of the holiday’s, and the ingredient in the catalogue. Returns the purchase’s ID. It doesn’t finish the trip; the shopper does that in the app.',
     inputSchema,
     annotations: creating,
     run: (args, caller) =>
@@ -113,7 +114,17 @@ export function recordPurchase(replay: Replay): Tool {
         const ingredientId = uuidArg(args, 'ingredientId', 'an ingredient’s ID');
         const quantity = quantityArg(args, 'quantity');
         const id = idArg(args);
-        const created = await putChange(replay(caller.token), holidayId, id, {
+        const api = replay(caller.token);
+        // The API doesn't check references (DESIGN §5.2), so check them here.
+        const [{ trips }, { ingredients }] = await Promise.all([
+          onHoliday(holidayId, () => api.get('/holidays/{holidayId}', { holidayId })),
+          api.get('/catalogue')
+        ]);
+        if (!trips.some((trip) => trip.id === tripId)) throw new ToolFailure(noSuchTrip(tripId));
+        if (!ingredients.some((each) => each.id === ingredientId)) {
+          throw new ToolFailure(noSuchIngredient(ingredientId));
+        }
+        const created = await putChange(api, holidayId, id, {
           kind: 'purchase',
           tripId,
           ingredientId,

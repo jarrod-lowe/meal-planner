@@ -56,6 +56,10 @@ const holidayIdArg = (args: Readonly<Record<string, unknown>>) =>
 export const noSuchHoliday = (holidayId: string) =>
   `No such holiday: ${holidayId}. It may not exist, or you may not be a member of it; list_holidays shows yours.`;
 
+/** A trip ID the holiday doesn't have. */
+export const noSuchTrip = (tripId: string) =>
+  `No such trip on this holiday: ${tripId}. get_trips lists the holiday’s trips.`;
+
 interface Loaded {
   readonly facts: Schemas['HolidayFacts'];
   readonly catalogue: Schemas['Catalogue'];
@@ -217,9 +221,7 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
       const tripId = args.tripId as string;
       const trip = facts.trips.find((each) => each.id === tripId);
       if (!trip) {
-        throw new ToolFailure(
-          `No such trip on this holiday: ${tripId}. get_trips lists the holiday’s trips.`
-        );
+        throw new ToolFailure(noSuchTrip(tripId));
       }
       const groups = shoppingListGroups(
         plan.shoppingLists.get(trip.id) ?? [],
