@@ -108,8 +108,8 @@ test('a meal without a name goes by its slot, then its recipe, then the name itâ
   await expectNoAxeViolations(page);
   await page.getByRole('button', { name: en.meal.save }).click();
   await expect(heading(page, slotOnly)).toBeVisible();
+  await expect.poll(() => api.facts(holidayId)?.meals[0]?.name).toBe('');
   const [meal] = api.facts(holidayId)?.meals ?? [];
-  expect(meal?.name).toBe('');
 
   // The planner's chip has no name line: the recipe line leads.
   await openPlan(page);
@@ -157,7 +157,7 @@ test('a meal without a name goes by its slot, then its recipe, then the name itâ
   await page.getByLabel(en.meal.name).fill('Chilli night');
   await page.getByRole('button', { name: en.meal.save }).click();
   await expect(heading(page, 'Chilli night')).toBeVisible();
-  expect(api.facts(holidayId)?.meals[0]?.name).toBe('Chilli night');
+  await expect.poll(() => api.facts(holidayId)?.meals[0]?.name).toBe('Chilli night');
   await expectNoAxeViolations(page);
 
   await openPlan(page);
@@ -176,5 +176,5 @@ test('a name of only spaces is saved as no name', async ({ page, api }) => {
   await page.getByLabel(en.meal.name).fill('   ');
   await page.getByRole('button', { name: en.meal.save }).click();
   await expect(heading(page, slotOnly)).toBeVisible();
-  expect(api.facts(holidayId)?.meals[0]?.name).toBe('');
+  await expect.poll(() => api.facts(holidayId)?.meals[0]?.name).toBe('');
 });

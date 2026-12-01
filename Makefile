@@ -538,8 +538,9 @@ test-infra: terraform-fmt-check terraform-version-check $(addprefix validate-,$(
 test: test-js test-backend test-infra
 
 # Playwright starts the dev server itself (or reuses one locally).
+# E2E_ARGS passes extra options, such as CI's `--shard=1/4`.
 test-e2e: install
-	pnpm exec playwright test
+	pnpm exec playwright test $(E2E_ARGS)
 
 # ============================================
 # Utility

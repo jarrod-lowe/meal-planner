@@ -1326,10 +1326,10 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 ### GitHub Actions
 
 - **`pr-checks.yaml`** (on pull request): four jobs in
-  parallel, then the required `test` job, which passes only when all of them
-  do. `make test` is split into its three groups (`make test-js`,
-  `test-backend` and `test-infra`), one per job, each setting up only the
-  toolchain it needs:
+  parallel, then the required `test` job, which passes only when all of them,
+  and every `e2e` shard, do. `make test` is split into its three groups
+  (`make test-js`, `test-backend` and `test-infra`), one per job, each
+  setting up only the toolchain it needs:
   - `js`: ESLint, Prettier, markdownlint, cspell, svelte-check, the API
     types check and Vitest
   - `backend`: gofmt, `go vet` and the Go tests, with the runner's Docker for
@@ -1341,7 +1341,9 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
     `@playwright/test` version in `pnpm-lock.yaml`. The image has the
     browsers and their OS packages, so nothing is downloaded or installed
     for them; a step fails the job if the image's version differs from the
-    lockfile's.
+    lockfile's. The browsers are CPU-bound, so the tests are split into 4
+    shards (`--shard`), each its own job running a worker per CPU; locally,
+    Playwright uses half the cores.
 - **`environment-prod-plan.yaml`** (on pull request, alongside
   `pr-checks.yaml`): `terraform plan` for prod, posted as a PR comment.
   Dependabot can't read environment secrets, so its PRs pass without a plan

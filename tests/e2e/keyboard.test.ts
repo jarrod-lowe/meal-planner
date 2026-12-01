@@ -149,7 +149,7 @@ test('adds a meal from the planner, then deletes it', async ({ page, api }, test
   await page.keyboard.press('Enter');
   await expect(heading(page, 'Chilli · Lunch, Sun 27 Dec')).toBeVisible();
   const lunch = () => api.facts(holidayId)?.meals.find((meal) => meal.slot === 'lunch');
-  expect(lunch()).toMatchObject({
+  await expect.poll(lunch).toMatchObject({
     recipeId: chilliId,
     mealtimes: [{ at: '2026-12-27T12:30', attendeeIds: [ann.id] }]
   });
@@ -263,9 +263,9 @@ test('records a purchase with Got it', async ({ page, api }) => {
   await page.keyboard.press('Enter');
   await expect(dialog).toBeHidden();
 
-  expect(api.facts(holidayId)?.stockChanges).toMatchObject([
-    { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 2 }
-  ]);
+  await expect
+    .poll(() => api.facts(holidayId)?.stockChanges)
+    .toMatchObject([{ kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 2 }]);
   await expect(
     page.getByRole('region', { name: en.shopSections.pantry }).getByRole('listitem')
   ).toContainText(fill(en.purchase.got, { quantity: 2, unit: 'can' }));

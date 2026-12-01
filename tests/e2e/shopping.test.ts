@@ -228,11 +228,13 @@ test.describe('on a phone', () => {
     await expect(listLine(page, en.shopSections.dairy, 'Milk')).toContainText(
       fill(en.purchase.gotExtra, { quantity: 1, unit: 'bottle' })
     );
-    expect(api.facts(holidayId)?.stockChanges).toMatchObject([
-      { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 4 },
-      { kind: 'purchase', tripId: bigShop.id, ingredientId: peasId, quantity: 1 },
-      { kind: 'purchase', tripId: bigShop.id, ingredientId: milkId, quantity: 1 }
-    ]);
+    await expect
+      .poll(() => api.facts(holidayId)?.stockChanges)
+      .toMatchObject([
+        { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 4 },
+        { kind: 'purchase', tripId: bigShop.id, ingredientId: peasId, quantity: 1 },
+        { kind: 'purchase', tripId: bigShop.id, ingredientId: milkId, quantity: 1 }
+      ]);
     // Still planned, so it's counted as buying all 5 cans: no shortfall yet.
     await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
 
@@ -258,7 +260,9 @@ test.describe('on a phone', () => {
     await expect(statusButton(page, en.shopping.reopen)).toBeVisible();
     await expect(page.getByText(en.shopping.finished, { exact: true })).toBeVisible();
     await expect(gotItButton(page, 'Beans')).toHaveCount(0);
-    expect(api.facts(holidayId)?.trips).toMatchObject([{ id: bigShop.id, status: 'done' }]);
+    await expect
+      .poll(() => api.facts(holidayId)?.trips)
+      .toMatchObject([{ id: bigShop.id, status: 'done' }]);
 
     // Only the 4 cans bought count: 3 for Chilli night leaves 1 of Pea chilli night's 2.
     await openOverview(page);
@@ -273,7 +277,9 @@ test.describe('on a phone', () => {
     await openTripPage(page, bigShop);
     await statusButton(page, en.shopping.reopen).click();
     await expect(statusButton(page, en.shopping.finish)).toBeVisible();
-    expect(api.facts(holidayId)?.trips).toMatchObject([{ id: bigShop.id, status: 'planned' }]);
+    await expect
+      .poll(() => api.facts(holidayId)?.trips)
+      .toMatchObject([{ id: bigShop.id, status: 'planned' }]);
     await openOverview(page);
     await expect(
       region(page, en.overview.shortfalls.heading).getByText(en.overview.shortfalls.none)
@@ -324,9 +330,9 @@ test.describe('on a phone', () => {
     await expect(peasList).toBeHidden();
     await expect(gotItButton(page, 'Peas')).toBeVisible();
     await expect(peas).toContainText(fill(en.trip.quantity, { quantity: 1, unit: 'bag' }));
-    expect(api.facts(holidayId)?.stockChanges).toMatchObject([
-      { ingredientId: beansId, quantity: 5 }
-    ]);
+    await expect
+      .poll(() => api.facts(holidayId)?.stockChanges)
+      .toMatchObject([{ ingredientId: beansId, quantity: 5 }]);
   });
 
   test('two shoppers tick different lines of one trip without clashing', async ({
@@ -365,10 +371,12 @@ test.describe('on a phone', () => {
         );
         await expect(shopper.getByText(conflictStart)).toHaveCount(0);
       }
-      expect(api.facts(holidayId)?.stockChanges).toMatchObject([
-        { ingredientId: beansId, quantity: 5, updatedBy: normal.sub },
-        { ingredientId: peasId, quantity: 1, updatedBy: firstLogin.sub }
-      ]);
+      await expect
+        .poll(() => api.facts(holidayId)?.stockChanges)
+        .toMatchObject([
+          { ingredientId: beansId, quantity: 5, updatedBy: normal.sub },
+          { ingredientId: peasId, quantity: 1, updatedBy: firstLogin.sub }
+        ]);
     } finally {
       await friendContext.close();
     }
