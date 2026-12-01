@@ -44,3 +44,85 @@ describe('createReplay', () => {
     await expect(replay.get('/holidays', 't')).rejects.toMatchObject({ status: 0 });
   });
 });
+
+describe('the replay log', () => {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const token = [
+    encode({ alg: 'RS256', kid: 'k1' }),
+    encode({
+      sub: 'sub-1',
+      token_use: 'access',
+      client_id: 'mcp-client',
+      aud: 'https://example.com/mcp',
+      scope: 'openid',
+      username: 'sub-1'
+    }),
+    'signature-part'
+  ].join('.');
+
+  function logged(log: ReturnType<typeof vi.fn<(line: string) => void>>) {
+    expect(log).toHaveBeenCalledOnce();
+    const line = log.mock.calls[0]?.[0] ?? '';
+    expect(line).not.toContain(token);
+    expect(line).not.toContain('signature-part');
+    return JSON.parse(line) as unknown;
+  }
+
+  it('logs one JSON line with the method, path, status and the token’s non-secret claims', async () => {
+    const log = vi.fn<(line: string) => void>();
+    const replay = createReplay({
+      baseUrl: base,
+      fetch: stub(Response.json({ holidays: [] })),
+      log
+    });
+    await replay.get('/holidays', token);
+    expect(logged(log)).toEqual({
+      msg: 'replay',
+      method: 'GET',
+      path: '/holidays',
+      status: 200,
+      token_use: 'access',
+      client_id: 'mcp-client',
+      aud: 'https://example.com/mcp',
+      sub: 'sub-1'
+    });
+  });
+
+  it('logs a rejected call’s status', async () => {
+    const log = vi.fn<(line: string) => void>();
+    const fetch = stub(Response.json({ message: 'Unauthorized' }, { status: 401 }));
+    const replay = createReplay({ baseUrl: base, fetch, log });
+    await replay.get('/holidays', token).catch(() => undefined);
+    expect(logged(log)).toMatchObject({
+      method: 'GET',
+      path: '/holidays',
+      status: 401,
+      sub: 'sub-1'
+    });
+  });
+
+  it('logs status 0 when the API can’t be reached', async () => {
+    const log = vi.fn<(line: string) => void>();
+    const replay = createReplay({ baseUrl: base, fetch: stub(new TypeError('fetch failed')), log });
+    await replay.get('/holidays', token).catch(() => undefined);
+    expect(logged(log)).toMatchObject({ path: '/holidays', status: 0, token_use: 'access' });
+  });
+
+  it('logs no claims for a token it can’t decode, and never the token', async () => {
+    const log = vi.fn<(line: string) => void>();
+    const replay = createReplay({
+      baseUrl: base,
+      fetch: stub(Response.json({ holidays: [] })),
+      log
+    });
+    await replay.get('/holidays', 'not-a-jwt');
+    const line = log.mock.calls[0]?.[0] ?? '';
+    expect(line).not.toContain('not-a-jwt');
+    expect(JSON.parse(line)).toEqual({
+      msg: 'replay',
+      method: 'GET',
+      path: '/holidays',
+      status: 200
+    });
+  });
+});
