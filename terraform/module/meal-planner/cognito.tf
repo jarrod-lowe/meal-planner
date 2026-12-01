@@ -140,6 +140,7 @@ resource "aws_cognito_user_pool_client" "mcp" {
   callback_urls = [
     "http://localhost:${local.mcp_callback_port}/callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",
+    "https://claude.ai/api/mcp/auth_callback",
   ]
 
   access_token_validity  = 60

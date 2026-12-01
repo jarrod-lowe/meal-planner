@@ -277,8 +277,11 @@ the real cause:
 - loopback redirect URIs **with an explicit port**
   (`http://localhost:<port>/callback`) — the portless form is accepted by
   the authorize endpoint but rejected by the login page. The client allows
-  port 33418 (so `--callback-port 33418`) and ChatGPT's redirect,
-  `https://chatgpt.com/connector_platform_oauth_redirect`;
+  port 33418 (so `--callback-port 33418`), ChatGPT's redirect,
+  `https://chatgpt.com/connector_platform_oauth_redirect`, and Claude's web
+  connector redirect, `https://claude.ai/api/mcp/auth_callback`. In
+  Claude's connector settings, choose the OAuth client ID option with the
+  `mcp_client_id` output and no secret;
 - complete configs on every update — **Cognito's update APIs reset every
   omitted field** (an update sending only callbacks silently wipes the
   client's OAuth grants).

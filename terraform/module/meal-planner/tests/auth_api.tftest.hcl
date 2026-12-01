@@ -299,8 +299,9 @@ run "mcp_client_is_public_code_with_pkce" {
     condition = aws_cognito_user_pool_client.mcp.callback_urls == toset([
       "http://localhost:33418/callback",
       "https://chatgpt.com/connector_platform_oauth_redirect",
+      "https://claude.ai/api/mcp/auth_callback",
     ])
-    error_message = "The MCP client's callbacks must be the loopback with an explicit port, and ChatGPT's redirect"
+    error_message = "The MCP client's callbacks must be the loopback with an explicit port, ChatGPT's redirect and Claude's web redirect"
   }
 
   assert {
