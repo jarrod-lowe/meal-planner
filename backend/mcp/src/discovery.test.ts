@@ -12,7 +12,8 @@ describe('discoveryDocument', () => {
       resource: 'https://meal-planner.example/mcp',
       authorization_servers: [
         'https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_pool'
-      ]
+      ],
+      scopes_supported: ['openid']
     });
   });
 });

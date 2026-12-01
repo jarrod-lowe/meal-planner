@@ -355,7 +355,8 @@ describe('discovery', () => {
     expect(result.headers?.['content-type']).toBe('application/json');
     expect(json(result)).toEqual({
       resource,
-      authorization_servers: ['https://cognito-idp.ap-southeast-2.amazonaws.com/pool']
+      authorization_servers: ['https://cognito-idp.ap-southeast-2.amazonaws.com/pool'],
+      scopes_supported: ['openid']
     });
     expect(authenticate).not.toHaveBeenCalled();
     expect(quota.take).not.toHaveBeenCalled();

@@ -201,7 +201,10 @@ unrecoverable action, unless the human later decides otherwise.
    constant whose `authorization_servers` is the pool's issuer; Cognito
    serves no RFC 8414 metadata of its own, and the spike showed clients
    (Claude Code) follow that to the issuer's OIDC
-   `/.well-known/openid-configuration` happily.
+   `/.well-known/openid-configuration` happily. Its `scopes_supported` is
+   just `openid`, the only scope the MCP app client allows: without it,
+   Claude on the web requested every scope the OIDC configuration lists,
+   and Cognito refused before showing its sign-in page.
 2. Clients authenticate against **pre-created app clients** — no dynamic
    client registration. There is one, shared by every MCP client; each
    environment's Terraform output `mcp_client_id` gives its ID. Claude Code
