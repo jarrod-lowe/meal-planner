@@ -1,8 +1,10 @@
 # Alarms (MCP.md, "Cost and abuse controls"): they watch; the daily quota
-# stops. The human subscribes to the topic once.
+# stops.
 
-# Unencrypted: CloudWatch can't publish to a topic under the AWS-managed SNS
-# key, and alarm notifications carry no secrets, only the alarm's state.
+# No subscriber yet, by choice: for now the alarms show only in the
+# CloudWatch console, and notifications come later. Unencrypted, as accepted:
+# CloudWatch can't publish to a topic under the AWS-managed SNS key, and
+# alarm notifications carry no secrets, only the alarm's state.
 #trivy:ignore:AVD-AWS-0095
 resource "aws_sns_topic" "alarms" {
   name = "${var.name}-alarms"

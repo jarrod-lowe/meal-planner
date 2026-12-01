@@ -14,6 +14,6 @@ output "quota_table_name" {
 }
 
 output "alarm_topic_arn" {
-  description = "The SNS topic the MCP server's alarms notify; subscribe to it once"
+  description = "The SNS topic the MCP server's alarms notify; it has no subscriber yet"
   value       = aws_sns_topic.alarms.arn
 }
