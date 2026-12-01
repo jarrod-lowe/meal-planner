@@ -121,19 +121,22 @@ export async function createOrMatch(
 /**
  * `createOrMatch`, for a tool's own create: when the outcome is unknown (the
  * API had a problem or didn't answer, on the write or the comparison's read),
- * the failure names the ID to retry with.
+ * the failure names the ID to retry with, and any values in `alsoRetryWith`
+ * (such as a defaulted time) that a retry would otherwise resolve afresh.
  */
 export async function createOnce(
   id: string,
   write: () => Promise<unknown>,
-  matches: () => Promise<boolean>
+  matches: () => Promise<boolean>,
+  alsoRetryWith: Readonly<Record<string, string>> = {}
 ): Promise<Created> {
   try {
     return await createOrMatch(id, write, matches);
   } catch (error) {
     if (isRetryable(error)) {
+      const values = [`id ${id}`, ...Object.entries(alsoRetryWith).map(([k, v]) => `${k} ${v}`)];
       throw new ToolFailure(
-        `The meal planner had a problem or didn’t answer, so this may not have been saved. Retry with id ${id}, so it can’t be saved twice.`
+        `The meal planner had a problem or didn’t answer, so this may not have been saved. Retry with ${values.join(' and ')}, so it can’t be saved twice.`
       );
     }
     throw error;

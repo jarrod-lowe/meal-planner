@@ -288,6 +288,50 @@ describe.each([
     }
   );
 
+  it('retries without at after the clock moves on: the stored time is the original, and that’s success', async () => {
+    // The first call resolved now as 18:29; the retry's now is 18:30.
+    const replay = replaying(
+      exists,
+      holding({ ...storedManual, kind, quantity: 1.5, at: '2027-01-02T18:29' })
+    );
+    const result = await make(replay, clock).run({ ...args, id: changeId }, caller);
+    expect(replay.puts).toHaveBeenCalledTimes(1);
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ at: '2027-01-02T18:30' });
+    expect(result.isError).toBeUndefined();
+    expect(body(result)).toMatchObject({ id: changeId, created: false, at: '2027-01-02T18:29' });
+  });
+
+  it('retried without at, still refuses an ID holding a different change', async () => {
+    const replay = replaying(
+      exists,
+      holding({ ...storedManual, kind, quantity: 2, at: '2027-01-02T18:29' })
+    );
+    const result = await make(replay, clock).run({ ...args, id: changeId }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/already holds a different record/);
+  });
+
+  it('retried with at, still refuses a change stored at another time', async () => {
+    const replay = replaying(
+      exists,
+      holding({ ...storedManual, kind, quantity: 1.5, at: '2027-01-02T18:29' })
+    );
+    const result = await make(replay, clock).run(
+      { ...args, at: '2027-01-02T18:30', id: changeId },
+      caller
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/already holds a different record/);
+  });
+
+  it('when the outcome is unknown, names the id and the resolved at to retry with', async () => {
+    const replay = replaying(() => Promise.reject(new ApiError(503, 'internal', 'raw')));
+    const result = await make(replay, clock).run({ ...args, id: changeId }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/may not have been saved/);
+    expect(result.content[0]?.text).toContain(`id ${changeId} and at 2027-01-02T18:30`);
+  });
+
   it('counts an empty note and no note as the same, as the API stores them', async () => {
     const replay = replaying(
       exists,

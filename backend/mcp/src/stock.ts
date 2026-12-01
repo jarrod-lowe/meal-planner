@@ -72,9 +72,18 @@ export function sameChange(stored: StockChange, sent: StockChangeInput): boolean
 
 /**
  * Creates the stock change `id` on the holiday: version 0, safe to retry. On
- * `already-exists` it reads the holiday to compare what's stored.
+ * `already-exists` it reads the holiday and asks `same` whether what's stored
+ * is the change sent (by default, `sameChange`). `alsoRetryWith` names values
+ * a retry should pass alongside the ID when the outcome is unknown.
  */
-const putChange = (api: ApiClient, holidayId: string, id: string, change: StockChangeInput) =>
+const putChange = (
+  api: ApiClient,
+  holidayId: string,
+  id: string,
+  change: StockChangeInput,
+  same: (stored: StockChange) => boolean = (stored) => sameChange(stored, change),
+  alsoRetryWith: Readonly<Record<string, string>> = {}
+) =>
   onHoliday(holidayId, () =>
     createOnce(
       id,
@@ -82,8 +91,9 @@ const putChange = (api: ApiClient, holidayId: string, id: string, change: StockC
       async () => {
         const { stockChanges } = await api.get('/holidays/{holidayId}', { holidayId });
         const stored = stockChanges.find((each) => each.id === id);
-        return stored !== undefined && sameChange(stored, change);
-      }
+        return stored !== undefined && same(stored);
+      },
+      alsoRetryWith
     )
   );
 
@@ -178,15 +188,34 @@ function manualChange(
             (await onHoliday(holidayId, () => api.get('/holidays/{holidayId}', { holidayId })))
               .holiday.timeZone
           );
-        const created = await putChange(api, holidayId, id, {
+        const change: StockChangeInput = {
           kind: tool.kind,
           ingredientId,
           quantity,
           at,
           ...(note === undefined ? {} : { note }),
           version: 0
-        });
-        return createdResult(created, { at });
+        };
+        // A defaulted `at` is now, which moves between a call and its retry,
+        // so a retry without `at` takes the stored change's time as the
+        // original's, and answers with it.
+        let storedAt: string | undefined;
+        const created = await putChange(
+          api,
+          holidayId,
+          id,
+          change,
+          (stored) => {
+            if (given !== undefined) return sameChange(stored, change);
+            if (!('at' in stored) || !sameChange(stored, { ...change, at: stored.at })) {
+              return false;
+            }
+            storedAt = stored.at;
+            return true;
+          },
+          { at }
+        );
+        return createdResult(created, { at: storedAt ?? at });
       })
   };
 }

@@ -222,10 +222,13 @@ manual change's kind, ingredient, quantity, `at` and note (an empty note
 and no note alike, as the API stores them); a recipe's name, servings,
 notes and lines, in any order (not whether it's hidden, since hiding it
 doesn't make it another recipe); and a new ingredient's name, unit and
-shop section. A retried `create_recipe` finds the ingredients it created by
-name, so it doesn't create them again. When a create's outcome is unknown —
-the API couldn't be reached, timed out or answered `5xx` — the tool error
-names the ID to retry with.
+shop section. A manual change retried without `at` resolves a new now, which
+may have moved on, so its match ignores `at`: the stored time is the
+original call's, and the tool answers with it. A retried `create_recipe`
+finds the ingredients it created by name, so it doesn't create them again.
+When a create's outcome is unknown — the API couldn't be reached, timed out
+or answered `5xx` — the tool error names the ID to retry with, and a manual
+change's error also names the `at` it resolved.
 
 A write's other errors keep what the model needs to act: a `409
 version-conflict` says someone else changed the record and nothing was

@@ -165,6 +165,16 @@ describe('createOnce', () => {
       expect((failure as ToolFailure).message).not.toContain('raw');
     }
   );
+
+  it('names other values to retry with alongside the ID, when given', async () => {
+    const failure = await createOnce(
+      anId,
+      () => Promise.reject(new NetworkError(new Error('down'))),
+      same,
+      { at: '2027-01-02T18:30' }
+    ).catch((caught: unknown) => caught);
+    expect((failure as ToolFailure).message).toContain(`id ${anId} and at 2027-01-02T18:30,`);
+  });
 });
 
 describe('createOrMatch', () => {
