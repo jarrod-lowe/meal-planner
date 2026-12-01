@@ -46,3 +46,16 @@ export async function replaying(run: () => Promise<ToolResult>): Promise<ToolRes
     throw error;
   }
 }
+
+/** A failure the model can act on: its message is the tool error's text. */
+export class ToolFailure extends Error {}
+
+/** Runs a tool, turning failures into tool errors with human text. */
+export async function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
+  try {
+    return await replaying(run);
+  } catch (error) {
+    if (error instanceof ToolFailure) return errorResult(error.message);
+    throw error;
+  }
+}

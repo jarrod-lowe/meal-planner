@@ -107,6 +107,25 @@ describe('initialize', () => {
     expect(instructions).toContain('planned');
     expect(instructions).toContain('done');
   });
+
+  it('tells clients about the writes and the retry id', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const tool of [
+      'record_purchase',
+      'add_stock',
+      'consume_stock',
+      'get_recipe',
+      'create_recipe',
+      'update_recipe'
+    ]) {
+      expect(instructions).toContain(tool);
+    }
+    expect(instructions).toMatch(/retry/i);
+    expect(instructions).toMatch(/\bid\b/);
+    expect(instructions).toMatch(/finish/);
+  });
 });
 
 describe('methods', () => {
