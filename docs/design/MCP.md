@@ -309,7 +309,7 @@ lands on Cognito's own pages.
 | Daily quota          | 2,000 signed-in calls/day, enforced by a counter table; `429` past it    |
 | Unauthenticated      | JWT-rejected before DynamoDB or any API replay; ~$1 per million          |
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
-| Alarms               | Daily invocation count; reserved-concurrency saturation; budget (MCP.2)  |
+| Alarms               | A day of invocations above the quota; any throttle; one SNS topic        |
 
 Reserved concurrency is **not yet applied**: the account's Lambda
 concurrency quota is 10, all of which AWS keeps unreserved, so the
@@ -317,6 +317,9 @@ setting is commented out until a quota increase is approved. Until then the
 function draws on the account's unreserved pool, so the four-slot bounds
 below describe the design, not what runs today; the quota and the body cap
 are in force.
+The throttle alarm stands for reserved-concurrency saturation: until the
+reservation is restored it fires when the account's unreserved pool runs
+out. No budget alarm is built yet.
 
 Scale for intuition: a very chatty agent making 1,000 calls a day for a month
 is ~30k MCP calls; each is one Node invocation plus one or two replayed API
