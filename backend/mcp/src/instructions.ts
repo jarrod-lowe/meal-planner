@@ -12,6 +12,7 @@ export const instructions = [
   'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.',
   'Writes:',
   '- record_purchase records something bought on a trip, planned or done; add_stock and consume_stock add or remove stock by hand. Find ingredient IDs with search_catalogue or get_shopping_list. None of them finishes a trip: the shopper finishes trips in the app.',
-  '- Each create takes an optional id and returns the new record’s id. To retry a create that failed or timed out, pass the same id again: the one its error names, or one you chose up front. It can’t be saved twice; an id that’s already saved is reported as success.',
+  '- create_recipe adds a recipe to the shared catalogue and update_recipe changes one (everything you don’t pass stays as it is). Give ingredients by ID, or by name: a name finds an existing ingredient, and with a unit creates one that doesn’t exist yet. If update_recipe says someone else changed the recipe, nothing was saved: call it again to apply your changes to the latest version.',
+  '- Each create (record_purchase, add_stock, consume_stock, create_recipe) takes an optional id and returns the new record’s id. To retry a create that failed or timed out, pass the same id again: the one its error names, or one you chose up front. It can’t be saved twice; an id that’s already saved is reported as success.',
   '- A write the meal planner refuses comes back as an error saying why; nothing was saved.'
 ].join('\n');

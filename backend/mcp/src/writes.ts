@@ -17,6 +17,16 @@ type Args = Readonly<Record<string, unknown>>;
 /** The API's `Uuid` pattern: lower-case hex. */
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** A create: not read-only, and it changes nothing already there. */
+export const creating = { readOnlyHint: false, destructiveHint: false } as const;
+
+/** The optional `id` argument every create takes. */
+export const idProperty = {
+  type: 'string',
+  description:
+    'Optional. Leave it out to create a new record; to retry a call that may not have finished, pass the ID it returned, or one you generated, and nothing is written twice.'
+} as const;
+
 /** A new record's ID: a UUIDv7, as the app's sheets generate them. */
 export const newId = (): string => uuidv7();
 

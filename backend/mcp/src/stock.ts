@@ -12,7 +12,9 @@ import type { InputSchema, Tool } from './tools.js';
 import {
   createdResult,
   createOnce,
+  creating,
   idArg,
+  idProperty,
   noteArg,
   quantityArg,
   uuidArg,
@@ -21,15 +23,6 @@ import {
 
 type StockChangeInput = components['schemas']['StockChangeInput'];
 type Args = Readonly<Record<string, unknown>>;
-
-/** A create: not read-only, and it changes nothing already there. */
-export const creating = { readOnlyHint: false, destructiveHint: false } as const;
-
-export const idProperty = {
-  type: 'string',
-  description:
-    'Optional. Leave it out to create a new record; to retry a call that may not have finished, pass the ID it returned, or one you generated, and nothing is written twice.'
-} as const;
 
 const ingredientIdProperty = {
   type: 'string',

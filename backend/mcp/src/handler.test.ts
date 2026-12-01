@@ -112,7 +112,13 @@ describe('initialize', () => {
     const { handler } = setup();
     const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
     const { instructions } = (json(result) as { result: { instructions: string } }).result;
-    for (const tool of ['record_purchase', 'add_stock', 'consume_stock']) {
+    for (const tool of [
+      'record_purchase',
+      'add_stock',
+      'consume_stock',
+      'create_recipe',
+      'update_recipe'
+    ]) {
       expect(instructions).toContain(tool);
     }
     expect(instructions).toMatch(/retry/i);

@@ -134,7 +134,9 @@ describe('createTools', () => {
       'search_catalogue',
       'record_purchase',
       'add_stock',
-      'consume_stock'
+      'consume_stock',
+      'create_recipe',
+      'update_recipe'
     ]);
   });
 

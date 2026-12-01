@@ -182,17 +182,41 @@ reimplementation:
   is `{ kind: purchase, tripId, ingredientId, quantity }` with no time of
   its own: it happens at its trip's time
 - `add_stock` / `consume_stock` — manual stock changes (kind `add` or
-  `remove`, with an `at` and an optional note), created as above
+  `remove`, with an `at` and an optional note), created as above. `at`
+  defaults to now in the holiday's time zone, which takes one read of the
+  holiday first
 - `create_recipe` / `update_recipe` — catalogue writes. A create is a `PUT`
   that creates missing ingredients by name first; an update is
   read-then-write under the version condition, and a `409` comes back to
-  the model as "someone else changed this recipe — fetch it and retry"
+  the model as "someone else changed this recipe — re-read it and retry",
+  with no silent retry. An update is a patch: the name, servings and notes
+  it's given replace the stored ones, each ingredient it's given sets that
+  line's quantity (adding the line if it's new), `removeIngredientIds`
+  drops lines, and everything else stays as stored
+- A recipe's ingredients are given by ID, or by name. A name matches a
+  visible ingredient (ignoring case and spacing), as the pickers do, with
+  an optional unit to tell same-named ones apart; a name that matches
+  several is refused with their IDs. A name with a unit that matches
+  nothing is created (shop section `other` unless given), and a name
+  without a unit that matches nothing is refused. Every argument and
+  every name is checked before the first write
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
 `409 already-exists` rather than writing twice, and the tool reports that
 as success. A retried `create_recipe` finds the ingredients it created by
-name, so it doesn't create them again.
+name, so it doesn't create them again. When a create's outcome is unknown —
+the API couldn't be reached, timed out or answered `5xx` — the tool error
+names the ID to retry with.
+
+A write's other errors keep what the model needs to act: a `409
+version-conflict` says someone else changed the record and nothing was
+saved; any other `409` says the change conflicts with what's stored, with
+the API's message; a `400 validation` passes the Lambda's reason on, so the
+model can fix its arguments; and a `403` or `404` on a holiday is "no such
+holiday", as the reads say. There's no recipe read tool yet:
+`search_catalogue` gives a recipe's servings but not its lines, and
+`update_recipe` answers with the recipe as saved, lines included.
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again
