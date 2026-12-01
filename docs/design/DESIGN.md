@@ -1325,7 +1325,7 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 
 ### GitHub Actions
 
-- **`pr-checks.yaml`** (on pull request, and reusable): four jobs in
+- **`pr-checks.yaml`** (on pull request): four jobs in
   parallel, then the required `test` job, which passes only when all of them
   do. `make test` is split into its three groups (`make test-js`,
   `test-backend` and `test-infra`), one per job, each setting up only the
@@ -1350,7 +1350,9 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
   version comes from the app environments' exact `required_version`, which
   `make validate` checks against `.terraform-version`.
 - **`environment-prod-deploy.yaml`** (on push to `main`):
-  - the same tests
+  - no test run: branch protection on `main` requires the `test` check on
+    a PR that's up to date with `main`, so the merged commit has already
+    passed it
   - `terraform apply`, then the Lambda deploy (the five functions build and
     update in parallel, with `make -j`), then the UI upload and invalidation
   - pnpm and Node are set up before the Lambda deploy, which builds the

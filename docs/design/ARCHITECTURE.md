@@ -263,10 +263,10 @@ terraform/
 - **Make** is the only interface to Terraform, the Lambda builds and the UI
   builds/uploads. Terraform is never run directly.
 - **GitHub Actions:**
-  - plan on pull request
-  - on merge to `main`: lint, typecheck, unit and E2E tests, then
-    `terraform apply`, then Lambda code and UI upload with CloudFront
-    invalidation
+  - on pull request: lint, typecheck, unit and E2E tests, and the plan;
+    branch protection requires the tests on an up-to-date PR
+  - on merge to `main`: `terraform apply`, then Lambda code and UI upload
+    with CloudFront invalidation
   - a security workflow (Trivy IaC scan, dependency audit)
   - Dependabot with auto-merge for passing minor updates
 - **Cognito:**

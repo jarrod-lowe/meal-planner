@@ -1,8 +1,9 @@
 name: Environment prod - deploy
 
-# On merge to main: the PR checks, then apply the prod plan approved on the
-# merged PR, then deploy the Lambda code, then build and upload the UI with
-# prod's settings.
+# On merge to main: apply the prod plan approved on the merged PR, then deploy
+# the Lambda code, then build and upload the UI with prod's settings. The tests
+# aren't re-run: branch protection on main requires the `test` check on a PR
+# that's up to date with main, so the merged commit has already passed them.
 
 on:
   push:
@@ -20,13 +21,8 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    name: test
-    uses: ./.github/workflows/pr-checks.yaml
-
   deploy:
     name: deploy
-    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: prod-rw

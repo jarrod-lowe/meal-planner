@@ -1,16 +1,13 @@
 name: PR checks
 
-# Also reusable: environment-prod-deploy.yaml calls it before applying. The
-# prod plan runs in its own workflow alongside this one, so a PR runs these
-# checks once and the required `test` check keeps its name.
+# The prod plan runs in its own workflow alongside this one. The prod deploy
+# doesn't re-run these checks: branch protection requires `test` on an
+# up-to-date PR before it can merge.
 on:
   pull_request:
   workflow_dispatch:
-  workflow_call:
 
-# Cancel a superseded run when a PR gets a new push. When called, the
-# workflow and event are the caller's, so a deploy's checks are never
-# cancelled.
+# Cancel a superseded run when a PR gets a new push.
 concurrency:
   group: ${{ github.workflow }}-pr-checks-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -182,8 +179,8 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
-  # Branch protection requires `test` by name, and environment-prod-deploy.yaml
-  # waits on it; it passes only when every job above passes.
+  # Branch protection requires `test` by name; it passes only when every job
+  # above passes.
   test:
     name: test
     needs: [js, backend, infra, e2e]
