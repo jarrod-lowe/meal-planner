@@ -17,7 +17,11 @@ test('serves the protected-resource metadata', async ({ request, baseURL }) => {
   const document = (await response.json()) as {
     resource: string;
     authorization_servers: string[];
+    scopes_supported: string[];
   };
+  // Only openid: the MCP client allows no other scope, and a client that
+  // requests the pool's full list gets invalid_scope.
+  expect(document.scopes_supported).toEqual(['openid']);
   expect(document.resource).toBe(`${origin}/mcp`);
   expect(document.authorization_servers).toHaveLength(1);
   const [issuer] = document.authorization_servers;
