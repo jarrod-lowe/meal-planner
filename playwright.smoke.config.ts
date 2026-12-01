@@ -2,8 +2,10 @@ import { existsSync } from 'node:fs';
 import { defineConfig, devices } from '@playwright/test';
 
 // The smoke test (DESIGN §8): a read-only pass through the deployed test
-// environment, signed in as a dedicated Cognito user. `make test-smoke` runs
-// it, and only once `.env.smoke` exists (see `.env.smoke.example`).
+// environment. `make test-smoke` always runs the API-only MCP checks (the
+// `mcp` project), and the signed-in pass as a dedicated Cognito user (the
+// `desktop` and `phone` projects) only once `.env.smoke` exists (see
+// `.env.smoke.example`).
 const envFile = '.env.smoke';
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
@@ -27,7 +29,9 @@ export default defineConfig({
   },
   outputDir: 'test-results/smoke',
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
-    { name: 'phone', use: { ...devices['Pixel 7'] } }
+    // No browser and no credentials, so one project: it runs once.
+    { name: 'mcp', testMatch: 'mcp.test.ts' },
+    { name: 'desktop', testMatch: 'smoke.test.ts', use: { ...devices['Desktop Chrome'] } },
+    { name: 'phone', testMatch: 'smoke.test.ts', use: { ...devices['Pixel 7'] } }
   ]
 });

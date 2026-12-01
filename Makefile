@@ -217,13 +217,15 @@ deploy-test: terraform/environment/test/.apply
 	$(MAKE) push-ui ENV=test
 	$(MAKE) test-smoke
 
-# A read-only Playwright pass through the test environment as the smoke user
-# (playwright.smoke.config.ts, tests/smoke/). Its credentials are in the
-# gitignored .env.smoke; without it the smoke test is skipped, not failed.
+# A read-only Playwright pass through the test environment
+# (playwright.smoke.config.ts, tests/smoke/). The API-only MCP checks always
+# run. The signed-in pass as the smoke user needs its credentials in the
+# gitignored .env.smoke; without it that pass is skipped, not failed.
 SMOKE_ENV := .env.smoke
 test-smoke: install
 	@if [ ! -f $(SMOKE_ENV) ]; then \
-		echo "Skipping the smoke test: no $(SMOKE_ENV). Copy .env.smoke.example to $(SMOKE_ENV) and fill in the smoke user."; \
+		echo "Skipping the signed-in smoke pass: no $(SMOKE_ENV). Copy .env.smoke.example to $(SMOKE_ENV) and fill in the smoke user."; \
+		pnpm exec playwright test --config playwright.smoke.config.ts --project mcp; \
 	else \
 		pnpm exec playwright test --config playwright.smoke.config.ts; \
 	fi
@@ -566,7 +568,7 @@ help:
 	@echo "  make test-go         Run Go tests"
 	@echo "  make test-terraform  Run terraform test (mocked providers, no AWS)"
 	@echo "  make test-e2e        Run Playwright E2E tests"
-	@echo "  make test-smoke      Run the read-only smoke test against test (needs .env.smoke)"
+	@echo "  make test-smoke      Run the read-only smoke test against test (signed-in pass needs .env.smoke)"
 	@echo ""
 	@echo "API:"
 	@echo "  make api-types       Regenerate src/lib/api/types.ts from openapi.yaml"
