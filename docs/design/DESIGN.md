@@ -686,6 +686,12 @@ backend/
 - **Theme:** all colours, spacing and type are CSS custom properties in
   `src/lib/theme.css`, in light and dark variants. Components use only these
   variables.
+- **Icons:** `static/favicon.svg` (a plate between a fork and knife) is linked
+  from `src/app.html`. An SVG file can't read the CSS variables, so it copies
+  the literal `--color-primary` and `--color-surface` values from `theme.css`,
+  switching with a `prefers-color-scheme` query inside the SVG; change them
+  together. `static/apple-touch-icon.png` (180×180) is a light, square
+  rendering of the same icon.
 - **Config:** the UI needs `VITE_USER_POOL_ID` and
   `VITE_USER_POOL_CLIENT_ID`, from Terraform outputs. For `make dev`, Make
   writes them to `.env.local` (git-ignored) from the test environment, with
@@ -1204,8 +1210,10 @@ pieces below.
   second CSP as a `<meta>` tag with that script's hash. Browsers enforce both,
   so only the hashed bootstrap runs.
 - **Caching of uploads:** assets under `/_app/immutable/` are uploaded with
-  `Cache-Control: public, max-age=31536000, immutable`. `index.html` is
-  uploaded with `no-cache`.
+  `Cache-Control: public, max-age=31536000, immutable`. Everything else,
+  `index.html` and the icons included, is uploaded with `no-cache`.
+  `aws s3 sync` sets each file's `Content-Type` from its extension, so
+  `favicon.svg` is served as `image/svg+xml`.
 
 ### 8.2 API Gateway
 
