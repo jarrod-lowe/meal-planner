@@ -100,9 +100,11 @@ jobs:
       # Make builds the Lambda zips, inits prod against the real backend (the
       # apply action used its own data directory, so there's no .terraform
       # yet), writes output.json, and updates each function's code. CI=true
-      # makes Make use the credentials above rather than a profile.
+      # makes Make use the credentials above rather than a profile. The five
+      # functions build and update in parallel (-j), each waiting only for its
+      # own update; --output-sync keeps each one's log together.
       - name: Deploy the Lambdas
-        run: make deploy-lambdas ENV=prod STATE_BUCKET="$STATE_BUCKET"
+        run: make -j 8 --output-sync=target deploy-lambdas ENV=prod STATE_BUCKET="$STATE_BUCKET"
         env:
           CI: true
           STATE_BUCKET: ${{ vars.STATE_BUCKET }}

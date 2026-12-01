@@ -1351,8 +1351,8 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
   `make validate` checks against `.terraform-version`.
 - **`environment-prod-deploy.yaml`** (on push to `main`):
   - the same tests
-  - `terraform apply`, then the Lambda deploy, then the UI upload and
-    invalidation
+  - `terraform apply`, then the Lambda deploy (the five functions build and
+    update in parallel, with `make -j`), then the UI upload and invalidation
   - pnpm and Node are set up before the Lambda deploy, which builds the
     MCP Lambda with esbuild
   - the apply uses the plan approved on the merged PR, and fails if prod
