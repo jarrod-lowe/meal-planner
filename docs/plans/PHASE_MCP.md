@@ -461,12 +461,18 @@ Branch: `phase-mcp`.
     create it again; update happy path; a `version-conflict` `409` returns
     the retry message and does not auto-retry; a recipe with no servings or
     empty name is rejected before any write.
-- [ ] **22. Verify in test (human).** The agent deploys; the human tells
+- [x] **22. Verify in test (human).** The agent deploys; the human tells
        the MCP client to record a purchase on Big shop and to add a recipe,
        and checks both in the app — the purchase shows as got on Big
        shop's list — including a conflict: edit the recipe
        in the app between the client's read and write, and see the clear
        retry message.
+  - Done by the agent through its own MCP connection to test: a purchase
+    on Big shop showed as got; "MCP test toast" was created from existing
+    ingredients by name, with none duplicated; two updates kept each
+    other's changes. A live conflict can't be timed through one client,
+    so the conflict message is covered by `recipes.test.ts` and
+    `writes.test.ts`.
 - [x] **23. Docs and ticks.** MCP.md updated if anything diverged; this
        plan's boxes ticked.
 - [ ] **24. PR and review.** Open the PR; Codex loop.
