@@ -146,9 +146,11 @@ Phase 1 is read-only. Names use the domain terms exactly.
 | `get_shortfalls`    | The holiday's shortfalls, each linked to its mealtime and ingredient |
 | `get_stock`         | Projected stock per ingredient, at a time (default: now)             |
 | `search_catalogue`  | Recipes and ingredients by fuzzy name match, as the UI pickers do    |
+| `get_recipe`        | One recipe: name, servings, notes, and its lines with their units    |
 
-All tools are stateless and take a `holidayId` (except the first and last), so
-the client's workflow is: `list_holidays`, then ask about one holiday. The
+All tools are stateless and take a `holidayId` (except the first and the
+catalogue ones), so the client's workflow is: `list_holidays`, then ask
+about one holiday. The
 server's MCP `instructions` field summarises the domain model
 (holiday/meal/mealtime/trip/stock) so the model doesn't have to guess.
 
@@ -214,9 +216,13 @@ version-conflict` says someone else changed the record and nothing was
 saved; any other `409` says the change conflicts with what's stored, with
 the API's message; a `400 validation` passes the Lambda's reason on, so the
 model can fix its arguments; and a `403` or `404` on a holiday is "no such
-holiday", as the reads say. There's no recipe read tool yet:
-`search_catalogue` gives a recipe's servings but not its lines, and
-`update_recipe` answers with the recipe as saved, lines included.
+holiday", as the reads say.
+
+`get_recipe` reads one recipe for `update_recipe` to patch: its name,
+servings, notes and lines, each with the ingredient's ID, name, quantity,
+unit and shop section. As in the recipe editor, a hidden recipe or
+ingredient still shows, flagged `hidden`. `update_recipe` answers with the
+recipe as saved, in the same shape.
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again

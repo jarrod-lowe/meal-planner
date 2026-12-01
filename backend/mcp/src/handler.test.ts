@@ -116,6 +116,7 @@ describe('initialize', () => {
       'record_purchase',
       'add_stock',
       'consume_stock',
+      'get_recipe',
       'create_recipe',
       'update_recipe'
     ]) {

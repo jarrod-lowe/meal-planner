@@ -9,7 +9,6 @@ import type { components } from '#lib/api/types.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 import type { Replay } from './api.js';
-import { amount } from './reads.js';
 import { jsonResult, ToolFailure } from './results.js';
 import type { Tool } from './tools.js';
 import {
@@ -250,6 +249,75 @@ export function createRecipe(replay: Replay): Tool {
   };
 }
 
+/** What a recipe line shows of its ingredient. */
+type Shown = Pick<Schemas['Ingredient'], 'name' | 'unit' | 'shopSection' | 'deleted'>;
+
+/** A recipe as get_recipe shows it: hidden ingredients flagged, as the editor badges them. */
+function recipeView(recipe: Schemas['Recipe'], ingredients: ReadonlyMap<string, Shown>) {
+  return {
+    id: recipe.id,
+    name: recipe.name,
+    servings: recipe.servings,
+    notes: recipe.notes,
+    hidden: recipe.deleted,
+    ingredients: recipe.lines.map((line) => {
+      const ingredient = ingredients.get(line.ingredientId);
+      return {
+        ingredientId: line.ingredientId,
+        ingredient: ingredient?.name ?? null,
+        quantity: line.quantity,
+        unit: ingredient?.unit ?? null,
+        shopSection: ingredient?.shopSection ?? null,
+        hidden: ingredient?.deleted ?? false
+      };
+    })
+  };
+}
+
+/** `get_recipe`: one recipe, with its lines. */
+export function getRecipe(replay: Replay): Tool {
+  return {
+    name: 'get_recipe',
+    description:
+      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section. A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
+    inputSchema: {
+      type: 'object',
+      properties: { recipeId: recipeIdProperty },
+      required: ['recipeId'],
+      additionalProperties: false
+    },
+    annotations: { readOnlyHint: true },
+    run: (args, caller) =>
+      writing(async () => {
+        const recipeId = recipeIdArg(args);
+        const { recipes, ingredients } = await replay(caller.token).get('/catalogue');
+        return jsonResult({
+          recipe: recipeView(
+            findRecipe(recipes, recipeId),
+            new Map(ingredients.map((item) => [item.id, item]))
+          )
+        });
+      })
+  };
+}
+
+const recipeIdProperty = {
+  type: 'string',
+  description: 'The recipe’s ID, from search_catalogue.'
+} as const;
+
+const recipeIdArg = (args: Args) =>
+  uuidArg(args, 'recipeId', 'a recipe’s ID from search_catalogue');
+
+/** The recipe with the ID, or a failure saying there is none. */
+function findRecipe(recipes: readonly Schemas['Recipe'][], recipeId: string) {
+  const recipe = recipes.find((each) => each.id === recipeId);
+  if (!recipe) {
+    throw new ToolFailure(`No recipe has the ID ${recipeId}; search_catalogue finds recipes.`);
+  }
+  return recipe;
+}
+
 /** The argument as a list of UUIDs, or a failure naming it. */
 function idsArg(args: Args, name: string): readonly string[] {
   const value = args[name];
@@ -276,11 +344,11 @@ export function updateRecipe(replay: Replay): Tool {
   return {
     name: 'update_recipe',
     description:
-      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), or remove ingredients. Leaves everything else as it is. Returns the recipe as saved.',
+      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), or remove ingredients. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
     inputSchema: {
       type: 'object',
       properties: {
-        recipeId: { type: 'string', description: 'The recipe’s ID, from search_catalogue.' },
+        recipeId: recipeIdProperty,
         name: { type: 'string', description: 'A new name, 1 to 100 characters.' },
         servings: { type: 'number', exclusiveMinimum: 0, description: 'New servings.' },
         notes: { type: 'string', description: 'New notes, replacing the old ones.' },
@@ -300,7 +368,7 @@ export function updateRecipe(replay: Replay): Tool {
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     run: (args, caller) =>
       writing(async () => {
-        const recipeId = uuidArg(args, 'recipeId', 'a recipe’s ID from search_catalogue');
+        const recipeId = recipeIdArg(args);
         const changes = changesArg(args);
         const { removals } = changes;
         if (
@@ -323,9 +391,7 @@ export function updateRecipe(replay: Replay): Tool {
           );
         }
         const { lines: set, created } = resolveLines(changes.items, ingredients);
-        const names = new Map<string, { name: string; unit: string }>(
-          ingredients.map((item) => [item.id, item])
-        );
+        const names = new Map<string, Shown>(ingredients.map((item) => [item.id, item]));
         for (const removed of removals) {
           if (!recipe.lines.some((line) => line.ingredientId === removed)) {
             throw new ToolFailure(`${removed} isn’t in this recipe, so it can’t be removed.`);
@@ -366,25 +432,9 @@ export function updateRecipe(replay: Replay): Tool {
           throw error;
         }
         for (const item of created) {
-          names.set(item.id, item);
+          names.set(item.id, { ...item, deleted: false });
         }
-        return jsonResult({
-          recipe: {
-            id: saved.id,
-            name: saved.name,
-            servings: saved.servings,
-            notes: saved.notes,
-            ingredients: saved.lines.map((line) => {
-              const ingredient = names.get(line.ingredientId);
-              return {
-                ingredientId: line.ingredientId,
-                ingredient: ingredient?.name ?? null,
-                quantity: amount(line.quantity, ingredient?.unit ?? '')
-              };
-            })
-          },
-          newIngredients
-        });
+        return jsonResult({ recipe: recipeView(saved, names), newIngredients });
       })
   };
 }

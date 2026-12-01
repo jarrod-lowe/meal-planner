@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, NetworkError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import type { Replay } from './api.js';
-import { createRecipe, updateRecipe } from './recipes.js';
+import { createRecipe, getRecipe, updateRecipe } from './recipes.js';
 import type { ToolResult } from './results.js';
 
 type Schemas = components['schemas'];
@@ -328,6 +328,7 @@ describe('update_recipe', () => {
   it('is a write taking the recipe’s ID and what to change', () => {
     const tool = updateRecipe(replaying(catalogue()));
     expect(tool.name).toBe('update_recipe');
+    expect(tool.description).toMatch(/read the recipe first with get_recipe/i);
     expect(tool.annotations).toMatchObject({ readOnlyHint: false });
     expect(tool.inputSchema.required).toEqual(['recipeId']);
     expect(Object.keys(tool.inputSchema.properties)).toEqual([
@@ -378,9 +379,24 @@ describe('update_recipe', () => {
         name: 'Pancakes',
         servings: 6,
         notes: 'Rest the batter.',
+        hidden: false,
         ingredients: [
-          { ingredientId: flour, ingredient: 'Flour', quantity: '300 g' },
-          { ingredientId: eggs, ingredient: 'Eggs', quantity: '3 each' }
+          {
+            ingredientId: flour,
+            ingredient: 'Flour',
+            quantity: 300,
+            unit: 'g',
+            shopSection: 'pantry',
+            hidden: false
+          },
+          {
+            ingredientId: eggs,
+            ingredient: 'Eggs',
+            quantity: 3,
+            unit: 'each',
+            shopSection: 'pantry',
+            hidden: false
+          }
         ]
       },
       newIngredients: []
@@ -440,5 +456,78 @@ describe('update_recipe', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(text);
     expect(replay.puts).not.toHaveBeenCalled();
+  });
+});
+
+describe('get_recipe', () => {
+  it('is read-only and takes the recipe’s ID', () => {
+    const tool = getRecipe(replaying(catalogue()));
+    expect(tool.name).toBe('get_recipe');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: true });
+    expect(tool.inputSchema.required).toEqual(['recipeId']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(['recipeId']);
+  });
+
+  it('returns the recipe’s name, servings, notes and lines, hidden ingredients flagged as the app does', async () => {
+    const withEggs = {
+      ...pancakes,
+      lines: [...pancakes.lines, { ingredientId: oldEggs, quantity: 2 }]
+    };
+    const replay = replaying(
+      catalogue(
+        [
+          ingredient(flour, 'Flour', 'g'),
+          ingredient(oldEggs, 'Eggs', 'each', { deleted: true, shopSection: 'dairy' })
+        ],
+        [withEggs]
+      )
+    );
+    const result = await getRecipe(replay).run({ recipeId }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(replay.gets).toHaveBeenCalledWith('/catalogue');
+    expect(replay.puts).not.toHaveBeenCalled();
+    expect(body(result)).toEqual({
+      recipe: {
+        id: recipeId,
+        name: 'Pancakes',
+        servings: 4,
+        notes: 'Rest the batter.',
+        hidden: false,
+        ingredients: [
+          {
+            ingredientId: flour,
+            ingredient: 'Flour',
+            quantity: 200,
+            unit: 'g',
+            shopSection: 'pantry',
+            hidden: false
+          },
+          {
+            ingredientId: oldEggs,
+            ingredient: 'Eggs',
+            quantity: 2,
+            unit: 'each',
+            shopSection: 'dairy',
+            hidden: true
+          }
+        ]
+      }
+    });
+  });
+
+  it('shows a hidden recipe, flagged', async () => {
+    const replay = replaying(catalogue(undefined, [{ ...pancakes, deleted: true }]));
+    const result = await getRecipe(replay).run({ recipeId }, caller);
+    expect(body(result)).toMatchObject({ recipe: { hidden: true } });
+  });
+
+  it.each([
+    [{ recipeId: '0193a000-0000-7000-8000-000000000999' }, /No recipe has the ID/],
+    [{ recipeId: 'nope' }, /recipeId must be a UUID/],
+    [{}, /recipeId must be a UUID/]
+  ])('answers %j with a tool error', async (args, text) => {
+    const result = await getRecipe(replaying(catalogue(undefined, [pancakes]))).run(args, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(text);
   });
 });

@@ -132,6 +132,7 @@ describe('createTools', () => {
       'get_shortfalls',
       'get_stock',
       'search_catalogue',
+      'get_recipe',
       'record_purchase',
       'add_stock',
       'consume_stock',
