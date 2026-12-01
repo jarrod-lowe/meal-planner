@@ -33,6 +33,11 @@ output "user_pool_client_id" {
   value       = aws_cognito_user_pool_client.web.id
 }
 
+output "mcp_client_id" {
+  description = "Cognito client ID for MCP clients (claude mcp add --client-id)"
+  value       = aws_cognito_user_pool_client.mcp.id
+}
+
 output "api_id" {
   description = "API Gateway REST API ID"
   value       = aws_api_gateway_rest_api.api.id
@@ -46,8 +51,10 @@ output "table_name" {
 output "lambda_function_names" {
   description = "Lambda function names, by Lambda (for make deploy-lambdas)"
   value = {
-    holidays  = module.holidays.function_name
-    users     = module.users.function_name
-    catalogue = module.catalogue.function_name
+    holidays   = module.holidays.function_name
+    users      = module.users.function_name
+    catalogue  = module.catalogue.function_name
+    mcp        = module.mcp.function_name
+    authorizer = module.authorizer.function_name
   }
 }

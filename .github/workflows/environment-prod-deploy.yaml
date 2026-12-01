@@ -86,6 +86,17 @@ jobs:
           go-version-file: backend/go.mod
           cache-dependency-path: backend/go.sum
 
+      # The pnpm version comes from `packageManager` in package.json. Node
+      # comes before the Lambdas, since the MCP Lambda is built with esbuild.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
       # Make builds the Lambda zips, inits prod against the real backend (the
       # apply action used its own data directory, so there's no .terraform
       # yet), writes output.json, and updates each function's code. CI=true
@@ -95,16 +106,6 @@ jobs:
         env:
           CI: true
           STATE_BUCKET: ${{ vars.STATE_BUCKET }}
-
-      # The pnpm version comes from `packageManager` in package.json.
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Set up Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: pnpm
 
       # Make refreshes output.json (prod is already initialised by the Lambda
       # step) and builds with prod's Cognito settings.

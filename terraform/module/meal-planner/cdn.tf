@@ -1,5 +1,6 @@
-# CloudFront in front of the UI bucket and the API (DESIGN §8.1), on the
-# site's own name with an ACM certificate in us-east-1.
+# CloudFront in front of the UI bucket, the API (DESIGN §8.1) and the MCP
+# server (MCP.md), on the site's own name with an ACM certificate in
+# us-east-1.
 
 data "aws_route53_zone" "site" {
   name = var.domain
@@ -87,6 +88,33 @@ resource "aws_cloudfront_response_headers_policy" "security" {
   }
 }
 
+# MCP discovery: cached for a year unless the origin says otherwise, keyed on
+# the path alone.
+resource "aws_cloudfront_cache_policy" "well_known" {
+  name        = "${local.resource_prefix}-well-known"
+  comment     = "MCP discovery for the ${var.environment} site"
+  min_ttl     = 0
+  default_ttl = 31536000
+  max_ttl     = 31536000
+
+  parameters_in_cache_key_and_forwarded_to_origin {
+    enable_accept_encoding_brotli = true
+    enable_accept_encoding_gzip   = true
+
+    headers_config {
+      header_behavior = "none"
+    }
+
+    cookies_config {
+      cookie_behavior = "none"
+    }
+
+    query_strings_config {
+      query_string_behavior = "none"
+    }
+  }
+}
+
 # No WAF: it costs more than this small, invite-only app justifies. Cognito
 # and API Gateway throttling cover the API.
 #trivy:ignore:AWS-0011
@@ -108,6 +136,20 @@ resource "aws_cloudfront_distribution" "site" {
   origin {
     origin_id   = "api"
     domain_name = "${aws_api_gateway_rest_api.api.id}.execute-api.${data.aws_region.current.region}.amazonaws.com"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
+  # The MCP server's HTTP API. Its $default stage has no path prefix, so
+  # /mcp and /.well-known/... reach the function unchanged.
+  origin {
+    origin_id   = "mcp"
+    domain_name = module.mcp.api_host
 
     custom_origin_config {
       http_port              = 80
@@ -143,6 +185,34 @@ resource "aws_cloudfront_distribution" "site" {
     compress                   = true
     cache_policy_id            = local.cache_policy_caching_disabled
     origin_request_policy_id   = local.origin_request_policy_all_viewer_except_host_header
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
+  # MCP (MCP.md): uncached, with Authorization forwarded, like /api/*. The
+  # pattern has no slash, so /mcp itself matches.
+  ordered_cache_behavior {
+    path_pattern               = "/mcp*"
+    target_origin_id           = "mcp"
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods             = ["GET", "HEAD"]
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    cache_policy_id            = local.cache_policy_caching_disabled
+    origin_request_policy_id   = local.origin_request_policy_all_viewer_except_host_header
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+  }
+
+  # MCP discovery (RFC 9728), which must be at the origin root. The document
+  # only changes with infrastructure, so it's cached long; push-ui's `/*`
+  # invalidation clears it on every deploy.
+  ordered_cache_behavior {
+    path_pattern               = "/.well-known/*"
+    target_origin_id           = "mcp"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    viewer_protocol_policy     = "redirect-to-https"
+    compress                   = true
+    cache_policy_id            = aws_cloudfront_cache_policy.well_known.id
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
   }
 

@@ -134,8 +134,14 @@ terraform/environment/github/.stamp: $(wildcard terraform/environment/github/*.t
 	@touch $@
 
 # The app environments symlink their files from _shared; wildcard follows the
-# links. The module's openapi.yaml and CloudFront Function count too.
-APP_MODULE_FILES := $(wildcard $(addprefix terraform/module/meal-planner/,*.tf *.yaml *.js))
+# links. The module's openapi.yaml and CloudFront Function count too, and so
+# does the mcp module it instantiates.
+APP_MODULE_FILES := $(wildcard $(addprefix terraform/module/meal-planner/,*.tf *.yaml *.js)) \
+	$(wildcard terraform/module/mcp/*.tf)
+# A module file change can add a module (as mcp was), which needs an init
+# before validate or plan, so both inits watch the module files too.
+terraform/environment/test/.init-local terraform/environment/prod/.init-local \
+		terraform/environment/test/.terraform terraform/environment/prod/.terraform: $(APP_MODULE_FILES)
 terraform/environment/test/.stamp terraform/environment/prod/.stamp: terraform/environment/%/.stamp: \
 		$$(wildcard terraform/environment/$$*/*.tf) $(APP_MODULE_FILES)
 	@touch $@
@@ -211,13 +217,15 @@ deploy-test: terraform/environment/test/.apply
 	$(MAKE) push-ui ENV=test
 	$(MAKE) test-smoke
 
-# A read-only Playwright pass through the test environment as the smoke user
-# (playwright.smoke.config.ts, tests/smoke/). Its credentials are in the
-# gitignored .env.smoke; without it the smoke test is skipped, not failed.
+# A read-only Playwright pass through the test environment
+# (playwright.smoke.config.ts, tests/smoke/). The API-only MCP checks always
+# run. The signed-in pass as the smoke user needs its credentials in the
+# gitignored .env.smoke; without it that pass is skipped, not failed.
 SMOKE_ENV := .env.smoke
 test-smoke: install
 	@if [ ! -f $(SMOKE_ENV) ]; then \
-		echo "Skipping the smoke test: no $(SMOKE_ENV). Copy .env.smoke.example to $(SMOKE_ENV) and fill in the smoke user."; \
+		echo "Skipping the signed-in smoke pass: no $(SMOKE_ENV). Copy .env.smoke.example to $(SMOKE_ENV) and fill in the smoke user."; \
+		pnpm exec playwright test --config playwright.smoke.config.ts --project mcp; \
 	else \
 		pnpm exec playwright test --config playwright.smoke.config.ts; \
 	fi
@@ -283,9 +291,10 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 # Lambdas
 # ============================================
 
-# One per backend/cmd directory. Terraform creates each function from a
-# placeholder; these targets replace its code (DESIGN §9).
-LAMBDAS := holidays users catalogue
+# One per backend/cmd directory (the API's authorizer included), plus the MCP
+# Lambda (backend/mcp). Terraform creates each function from a placeholder;
+# these targets replace its code (DESIGN §9).
+LAMBDAS := holidays users catalogue authorizer mcp
 LAMBDA_ARCHIVES := $(addprefix dist/archives/,$(addsuffix .zip,$(LAMBDAS)))
 
 # Every Lambda rebuilds when the shared packages or the module change.
@@ -308,6 +317,30 @@ dist/archives/%.zip: dist/lambdas/%/bootstrap
 	touch -t 198001010000 $<
 	rm -f $@
 	cd $(<D) && zip -X -q ../../archives/$*.zip bootstrap
+	touch $< $@
+
+# The MCP Lambda (docs/design/MCP.md) is TypeScript, not Go: esbuild bundles
+# backend/mcp/src/index.ts, with the engine and its dependencies, into one
+# ES module for the nodejs26.x runtime (handler `index.handler`). These
+# explicit rules take precedence over the Go pattern rules above, so
+# `deploy-lambda/mcp` works unchanged. Some bundled dependencies are CommonJS
+# that `require` Node's built-ins, which an ES module can't do without the
+# banner's `require`.
+MCP_SOURCES := $(filter-out %.test.ts,$(shell find backend/mcp/src src/lib data -name '*.ts' -o -name '*.json'))
+MCP_BUNDLE := dist/lambdas/mcp/index.mjs
+
+$(MCP_BUNDLE): $(MCP_SOURCES) node_modules/.stamp
+	@mkdir -p $(@D)
+	pnpm exec esbuild backend/mcp/src/index.ts --bundle --platform=node --target=node26 \
+		--format=esm --minify --legal-comments=none --log-level=warning --outfile=$@ \
+		--banner:js="import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);"
+
+# Reproducible, like the Go zips.
+dist/archives/mcp.zip: $(MCP_BUNDLE)
+	@mkdir -p $(@D)
+	touch -t 198001010000 $<
+	rm -f $@
+	cd $(<D) && zip -X -q ../../archives/mcp.zip index.mjs
 	touch $< $@
 
 build-lambdas: $(LAMBDA_ARCHIVES)
@@ -535,7 +568,7 @@ help:
 	@echo "  make test-go         Run Go tests"
 	@echo "  make test-terraform  Run terraform test (mocked providers, no AWS)"
 	@echo "  make test-e2e        Run Playwright E2E tests"
-	@echo "  make test-smoke      Run the read-only smoke test against test (needs .env.smoke)"
+	@echo "  make test-smoke      Run the read-only smoke test against test (signed-in pass needs .env.smoke)"
 	@echo ""
 	@echo "API:"
 	@echo "  make api-types       Regenerate src/lib/api/types.ts from openapi.yaml"

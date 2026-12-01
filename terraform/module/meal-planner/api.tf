@@ -12,10 +12,10 @@ locals {
   # `x-shared`. Decoding resolves them, and the block itself is dropped, so
   # API Gateway imports plain JSON with nothing it doesn't know.
   openapi = yamldecode(templatefile("${path.module}/openapi.yaml", {
-    cognito_user_pool_arn       = aws_cognito_user_pool.users.arn
-    holidays_lambda_invoke_arn  = module.holidays.invoke_arn
-    users_lambda_invoke_arn     = module.users.invoke_arn
-    catalogue_lambda_invoke_arn = module.catalogue.invoke_arn
+    authorizer_lambda_invoke_arn = module.authorizer.invoke_arn
+    holidays_lambda_invoke_arn   = module.holidays.invoke_arn
+    users_lambda_invoke_arn      = module.users.invoke_arn
+    catalogue_lambda_invoke_arn  = module.catalogue.invoke_arn
   }))
 
   # Nullable properties (VersionConflictError.current, Meal.recipeId and so
@@ -86,7 +86,7 @@ resource "aws_api_gateway_stage" "api" {
       status             = "$context.status"
       responseLength     = "$context.responseLength"
       integrationLatency = "$context.integrationLatency"
-      userSub            = "$context.authorizer.claims.sub"
+      userSub            = "$context.authorizer.sub"
       errorMessage       = "$context.error.message"
     })
   }

@@ -31,6 +31,19 @@ mock_provider "aws" {
     }
   }
 
+  mock_resource "aws_apigatewayv2_api" {
+    defaults = {
+      api_endpoint  = "https://mcpapi123.execute-api.ap-southeast-2.amazonaws.com"
+      execution_arn = "arn:aws:execute-api:ap-southeast-2:123456789012:mcpapi123"
+    }
+  }
+
+  mock_resource "aws_cloudfront_cache_policy" {
+    defaults = {
+      id = "well-known-cache-example"
+    }
+  }
+
   override_data {
     target = data.aws_region.current
     values = {
@@ -163,8 +176,8 @@ run "api_behaviour_passes_everything_to_api_gateway" {
   command = plan
 
   assert {
-    condition     = length(aws_cloudfront_distribution.site.ordered_cache_behavior) == 1
-    error_message = "There must be exactly one extra behaviour, for the API"
+    condition     = [for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.path_pattern] == ["/api/*", "/mcp*", "/.well-known/*"]
+    error_message = "There must be exactly three extra behaviours: the API, then MCP and its discovery"
   }
 
   assert {
@@ -200,6 +213,92 @@ run "api_behaviour_passes_everything_to_api_gateway" {
   assert {
     condition     = one([for o in aws_cloudfront_distribution.site.origin : o if o.origin_id == "api"]).custom_origin_config[0].origin_protocol_policy == "https-only"
     error_message = "CloudFront must reach API Gateway over HTTPS only"
+  }
+}
+
+run "mcp_behaviour_passes_everything_to_the_mcp_api" {
+  command = plan
+
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.site.origin : o if o.origin_id == "mcp"]).domain_name == "mcpapi123.execute-api.ap-southeast-2.amazonaws.com"
+    error_message = "The mcp origin must be the MCP HTTP API's execute-api host"
+  }
+
+  assert {
+    condition     = one([for o in aws_cloudfront_distribution.site.origin : o if o.origin_id == "mcp"]).custom_origin_config[0].origin_protocol_policy == "https-only"
+    error_message = "CloudFront must reach the MCP API over HTTPS only"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].target_origin_id == "mcp"
+    error_message = "The /mcp* behaviour must go to the mcp origin"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].cache_policy_id == "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+    error_message = "The /mcp* behaviour must use Managed-CachingDisabled"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].origin_request_policy_id == "b689b0a8-53d0-40ab-baf2-68738e2966ac"
+    error_message = "The /mcp* behaviour must use Managed-AllViewerExceptHostHeader, which forwards Authorization"
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.site.ordered_cache_behavior[1].allowed_methods) == toset(["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"])
+    error_message = "The /mcp* behaviour must allow all HTTP methods (the server answers 405 itself)"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[1].viewer_protocol_policy == "redirect-to-https"
+    error_message = "The /mcp* behaviour must redirect HTTP to HTTPS, as /api/* does"
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_distribution.site.ordered_cache_behavior[1].function_association) == 0
+    error_message = "The SPA rewrite must not run on the /mcp* behaviour"
+  }
+}
+
+run "well_known_behaviour_caches_discovery_for_a_long_time" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[2].target_origin_id == "mcp"
+    error_message = "The /.well-known/* behaviour must go to the mcp origin"
+  }
+
+  assert {
+    condition     = aws_cloudfront_distribution.site.ordered_cache_behavior[2].cache_policy_id == aws_cloudfront_cache_policy.well_known.id
+    error_message = "The /.well-known/* behaviour must use the well-known cache policy"
+  }
+
+  assert {
+    condition     = toset(aws_cloudfront_distribution.site.ordered_cache_behavior[2].allowed_methods) == toset(["GET", "HEAD"])
+    error_message = "The /.well-known/* behaviour must allow only GET and HEAD"
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_distribution.site.ordered_cache_behavior[2].function_association) == 0
+    error_message = "The SPA rewrite must not run on the /.well-known/* behaviour"
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_cache_policy.well_known.min_ttl == 0 &&
+      aws_cloudfront_cache_policy.well_known.default_ttl == 31536000 &&
+      aws_cloudfront_cache_policy.well_known.max_ttl == 31536000
+    )
+    error_message = "Discovery must be cached for a year by default (push-ui's invalidation clears it on deploy)"
+  }
+
+  assert {
+    condition = (
+      aws_cloudfront_cache_policy.well_known.parameters_in_cache_key_and_forwarded_to_origin[0].headers_config[0].header_behavior == "none" &&
+      aws_cloudfront_cache_policy.well_known.parameters_in_cache_key_and_forwarded_to_origin[0].cookies_config[0].cookie_behavior == "none" &&
+      aws_cloudfront_cache_policy.well_known.parameters_in_cache_key_and_forwarded_to_origin[0].query_strings_config[0].query_string_behavior == "none"
+    )
+    error_message = "Discovery's cache key must be the path alone"
   }
 }
 
@@ -254,8 +353,10 @@ run "security_headers" {
     condition = alltrue([
       aws_cloudfront_distribution.site.default_cache_behavior[0].response_headers_policy_id == aws_cloudfront_response_headers_policy.security.id,
       aws_cloudfront_distribution.site.ordered_cache_behavior[0].response_headers_policy_id == aws_cloudfront_response_headers_policy.security.id,
+      aws_cloudfront_distribution.site.ordered_cache_behavior[1].response_headers_policy_id == aws_cloudfront_response_headers_policy.security.id,
+      aws_cloudfront_distribution.site.ordered_cache_behavior[2].response_headers_policy_id == aws_cloudfront_response_headers_policy.security.id,
     ])
-    error_message = "Both behaviours must use the security headers policy"
+    error_message = "Every behaviour must use the security headers policy"
   }
 }
 

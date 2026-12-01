@@ -11,6 +11,13 @@ mock_provider "aws" {
     }
   }
 
+  # Known at plan, so the outputs and branding can be checked.
+  mock_resource "aws_cognito_user_pool_client" {
+    defaults = {
+      id = "exampleclientid"
+    }
+  }
+
   # Known at plan, so the API body is too.
   mock_resource "aws_lambda_function" {
     defaults = {
@@ -131,6 +138,9 @@ run "web_client_is_public_srp_only" {
     condition     = aws_cognito_user_pool_client.web.allowed_oauth_flows_user_pool_client == false
     error_message = "The web client must not use OAuth"
   }
+
+  # With OAuth off, Cognito rejects any OAuth flows, scopes or callbacks, so
+  # the flag is the whole check. (Unset, the lists are unknown at plan.)
 }
 
 run "refresh_tokens_last_30_days" {
@@ -208,18 +218,139 @@ run "health_is_a_public_mock" {
   }
 }
 
-run "cognito_authoriser_uses_the_user_pool" {
+run "token_authoriser_is_the_authorizer_lambda" {
   command = plan
 
+  # The Lambda authoriser replaces the Cognito one (PHASE_MCP task 10b): it
+  # trusts the pool through its issuer and client IDs (lambdas.tftest.hcl).
   assert {
-    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.CognitoAuthorizer["x-amazon-apigateway-authorizer"].providerARNs == [
-      "arn:aws:cognito-idp:ap-southeast-2:123456789012:userpool/ap-southeast-2_example",
-    ]
-    error_message = "The Cognito authoriser must trust this user pool"
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.TokenAuthorizer["x-amazon-apigateway-authorizer"].authorizerUri == module.authorizer.invoke_arn
+    error_message = "The token authoriser must invoke the authorizer Lambda"
   }
 
   assert {
-    condition     = yamldecode(aws_api_gateway_rest_api.api.body).security == [{ CognitoAuthorizer = [] }]
-    error_message = "Routes must require the Cognito authoriser unless they opt out"
+    condition     = !can(yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes.CognitoAuthorizer)
+    error_message = "The Cognito user-pool authoriser must be gone: it accepts only ID tokens"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).security == [{ TokenAuthorizer = [] }]
+    error_message = "Routes must require the token authoriser unless they opt out"
+  }
+}
+
+run "hosted_ui_domain_uses_managed_login_v2" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_user_pool_domain.hosted_ui.domain == "meal-planner-test"
+    error_message = "The hosted UI domain prefix must be the resource prefix"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_domain.hosted_ui.managed_login_version == 2
+    error_message = "The hosted UI must use managed login (version 2)"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_domain.hosted_ui.certificate_arn == null
+    error_message = "The hosted UI must use a Cognito prefix domain, with no certificate of its own"
+  }
+}
+
+run "mcp_resource_server_is_the_mcp_endpoint" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_resource_server.mcp.identifier == "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+    error_message = "The resource server's identifier must be the MCP endpoint URL, or token exchanges fail with invalid_grant"
+  }
+}
+
+run "mcp_client_is_public_code_with_pkce" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.generate_secret == false
+    error_message = "The MCP client is public, so it must have no secret"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.allowed_oauth_flows_user_pool_client == true
+    error_message = "The MCP client must use OAuth"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.allowed_oauth_flows == toset(["code"])
+    error_message = "The MCP client must allow only the authorization code flow"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.allowed_oauth_scopes == toset(["openid"])
+    error_message = "The MCP client must allow only the openid scope"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.supported_identity_providers == toset(["COGNITO"])
+    error_message = "The MCP client must support the COGNITO identity provider, or the login page fails"
+  }
+
+  assert {
+    condition = aws_cognito_user_pool_client.mcp.callback_urls == toset([
+      "http://localhost:33418/callback",
+      "https://chatgpt.com/connector_platform_oauth_redirect",
+    ])
+    error_message = "The MCP client's callbacks must be the loopback with an explicit port, and ChatGPT's redirect"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.prevent_user_existence_errors == "ENABLED"
+    error_message = "Sign-in errors must not reveal whether a user exists"
+  }
+
+  assert {
+    condition     = output.mcp_client_id == aws_cognito_user_pool_client.mcp.id
+    error_message = "The MCP client's ID must be an output, for `claude mcp add --client-id`"
+  }
+}
+
+run "mcp_client_config_is_complete" {
+  command = plan
+
+  # Cognito's update API resets every omitted field, so each is set.
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.explicit_auth_flows == toset(["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"])
+    error_message = "The MCP client's auth flows must be set explicitly"
+  }
+
+  assert {
+    condition     = aws_cognito_user_pool_client.mcp.enable_token_revocation == true
+    error_message = "The MCP client must allow token revocation"
+  }
+
+  assert {
+    condition = (
+      aws_cognito_user_pool_client.mcp.access_token_validity == 60 &&
+      aws_cognito_user_pool_client.mcp.id_token_validity == 60 &&
+      aws_cognito_user_pool_client.mcp.refresh_token_validity == 30 &&
+      aws_cognito_user_pool_client.mcp.token_validity_units[0].access_token == "minutes" &&
+      aws_cognito_user_pool_client.mcp.token_validity_units[0].id_token == "minutes" &&
+      aws_cognito_user_pool_client.mcp.token_validity_units[0].refresh_token == "days"
+    )
+    error_message = "The MCP client's token validities must be set explicitly, as the web client's are"
+  }
+}
+
+run "mcp_client_has_cognito_provided_branding" {
+  command = plan
+
+  assert {
+    condition     = aws_cognito_managed_login_branding.mcp.use_cognito_provided_values == true
+    error_message = "The MCP client's managed login must use Cognito-provided branding, or the login page is unavailable"
+  }
+
+  assert {
+    condition     = aws_cognito_managed_login_branding.mcp.client_id == aws_cognito_user_pool_client.mcp.id
+    error_message = "The branding must be for the MCP client"
   }
 }

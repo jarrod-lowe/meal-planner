@@ -19,22 +19,27 @@ You can:
 - have it create and edit recipes
 
 Source: [MCP.md](../design/MCP.md) — this phase implements that design.
-DESIGN.md is unchanged (no existing component's behaviour changes); its §5
-(API) and §6 (Lambdas) are the reference for the endpoints the server
-replays.
+DESIGN.md §5 (API) and §6 (Lambdas) are the reference for the endpoints
+the server replays. Task 10b changed one existing component, the REST
+API's authorizer, so DESIGN.md describes that change too.
 
-This is not a numbered phase, and it doesn't renumber or delay phases 8–9 in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). PRs MCP.1 and MCP.2 are
-purely additive and can start any time; **PR MCP.3 is stacked after phase 8**,
-whose recorded purchases its write tools use. Branch: `phase-mcp`.
+This is not a numbered phase in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md), and it comes after phases
+8 and 9, which have merged. The PRs are purely additive and run in order,
+each building on the one before; none waits on anything outside this plan.
+PR MCP.3's write tools use phase 8's recorded purchases, which are in place.
+Branch: `phase-mcp`.
 
 ## Decisions
 
-- **No UI**, so the i18n, theme and phone-first rules don't apply, and there
-  are no Playwright tests: the flows run in the MCP client, not a browser we
-  control. The handler is TypeScript tested in Vitest, and `make test` gates
-  it as usual. The engine's purity rule is untouched: `backend/mcp` imports
-  `src/lib/engine`; the engine imports nothing new.
+- **No UI**, so the theme and phone-first rules don't apply, and there are
+  no Playwright browser tests: the flows run in the MCP client, not a
+  browser we control. Text the server shares with the app (meal labels,
+  shopping list rows) still comes from `en.ts`. The handler is TypeScript
+  tested in Vitest, and `make test` gates it as usual; the deployed
+  endpoint's checks join the smoke test (below). The engine's purity rule
+  is untouched: `backend/mcp` imports `src/lib/engine`; the engine imports
+  nothing new.
 - **Lambda behind an HTTP API**, not a function URL: in this account
   function URLs 403 every unsigned request even with `AuthType NONE`
   (spike-proven, root cause unexplained), while an HTTP API `$default`
@@ -43,7 +48,8 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   direct callers still face JWT validation, the body cap and the quota. A
   new `terraform/module/mcp/` (not the shared `terraform/module/lambda/`,
   whose Go runtime, handler and zip name are hardcoded) holds the function
-  (newest Node runtime at implementation, arm64, 512 MB, 10 s,
+  (`nodejs26.x` — the newest Node runtime Lambda offers, matching
+  `.nvmrc` and `package.json`'s `engines` (Node 26) — arm64, 512 MB, 10 s,
   `reserved_concurrency = 4`) and the HTTP API. Code is deployed
   out-of-band by `make deploy-lambdas` like the Go Lambdas: placeholder
   zip at apply time, `ignore_changes` on filename and hash. The module is
@@ -56,7 +62,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   `USER_POOL_ISSUER` (`https://cognito-idp.<region>.amazonaws.com/<poolId>`),
   `MCP_RESOURCE` (`https://<site-domain>/mcp` — the audience and the
   discovery document's `resource`), and `DAILY_CALL_QUOTA` backed by the
-  `mcp_quota` counter table.
+  `meal-planner-<env>-mcp-quota` counter table.
 - **CloudFront:** a new `mcp` origin (the HTTP API's execute-api host,
   HTTPS-only) and two ordered behaviours beside `/api/*` in `cdn.tf`:
   `/mcp*` with the `/api/*` behaviour's managed policies (`CachingDisabled`
@@ -64,7 +70,11 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   Lambda) and the same security response headers policy; `/.well-known/*`
   cached with a long TTL and invalidated on deploy, since the document only
   changes with infrastructure. Editing the meal-planner module replans the
-  app stamp; `make deploy-test` already handles that.
+  environment's `.stamp`, and `make deploy-test` applies it, deploys the
+  Lambdas (MCP's included, once it's in `LAMBDAS`) and ends with
+  `make test-smoke`, which must stay green. The stamp only watches
+  `terraform/module/meal-planner/`, so task 2 adds the new module's files
+  to its prerequisites.
 - **Cognito gains an OAuth surface, spike-shaped.** Today the pool has no
   hosted UI domain and no OAuth at all (`cognito.tf`: Amplify SRP only).
   PR MCP.1 adds: an `aws_cognito_user_pool_domain` with
@@ -108,30 +118,87 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   Errors come back as MCP tool errors with human-readable text, and the
   server's `instructions` field summarises the domain terms
   (holiday/meal/mealtime/trip/stock) so the model doesn't guess.
+- **Tools name things as the app does.** A meal's name is optional since
+  phase 9 (`OptionalName`, may be `""`), so a tool never shows a meal by
+  its bare `name`: it uses `mealLabel`/`mealLabelOn` (the name, else the
+  recipe's, else the slot), and orders meals as the planner does (by time,
+  then the engine's `compareMealtimes`). Shopping lists reuse
+  `shoppingListGroups`.
+- **Shared plan views move out of the components.** `meal-label.ts` and
+  `shopping-list.ts` (with their tests, and `finish-summary.ts`'s import)
+  move from `src/lib/components/` to a new `src/lib/plan/`, which both the
+  app and the MCP server import. The name follows the repo's pure,
+  non-UI directories named by domain area (`src/lib/catalogue/` holds the
+  catalogue's search and usage); `plan/` holds views of the derived plan.
+  Neither `format/` (value formats) nor `model/` fits: `model/` must stay
+  importable by the engine, and these modules read text through `t()`.
+  User-facing text stays in `src/lib/i18n/en.ts`, which esbuild bundles
+  like any module.
+- **The API client is split, and the replay reuses it.**
+  `createApiClient`'s request logic and error mapping (the Lambdas'
+  `{ error: { code, message } }` bodies, `version-conflict` with
+  `current`, `already-exists`) move from `src/lib/api/client.ts` to a
+  module with no Amplify import, which takes a token source, `fetch` and
+  a base URL. The app's `api` wraps it with its Amplify ID-token source;
+  the MCP replay client wraps it with the caller's bearer token and
+  `API_BASE_URL`.
+- **Trips have a finished state.** Since phase 8 a trip is `planned` until
+  the shopper finishes it (`status: done`); a planned trip whose time has
+  passed gets the engine's `trip-not-finished` warning. A done trip moves
+  only what was recorded, and its list still shows planned against bought
+  (DESIGN §3.5). Purchases can be recorded on a trip whatever its status.
+  **Finishing a trip is out of scope:** there's no `finish_trip` tool; the
+  shopper finishes trips in the app.
 - **`list_holidays` is the first tool**, because one call through it
   exercises the OAuth flow, JWT validation, CloudFront, the replay and the
   API authorizer's access-token acceptance — everything the spike couldn't
   test against the real pool.
 - **Engine inputs are extracted.** `engineFacts()`/`engineCatalogue()` move
   from `src/lib/stores/plan.svelte.ts` to a pure `src/lib/engine/inputs.ts`;
-  the store imports them from there, and the MCP bundle can too (esbuild
-  can't resolve `.svelte.ts`).
+  the store and the components that import them from it today
+  (`StockChangeSheet`, `TripPage`, `MealEditor`) import them from there,
+  and the MCP bundle can too (esbuild can't resolve `.svelte.ts`).
+  `engineCatalogue` takes `Pick<CatalogueStore, 'recipes' | 'ingredients'>`
+  today; in the engine it takes the plain `{ recipes, ingredients }` shape,
+  since the engine can't import stores.
 - **`now`** for `plan()` is the current time in the holiday's IANA zone via
   `Intl` (Lambda's Node runtimes ship full ICU).
 - **Writes ride these paths** (note the real names): stock changes are
   `PUT /holidays/{holidayId}/stock-changes/{id}` — not `/stock/` — and
   recipes `PUT /catalogue/recipes/{id}`, with new ingredients created first
   via `PUT /catalogue/ingredients/{id}`, matching the pickers' helpfulness.
-  IDs are client-generated UUIDv7 reusing the app's generator; creates send
-  `version` `0` — DESIGN §5.1's create sentinel, which is what makes
-  `attribute_not_exists` apply in `backend/internal/store` — and updates are
+  A stock change is one of two shapes (`StockChangeInput` in
+  `openapi.yaml`): a manual change `{ kind: add | remove, ingredientId,
+  quantity, at, note?, version }`, or a purchase `{ kind: purchase, tripId,
+  ingredientId, quantity, version }`, which has no `at` or `note` — it
+  takes its trip's time. IDs are client-generated UUIDv7 from the `uuid`
+  package's `v7`, as the app's sheets use; creates send `version` `0` —
+  DESIGN §5.1's create sentinel, which is what makes `attribute_not_exists`
+  apply in `backend/internal/store`, so a repeated create gets
+  `409 already-exists` instead of writing twice — and updates are
   version-conditioned. `update_recipe` is read-then-write, and a `409`
   returns "someone else changed this recipe — re-read it and retry" rather
   than retrying silently.
+- **Creates are safe to retry.** Each create tool (`record_purchase`,
+  `add_stock`, `consume_stock`, `create_recipe`) takes an optional `id`
+  and returns the new record's ID. Without an `id` it generates one; a
+  retry passes the returned ID back, and the tool reports the API's
+  `409 already-exists` for that ID as success, so a retry never
+  duplicates. `create_recipe` creates missing ingredients by name first, so
+  a retry finds them by name and doesn't create them again.
+- **The smoke test checks the MCP endpoint.** `tests/smoke/` gains
+  API-only checks (Playwright's `request` fixture, no browser): the
+  discovery document, and a `POST /mcp` with no token answered `401` with
+  the `WWW-Authenticate` challenge. So every `make deploy-test` runs them.
+  The smoke test today is skipped without `.env.smoke`; these checks need
+  no credentials, so `make test-smoke` always runs them, and runs the
+  signed-in spec only when `.env.smoke` exists (the signed-in spec reads
+  its credentials when it loads, so the make target filters to the MCP
+  spec without them).
 - **The cost ceiling is enforced, not just alarmed.** Reserved concurrency
   caps simultaneous calls, not volume (~100 ms calls through four slots ≈
   millions a day, each with its replayed API charges), so the handler takes
-  one conditional increment against a per-day counter in a tiny `mcp_quota`
+  one conditional increment against a per-day counter in a tiny `meal-planner-<env>-mcp-quota`
   DynamoDB table and answers `429` past the quota (default 2,000/day; env
   var `DAILY_CALL_QUOTA`). Alarms (daily `Invocations`, `Throttles`, SNS
   topic the human subscribes to once) watch; the quota stops. Unauthenticated
@@ -145,7 +212,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
 
 ## PR MCP.1: Walking skeleton (the gate is already passed)
 
-- [ ] **1. Cognito OAuth surface.** In
+- [x] **1. Cognito OAuth surface.** In
       `terraform/module/meal-planner/cognito.tf`: the hosted-UI domain
       (`managed_login_version = 2`), managed-login branding for the new
       client (Cognito-provided values), the resource server whose
@@ -160,20 +227,30 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     login version, the branding resource, the resource server identifier,
     the client's flows/scopes/IdPs/callbacks, and that `web` still has no
     OAuth flows and no DCR is configured.
-- [ ] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
-      `variables.tf`, `outputs.tf`): function (Node runtime, arm64, 512 MB,
+- [x] **2. MCP Lambda module.** `terraform/module/mcp/` (`main.tf`,
+      `variables.tf`, `outputs.tf`): function (`nodejs26.x`, arm64, 512 MB,
       10 s, `reserved_concurrency = 4`, placeholder zip + `ignore_changes`),
       the HTTP API in front of it (`$default` stage, a `$default` route to
       a Lambda-proxy integration, the invoke permission), role with
-      logs-only policy plus one conditional-write permission on the
-      `mcp_quota` table, log group (14-day retention), the `mcp_quota`
-      table itself (on-demand, one item per UTC day), env vars from the
-      meal-planner module; instantiated as `module "mcp"` in `lambdas.tf`,
-      function name added to the `lambda_function_names` output.
-  - Tests first: module test asserting runtime, arch, memory, timeout,
-    reserved concurrency, the HTTP API route/stage/permission, env vars,
-    the quota table and its IAM, and the placeholder-zip lifecycle.
-- [ ] **3. CloudFront origin and behaviours.** The `mcp` origin (the HTTP
+      logs-only policy plus `dynamodb:UpdateItem` on the quota table
+      (`meal-planner-<env>-mcp-quota`)
+      (the conditional increment; no `ConditionCheckItem`, which a
+      condition on an update doesn't need — the same least privilege
+      phase 9 gave the holidays Lambda), log group (14-day retention), the
+      quota table itself (on-demand, one item per UTC day), env vars
+      from the meal-planner module; instantiated as `module "mcp"` in
+      `lambdas.tf`, function name added to the `lambda_function_names`
+      output in `outputs.tf` (beside `holidays`, `users`, `catalogue`). In
+      the `Makefile`, the environments' `.stamp` rule gains the new
+      module's `*.tf` files, so editing it replans test and prod.
+  - Tests first: module test (`terraform/module/mcp/tests/`, which
+    `make test-terraform` finds by itself) asserting runtime, arch,
+    memory, timeout, reserved concurrency, the HTTP API
+    route/stage/permission, env vars, the quota table and its IAM (only
+    `UpdateItem`, only on that table), and the placeholder-zip lifecycle;
+    the meal-planner module's `lambdas.tftest.hcl` asserts the `mcp` key
+    in `lambda_function_names`.
+- [x] **3. CloudFront origin and behaviours.** The `mcp` origin (the HTTP
       API's execute-api host) and the ordered behaviours in
       `terraform/module/meal-planner/cdn.tf`: `/mcp*` with the `/api/*`
       locals (no cache, Authorization forwarded), `/.well-known/*` cached
@@ -181,15 +258,18 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
   - Tests first: the distribution test asserts the origin and both
     behaviours' policies and methods, and the well-known behaviour's cache
     TTL.
-- [ ] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
+- [x] **4. Test and build wiring.** `backend/mcp/src/` picked up by the
       Vitest node project (`vite.config.ts` include), `tsconfig.json` and
       `eslint.config.js`; Makefile rules to esbuild
       `backend/mcp/src/index.ts` into `dist/lambdas/mcp/index.mjs` and zip it
-      to `dist/archives/mcp.zip`; `mcp` added to `LAMBDAS`.
+      to `dist/archives/mcp.zip`; `mcp` added to `LAMBDAS`. The existing
+      `dist/lambdas/%/bootstrap` and `dist/archives/%.zip` pattern rules
+      build Go, so `mcp` needs explicit rules that take precedence over
+      them; `deploy-lambda/mcp` then works unchanged.
   - Tests first: the transport tests in task 5 are written before the
     handler and only run once this wiring lands; `make build` produces the
     zip; `make validate` and `make test` stay green.
-- [ ] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: HTTP
+- [x] **5. Transport core.** `backend/mcp/src/{protocol,handler}.ts`: HTTP
       API payload → a `413` for bodies over 64 KB, routing, JSON-RPC parse,
       `initialize` (version negotiation, capabilities, serverInfo), `ping`,
       `tools/list`, `tools/call` dispatch, `202` for notifications, `405`
@@ -198,7 +278,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
       origin>/.well-known/oauth-protected-resource"` — the challenge the
       MCP spec requires, and the only way a client facing `/mcp` finds
       discovery that lives at the origin root. The daily-quota check (one
-      conditional increment on the day's `mcp_quota` item, `429` past the
+      conditional increment on the day's quota-table item, `429` past the
       limit) runs **after** JWT validation, so unauthenticated requests
       never touch DynamoDB.
   - Tests first: initialize round trip, including an unsupported version
@@ -209,13 +289,13 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     at the quota → `429` with a clear message, and the counter's key is the
     UTC date; an oversized body → `413`; a `401` carries `WWW-Authenticate`
     with the `resource_metadata` URL.
-- [ ] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
+- [x] **6. Discovery document.** `backend/mcp/src/discovery.ts`: the constant
       protected-resource metadata — `resource` is the MCP endpoint URL
       (`MCP_RESOURCE`), which compliant clients then send as Cognito's
       `resource` parameter — pointing at the Cognito issuer.
   - Tests first: the exact document shape (`resource`, `authorization_servers`
     with the issuer); other well-known paths → `404`.
-- [ ] **7. JWT validation.** `backend/mcp/src/auth.ts`: `jose` with a
+- [x] **7. JWT validation.** `backend/mcp/src/auth.ts`: `jose` with a
       module-cached remote JWKS; `iss`, `exp`, `token_use = access`, and
       `aud` equal to `MCP_RESOURCE`; the `sub` passed to the tools.
   - Tests first (locally generated keys): a valid access token passes and
@@ -223,15 +303,28 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     audience and a missing audience each reject with `401`, every `401`
     carrying the `WWW-Authenticate` challenge; garbage too; and rejection
     happens before any quota write.
-- [ ] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
+- [x] **8. `list_holidays` and the first replay.** `backend/mcp/src/tools.ts`
       with the tool registry, and a minimal API replay
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.
   - Tests first: fields mapped compactly; the Authorization header is sent;
     `401`/`403`/`404`/`5xx` become tool errors with human text.
-- [ ] **9. Deploy to test.** The agent runs `make deploy-test`; then a curl
-      of `/.well-known/oauth-protected-resource` returns the document, and a
-      `POST /mcp` without a token returns `401`.
-- [ ] **10. Verify with a real client (human).** Connect Claude Code to the
+- [ ] **8b. MCP smoke checks.** A new `tests/smoke/mcp.test.ts`, using
+      Playwright's `request` fixture against the test site (no browser,
+      no credentials, one project so it runs once): `GET
+      /.well-known/oauth-protected-resource` returns the document with
+      the `/mcp` `resource` and the issuer, and a `POST /mcp` with no
+      token returns `401` with `WWW-Authenticate` naming the
+      `resource_metadata` URL. In the `Makefile`, `test-smoke` always runs
+      this spec, and runs the signed-in spec too only when `.env.smoke`
+      exists (its message on skipping now says only the signed-in pass
+      was skipped).
+  - Tests first: the spec is the test; it fails against test until task 9
+    deploys the endpoint. Without `.env.smoke`, `make test-smoke` runs the
+    MCP spec alone and doesn't load `smoke.test.ts`.
+- [x] **9. Deploy to test.** The agent runs `make deploy-test`, which ends
+      with `make test-smoke`: the app's signed-in pass must still pass, and
+      task 8b's MCP checks now pass against the real endpoint.
+- [x] **10. Verify with a real client (human).** Connect Claude Code to the
        test environment — `claude mcp add --transport http meal-planner-test
        <site>/mcp --client-id <predefined-client-id> --callback-port <port>`
        — sign in with real credentials through the hosted UI, and ask
@@ -239,7 +332,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
        including the still-unproven API authorizer accepting an access
        token. If that last link fails, task 10b is the fix; anything else
        failing, stop and ask the human before PR MCP.2.
-- [ ] **10b. Authorizer contingency** (only if task 10 showed access tokens
+- [x] **10b. Authorizer contingency** (only if task 10 showed access tokens
        rejected by the API). A Go Lambda JWT authorizer
        (`backend/cmd/authorizer`) validating either Cognito token type
        against the pool's JWKS and returning the policy plus scalar context
@@ -255,7 +348,7 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
     pool, garbage → deny; context values are scalars only); the existing
     handler tests pass unchanged; after `make deploy-test`, both a SPA
     login and an MCP client call still work in test.
-- [ ] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
+- [x] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
 - [ ] **12. PR and review.** Open the PR; Codex loop.
 
@@ -265,64 +358,113 @@ whose recorded purchases its write tools use. Branch: `phase-mcp`.
        move to `src/lib/engine/inputs.ts` (pure; generated types only);
        `src/lib/stores/plan.svelte.ts` imports them.
   - Tests first: the mapping strips `members` and passes attendees, meals,
-    trips and stock changes through; the store's existing tests pass
-    unchanged.
-- [ ] **14. Replay client.** `backend/mcp/src/api.ts`: GET/PUT helpers over
-       `API_BASE_URL` with the caller's token, a timeout via
-       `AbortController`, and status → error mapping (`409` keeps the
-       conflict's current version).
-  - Tests first (stubbed `fetch`): headers, happy paths, timeout, network
-    failure message, each status mapping.
+    trips and stock changes through (the `engineFacts` cases move from
+    `plan.svelte.test.ts` to `inputs.test.ts`); the store's and the
+    components' existing tests pass unchanged.
+- [ ] **14. API client split, and the replay client.** First,
+       `createApiClient` with its request logic and error mapping moves
+       from `src/lib/api/client.ts` to a module with no Amplify import
+       (e.g. `src/lib/api/core.ts`; `ApiError`, `NetworkError` and the
+       path/body types go with it). `client.ts` keeps the app's `api`,
+       wrapping it with the Amplify ID-token source and re-exporting what
+       the app imports, so no other app file changes. Then
+       `backend/mcp/src/api.ts` wraps the same core with the caller's
+       bearer token, `API_BASE_URL` and a timeout via `AbortController`,
+       and `list_holidays` moves onto it from task 8's minimal replay.
+  - Tests first: `client.test.ts`'s cases move with the code to the core's
+    test and pass unchanged; a test that the core module imports nothing
+    from `#lib/auth`; the app's existing tests pass unchanged. For the
+    replay (stubbed `fetch`): the bearer header, happy paths, timeout,
+    network failure message, each status mapping (`409`
+    `version-conflict` keeps `current`; `409` `already-exists` is told
+    apart).
+- [ ] **14b. Shared plan views moved.** `meal-label.ts` and
+       `shopping-list.ts`, with their tests, move from
+       `src/lib/components/` to `src/lib/plan/` (a `README.md` there says
+       what it holds, as `src/lib/model/` and `src/lib/stores/` have);
+       `finish-summary.ts`, `trip-rows.ts` and the components import them
+       from there. Text stays in `en.ts`.
+  - Tests first: the moved tests pass unchanged at their new paths; the
+    components' tests pass unchanged; `make test`'s lint and typecheck
+    find no stale imports.
 - [ ] **15. Read tools and instructions.** The registry grows `get_meals`,
        `get_trips`, `get_shopping_list`, `get_shortfalls`, `get_stock`
-       (uses `stockAt`, optional `at`), `search_catalogue`; `list_holidays`
-       moves onto the shared replay; each read fetches holiday + catalogue
-       once, in parallel, and runs `plan()`; the `instructions` text lands.
-  - Tests first, on engine `factsBuilder` fixtures: a trip's list grouped by
+       (uses `stockAt`, optional `at`), `search_catalogue`; each read
+       fetches holiday + catalogue once, in parallel, and runs `plan()`,
+       labelling meals and grouping lists with task 14b's `src/lib/plan/`;
+       the `instructions` text lands.
+  - Tests first, on engine `factsBuilder` fixtures
+    (`src/lib/engine/test/facts-builder.ts`): a trip's list grouped by
     shop section in order, quantities with units, same-named ingredients
-    adjacent; shortfall lines naming mealtime and ingredient; stock at an
-    explicit time and at "now"; meals with recipe names and attendee counts;
-    trips with sections and status; catalogue matching ranks exact over
-    prefix over substring, using the pickers' matcher if it's already pure
-    (extract it if not); an unknown holiday yields "no such holiday", not a
+    adjacent, each line with its list quantity and what's been recorded
+    (an extra purchase shows as recorded with nothing listed; on a done
+    trip, a line with nothing bought shows as not bought); shortfall
+    lines naming the meal by its label (a nameless meal by its recipe or
+    slot) and day, and the ingredient; stock at an explicit time and at
+    "now"; meals with
+    their labels, recipe names and attendee counts, in planner order;
+    trips with sections and status (`planned` or `done`), a past planned
+    trip flagged as not finished; catalogue search through
+    `searchRecipes`/`searchIngredients` in `src/lib/catalogue/search.ts`
+    (the pickers' Fuse.js matcher, already pure), hidden items left out
+    as the pickers do; an unknown holiday yields "no such holiday", not a
     stack trace.
 - [ ] **16. Alarms.** `terraform/module/mcp/alarms.tf`: daily `Invocations`
        threshold, `Throttles` above zero, SNS topic.
   - Tests first: module test asserting the metrics, thresholds and topic.
 - [ ] **17. Verify in test (human).** The agent runs `make deploy-test` and
        `make seed-test`; the human asks the MCP client about the sample
-       holiday — "what's on Big shop's list?", "any shortfalls?" — and the
-       numbers match the app.
+       holiday — "what's on Big shop's list?", "any shortfalls?", "what's
+       for dinner on day two?" — and the numbers and meal labels match the
+       app, including its nameless meals and Big shop's recorded
+       purchases.
 - [ ] **18. PR and review.** Open the PR; Codex loop.
 
-## PR MCP.3: Write tools (stacked after phase 8)
+## PR MCP.3: Write tools
 
-- [ ] **19. Write plumbing.** The app's UUIDv7 generator reused (extracted to
-       a pure module if it isn't), argument validation (quantities finite and
-       positive, names non-empty), and error rendering that keeps `409`
-       detail.
-  - Tests first: generated IDs are UUIDv7; validation table for quantities
-    and names.
+- [ ] **19. Write plumbing.** IDs from the `uuid` package's `v7`, as the
+       app's sheets generate them (already a dependency; nothing to
+       extract), the shared create step (an optional `id` argument, else a
+       new one; `409 already-exists` for that ID reported as success; the
+       ID returned either way), argument validation (quantities finite and
+       positive, names non-empty, a passed `id` a UUID), and error
+       rendering that keeps `409` detail.
+  - Tests first: generated IDs are UUIDv7; a passed `id` is used as is;
+    `already-exists` on create returns success with the ID, while
+    `version-conflict` and other errors don't; validation table for
+    quantities, names and IDs.
 - [ ] **20. Stock write tools.** `record_purchase`, `add_stock`,
        `consume_stock`, each one `PUT
-       /holidays/{holidayId}/stock-changes/{id}` with the kinds and
-       trip-source semantics DESIGN §2.2/§5.2 have by then (phase 8's
-       recorded purchases exist).
-  - Tests first: payload shape (generated id, `version` `0` — the create
-    sentinel — kind, source, `at` in the holiday's zone); membership `403`
-    and unknown holiday/ingredient errors render as tool errors; a retried
-    call reuses its id and cannot double-write.
+       /holidays/{holidayId}/stock-changes/{id}` (DESIGN §2.2, §5.2).
+       `record_purchase` takes a trip and sends a `PurchaseInput` —
+       `kind: purchase`, `tripId`, no `at` or `note`, since a purchase
+       happens at its trip's time — and works on a planned or done trip.
+       `add_stock`/`consume_stock` send a `ManualStockChangeInput` with
+       kind `add`/`remove`, an `at` and an optional note. Each takes an
+       optional `id` and returns the stock change's ID. None of them
+       finishes a trip; `finish_trip` is out of scope.
+  - Tests first: payload shapes (generated id, `version` `0` — the create
+    sentinel — and the kind; a purchase with `tripId` and no `at` or
+    `note`; a manual change with `at` defaulting to now in the holiday's
+    zone); the returned ID; membership `403` (`not-a-member`), a
+    validation `400` and an unknown holiday render as tool errors; a retry
+    passing the returned `id` sends the same ID, gets
+    `409 already-exists`, and reports success without a second write.
 - [ ] **21. Recipe tools.** `create_recipe` / `update_recipe` via
        `PUT /catalogue/recipes/{id}`; ingredients passed by name that don't
        exist are created first via `PUT /catalogue/ingredients/{id}`;
+       `create_recipe` takes an optional `id` and returns the recipe's ID;
        `update_recipe` reads, applies, and writes under its version.
   - Tests first: create with existing ingredient IDs; create that adds a new
-    ingredient first; update happy path; `409` returns the retry message and
-    does not auto-retry; a recipe with no servings or empty name is
-    rejected before any write.
+    ingredient first; a retry with the returned `id` reports success on
+    `409 already-exists` and, finding the new ingredient by name, doesn't
+    create it again; update happy path; a `version-conflict` `409` returns
+    the retry message and does not auto-retry; a recipe with no servings or
+    empty name is rejected before any write.
 - [ ] **22. Verify in test (human).** The agent deploys; the human tells
        the MCP client to record a purchase on Big shop and to add a recipe,
-       and checks both in the app — including a conflict: edit the recipe
+       and checks both in the app — the purchase shows as got on Big
+       shop's list — including a conflict: edit the recipe
        in the app between the client's read and write, and see the clear
        retry message.
 - [ ] **23. Docs and ticks.** MCP.md updated if anything diverged; this

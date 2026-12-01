@@ -16,16 +16,21 @@ x-amazon-apigateway-request-validator: all
 
 components:
   securitySchemes:
-    # Validates the Cognito ID token in the Authorization header.
-    CognitoAuthorizer:
+    # The Lambda TOKEN authoriser (cmd/authorizer): takes the Authorization
+    # header and accepts the SPA's Cognito ID tokens and MCP clients' access
+    # tokens. API Gateway caches each token's result for 5 minutes, keyed on
+    # the header; the policy covers every route, so the cache holds across
+    # them.
+    TokenAuthorizer:
       type: apiKey
       name: Authorization
       in: header
-      x-amazon-apigateway-authtype: cognito_user_pools
+      x-amazon-apigateway-authtype: custom
       x-amazon-apigateway-authorizer:
-        type: cognito_user_pools
-        providerARNs:
-          - '${cognito_user_pool_arn}'
+        type: token
+        authorizerUri: '${authorizer_lambda_invoke_arn}'
+        identitySource: method.request.header.Authorization
+        authorizerResultTtlInSeconds: 300
 
   # API Gateway turns these into models for request validation, which use JSON
   # Schema draft-04: keep to its keywords. Limits and patterns: DESIGN §5.2.
@@ -662,7 +667,7 @@ components:
 
 # Every route needs a signed-in user unless it opts out.
 security:
-  - CognitoAuthorizer: []
+  - TokenAuthorizer: []
 
 # Shared pieces of the operations below, as YAML anchors. Terraform resolves
 # them (yamldecode, then jsonencode) before importing, so API Gateway sees
@@ -684,7 +689,7 @@ x-shared:
     uri: '${catalogue_lambda_invoke_arn}'
     passthroughBehavior: when_no_match
   signed-in: &signed-in
-    - CognitoAuthorizer: []
+    - TokenAuthorizer: []
   holiday-id: &holiday-id
     name: holidayId
     in: path

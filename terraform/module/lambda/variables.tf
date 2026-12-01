@@ -10,8 +10,9 @@ variable "environment_variables" {
 }
 
 variable "policy" {
-  description = "JSON of the role's least-privilege inline policy (beyond writing its own logs)"
+  description = "JSON of the role's least-privilege inline policy (beyond writing its own logs), or null for none"
   type        = string
+  default     = null
 }
 
 variable "api_execution_arn" {

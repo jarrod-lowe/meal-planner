@@ -71,7 +71,9 @@ resource "aws_iam_role_policy" "logs" {
   })
 }
 
+# None when the function calls no AWS service: IAM rejects an empty policy.
 resource "aws_iam_role_policy" "app" {
+  count  = var.policy == null ? 0 : 1
   name   = "app"
   role   = aws_iam_role.this.id
   policy = var.policy

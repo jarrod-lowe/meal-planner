@@ -9,6 +9,7 @@
   },
   "include": [
     "src",
+    "backend/mcp",
     "vite.config.ts",
     "eslint.config.js",
     "cspell.config.js",

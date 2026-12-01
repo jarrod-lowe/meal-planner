@@ -1,6 +1,8 @@
-// Package auth reads the caller from the Cognito authoriser's claims in an
-// API Gateway proxy event. The client sends the ID token, so the claims
-// include `name` and `email`.
+// Package auth reads the caller from an API Gateway proxy event's authoriser
+// context. It reads both shapes the API has used: the Cognito user-pool
+// authoriser's nested `claims` map, and the Lambda JWT authoriser's scalar
+// keys (`sub`, `name`, `email`; cmd/authorizer). An ID token carries `name`
+// and `email`; an MCP client's access token carries neither.
 package auth
 
 import (
@@ -19,21 +21,21 @@ type Caller struct {
 	Name string
 }
 
-// CallerFromRequest returns the caller from the authoriser's claims. The
+// CallerFromRequest returns the caller from the authoriser's context. The
 // name falls back to the email's local part, then to the sub.
 func CallerFromRequest(req events.APIGatewayProxyRequest) (Caller, error) {
-	claims, ok := req.RequestContext.Authorizer["claims"].(map[string]any)
-	if !ok {
-		return Caller{}, ErrNoCaller
+	values := req.RequestContext.Authorizer
+	if claims, ok := values["claims"].(map[string]any); ok {
+		values = claims
 	}
-	sub, _ := claims["sub"].(string)
+	sub, _ := values["sub"].(string)
 	if sub == "" {
 		return Caller{}, ErrNoCaller
 	}
-	name, _ := claims["name"].(string)
+	name, _ := values["name"].(string)
 	name = strings.TrimSpace(name)
 	if name == "" {
-		email, _ := claims["email"].(string)
+		email, _ := values["email"].(string)
 		name = EmailLocalPart(email)
 	}
 	if name == "" {

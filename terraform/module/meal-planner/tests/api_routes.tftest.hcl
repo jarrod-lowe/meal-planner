@@ -54,6 +54,14 @@ override_resource {
   }
 }
 
+override_resource {
+  target          = module.authorizer.aws_lambda_function.this
+  override_during = plan
+  values = {
+    invoke_arn = "arn:aws:apigateway:ap-southeast-2:lambda:path/2015-03-31/functions/authorizer/invocations"
+  }
+}
+
 variables {
   environment = "test"
   domain      = "wildsea.lowe.kiwi"
@@ -105,11 +113,11 @@ run "every_route_is_signed_in_and_proxied_to_its_lambda" {
   assert {
     condition = alltrue(flatten([
       for path, ops in yamldecode(aws_api_gateway_rest_api.api.body).paths : [
-        for method, op in ops : op.security == [{ CognitoAuthorizer = [] }]
+        for method, op in ops : op.security == [{ TokenAuthorizer = [] }]
         if method != "parameters"
       ] if path != "/health"
     ]))
-    error_message = "Every route but /health must require the Cognito authoriser"
+    error_message = "Every route but /health must require the token authoriser"
   }
 
   assert {
@@ -531,5 +539,40 @@ run "trip_schemas_follow_design" {
   assert {
     condition     = yamldecode(aws_api_gateway_rest_api.api.body).paths["/holidays/{holidayId}/trips/{id}"].put.requestBody.content["application/json"].schema["$ref"] == "#/components/schemas/TripInput"
     error_message = "PUT trips must take a TripInput"
+  }
+}
+
+# DESIGN §5: a Lambda TOKEN authoriser, not Cognito's, so MCP clients' access
+# tokens are accepted alongside the SPA's ID tokens (PHASE_MCP task 10b).
+run "routes_use_the_lambda_token_authoriser" {
+  command = plan
+
+  assert {
+    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.securitySchemes == {
+      TokenAuthorizer = {
+        type                           = "apiKey"
+        name                           = "Authorization"
+        in                             = "header"
+        "x-amazon-apigateway-authtype" = "custom"
+        "x-amazon-apigateway-authorizer" = {
+          type                         = "token"
+          authorizerUri                = "arn:aws:apigateway:ap-southeast-2:lambda:path/2015-03-31/functions/authorizer/invocations"
+          identitySource               = "method.request.header.Authorization"
+          authorizerResultTtlInSeconds = 300
+        }
+      }
+    }
+    error_message = "The only security scheme must be the Lambda TOKEN authoriser on the Authorization header, cached for 5 minutes"
+  }
+
+  assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).security == [{ TokenAuthorizer = [] }]
+    error_message = "The API's default security must be the token authoriser"
+  }
+
+  # A Lambda authoriser's context is flat: no claims map.
+  assert {
+    condition     = jsondecode(aws_api_gateway_stage.api.access_log_settings[0].format).userSub == "$context.authorizer.sub"
+    error_message = "The access log must take the caller's sub from the authoriser's flat context"
   }
 }
