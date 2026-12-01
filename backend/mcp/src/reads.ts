@@ -19,6 +19,7 @@ import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
+import { servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
 import { shoppingListGroups, tripSectionsText } from '#lib/plan/shopping-list.js';
@@ -182,7 +183,7 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
             id: mealtime.id,
             at: mealtime.at,
             label: mealLabelOn(meal, mealtime, recipes),
-            eating: mealtime.attendeeIds.length
+            eating: servings(mealtime, facts.attendees)
           }))
         }))
     })

@@ -213,6 +213,19 @@ describe('get_meals', () => {
     expect(result.meals.map((meal) => meal.id)).toEqual([lunch.id, snack.id]);
   });
 
+  it('counts only attendees the holiday still has as eating', async () => {
+    const b = factsBuilder();
+    const [ann, bob] = b.attendees('Ann', 'Bob');
+    b.meal({ slot: 'dinner', name: 'Roast', at: '2027-01-01T18:00', eaters: [ann, bob] });
+    const built = b.build();
+    // Deleting an attendee doesn't take them off mealtimes.
+    built.facts.attendees = built.facts.attendees.filter((each) => each.id !== bob);
+    const result = body(
+      await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { meals: { mealtimes: { eating: number }[] }[] };
+    expect(result.meals[0]?.mealtimes[0]?.eating).toBe(1);
+  });
+
   it('lists every mealtime of a meal over several days', async () => {
     const b = factsBuilder();
     b.meal({ slot: 'breakfast', name: 'Cereal', ats: ['2027-01-02T08:00', '2027-01-01T08:00'] });
