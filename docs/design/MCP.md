@@ -140,7 +140,7 @@ Phase 1 is read-only. Names use the domain terms exactly.
 | Tool                | Returns                                                              |
 | ------------------- | -------------------------------------------------------------------- |
 | `list_holidays`     | The caller's holidays: ID, name, dates, time zone                    |
-| `get_meals`         | A holiday's meals and mealtimes, labelled as the app labels them     |
+| `get_meals`         | A holiday's meals and mealtimes, labelled, with who eats at each     |
 | `get_trips`         | A holiday's shopping trips: time, shop sections, planned or done     |
 | `get_shopping_list` | One trip's list by shop section: listed, and recorded so far         |
 | `get_shortfalls`    | The holiday's shortfalls, each linked to its mealtime and ingredient |
@@ -160,7 +160,11 @@ Those helpers, the shopping list's grouping, the stock view's rows
 which the app and the server both import, so `get_stock` and `get_trips`
 match the Stock and Trips pages; their text stays in `en.ts`. At a given
 time, `get_stock` flags each ingredient's next shortfall from that time on,
-as the Stock page does from now.
+as the Stock page does from now. Each `get_meals` mealtime gives how many
+are eating and who: each attendee's ID and name, in the holiday's attendee
+order as the meal editor lists them. Both use `eaters` from
+`src/lib/model/meals.ts`, so a deleted attendee left on a mealtime is in
+neither.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.

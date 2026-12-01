@@ -19,7 +19,7 @@ import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
-import { servings } from '#lib/model/meals.js';
+import { eaters, servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
 import { shoppingListGroups, tripSectionsText } from '#lib/plan/shopping-list.js';
@@ -163,7 +163,7 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_meals',
     description:
-      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), and how many attendees are eating.',
+      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order.',
     render: ({ facts, recipes }) => ({
       holiday: { id: facts.holiday.id, name: facts.holiday.name },
       meals: facts.meals
@@ -183,7 +183,8 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
             id: mealtime.id,
             at: mealtime.at,
             label: mealLabelOn(meal, mealtime, recipes),
-            eating: servings(mealtime, facts.attendees)
+            eating: servings(mealtime, facts.attendees),
+            attendees: eaters(mealtime, facts.attendees).map(({ id, name }) => ({ id, name }))
           }))
         }))
     })
