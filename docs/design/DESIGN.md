@@ -1325,8 +1325,16 @@ Make targets follow dnd-planner. Terraform is only ever run through Make.
 
 ### GitHub Actions
 
-- **`pr-checks.yaml`** (on pull request, and reusable): lint, typecheck,
-  unit tests and E2E tests (`make test`, `make test-e2e`)
+- **`pr-checks.yaml`** (on pull request, and reusable): two jobs in
+  parallel, then the required `test` job, which passes only when both do:
+  - `checks`: lint, typecheck, validate, unit, Go and Terraform tests
+    (`make test`) on the runner, which has Docker for DynamoDB Local
+  - `e2e`: `make test-e2e` inside the official Playwright image
+    (`mcr.microsoft.com/playwright`), pinned by digest to the exact
+    `@playwright/test` version in `pnpm-lock.yaml`. The image has the
+    browsers and their OS packages, so nothing is downloaded or installed
+    for them; a step fails the job if the image's version differs from the
+    lockfile's.
 - **`environment-prod-plan.yaml`** (on pull request, alongside
   `pr-checks.yaml`): `terraform plan` for prod, posted as a PR comment.
   Dependabot can't read environment secrets, so its PRs pass without a plan
@@ -1437,8 +1445,9 @@ constructs holidays in a few lines. Required scenarios:
     reflection property (`ariaLabelledByElements` and the like) after a
     `getByLabel`. The E2E fixture hides those properties on Firefox, so axe
     reads the ID attributes instead.
-- **CI** installs `fonts-dejavu-core`, so layout tests measure the same fonts
-  as any Linux run, and caches all three Playwright browsers.
+- **CI** runs the E2E tests in the Playwright image, which has all three
+  browsers, and installs `fonts-dejavu-core` there, so layout tests measure
+  the same fonts as any Linux run.
 - **Smoke test against the test environment** (`playwright.smoke.config.ts`,
   `tests/smoke/`), at desktop and phone viewports:
   - signs in as a dedicated smoke user and opens the seeded holiday from home

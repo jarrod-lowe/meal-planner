@@ -19,9 +19,11 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    # Branch protection requires this check by name; keep it stable.
-    name: test
+  # Everything but the browsers: lint, typecheck, validate, unit, Go and
+  # Terraform tests. Runs on the bare runner, where `make test-go` starts
+  # DynamoDB Local with Docker.
+  checks:
+    name: checks
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -64,35 +66,63 @@ jobs:
       - name: Lint, typecheck, validate, unit, Go and Terraform tests
         run: make test
 
-      - name: Get Playwright version
-        id: playwright
-        run: pnpm exec playwright --version | awk '{ print "version=" $2 }' >> "$GITHUB_OUTPUT"
+  # The E2E tests, in parallel with `checks`, inside Playwright's own image:
+  # it has Chromium, Firefox and WebKit and their OS packages, so nothing is
+  # downloaded or apt-installed for them. The tag must be the exact
+  # @playwright/test version in pnpm-lock.yaml; a step checks it.
+  # The tests need no Docker: the dev server fakes auth and the API.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
 
-      - name: Cache Playwright browsers
-        id: playwright-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The pnpm version comes from `packageManager` in package.json.
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium-firefox-webkit
+          node-version-file: .nvmrc
+          cache: pnpm
 
-      - name: Install Playwright browsers
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: pnpm exec playwright install --with-deps chromium firefox webkit
+      # Make and jq aren't in the image. Known fonts, so layout tests measure
+      # the same text as any Linux run; the image doesn't have DejaVu.
+      - name: Install make, jq and fonts
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends make jq fonts-dejavu-core
 
-      # The browsers are cached, but their OS packages are not.
-      - name: Install Playwright system dependencies
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: pnpm exec playwright install-deps chromium firefox webkit
+      - name: Install dependencies
+        run: make install
 
-      # Known fonts, so layout tests measure the same text as any Linux run.
-      # The Playwright steps above have already run `apt-get update`.
-      - name: Install fonts
-        run: sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+      # The image records its Playwright version; a mismatch with the
+      # lockfile means missing or wrong browsers, so stop with a clear reason.
+      - name: Check the image matches the lockfile's Playwright
+        run: |
+          jq -r .driverVersion /ms-playwright/.docker-info > "$RUNNER_TEMP/image-version"
+          jq -r .version node_modules/@playwright/test/package.json > "$RUNNER_TEMP/locked-version"
+          read -r image < "$RUNNER_TEMP/image-version"
+          read -r locked < "$RUNNER_TEMP/locked-version"
+          if [ "$image" != "$locked" ]; then
+            echo "::error::The e2e container is Playwright $image, but pnpm-lock.yaml has @playwright/test $locked. Set the image in .github/workflows/pr-checks.yaml to mcr.microsoft.com/playwright:v$locked-noble, pinned by its digest."
+            exit 1
+          fi
+          echo "Playwright $image in both the image and the lockfile."
 
+      # The container runs as root, and Firefox refuses to start as root with
+      # a HOME it doesn't own (the runner's /github/home).
       - name: E2E tests
         run: make test-e2e
         env:
           CI: true
+          HOME: /root
 
       - name: Upload Playwright report
         if: failure()
@@ -101,3 +131,21 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  # Branch protection requires `test` by name, and environment-prod-deploy.yaml
+  # waits on it; it passes only when both jobs above pass.
+  test:
+    name: test
+    needs: [checks, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check both jobs passed
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          E2E: ${{ needs.e2e.result }}
+        run: |
+          echo "checks: $CHECKS, e2e: $E2E"
+          [ "$CHECKS" = success ] && [ "$E2E" = success ]
