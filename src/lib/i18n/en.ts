@@ -196,6 +196,7 @@ export const en = {
     bakery: 'Bakery',
     'meat-fish': 'Meat and fish',
     dairy: 'Dairy',
+    chilled: 'Chilled',
     frozen: 'Frozen',
     pantry: 'Pantry',
     drinks: 'Drinks',

@@ -227,6 +227,7 @@ func TestIngredientInput(t *testing.T) {
 		{name: "invalid UTF-8 unit", mutate: func(in *model.IngredientInput) { in.Unit = "\xff" }, wantErr: true},
 		{name: "first shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "produce" }},
 		{name: "last shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "other" }},
+		{name: "chilled shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "chilled" }},
 		{name: "unknown shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "garden" }, wantErr: true},
 		{name: "wrong-case shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "Pantry" }, wantErr: true},
 		{name: "empty shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "" }, wantErr: true},
@@ -571,8 +572,8 @@ func TestTripInput(t *testing.T) {
 		{name: "no sections", mutate: func(in *model.TripInput) { in.Sections = []model.ShopSection{} }, wantErr: true},
 		{name: "nil sections", mutate: func(in *model.TripInput) { in.Sections = nil }, wantErr: true},
 		{name: "one section", mutate: func(in *model.TripInput) { in.Sections = []model.ShopSection{model.ShopSectionFrozen} }},
-		{name: "all nine sections", mutate: func(in *model.TripInput) { in.Sections = slices.Clone(model.ShopSections) }},
-		{name: "all nine, reversed", mutate: func(in *model.TripInput) {
+		{name: "every section", mutate: func(in *model.TripInput) { in.Sections = slices.Clone(model.ShopSections) }},
+		{name: "every section, reversed", mutate: func(in *model.TripInput) {
 			in.Sections = slices.Clone(model.ShopSections)
 			slices.Reverse(in.Sections)
 		}},
@@ -582,7 +583,7 @@ func TestTripInput(t *testing.T) {
 		{name: "repeated section", mutate: func(in *model.TripInput) {
 			in.Sections = []model.ShopSection{model.ShopSectionDairy, model.ShopSectionBakery, model.ShopSectionDairy}
 		}, wantErr: true},
-		{name: "ten sections", mutate: func(in *model.TripInput) {
+		{name: "one more than every section", mutate: func(in *model.TripInput) {
 			in.Sections = append(slices.Clone(model.ShopSections), model.ShopSectionOther)
 		}, wantErr: true},
 		{name: "at a version", mutate: func(in *model.TripInput) { in.Version = 4 }},
@@ -616,7 +617,7 @@ func TestTripInputMessages(t *testing.T) {
 	}
 	in = good
 	in.Sections = nil
-	if err := TripInput(in); err == nil || err.Error() != "sections must have 1 to 9 entries" {
+	if err := TripInput(in); err == nil || err.Error() != fmt.Sprintf("sections must have 1 to %d entries", len(model.ShopSections)) {
 		t.Errorf("no sections: error = %v", err)
 	}
 }

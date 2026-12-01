@@ -282,7 +282,7 @@ func TestSuccessPaths(t *testing.T) {
 			req:        request{method: "GET", resource: "/holidays/{holidayId}", params: holidayParams(hol), sub: me},
 			wantStatus: 200,
 			check: func(t *testing.T, _ *fakeStore, body string) {
-				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[{"id":"` + trip + `","name":"Big shop","at":"2026-12-21T10:00","sections":["produce","bakery","meat-fish","dairy","frozen","pantry","drinks","household","other"],"status":"planned","version":2`, `"stockChanges":[{"id":"` + stock + `","kind":"add"`, `"note":"Brought from home"`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
+				for _, want := range []string{`"meals":[{"id":"` + meal + `"`, `"recipeId":null`, `"attendeeIds":[]`, `"trips":[{"id":"` + trip + `","name":"Big shop","at":"2026-12-21T10:00","sections":` + shopSectionsJSON() + `,"status":"planned","version":2`, `"stockChanges":[{"id":"` + stock + `","kind":"add"`, `"note":"Brought from home"`, `"name":"Sam"`, `"userSub":"` + friend + `"`, `"holiday":{"id":"` + hol + `"`} {
 					if !strings.Contains(body, want) {
 						t.Errorf("body %s lacks %s", body, want)
 					}
@@ -1252,4 +1252,14 @@ func TestFinishAndReopenTrip(t *testing.T) {
 	if res.status != 200 {
 		t.Errorf("create a done trip: status = %d (body %s)", res.status, res.body)
 	}
+}
+
+// shopSectionsJSON is every shop section as a JSON array, as a trip covering
+// them all is written.
+func shopSectionsJSON() string {
+	b, err := json.Marshal(model.ShopSections)
+	if err != nil {
+		panic(err)
+	}
+	return string(b)
 }

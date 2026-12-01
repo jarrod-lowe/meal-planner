@@ -265,7 +265,7 @@ func TestCatalogueInputJSON(t *testing.T) {
 }
 
 func TestShopSectionsOrder(t *testing.T) {
-	want := []ShopSection{"produce", "bakery", "meat-fish", "dairy", "frozen", "pantry", "drinks", "household", "other"}
+	want := []ShopSection{"produce", "bakery", "meat-fish", "dairy", "chilled", "frozen", "pantry", "drinks", "household", "other"}
 	if !reflect.DeepEqual(ShopSections, want) {
 		t.Errorf("ShopSections = %v, want %v", ShopSections, want)
 	}

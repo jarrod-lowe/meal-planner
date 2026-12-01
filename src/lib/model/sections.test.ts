@@ -18,3 +18,11 @@ describe('SHOP_SECTIONS', () => {
     expect([...SHOP_SECTIONS]).toEqual(openapiShopSections());
   });
 });
+
+describe('chilled', () => {
+  it('sits between dairy and frozen', () => {
+    expect(
+      SHOP_SECTIONS.slice(SHOP_SECTIONS.indexOf('dairy'), SHOP_SECTIONS.indexOf('frozen') + 1)
+    ).toEqual(['dairy', 'chilled', 'frozen']);
+  });
+});

@@ -8,6 +8,7 @@ export const SHOP_SECTIONS = [
   'bakery',
   'meat-fish',
   'dairy',
+  'chilled',
   'frozen',
   'pantry',
   'drinks',

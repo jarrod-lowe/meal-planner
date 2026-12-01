@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import type { ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
+import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { ingredient, meta } from '#lib/test/catalogue.js';
 import { listSizeText, shoppingListGroups, tripSectionsText } from './shopping-list.js';
 
@@ -23,15 +24,23 @@ describe('shoppingListGroups', () => {
     const apples = ingredient('Apples', 'each', { shopSection: 'produce' });
     const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
     const peas = ingredient('Peas', 'g', { shopSection: 'frozen' });
+    const hummus = ingredient('Hummus', 'tub', { shopSection: 'chilled' });
 
     const groups = shoppingListGroups(
-      [line(beans.id, 4), line(milk.id, 2), line(peas.id, 500), line(apples.id, 6)],
-      [milk, apples, beans, peas]
+      [
+        line(beans.id, 4),
+        line(hummus.id, 1),
+        line(milk.id, 2),
+        line(peas.id, 500),
+        line(apples.id, 6)
+      ],
+      [milk, apples, beans, peas, hummus]
     );
 
     expect(names(groups)).toEqual([
       ['produce', ['Apples · each']],
       ['dairy', ['Milk · l']],
+      ['chilled', ['Hummus · tub']],
       ['frozen', ['Peas · g']],
       ['pantry', ['Beans · can']]
     ]);
@@ -89,19 +98,7 @@ describe('shoppingListGroups', () => {
 
 describe('tripSectionsText', () => {
   it('says "All sections" when the trip covers every section', () => {
-    expect(
-      tripSectionsText([
-        'other',
-        'produce',
-        'bakery',
-        'meat-fish',
-        'dairy',
-        'frozen',
-        'pantry',
-        'drinks',
-        'household'
-      ])
-    ).toBe(t('trip.allSections'));
+    expect(tripSectionsText([...SHOP_SECTIONS].reverse())).toBe(t('trip.allSections'));
   });
 
   it('names the sections in SHOP_SECTIONS order', () => {

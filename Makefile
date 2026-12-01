@@ -263,9 +263,12 @@ seed-test: $(if $(EMAIL),terraform/environment/test/output.json)
 		--user-pool-id $(call tf-output,user_pool_id) \
 		--username "$(EMAIL)" > build/seed-test-user.json
 	od -An -N512 -tx1 /dev/urandom > build/seed-test-random.txt
+	yq -o=json '.components.schemas.ShopSection.enum' \
+		terraform/module/meal-planner/openapi.yaml > build/shop-sections.json
 	jq -n --arg table "$(call tf-output,table_name)" \
 		--slurpfile user build/seed-test-user.json \
 		--rawfile random build/seed-test-random.txt \
+		--slurpfile sections build/shop-sections.json \
 		--slurpfile catalogue scripts/seed-catalogue.json \
 		-f scripts/seed-test.jq > build/seed-test.json
 	aws dynamodb transact-write-items --transact-items file://build/seed-test.json
