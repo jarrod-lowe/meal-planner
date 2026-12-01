@@ -119,4 +119,20 @@ describe('stockRows', () => {
 
     expect(stockRows(plan, [beans], now)).toEqual([]);
   });
+
+  it('marks a row out when its balance is 0, or within EPSILON of it', () => {
+    const plan = planOf([
+      [beans.id, [manual('2026-12-26T09:00', 2, 2), meal('2026-12-28T18:00', -2, 0)]],
+      [milk.id, [manual('2026-12-26T09:00', 1e-12, 1e-12), meal('2026-12-28T18:00', 0, 0)]],
+      [apples.id, [meal('2026-12-28T18:00', 0, 0)]]
+    ]);
+
+    const rows = stockRows(plan, [beans, milk, apples], now).flatMap((group) => group.rows);
+
+    expect(rows.map((row) => [row.ingredient.name, row.out])).toEqual([
+      ['Apples', true],
+      ['Milk', true],
+      ['Beans', false]
+    ]);
+  });
 });

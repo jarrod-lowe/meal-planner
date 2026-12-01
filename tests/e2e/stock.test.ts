@@ -201,6 +201,22 @@ test('adding stock clears a shortfall, and removing too much warns with a link t
   await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock$`));
 });
 
+test('an ingredient with nothing in stock says it’s out, in light and dark', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.goto(`/holidays/${holidayId}/stock`);
+  await expect(heading(page, en.stock.heading)).toBeVisible();
+  const beans = page.getByRole('link', { name: /^Beans/ });
+  await expect(beans).toContainText(en.stock.out);
+  await expect(beans).not.toContainText(fill(en.stock.quantity, { quantity: 0, unit: 'can' }));
+  await expectNoAxeViolations(page);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectNoAxeViolations(page);
+
+  await changeStock(page, 'add', 1);
+  await expect(beans).toContainText(fill(en.stock.quantity, { quantity: 1, unit: 'can' }));
+  await expect(beans).not.toContainText(en.stock.out);
+});
+
 test('the history lists every change and meal, with Now among them', async ({ page }) => {
   await page.goto(`/holidays/${holidayId}/stock`);
   await expect(heading(page, en.stock.heading)).toBeVisible();

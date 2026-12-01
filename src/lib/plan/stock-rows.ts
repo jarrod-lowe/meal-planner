@@ -16,6 +16,8 @@ export interface StockRow {
   readonly ingredient: Ingredient;
   /** `stockAt(now)`. */
   readonly balance: number;
+  /** Nothing in stock now: `balance` is at most `EPSILON`. */
+  readonly out: boolean;
   /** The first shortfall at or after `now`, if any. */
   readonly shortfall?: Shortfall;
 }
@@ -70,9 +72,12 @@ export function stockRows(
     const upcomingUse = entries.some(
       (entry) => entry.source.type === 'mealtime' && entry.at >= now
     );
-    if (balance <= EPSILON && !upcomingUse) continue;
+    const out = balance <= EPSILON;
+    if (out && !upcomingUse) continue;
     const shortfall = firstShort.get(ingredientId);
-    const row: StockRow = shortfall ? { ingredient, balance, shortfall } : { ingredient, balance };
+    const row: StockRow = shortfall
+      ? { ingredient, balance, out, shortfall }
+      : { ingredient, balance, out };
     const rows = sections.get(ingredient.shopSection) ?? [];
     rows.push(row);
     sections.set(ingredient.shopSection, rows);

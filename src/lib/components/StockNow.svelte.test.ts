@@ -96,6 +96,17 @@ describe('StockNow', () => {
     );
   });
 
+  it('says a row with nothing in stock is out, rather than showing 0', async () => {
+    await setup([], [dinner]);
+
+    const link = screen.getByRole('link');
+    expect(link.textContent).toContain(t('stock.out'));
+    expect(link.textContent).not.toContain(t('stock.quantity', { quantity: '0', unit: 'can' }));
+    expect(link.textContent).toContain(
+      t('stock.shortBy', { missing: '3', unit: 'can', day: 'Sun 3 Jan' })
+    );
+  });
+
   it('opens Add and Remove', async () => {
     const { user } = await setup([]);
 

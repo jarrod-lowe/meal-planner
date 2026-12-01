@@ -96,12 +96,16 @@
                 })}
               >
                 <span class="name">{row.ingredient.name}</span>
-                <span class="balance">
-                  {t('stock.quantity', {
-                    quantity: formatQuantity(row.balance),
-                    unit: row.ingredient.unit
-                  })}
-                </span>
+                {#if row.out}
+                  <span class="balance out">{t('stock.out')}</span>
+                {:else}
+                  <span class="balance">
+                    {t('stock.quantity', {
+                      quantity: formatQuantity(row.balance),
+                      unit: row.ingredient.unit
+                    })}
+                  </span>
+                {/if}
                 {#if row.shortfall}
                   <span class="short">
                     {t('stock.shortBy', {
@@ -213,6 +217,15 @@
   .balance {
     text-align: end;
     white-space: nowrap;
+  }
+
+  .out {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-full);
+    color: var(--color-warning);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
   }
 
   .short {
