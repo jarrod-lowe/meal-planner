@@ -96,14 +96,17 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   `node_modules` in the zip). It imports `src/lib/engine` directly; the
   engine's existing purity rule keeps that safe, and the existing lint already
   enforces it.
-- **Runtime:** newest Node runtime Lambda offers at implementation time, arm64
-  to match the Go Lambdas.
+- **Runtime:** `nodejs26.x`, the newest Node runtime Lambda offers and the
+  version `.nvmrc` and `package.json`'s `engines` pin; arm64 to match the
+  Go Lambdas.
 - **Transport:** streamable HTTP, stateless JSON. `initialize` negotiates the
   protocol version: echo the client's if it's one we support (`2025-06-18`
   through `2026-07-28`), else `2025-06-18`. `POST /mcp` returns JSON;
   `GET /mcp` returns `405`; notifications get `202`. No `Mcp-Session-Id` is
   issued, so no server-side session state.
-- **Data access:** the app's own REST API, called with the caller's token —
+- **Data access:** the app's own REST API, called with the caller's token
+  through the app's own API client (its request and error mapping split
+  from the SPA's Amplify token source) —
   `GET /api/holidays/{id}` and `GET /api/catalogue` are exactly the engine's
   inputs — then `plan(facts, catalogue, now)` in the holiday's time zone.
   Membership, validation and version conditions stay in the Go Lambdas, the
@@ -123,9 +126,9 @@ Phase 1 is read-only. Names use the domain terms exactly.
 | Tool                | Returns                                                              |
 | ------------------- | -------------------------------------------------------------------- |
 | `list_holidays`     | The caller's holidays: ID, name, dates, time zone                    |
-| `get_meals`         | A holiday's meals and mealtimes, with recipe names and attendees     |
-| `get_trips`         | A holiday's shopping trips: time, shop sections covered, status      |
-| `get_shopping_list` | One trip's engine-derived list, grouped by shop section              |
+| `get_meals`         | A holiday's meals and mealtimes, labelled as the app labels them     |
+| `get_trips`         | A holiday's shopping trips: time, shop sections, planned or done     |
+| `get_shopping_list` | One trip's list by shop section: listed, and recorded so far         |
 | `get_shortfalls`    | The holiday's shortfalls, each linked to its mealtime and ingredient |
 | `get_stock`         | Projected stock per ingredient, at a time (default: now)             |
 | `search_catalogue`  | Recipes and ingredients by fuzzy name match, as the UI pickers do    |
@@ -135,18 +138,40 @@ the client's workflow is: `list_holidays`, then ask about one holiday. The
 server's MCP `instructions` field summarises the domain model
 (holiday/meal/mealtime/trip/stock) so the model doesn't have to guess.
 
+The tools say what the app says. A meal's name is optional, so a meal is
+shown by its label — its name, else its recipe's, else its slot — from the
+app's own `mealLabel`/`mealLabelOn`, and meals come in the planner's order.
+Those helpers, and the shopping list's grouping, live in `src/lib/plan/`,
+which the app and the server both import; their text stays in `en.ts`.
+A trip is `planned` until the shopper finishes it, and a planned trip whose
+time has passed is flagged as the engine's `trip-not-finished` warning
+flags it. A shopping list line carries both what the plan lists and what's
+been recorded against the trip, so a done trip shows planned against
+bought, and an extra purchase shows with nothing listed. Finishing a trip
+is out of scope: there's no `finish_trip` tool, and the shopper finishes
+trips in the app.
+
 Phase 2 adds the first writes, each tool riding the corresponding REST API
 operation so validation and version conditions are the Go Lambdas', not a
 reimplementation:
 
-- `record_purchase` — a purchase on a trip, written as a stock-change
-  **create** (client-generated UUIDv7, `version` `0` — DESIGN §5.1's create
-  sentinel — so `attribute_not_exists` applies), idempotent and never a `409`
-- `add_stock` / `consume_stock` — manual stock changes, as above
-- `create_recipe` / `update_recipe` — catalogue writes. A create is an
-  idempotent `PUT`; an update is read-then-write under the version
-  condition, and a `409` comes back to the model as "someone else changed
-  this recipe — fetch it and retry"
+- `record_purchase` — a purchase on a trip, planned or done, written as a
+  stock-change **create** (client-generated UUIDv7, `version` `0` — DESIGN
+  §5.1's create sentinel — so `attribute_not_exists` applies). A purchase
+  is `{ kind: purchase, tripId, ingredientId, quantity }` with no time of
+  its own: it happens at its trip's time
+- `add_stock` / `consume_stock` — manual stock changes (kind `add` or
+  `remove`, with an `at` and an optional note), created as above
+- `create_recipe` / `update_recipe` — catalogue writes. A create is a `PUT`
+  that creates missing ingredients by name first; an update is
+  read-then-write under the version condition, and a `409` comes back to
+  the model as "someone else changed this recipe — fetch it and retry"
+
+Every create is safe to retry: each create tool takes an optional `id` and
+returns the new record's ID. A retry passes that ID back; the API answers
+`409 already-exists` rather than writing twice, and the tool reports that
+as success. A retried `create_recipe` finds the ingredients it created by
+name, so it doesn't create them again.
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again
@@ -267,8 +292,11 @@ escalation, not built now.
 ## Infrastructure and deployment
 
 - **Terraform:** a small `terraform/module/mcp/` beside the meal-planner
-  module, instantiated per environment: the Lambda, an **API Gateway HTTP
-  API** in front of it (`$default` stage), and its log group; two behaviours
+  module, instantiated from that module's `lambdas.tf` (so each environment
+  gets one, and `cdn.tf` can reach its host): the Lambda, an **API Gateway
+  HTTP API** in front of it (`$default` stage), its log group and the
+  `mcp_quota` table; the function joins the `lambda_function_names`
+  output; two behaviours
   on the app's existing CloudFront distribution — `/mcp*` with the same
   no-cache, Authorization-forwarding policy `/api/*` uses, and
   `/.well-known/*` cached with a long TTL and invalidated on deploy (the
@@ -297,15 +325,20 @@ escalation, not built now.
 - **Make:** a target to esbuild and zip the MCP Lambda, folded into
   `make deploy-lambdas ENV=` so existing deploy flows carry it.
 - **Tests:** the handler is TypeScript, so its unit tests (transport,
-  validation, tools, API replay) run in Vitest alongside the engine's, plus a
-  Playwright-free smoke script for the test environment. `make test` stays the
-  gate.
+  validation, tools, API replay) run in Vitest alongside the engine's.
+  `make deploy-test` ends with the smoke test (`make test-smoke`), which
+  gains API-only MCP checks: the discovery document, and a `401` with the
+  `WWW-Authenticate` challenge for a request without a token. They need no
+  credentials, so they run on every deploy, even without the `.env.smoke`
+  that the signed-in pass needs. `make test` stays the gate.
 
 ## Delivery order
 
 [PHASE_MCP.md](../plans/PHASE_MCP.md) is the plan. It is not a numbered
-phase: PRs MCP.1 and MCP.2 are purely additive and can start any time; PR
-MCP.3 is stacked after phase 8, whose recorded purchases its write tools use.
+phase, and it follows phases 8 and 9, which have merged: its three PRs are
+purely additive and run in order, and none waits on anything outside the
+plan. PR MCP.3's write tools use phase 8's recorded purchases, which are in
+place.
 
 The spike (2026-11-29, a throwaway pool + Lambda + HTTP API in the same
 account, since destroyed) already settled the gate: OAuth end to end
