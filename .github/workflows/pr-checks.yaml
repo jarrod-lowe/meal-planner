@@ -106,8 +106,10 @@ jobs:
       # lockfile means missing or wrong browsers, so stop with a clear reason.
       - name: Check the image matches the lockfile's Playwright
         run: |
-          image=$(jq -r .driverVersion /ms-playwright/.docker-info)
-          locked=$(jq -r .version node_modules/@playwright/test/package.json)
+          jq -r .driverVersion /ms-playwright/.docker-info > "$RUNNER_TEMP/image-version"
+          jq -r .version node_modules/@playwright/test/package.json > "$RUNNER_TEMP/locked-version"
+          read -r image < "$RUNNER_TEMP/image-version"
+          read -r locked < "$RUNNER_TEMP/locked-version"
           if [ "$image" != "$locked" ]; then
             echo "::error::The e2e container is Playwright $image, but pnpm-lock.yaml has @playwright/test $locked. Set the image in .github/workflows/pr-checks.yaml to mcr.microsoft.com/playwright:v$locked-noble, pinned by its digest."
             exit 1
