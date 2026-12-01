@@ -163,10 +163,11 @@ test('adding stock clears a shortfall, and removing too much warns with a link t
   // Later the same morning, 5 out when only 3 are in.
   await openStock(page);
   await changeStock(page, 'remove', 5, '10:00');
-  const removal = api
-    .facts(holidayId)
-    ?.stockChanges.find((change) => change.kind === 'remove' && change.quantity === 5);
-  expect(removal).toBeDefined();
+  const removal = () =>
+    api
+      .facts(holidayId)
+      ?.stockChanges.find((change) => change.kind === 'remove' && change.quantity === 5);
+  await expect.poll(removal).toBeDefined();
 
   await openOverview(page);
   await expect(
@@ -188,7 +189,7 @@ test('adding stock clears a shortfall, and removing too much warns with a link t
   const edit = warnings(page).getByRole('link', { name: /^Edit the stock change to Beans on / });
   await expect(edit).toHaveAttribute(
     'href',
-    `/holidays/${holidayId}/stock?change=${removal?.id ?? ''}`
+    `/holidays/${holidayId}/stock?change=${removal()?.id ?? ''}`
   );
   await edit.click();
   const editing = sheet(page, en.stock.sheet.editRemoveTitle);

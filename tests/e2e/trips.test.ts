@@ -193,9 +193,9 @@ test('a trip added from a shortfall card covers it, and lists what to buy', asyn
   await dialog.getByRole('button', { name: en.trips.sheet.save }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/trips$`));
-  expect(api.facts(holidayId)?.trips).toMatchObject([
-    { at: '2026-12-26T16:30', sections: [...SHOP_SECTIONS], status: 'planned' }
-  ]);
+  await expect
+    .poll(() => api.facts(holidayId)?.trips)
+    .toMatchObject([{ at: '2026-12-26T16:30', sections: [...SHOP_SECTIONS], status: 'planned' }]);
   await expect(
     tripList(page).getByRole('link', { name: en.trips.sheet.defaultName })
   ).toBeVisible();
@@ -256,10 +256,9 @@ test('a trip covering only Bakery and Dairy leaves Frozen items on the first tri
     en.shopSections.bakery,
     en.shopSections.dairy
   ]);
-  expect(api.facts(holidayId)?.trips.find((trip) => trip.name === 'Bread run')?.sections).toEqual([
-    'bakery',
-    'dairy'
-  ]);
+  await expect
+    .poll(() => api.facts(holidayId)?.trips.find((trip) => trip.name === 'Bread run')?.sections)
+    .toEqual(['bakery', 'dairy']);
 
   await openTrip(page, 'Shopping trip');
   await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
