@@ -101,6 +101,9 @@
                     quantity: formatQuantity(row.balance),
                     unit: row.ingredient.unit
                   })}
+                  {#if row.out}
+                    <span class="out">{t('stock.out')}</span>
+                  {/if}
                 </span>
                 {#if row.shortfall}
                   <span class="short">
@@ -211,8 +214,20 @@
   }
 
   .balance {
-    text-align: end;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--space-1);
     white-space: nowrap;
+  }
+
+  .out {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-full);
+    color: var(--color-warning);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
   }
 
   .short {

@@ -433,6 +433,7 @@ export const en = {
     removeLabel: 'Remove stock',
     empty: 'Nothing is in stock, and no upcoming meal uses anything yet.',
     quantity: '{quantity} {unit}',
+    out: 'Out of stock',
     shortBy: 'Short {missing} {unit} by {day}',
     at: '{day} {time}',
     unfinished: {
