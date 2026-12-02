@@ -78,7 +78,7 @@ This is not a numbered phase in
     isn't 1; "Nothing to cook here" with a link back to the meal.
   - Semantic markup: `h1`, ingredient `ul`, notes kept as preformatted
     text with wrapping.
-- [ ] **4. Link from the meal editor.** `MealEditor.svelte`: a "Cook" link
+- [x] **4. Link from the meal editor.** `MealEditor.svelte`: a "Cook" link
   beside each stored mealtime with attendees, for a stored meal with a
   recipe.
   - Tests first (`MealEditor.svelte.test.ts`): shown, with the right href,

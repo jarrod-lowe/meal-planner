@@ -405,6 +405,8 @@ export const en = {
     when: 'When',
     oneDay: 'One day',
     severalDays: 'Several days',
+    cook: 'Cook',
+    cookLabel: 'Cook {day}',
     toOneDay: {
       heading: 'Change to one day?',
       otherDay: 'The other day will be removed when you save.',

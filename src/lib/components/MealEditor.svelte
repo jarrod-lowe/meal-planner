@@ -589,6 +589,29 @@
 
   const otherDays = $derived(draft.mealtimes.length - 1);
   const holidayId = $derived(facts?.holiday.id ?? '');
+
+  /**
+   * The stored meal's mealtimes to cook: each with someone eating, when the
+   * stored meal has a recipe. From the stored meal, not the draft, so an
+   * unsaved edit neither adds nor hides a link to what isn't saved.
+   */
+  const cookable = $derived(
+    existing && existing.recipeId !== null && recipesById.has(existing.recipeId)
+      ? existing.mealtimes
+          .filter((mealtime) => servingsOf(mealtime, attendees) > 0)
+          .map((mealtime) => ({
+            id: mealtime.id,
+            day: formatDay(mealtime.at.slice(0, 10)),
+            href: resolve('/holidays/[holidayId]/meals/[mealId]/cook/[mealtimeId]', {
+              holidayId,
+              mealId: existing.id,
+              mealtimeId: mealtime.id
+            })
+          }))
+      : []
+  );
+  /** A stored series links each day; a single mealtime, just "Cook". */
+  const cookSeries = $derived((existing?.mealtimes.length ?? 0) > 1);
   const holidayName = $derived(facts?.holiday.name ?? '');
 </script>
 
@@ -732,7 +755,28 @@
               <p id={fieldId('time-error')} class="error">{t(`meal.errors.${errors.time}`)}</p>
             {/if}
           </div>
+          {#if cookable.length > 0 && !cookSeries}
+            <a class="cook-link" href={cookable[0]?.href}>{t('meal.cook')}</a>
+          {/if}
         </div>
+        {#if cookable.length > 0 && cookSeries}
+          <div class="cook">
+            <span id={fieldId('cook')} class="cook-heading">{t('meal.cook')}</span>
+            <ul aria-labelledby={fieldId('cook')}>
+              {#each cookable as mealtime (mealtime.id)}
+                <li>
+                  <a
+                    class="cook-link"
+                    href={mealtime.href}
+                    aria-label={t('meal.cookLabel', { day: mealtime.day })}
+                  >
+                    {mealtime.day}
+                  </a>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
       </fieldset>
 
       <section class="recipe" aria-labelledby={fieldId('recipe')}>
@@ -1145,6 +1189,38 @@
     block-size: 1.25rem;
     margin: 0;
     accent-color: var(--color-primary);
+  }
+
+  /* The stored mealtimes' cooking views: plain links beside the date and time. */
+  .cook-link {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 2.75rem;
+    color: var(--color-primary);
+  }
+
+  .fields > .cook-link {
+    align-self: flex-end;
+  }
+
+  .cook {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+  }
+
+  .cook-heading {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .cook ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
   .scroll {

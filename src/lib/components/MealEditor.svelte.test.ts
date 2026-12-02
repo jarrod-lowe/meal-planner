@@ -1640,3 +1640,92 @@ describe('MealEditor, diet notes', () => {
     ]);
   });
 });
+
+describe('MealEditor, cook links', () => {
+  const cookPath = (id: string) => `/holidays/${holidayId}/meals/${mealId}/cook/${id}`;
+  const cookLinks = () =>
+    screen
+      .queryAllByRole('link')
+      .filter((link) => link.getAttribute('href')?.includes('/cook/'))
+      .map((link) => ({
+        name: link.getAttribute('aria-label') ?? link.textContent?.trim(),
+        href: link.getAttribute('href')
+      }));
+
+  it('links a stored one-day meal’s mealtime to its cooking view', async () => {
+    await setup({ mealId, meals: [saved()] });
+
+    const link = screen.getByRole('link', { name: t('meal.cook') });
+    expect(link.getAttribute('href')).toBe(cookPath(mealtimeId));
+    expect(cookLinks()).toHaveLength(1);
+  });
+
+  it('links each stored mealtime of a series, named by its day', async () => {
+    const mealtimes = series(['2026-12-27', '2026-12-28', '2026-12-29']);
+    await setup({ mealId, meals: [saved({ mealtimes })] });
+
+    expect(cookLinks()).toEqual([
+      { name: t('meal.cookLabel', { day: 'Sun 27 Dec' }), href: cookPath(mealtimes[0]!.id) },
+      { name: t('meal.cookLabel', { day: 'Mon 28 Dec' }), href: cookPath(mealtimes[1]!.id) },
+      { name: t('meal.cookLabel', { day: 'Tue 29 Dec' }), href: cookPath(mealtimes[2]!.id) }
+    ]);
+    expect(
+      screen.getByRole('link', { name: t('meal.cookLabel', { day: 'Mon 28 Dec' }) })
+    ).toBeTruthy();
+  });
+
+  it('leaves out a stored mealtime with no one eating', async () => {
+    const [first, second] = series(['2026-12-27', '2026-12-28']);
+    await setup({
+      mealId,
+      meals: [saved({ mealtimes: [first!, { ...second!, attendeeIds: [] }] })]
+    });
+
+    expect(cookLinks()).toEqual([
+      { name: t('meal.cookLabel', { day: 'Sun 27 Dec' }), href: cookPath(first!.id) }
+    ]);
+  });
+
+  it('counts only attendees who still exist', async () => {
+    await setup({
+      mealId,
+      meals: [
+        saved({
+          mealtimes: [
+            {
+              id: mealtimeId,
+              at: '2026-12-27T13:00',
+              attendeeIds: ['0190a0b0-0000-7000-8000-0000000000ff']
+            }
+          ]
+        })
+      ]
+    });
+
+    expect(cookLinks()).toEqual([]);
+  });
+
+  it('isn’t offered for a new meal', async () => {
+    const { user } = await setup();
+    await chooseRecipe(user, 'Bolog');
+
+    expect(cookLinks()).toEqual([]);
+  });
+
+  it('isn’t offered for a stored meal with no recipe, even once the draft has one', async () => {
+    const { user } = await setup({ mealId, meals: [saved({ recipeId: null })] });
+    expect(cookLinks()).toEqual([]);
+
+    await chooseRecipe(user, 'Bolog');
+    expect(cookLinks()).toEqual([]);
+  });
+
+  it('follows the stored meal, not the draft', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+
+    // Removing the draft's recipe and everyone eating doesn't hide the stored mealtime's link.
+    await user.click(button(t('meal.removeLabel')));
+    await user.click(button(t('meal.noOne')));
+    expect(cookLinks()).toEqual([{ name: t('meal.cook'), href: cookPath(mealtimeId) }]);
+  });
+});
