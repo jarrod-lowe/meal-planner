@@ -54,9 +54,10 @@ func TestMemberJSON(t *testing.T) {
 func TestAttendeeJSON(t *testing.T) {
 	a := Attendee{ID: "a1", Name: "Sam", Versioned: versioned}
 	a.SetKeys("h1")
-	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"dietaryNeeds":[],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	a.StorageKeys = StorageKeys{}
 	a.AwayDates = []DateRange{} // none is written as an empty list
+	a.DietaryNeeds = []DietaryNeed{}
 	if !reflect.DeepEqual(got, a) {
 		t.Errorf("round trip = %+v, want %+v", got, a)
 	}
@@ -191,14 +192,15 @@ func TestRecipeJSON(t *testing.T) {
 		t.Errorf("recipe keys = %+v", r.StorageKeys)
 	}
 	got := jsonRoundTrip(t, r,
-		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","suitability":{},"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	r.StorageKeys = StorageKeys{}
+	r.Suitability = map[DietaryNeed]Suitability{} // none is written as an empty object
 	if !reflect.DeepEqual(got, r) {
 		t.Errorf("round trip = %+v, want %+v", got, r)
 	}
 	// A recipe with no lines writes an empty array, never null.
 	empty := jsonRoundTrip(t, Recipe{ID: "r2"},
-		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
+		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","suitability":{},"deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
 	if empty.ID != "r2" {
 		t.Errorf("round trip = %+v", empty)
 	}

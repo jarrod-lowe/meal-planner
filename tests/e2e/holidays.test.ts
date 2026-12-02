@@ -120,7 +120,7 @@ test.describe('people', () => {
     await page.getByRole('button', { name: en.people.attendees.add }).click();
 
     const attendees = page.getByRole('list', { name: en.people.attendees.heading });
-    await expect(attendees.getByText('Bob')).toBeVisible();
+    await expect(attendees.getByText('Bob', { exact: true })).toBeVisible();
     await expect
       .poll(() => [...(api.holidays.get(holidayId)?.attendees.values() ?? [])].map((a) => a.name))
       .toEqual(['Ann', 'Bob']);
@@ -177,6 +177,7 @@ test.describe('people', () => {
       id: annId,
       name: 'Anna',
       awayDates: [],
+      dietaryNeeds: [],
       version: 2,
       updatedAt: '2026-11-28T01:00:00Z',
       updatedBy: bobSub
@@ -192,7 +193,7 @@ test.describe('people', () => {
     const toasts = page.getByRole('region', { name: en.toasts.label });
     await expect(toasts.getByText(fill(en.mutate.conflict, { item: 'Annie' }))).toBeVisible();
     const attendees = page.getByRole('list', { name: en.people.attendees.heading });
-    await expect(attendees.getByText('Anna')).toBeVisible();
+    await expect(attendees.getByText('Anna', { exact: true })).toBeVisible();
 
     await toasts.getByRole('button', { name: en.mutate.refreshHoliday }).click();
     await expect

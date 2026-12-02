@@ -17,6 +17,12 @@
   import RecipeUsage from './RecipeUsage.svelte';
   import { maxNameLength } from './names.js';
   import {
+    DIETARY_NEEDS,
+    SUITABILITIES,
+    withSuitability,
+    type DietaryNeed
+  } from '#lib/model/diet.js';
+  import {
     hasErrors,
     recipeErrors,
     recipeFields,
@@ -71,9 +77,16 @@
           name: recipe.name,
           servings: recipe.servings,
           notes: recipe.notes,
+          suitability: recipe.suitability,
           lines: recipe.lines.map((line) => ({ ...newLine(), ...line }))
         }
-      : { name: untrack(() => startName) ?? '', servings: 4, notes: '', lines: [newLine()] };
+      : {
+          name: untrack(() => startName) ?? '',
+          servings: 4,
+          notes: '',
+          suitability: {},
+          lines: [newLine()]
+        };
   /** What a draft would save, for telling whether it has edits. */
   const saveable = (from: RecipeDraft) => JSON.stringify(recipeFields(from, false));
 
@@ -145,6 +158,13 @@
     delete lineMessages[line.key];
     line.ingredientId = ingredient.id;
     void focusElement(lineId(line, 'quantity'));
+  }
+
+  /** Sets a need's suitability; `''` is Not set, which leaves the need out. */
+  function setSuitability(need: DietaryNeed, value: string) {
+    edited();
+    const chosen = SUITABILITIES.find((suitability) => suitability === value);
+    draft.suitability = withSuitability(draft.suitability, need, chosen);
   }
 
   function change(line: DraftLine) {
@@ -477,6 +497,27 @@
       {/if}
     </div>
 
+    <fieldset class="suitability">
+      <legend>{t('recipe.suitability.legend')}</legend>
+      <div class="fields">
+        {#each DIETARY_NEEDS as need (need)}
+          <div class="field">
+            <label for={fieldId(`suits-${need}`)}>{t(`dietaryNeeds.${need}`)}</label>
+            <select
+              id={fieldId(`suits-${need}`)}
+              value={draft.suitability[need] ?? ''}
+              onchange={(event) => setSuitability(need, event.currentTarget.value)}
+            >
+              <option value="">{t('recipe.suitability.notSet')}</option>
+              {#each SUITABILITIES as suitability (suitability)}
+                <option value={suitability}>{t(`recipe.suitability.${suitability}`)}</option>
+              {/each}
+            </select>
+          </div>
+        {/each}
+      </div>
+    </fieldset>
+
     <div class="actions">
       <button type="button" class="primary" onclick={save} aria-disabled={busy} aria-busy={saving}>
         {saving ? t('recipe.saving') : t('recipe.save')}
@@ -639,7 +680,25 @@
     color: var(--color-text-muted);
   }
 
+  .suitability {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  legend {
+    padding: 0;
+    margin-block-end: var(--space-3);
+    font-size: var(--font-size-lg);
+    font-weight: var(--font-weight-bold);
+    line-height: var(--line-height-tight);
+  }
+
   input,
+  select,
   textarea {
     min-block-size: 2.75rem;
     font: inherit;

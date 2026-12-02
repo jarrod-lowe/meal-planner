@@ -69,7 +69,7 @@ describe('createApiClient', () => {
     const result = await client.put(
       '/holidays/{holidayId}/attendees/{id}',
       { holidayId, id: attendeeId },
-      { name: 'Ann', awayDates: [], version: 0 }
+      { name: 'Ann', awayDates: [], dietaryNeeds: [], version: 0 }
     );
 
     expect(result).toEqual(stored);
@@ -78,7 +78,12 @@ describe('createApiClient', () => {
     expect(init.method).toBe('PUT');
     expect(headers.get('Content-Type')).toBe('application/json');
     expect(headers.get('Authorization')).toBe('id-token');
-    expect(JSON.parse(init.body as string)).toEqual({ name: 'Ann', awayDates: [], version: 0 });
+    expect(JSON.parse(init.body as string)).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: [],
+      version: 0
+    });
   });
 
   it('DELETEs and resolves on 204', async () => {

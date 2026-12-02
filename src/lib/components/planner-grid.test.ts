@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
+import { recipe } from '#lib/test/catalogue.js';
 import { facts, meta } from '#lib/test/holiday.js';
 import { plannerGrid } from './planner-grid.js';
 
@@ -7,6 +8,7 @@ const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
   name: 'Ann',
   awayDates: [],
+  dietaryNeeds: [],
   version: 1,
   ...meta
 };
@@ -340,5 +342,35 @@ describe('plannerGrid away dates', () => {
 
     expect(grid.days[0]?.cells.dinner[0]?.away).toEqual([]);
     expect(grid.days[1]?.cells.dinner[0]?.away).toEqual([away]);
+  });
+});
+
+describe('plannerGrid diet notes', () => {
+  const veg = { ...ann, dietaryNeeds: ['vegetarian' as const] };
+  const lasagne = recipe('Lasagne', { suitability: { vegetarian: 'unsuitable' } });
+
+  it('gives each chip its mealtime’s diet notes for the meal’s recipe', () => {
+    const grid = plannerGrid({
+      ...holiday([
+        meal('dinner', ['2026-12-31T18:30'], { recipeId: lasagne.id }),
+        meal('lunch', ['2026-12-31T12:30'])
+      ]),
+      attendees: [veg],
+      recipes: new Map([[lasagne.id, lasagne]])
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.diet).toEqual([
+      { attendee: veg, need: 'vegetarian', suitability: 'unsuitable' }
+    ]);
+    expect(grid.days[0]?.cells.lunch[0]?.diet).toEqual([]);
+  });
+
+  it('gives none without the recipes', () => {
+    const grid = plannerGrid({
+      ...holiday([meal('dinner', ['2026-12-31T18:30'], { recipeId: lasagne.id })]),
+      attendees: [veg]
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.diet).toEqual([]);
   });
 });

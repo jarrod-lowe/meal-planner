@@ -23,6 +23,7 @@ const lard = ingredient('Lard', 'g', { shopSection: 'dairy', deleted: true });
 const pancakes = recipe('Pancakes', {
   servings: 4,
   notes: 'Whisk.',
+  suitability: { vegetarian: 'suits' },
   lines: [
     { ingredientId: flour.id, quantity: 200 },
     { ingredientId: eggs.id, quantity: 2 }
@@ -84,6 +85,7 @@ describe('RecipeEditor', () => {
         { ingredientId: flour.id, quantity: 150 },
         { ingredientId: milk.id, quantity: 300 }
       ],
+      suitability: {},
       deleted: false,
       version: 0
     });
@@ -188,6 +190,7 @@ describe('RecipeEditor', () => {
             { ingredientId: flour.id, quantity: 200 },
             { ingredientId: eggs.id, quantity: 3 }
           ],
+          suitability: { vegetarian: 'suits' },
           deleted: false,
           version: 1
         }
@@ -507,5 +510,54 @@ describe('RecipeEditor', () => {
     await setup('new', [pancakes], { holiday });
 
     expect(screen.queryByRole('heading', { name: t('recipe.usedIn') })).toBeNull();
+  });
+});
+
+describe('RecipeEditor, suitability', () => {
+  const select = (need: 'vegetarian' | 'lactose-intolerant') =>
+    within(
+      screen.getByRole('group', { name: t('recipe.suitability.legend') })
+    ).getByRole<HTMLSelectElement>('combobox', { name: t(`dietaryNeeds.${need}`) });
+
+  it('shows a select per need, from the stored recipe', async () => {
+    await setup(pancakes.id);
+
+    expect(select('vegetarian').value).toBe('suits');
+    expect(select('lactose-intolerant').value).toBe('');
+    expect(
+      Array.from(select('vegetarian').options).map((option) => option.textContent?.trim())
+    ).toEqual([
+      t('recipe.suitability.notSet'),
+      t('recipe.suitability.suits'),
+      t('recipe.suitability.adaptable'),
+      t('recipe.suitability.unsuitable')
+    ]);
+  });
+
+  it('saves the chosen suitability, leaving out a need that’s not set', async () => {
+    const { user, reply, writes } = await setup(pancakes.id);
+    reply('PUT', stored);
+
+    await user.selectOptions(select('lactose-intolerant'), 'unsuitable');
+    await user.selectOptions(select('vegetarian'), '');
+    await user.click(button(t('recipe.save')));
+
+    expect((writes()[0]?.body as Recipe).suitability).toEqual({
+      'lactose-intolerant': 'unsuitable'
+    });
+    expect(await screen.findByText(t('recipe.saved'))).toBeTruthy();
+  });
+
+  it('sets a new recipe’s suitability', async () => {
+    const { user, reply, writes } = await setup('new');
+    reply('PUT', stored);
+
+    await user.type(screen.getByLabelText(t('recipe.name')), 'Toast');
+    await user.click(picker(1));
+    await user.keyboard('flour{ArrowDown}{Enter}100');
+    await user.selectOptions(select('vegetarian'), 'adaptable');
+    await user.click(button(t('recipe.save')));
+
+    expect((writes()[0]?.body as Recipe).suitability).toEqual({ vegetarian: 'adaptable' });
   });
 });

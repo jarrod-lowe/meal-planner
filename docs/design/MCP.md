@@ -152,7 +152,8 @@ All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
 about one holiday. The
 server's MCP `instructions` field summarises the domain model
-(holiday/meal/mealtime/trip/stock) so the model doesn't have to guess.
+(holiday/meal/mealtime/trip/stock, and dietary needs and suitability as
+notes, not warnings) so the model doesn't have to guess.
 
 The tools say what the app says. A meal's name is optional, so a meal is
 shown by its label — its name, else its recipe's, else its slot — from the
@@ -167,7 +168,14 @@ are eating and who: each attendee's ID and name, in the holiday's attendee
 order as the meal editor lists them, with `away: true` on anyone eating on a
 day they're away (`isAwayOn`), as the meal editor flags them. Both use
 `eaters` from `src/lib/model/meals.ts`, so a deleted attendee left on a
-mealtime is in neither.
+mealtime is in neither. Each eater with dietary needs carries
+`dietaryNeeds`, and a mealtime with diet notes carries `dietNotes`: for
+each eater, in attendee order, and each of their needs that the recipe marks
+`unsuitable` or `adaptable`, the attendee's ID and name, the need and the
+suitability. A need the recipe suits or hasn't set gives no note, and a
+meal without a recipe has none. They come from DESIGN §2.3's `dietNotes`
+in `src/lib/model/diet.ts`, as the meal editor lists them, and they're
+notes, not warnings.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
@@ -276,6 +284,16 @@ servings, notes and lines, each with the ingredient's ID, name, quantity,
 unit and shop section. As in the recipe editor, a hidden recipe or
 ingredient still shows, flagged `hidden`. `update_recipe` answers with the
 recipe as saved, in the same shape.
+
+`get_recipe`, `create_recipe` and `update_recipe` also carry the recipe's
+suitability for each dietary need (`suits`, `adaptable` or `unsuitable`; a
+need left out is not set). The tools check it before any write: an unknown
+need or suitability is refused, naming the ones allowed. `update_recipe`
+patches it like the other fields: the needs it's given replace the stored
+ones, `null` makes a need not set again, and the rest stay as stored (the
+API requires the whole `suitability` on every recipe `PUT`, so it always
+sends the merged one). An empty `suitability` alone is nothing to change.
+A retried `create_recipe` compares the stored suitability too.
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again

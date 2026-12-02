@@ -17,7 +17,7 @@ type StockChange = Schemas['StockChange'];
 type ShoppingTrip = Schemas['ShoppingTrip'];
 
 export interface SeedCatalogue {
-  readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy'> &
+  readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy' | 'suitability'> &
     Partial<Recipe>)[];
   readonly ingredients?: readonly (Omit<Ingredient, 'version' | 'updatedAt' | 'updatedBy'> &
     Partial<Ingredient>)[];
@@ -96,7 +96,10 @@ export class MockApi {
     this.holidays.set(holiday.id, {
       holiday: { version: 1, ...stamp, ...holiday },
       attendees: new Map(
-        attendees.map((a) => [a.id, { version: 1, awayDates: [], ...stamp, ...a }])
+        attendees.map((a) => [
+          a.id,
+          { version: 1, awayDates: [], dietaryNeeds: [], ...stamp, ...a }
+        ])
       ),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
       trips: new Map(trips.map((trip) => [trip.id, { version: 1, ...stamp, ...trip }])),
@@ -108,7 +111,7 @@ export class MockApi {
   /** Adds catalogue items, at version 1. */
   seedCatalogue({ recipes = [], ingredients = [] }: SeedCatalogue) {
     for (const recipe of recipes) {
-      this.catalogue.recipes.set(recipe.id, { version: 1, ...stamp, ...recipe });
+      this.catalogue.recipes.set(recipe.id, { version: 1, suitability: {}, ...stamp, ...recipe });
     }
     for (const ingredient of ingredients) {
       this.catalogue.ingredients.set(ingredient.id, { version: 1, ...stamp, ...ingredient });
@@ -250,6 +253,7 @@ export class MockApi {
           id,
           name: input.name,
           awayDates: input.awayDates,
+          dietaryNeeds: input.dietaryNeeds,
           version: input.version + 1,
           ...now
         };

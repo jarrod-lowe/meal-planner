@@ -223,11 +223,14 @@ describe('HolidayFrame’s alerts badge', () => {
   const annaId = '0190a0b0-0000-7000-8000-0000000000b3';
 
   /** One dinner for one, of a stew needing 3 cans of beans; `stocked` adds them first. */
-  function stewFacts(stocked: number): Schemas['HolidayFacts'] {
+  function stewFacts(
+    stocked: number,
+    dietaryNeeds: Schemas['DietaryNeed'][] = []
+  ): Schemas['HolidayFacts'] {
     const base = facts();
     return {
       ...base,
-      attendees: [{ id: annaId, name: 'Anna', awayDates: [], ...meta }],
+      attendees: [{ id: annaId, name: 'Anna', awayDates: [], dietaryNeeds, ...meta }],
       meals: [
         {
           id: '0190a0b0-0000-7000-8000-0000000000b4',
@@ -279,6 +282,7 @@ describe('HolidayFrame’s alerts badge', () => {
           servings: 1,
           lines: [{ ingredientId: beansId, quantity: 3 }],
           notes: '',
+          suitability: {},
           deleted: false,
           ...meta
         }
@@ -301,5 +305,15 @@ describe('HolidayFrame’s alerts badge', () => {
     await userEvent.setup().click(refreshButton(t('holiday.refresh')));
 
     await vi.waitFor(() => expect(overview(t('holiday.nav.overview'))).toBeTruthy());
+  });
+
+  it('doesn’t count diet notes', async () => {
+    const stew = catalogueBody.recipes[0];
+    if (stew) stew.suitability = { vegetarian: 'unsuitable' };
+    // Anna is vegetarian and the stew doesn't suit: a note, but only the shortfall counts.
+    setup(json(200, stewFacts(0, ['vegetarian'])));
+    await screen.findByText('Page content');
+
+    await vi.waitFor(() => expect(overview('Overview, 1 alert')).toBeTruthy());
   });
 });

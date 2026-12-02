@@ -108,6 +108,25 @@ describe('initialize', () => {
     expect(instructions).toContain('done');
   });
 
+  it('explains dietary needs and suitability as notes, not warnings', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const term of [
+      'dietary needs',
+      'vegetarian',
+      'lactose-intolerant',
+      'suitability',
+      'suits',
+      'adaptable',
+      'unsuitable',
+      'diet notes'
+    ]) {
+      expect(instructions).toContain(term);
+    }
+    expect(instructions).toMatch(/not warnings/);
+  });
+
   it('tells clients about the writes and the retry id', async () => {
     const { handler } = setup();
     const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));

@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { searchRecipes } from '#lib/catalogue/search.js';
   import { t } from '#lib/i18n/en.js';
+  import { DIETARY_NEEDS } from '#lib/model/diet.js';
   import {
     catalogue as appCatalogue,
     type CatalogueStore,
@@ -51,6 +52,17 @@
             <span class="muted">
               {t('recipes.serves', { count: recipe.servings })} · {ingredientCount(recipe)}
             </span>
+            {#each DIETARY_NEEDS as need (need)}
+              {@const suitability = recipe.suitability[need]}
+              {#if suitability}
+                <span class="badge">
+                  {t('recipes.suitabilityBadge', {
+                    need: t(`dietaryNeeds.${need}`),
+                    suitability: t(`recipes.suitability.${suitability}`)
+                  })}
+                </span>
+              {/if}
+            {/each}
             {#if recipe.deleted}
               <span class="badge">{t('recipes.hidden')}</span>
             {/if}

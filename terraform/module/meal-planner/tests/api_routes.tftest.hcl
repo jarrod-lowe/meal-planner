@@ -601,3 +601,72 @@ run "attendee_away_dates_follow_design" {
     error_message = "AwayDates must be at most 50 distinct DateRanges of two LocalDates"
   }
 }
+
+# DESIGN §2.1, §2.2, §5.2: an attendee has dietary needs from a fixed list,
+# none repeated; the client always sends them.
+run "attendee_dietary_needs_follow_design" {
+  command = plan
+
+  assert {
+    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DietaryNeed.enum == [
+      "vegetarian", "lactose-intolerant",
+    ]
+    error_message = "DietaryNeed must list DESIGN §2.1's needs"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in ["Attendee", "AttendeeInput"] :
+      contains(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required, "dietaryNeeds") &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.dietaryNeeds["$ref"] == "#/components/schemas/DietaryNeeds"
+    ])
+    error_message = "Attendee and AttendeeInput must require DietaryNeeds"
+  }
+
+  assert {
+    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DietaryNeeds == {
+      description = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DietaryNeeds.description
+      type        = "array"
+      uniqueItems = true
+      items       = { "$ref" = "#/components/schemas/DietaryNeed" }
+    }
+    error_message = "DietaryNeeds must be an array of distinct DietaryNeeds"
+  }
+}
+
+# DESIGN §2.1, §2.2, §5.2: a recipe's suitability is keyed by dietary need,
+# each set to a fixed suitability; a need left out is not set. The client
+# always sends it.
+run "recipe_suitability_follows_design" {
+  command = plan
+
+  assert {
+    condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.Suitability.enum == [
+      "suits", "adaptable", "unsuitable",
+    ]
+    error_message = "Suitability must list DESIGN §2.1's suitabilities"
+  }
+
+  assert {
+    condition = alltrue([
+      for s in ["Recipe", "RecipeInput"] :
+      contains(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required, "suitability") &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.suitability["$ref"] == "#/components/schemas/RecipeSuitability"
+    ])
+    error_message = "Recipe and RecipeInput must require RecipeSuitability"
+  }
+
+  assert {
+    condition = (
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.RecipeSuitability.type == "object" &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.RecipeSuitability.additionalProperties == false &&
+      !can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.RecipeSuitability.required) &&
+      toset(keys(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.RecipeSuitability.properties)) == toset(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DietaryNeed.enum) &&
+      alltrue([
+        for p in values(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.RecipeSuitability.properties) :
+        length(p) == 1 && p["$ref"] == "#/components/schemas/Suitability"
+      ])
+    )
+    error_message = "RecipeSuitability must have an optional Suitability for each DietaryNeed, and nothing else"
+  }
+}

@@ -28,6 +28,7 @@ const pancakes = (): Recipe => ({
   servings: 4,
   lines: [{ ingredientId: flourId, quantity: 200 }],
   notes: '',
+  suitability: {},
   deleted: false,
   version: 1,
   ...meta
@@ -502,7 +503,12 @@ describe('CatalogueStore hide and show', () => {
     await expect(showing).resolves.toEqual({ outcome: 'saved' });
 
     expect(writes()[1]?.body).toEqual({ ...strip(theirs), deleted: false, version: 4 });
-    expect(store.recipes[0]).toMatchObject({ servings: 9, notes: 'Theirs', deleted: false });
+    expect(store.recipes[0]).toMatchObject({
+      servings: 9,
+      notes: 'Theirs',
+      suitability: {},
+      deleted: false
+    });
   });
 
   it('retries a hide whose follow-up fetch fails, since DELETE is idempotent', async () => {

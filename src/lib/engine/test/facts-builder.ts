@@ -97,7 +97,7 @@ export function factsBuilder(options: HolidayOptions = {}) {
     /** Adds attendees; returns their ids, in order. */
     attendees<const Names extends string[]>(...names: Names): { [K in keyof Names]: string } {
       return names.map((name) => {
-        const attendee = { id: id(), name, awayDates: [], ...meta };
+        const attendee = { id: id(), name, awayDates: [], dietaryNeeds: [], ...meta };
         attendees.push(attendee);
         return attendee.id;
       }) as { [K in keyof Names]: string };
@@ -136,6 +136,7 @@ export function factsBuilder(options: HolidayOptions = {}) {
         servings,
         lines: lines.map(([ingredientId, quantity]) => ({ ingredientId, quantity })),
         notes: '',
+        suitability: {},
         deleted: false,
         ...meta,
         ...overrides

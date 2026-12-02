@@ -1,6 +1,7 @@
 // The recipe editor's working copy, its checks (DESIGN §5.2, PHASE_3
 // "Validation"), and the fields it saves. Pure TypeScript.
 import type { CatalogueFields } from '#lib/stores/catalogue.svelte.js';
+import { orderedSuitability, type RecipeSuitability } from '#lib/model/diet.js';
 import { maxNameLength } from './names.js';
 
 export const maxNotesLength = 10_000;
@@ -18,6 +19,8 @@ export interface RecipeDraft {
   name: string;
   servings: number | null;
   notes: string;
+  /** Kept as stored; a need left out is not set. */
+  suitability: RecipeSuitability;
   lines: DraftLine[];
 }
 
@@ -75,6 +78,7 @@ export function recipeFields(draft: RecipeDraft, deleted: boolean): CatalogueFie
     name: draft.name.trim(),
     servings: draft.servings ?? 0,
     notes: draft.notes,
+    suitability: orderedSuitability(draft.suitability),
     lines: draft.lines
       .filter((line) => !isBlank(line))
       .map((line) => ({ ingredientId: line.ingredientId ?? '', quantity: line.quantity ?? 0 })),

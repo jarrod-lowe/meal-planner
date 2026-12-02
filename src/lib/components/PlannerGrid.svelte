@@ -23,8 +23,8 @@
   } = $props();
 
   const uid = $props.id();
-  const grid = $derived(plannerGrid({ ...facts, shortfalls }));
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
+  const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
 
   /** Row and column steps for each arrow key. */
   const moves: Readonly<Record<string, readonly [number, number]>> = {

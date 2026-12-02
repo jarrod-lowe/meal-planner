@@ -88,6 +88,9 @@ export const en = {
         cancel: 'Cancel',
         dateRequired: 'Enter a date.',
         toBeforeFrom: 'Choose a to date on or after the from date.'
+      },
+      diet: {
+        legend: 'Dietary needs for {name}'
       }
     },
     members: {
@@ -219,6 +222,19 @@ export const en = {
     'corner-shop': 'Corner shop',
     other: 'Other'
   },
+  dietaryNeeds: {
+    vegetarian: 'Vegetarian',
+    'lactose-intolerant': 'Lactose intolerant'
+  },
+  dietNotes: {
+    label: 'Diet notes',
+    unsuitable: '{name} ({need}): {recipe} doesn’t suit',
+    adaptable: '{name} ({need}): {recipe} is adaptable, see notes',
+    needs: {
+      vegetarian: 'vegetarian',
+      'lactose-intolerant': 'lactose intolerant'
+    }
+  },
   picker: {
     option: '{name} · {unit} · {section}',
     suggestions: 'Add to catalogue',
@@ -270,7 +286,13 @@ export const en = {
     showAgain: 'Show again',
     showAgainLabel: 'Show again: {name}',
     empty: 'No recipes yet. Create one with New recipe.',
-    noMatches: 'No recipes match “{query}”.'
+    noMatches: 'No recipes match “{query}”.',
+    suitabilityBadge: '{need}: {suitability}',
+    suitability: {
+      suits: 'suits',
+      adaptable: 'adaptable',
+      unsuitable: 'doesn’t suit'
+    }
   },
   recipe: {
     title: '{name} · Meal planner',
@@ -282,6 +304,13 @@ export const en = {
     servings: 'Servings',
     notes: 'Notes',
     notesHelp: 'Method, source, or anything else worth remembering.',
+    suitability: {
+      legend: 'Dietary needs',
+      notSet: 'Not set',
+      suits: 'Suits',
+      adaptable: 'Adaptable – see notes',
+      unsuitable: 'Doesn’t suit'
+    },
     lines: 'Ingredients',
     linesHelp: 'Press Enter in a quantity to add another ingredient.',
     ingredientLabel: 'Ingredient, line {n}',
@@ -331,6 +360,11 @@ export const en = {
     slotOnly: '{slot}, {when}'
   },
   plan: {
+    diet: {
+      unsuitable: '{name}: doesn’t suit',
+      adaptable: '{name}: adaptable',
+      separator: ', '
+    },
     title: 'Plan · {name}',
     heading: 'Plan',
     caption: 'Meals by day and meal slot',

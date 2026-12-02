@@ -355,10 +355,18 @@ export interface components {
     };
     /** @description The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap or fall outside the holiday, but not repeat. */
     AwayDates: components['schemas']['DateRange'][];
+    /**
+     * @description Something an attendee can or can't eat (DESIGN §2.1). Display names come from i18n.
+     * @enum {string}
+     */
+    DietaryNeed: 'vegetarian' | 'lactose-intolerant';
+    /** @description An attendee's dietary needs, none repeated (DESIGN §2.2). Only notes for the cook. */
+    DietaryNeeds: components['schemas']['DietaryNeed'][];
     Attendee: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
       awayDates: components['schemas']['AwayDates'];
+      dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
       updatedBy: components['schemas']['UpdatedBy'];
@@ -366,6 +374,7 @@ export interface components {
     AttendeeInput: {
       name: components['schemas']['Name'];
       awayDates: components['schemas']['AwayDates'];
+      dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['InputVersion'];
     };
     /**
@@ -551,12 +560,23 @@ export interface components {
       quantity: components['schemas']['PositiveNumber'];
     };
     RecipeLines: components['schemas']['RecipeLine'][];
+    /**
+     * @description How well a recipe suits a dietary need (DESIGN §2.1). Adaptable means the notes say how.
+     * @enum {string}
+     */
+    Suitability: 'suits' | 'adaptable' | 'unsuitable';
+    /** @description A recipe's suitability for each dietary need (DESIGN §2.2). A need left out is not set. Only notes for the cook; the engine ignores it. */
+    RecipeSuitability: {
+      vegetarian?: components['schemas']['Suitability'];
+      'lactose-intolerant'?: components['schemas']['Suitability'];
+    };
     Recipe: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
       servings: components['schemas']['PositiveNumber'];
       lines: components['schemas']['RecipeLines'];
       notes: components['schemas']['Notes'];
+      suitability: components['schemas']['RecipeSuitability'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
@@ -567,6 +587,7 @@ export interface components {
       servings: components['schemas']['PositiveNumber'];
       lines: components['schemas']['RecipeLines'];
       notes: components['schemas']['Notes'];
+      suitability: components['schemas']['RecipeSuitability'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['InputVersion'];
     };
