@@ -1084,6 +1084,10 @@ gets the fallbacks below.
   upcoming use, grouped by section, then by name and unit. Each row shows the
   balance with its unit and the first upcoming shortfall, if any ("Short 2
   can by Sun 3 Jan"), and links to the ingredient's history.
+  - A balance of at most `EPSILON` adds an *Out of stock* pill under "0 can",
+    in the warning colour, so it stands out in text as well as colour; the unit
+    stays, to tell same-named ingredients apart.
+    Out rows keep their place in name order.
 - **Actions:** **Add** and **Remove** buttons open a sheet with an ingredient
   picker, quantity (unit beside it), date and time, and an optional note.
   - The time defaults to now, taken when the sheet opens.
