@@ -8,7 +8,6 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import AwayDates from './AwayDates.svelte';
   import { mealLabelOn } from '#lib/plan/meal-label.js';
-  import { formatShortDateRange } from '#lib/format/dates.js';
   import { DIETARY_NEEDS, withNeed, type DietaryNeed } from '#lib/model/diet.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
 
@@ -129,16 +128,11 @@
     });
   }
 
-  /** The attendee's needs, then their away dates: "Vegetarian · Away 28–30 Dec". */
+  /** The attendee's needs: "Vegetarian · Lactose intolerant"; empty with none. */
   const summary = (attendee: Attendee) =>
-    [
-      ...DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need)).map((need) =>
-        t(`dietaryNeeds.${need}`)
-      ),
-      ...attendee.awayDates.map((range) =>
-        t('people.attendees.away.range', { dates: formatShortDateRange(range.from, range.to) })
-      )
-    ].join(t('people.attendees.summarySeparator'));
+    DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need))
+      .map((need) => t(`dietaryNeeds.${need}`))
+      .join(t('people.attendees.summarySeparator'));
 
   function onEditKeydown(event: KeyboardEvent, id: string) {
     if (event.key === 'Escape') {

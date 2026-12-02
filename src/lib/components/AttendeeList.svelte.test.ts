@@ -611,21 +611,27 @@ describe('AttendeeList, dietary needs', () => {
     });
   });
 
-  it('summarises the needs before the away dates', async () => {
+  it('summarises the needs, leaving the away dates to their own list', async () => {
     await setup([
       {
         ...ann,
         awayDates: [{ from: '2026-12-28', to: '2026-12-30' }],
-        dietaryNeeds: ['vegetarian']
+        dietaryNeeds: ['lactose-intolerant', 'vegetarian']
       }
     ]);
 
-    expect(within(list()).getByText('Vegetarian · Away 28–30 Dec')).toBeTruthy();
+    expect(within(list()).getByText('Vegetarian · Lactose intolerant')).toBeTruthy();
+    expect(
+      within(list()).getAllByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))
+    ).toHaveLength(1);
   });
 
-  it('shows no summary with no needs or away dates', async () => {
-    await setup();
+  it('shows no summary with no needs, even with away dates', async () => {
+    await setup([{ ...ann, awayDates: [{ from: '2026-12-28', to: '2026-12-30' }] }]);
 
     expect(within(list()).queryByText(/·/)).toBeNull();
+    expect(
+      within(list()).getAllByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))
+    ).toHaveLength(1);
   });
 });
