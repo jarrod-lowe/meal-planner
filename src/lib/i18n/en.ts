@@ -201,6 +201,7 @@ export const en = {
     pantry: 'Pantry',
     drinks: 'Drinks',
     household: 'Household',
+    'corner-shop': 'Corner shop',
     other: 'Other'
   },
   picker: {

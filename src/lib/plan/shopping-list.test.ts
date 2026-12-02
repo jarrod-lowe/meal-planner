@@ -25,6 +25,7 @@ describe('shoppingListGroups', () => {
     const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
     const peas = ingredient('Peas', 'g', { shopSection: 'frozen' });
     const hummus = ingredient('Hummus', 'tub', { shopSection: 'chilled' });
+    const lollies = ingredient('Lollies', 'bag', { shopSection: 'corner-shop' });
 
     const groups = shoppingListGroups(
       [
@@ -32,9 +33,10 @@ describe('shoppingListGroups', () => {
         line(hummus.id, 1),
         line(milk.id, 2),
         line(peas.id, 500),
-        line(apples.id, 6)
+        line(apples.id, 6),
+        line(lollies.id, 1)
       ],
-      [milk, apples, beans, peas, hummus]
+      [milk, apples, beans, peas, hummus, lollies]
     );
 
     expect(names(groups)).toEqual([
@@ -42,7 +44,8 @@ describe('shoppingListGroups', () => {
       ['dairy', ['Milk · l']],
       ['chilled', ['Hummus · tub']],
       ['frozen', ['Peas · g']],
-      ['pantry', ['Beans · can']]
+      ['pantry', ['Beans · can']],
+      ['corner-shop', ['Lollies · bag']]
     ]);
   });
 

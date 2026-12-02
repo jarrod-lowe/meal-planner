@@ -26,3 +26,9 @@ describe('chilled', () => {
     ).toEqual(['dairy', 'chilled', 'frozen']);
   });
 });
+
+describe('corner-shop', () => {
+  it('sits last before other, as a separate shop after the main shop’s aisles', () => {
+    expect(SHOP_SECTIONS.slice(-2)).toEqual(['corner-shop', 'other']);
+  });
+});
