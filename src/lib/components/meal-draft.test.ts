@@ -222,3 +222,28 @@ describe('toSeveralDays', () => {
     expect(toSeveralDays(never).mealtimes).toEqual([]);
   });
 });
+
+describe('away dates', () => {
+  const attendees = [
+    { id: 'a', name: 'Ann', awayDates: [] },
+    { id: 'b', name: 'Bob', awayDates: [{ from: '2027-01-04', to: '2027-01-04' }] }
+  ];
+
+  it('withRange leaves attendees away on a new day out of it', () => {
+    const next = withRange({ ...series, to: '2027-01-05' }, ['a', 'b'], newId, attendees);
+    expect(next.mealtimes.slice(3).map((m) => [m.at, m.attendeeIds])).toEqual([
+      ['2027-01-04T18:30', []],
+      ['2027-01-05T18:30', ['b']]
+    ]);
+  });
+
+  it('severalDays leaves them out of a gap day it fills', () => {
+    const mealtimes = [
+      { id: 'x', at: '2027-01-03T12:00', attendeeIds: ['a', 'b'] },
+      { id: 'y', at: '2027-01-05T12:00', attendeeIds: ['a', 'b'] }
+    ];
+    expect(severalDays(mealtimes, ['a', 'b'], newId, attendees).mealtimes[1]?.attendeeIds).toEqual([
+      'a'
+    ]);
+  });
+});

@@ -189,3 +189,54 @@ describe('rangeErrors', () => {
     expect(rangeErrors({ ...range, to: '2027-04-11' })).toEqual({ to: 'tooManyDays' });
   });
 });
+
+describe('regenerate, with away dates', () => {
+  const attendees = [
+    { id: 'ann', name: 'Ann', awayDates: [] },
+    { id: 'bob', name: 'Bob', awayDates: [{ from: '2027-01-02', to: '2027-01-03' }] },
+    { id: 'cat', name: 'Cat', awayDates: [] }
+  ];
+
+  it('leaves attendees away on a new day out of it', () => {
+    expect(
+      regenerate(
+        [],
+        { from: '2027-01-01', to: '2027-01-04', time: '12:00' },
+        everyone,
+        ids(),
+        attendees
+      )
+    ).toEqual([
+      { id: 'new1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob', 'cat'] },
+      { id: 'new2', at: '2027-01-02T12:00', attendeeIds: ['ann', 'cat'] },
+      { id: 'new3', at: '2027-01-03T12:00', attendeeIds: ['ann', 'cat'] },
+      { id: 'new4', at: '2027-01-04T12:00', attendeeIds: ['ann', 'bob', 'cat'] }
+    ]);
+  });
+
+  it('leaves them out of a new day copied from the nearest', () => {
+    const one: Mealtime[] = [{ id: 'm1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob'] }];
+    expect(
+      regenerate(
+        one,
+        { from: '2027-01-01', to: '2027-01-02', time: '12:00' },
+        everyone,
+        ids(),
+        attendees
+      )
+    ).toEqual([one[0], { id: 'new1', at: '2027-01-02T12:00', attendeeIds: ['ann'] }]);
+  });
+
+  it('doesn’t change a day that already exists', () => {
+    const kept: Mealtime[] = [{ id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['ann', 'bob'] }];
+    expect(
+      regenerate(
+        kept,
+        { from: '2027-01-02', to: '2027-01-02', time: '12:00' },
+        everyone,
+        ids(),
+        attendees
+      )
+    ).toEqual(kept);
+  });
+});

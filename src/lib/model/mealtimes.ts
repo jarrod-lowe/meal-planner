@@ -1,6 +1,7 @@
 // Range rules for a meal's mealtimes in the meal editor's Several days mode
 // (DESIGN §7.4, docs/plans/PHASE_5.md "Range rules"). Pure, so they can be
 // tested without the editor.
+import { leaveOutAway, type AwayAttendee } from './away.js';
 import { addDays, datesFrom, isLocalDate } from './dates.js';
 
 export interface Mealtime {
@@ -69,14 +70,15 @@ export function rangeOf(mealtimes: readonly Mealtime[]): MealtimeRange | null {
  * One mealtime per day of `range`, sorted by date. A day already in range
  * keeps its mealtime ID and attendees and takes the new time. A new day copies
  * the attendees of the nearest existing day (the earlier one on a tie), or
- * `everyone` when there are none. A range with errors leaves the mealtimes as
- * they are, sorted.
+ * `everyone` when there are none, less the `attendees` away on its date (DESIGN
+ * §2.2). A range with errors leaves the mealtimes as they are, sorted.
  */
 export function regenerate(
   mealtimes: readonly Mealtime[],
   range: MealtimeRange,
   everyone: readonly string[],
-  newId: () => string
+  newId: () => string,
+  attendees: readonly AwayAttendee[] = []
 ): Mealtime[] {
   const existing = firstPerDate(mealtimes);
   if (Object.keys(rangeErrors(range)).length > 0) {
@@ -92,7 +94,7 @@ export function regenerate(
     return {
       id: newId(),
       at,
-      attendeeIds: [...(nearest(existing, date)?.attendeeIds ?? everyone)]
+      attendeeIds: leaveOutAway(nearest(existing, date)?.attendeeIds ?? everyone, attendees, date)
     };
   });
 }
