@@ -164,9 +164,10 @@ match the Stock and Trips pages; their text stays in `en.ts`. At a given
 time, `get_stock` flags each ingredient's next shortfall from that time on,
 as the Stock page does from now. Each `get_meals` mealtime gives how many
 are eating and who: each attendee's ID and name, in the holiday's attendee
-order as the meal editor lists them. Both use `eaters` from
-`src/lib/model/meals.ts`, so a deleted attendee left on a mealtime is in
-neither.
+order as the meal editor lists them, with `away: true` on anyone eating on a
+day they're away (`isAwayOn`), as the meal editor flags them. Both use
+`eaters` from `src/lib/model/meals.ts`, so a deleted attendee left on a
+mealtime is in neither.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.

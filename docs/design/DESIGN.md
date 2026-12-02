@@ -87,6 +87,12 @@ interface Member extends Versioned {
 interface Attendee extends Versioned {
   id: string;
   name: string;
+  awayDates: DateRange[]; // when they aren't there; [] for none, and for attendees stored before
+}
+
+interface DateRange {
+  from: LocalDate;        // inclusive
+  to: LocalDate;          // inclusive, on or after `from`
 }
 
 interface Meal extends Versioned {
@@ -180,6 +186,13 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   can't be revived by accident.
 - **Catalogue deletes are soft**, so recipes and ingredients still resolve for
   old holidays. Holiday items are hard-deleted.
+- **Away dates are only a default and a flag.** A new mealtime leaves out
+  the attendees away on its date (`leaveOutAway` in `src/lib/model/away.ts`),
+  and the user can tick them back in. Existing mealtimes are never changed
+  when away dates are: a mealtime with an eater away that day is flagged
+  instead (`awayEaters`), which is derived, not stored. The engine ignores
+  away dates; servings are still the mealtime's attendees. Ranges may
+  overlap or fall outside the holiday, which is harmless.
 - **Duplicate ingredients** (same name *and* unit) are allowed by the server.
   The UI warns before creating one. Same name with a different unit is normal
   ("Cereal, box" vs "Cereal, kg").
@@ -585,7 +598,8 @@ would have pushed the SPA onto the OAuth code flow.
 - the `ShopSection` and `MealSlot` enums
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
   UUID pattern on IDs
-- array limits: 1–100 mealtimes per meal; ≤ 200 recipe lines
+- array limits: 1–100 mealtimes per meal; ≤ 200 recipe lines; ≤ 50 away
+  date ranges per attendee
 
 #### The Lambda additionally checks
 
@@ -596,6 +610,11 @@ would have pushed the SPA onto the OAuth code flow.
   one. If the caller has no member item, the Lambda checks for `META`: a
   missing holiday is `404 not-found`, an existing one `403 not-a-member`.
 - **Dates:** `startDate` is on or before `endDate`.
+- **Away dates:** each range's `from` and `to` are real dates, `to` on or
+  after `from`. `AttendeeInput` requires `awayDates`, so a client that
+  renames an attendee sends them back; the Lambda stores a missing list as
+  `[]`. An attendee item stored before away dates has no `awayDates`
+  attribute, and reads back with none.
 - **Holiday doesn't exist yet**, before creating one. This is enforced by the
   transaction's conditions.
 - **Last member:** removing a holiday's last member returns `409 last-member`.
@@ -854,6 +873,10 @@ gets the fallbacks below.
     an `aria-hidden` "!" glyph.
   - The chip link's name gains visually hidden text, ", short of 2
     ingredients" ("1 ingredient").
+  - A chip whose mealtime has eaters away that day says so in words, in
+    `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
+    part of the link's name, before any shortfall text. Every chip of a
+    joined bar shows its own day's.
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
   joined into one vertical bar, so a five-day lunch reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
@@ -906,12 +929,13 @@ gets the fallbacks below.
     day.
 - **Changing dates:** mealtimes for dates still in range are kept, with their
   IDs and attendees. New dates copy attendees from the nearest existing
-  mealtime, or everyone if there are none. A day removed by a range change and
-  brought back before saving (as typing a date can do) returns as it was. The
-  editor forgets removed days once a save succeeds, so a day brought back after
-  that is a new date, as above. While a date or the time is unfinished (empty
-  or impossible), the mealtimes stay as they were, so the grid shows the last
-  valid days.
+  mealtime, or everyone if there are none. Either way, a new date leaves out
+  the attendees away on it (§2.3), as does a new meal's one mealtime. A day
+  removed by a range change and brought back before saving (as typing a date
+  can do) returns as it was. The editor forgets removed days once a save
+  succeeds, so a day brought back after that is a new date, as above. While a
+  date or the time is unfinished (empty or impossible), the mealtimes stay as
+  they were, so the grid shows the last valid days.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
     shortcuts
@@ -920,6 +944,12 @@ gets the fallbacks below.
   - on a phone the grid scrolls sideways in its own box, which is
     `position: relative` so the cells' visually hidden text stays inside it
     and can't widen the page
+  - below the checkboxes or grid, a list labelled "Away that day" flags each
+    eater who is away on their mealtime's day: "Bob is away on Sat 26 Dec",
+    in `--color-warning`, with **Remove** ("Remove Bob from Sat 26 Dec"),
+    which unticks them on that mealtime and focuses their checkbox. It's
+    derived from the draft, so ticking someone back in flags them. *Everyone*
+    ticks everyone, away or not.
 - **Preview:** the scaled ingredients from `plan.consumption` for the first
   mealtime, or a per-day table for a series. It updates live while editing.
   - It plans the draft in place of the stored meal, so its consumption and
@@ -1195,6 +1225,11 @@ gets the fallbacks below.
 #### People (`/people`)
 
 - **Attendees:** add, rename and delete.
+  - Each attendee lists their away dates ("Away 28–30 Dec"), each with
+    **Remove**. **Add away dates** opens a From and To date form (a
+    fieldset named "Away dates for Ann"); the To date follows the From date
+    until it's set later. Escape or Cancel closes it, back on the button.
+    Adding and removing are attendee `PUT`s at the version shown.
   - Deleting an attendee assigned to mealtimes first lists them, then removes
     the attendee from those meals (a `PUT` per meal) before deleting. A
     nameless meal in the list shows `mealLabelOn` for the whole meal, so like

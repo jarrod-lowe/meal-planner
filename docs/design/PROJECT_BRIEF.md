@@ -58,6 +58,8 @@ A _user_ is a person who can log in (a Cognito account). Users are members of ho
 
 An _attendee_ is a person who will be catered for at some point during a holiday. Attendees are separate from users: someone can be an attendee without a login (e.g. a child), and a user need not be an attendee.
 
+An attendee can have _away dates_: date ranges, holiday-local and inclusive, when they aren't there. A new mealtime on a day someone is away leaves them out of its attendees by default (they can still be ticked back in). Existing mealtimes are never changed by away dates; instead, a mealtime with an attendee who is away that day is flagged so someone can review it.
+
 ### Ingredient
 
 An _ingredient_ is a thing we eat or cook with, and the unit we count it in. It consists of:
