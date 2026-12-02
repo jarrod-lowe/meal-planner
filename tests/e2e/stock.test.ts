@@ -208,6 +208,21 @@ test('an ingredient with nothing in stock says it’s out, in light and dark', a
   const beans = page.getByRole('link', { name: /^Beans/ });
   await expect(beans).toContainText(en.stock.out);
   await expect(beans).toContainText(fill(en.stock.quantity, { quantity: 0, unit: 'can' }));
+  // Out of stock and the shortfall share the line under the name and quantity.
+  const parts = await Promise.all(
+    [
+      beans.getByText(en.stock.out),
+      beans.getByText(fill(en.stock.shortBy, { missing: 3, unit: 'can', day: '' }).trim(), {
+        exact: false
+      }),
+      beans.getByText('Beans', { exact: true })
+    ].map((part) => part.boundingBox())
+  );
+  const [out, short, name] = parts;
+  if (!out || !short || !name) throw new Error('The Beans row isn’t laid out.');
+  expect(Math.abs(out.y + out.height / 2 - (short.y + short.height / 2))).toBeLessThan(4);
+  expect(short.x).toBeGreaterThan(out.x + out.width);
+  expect(out.y).toBeGreaterThanOrEqual(name.y + name.height);
   await expectNoAxeViolations(page);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectNoAxeViolations(page);
