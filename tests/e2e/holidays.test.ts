@@ -136,6 +136,39 @@ test.describe('people', () => {
     await expect(page.getByText(en.people.members.noneToAdd)).toBeVisible();
   });
 
+  test('adds and removes away dates', async ({ page, api }) => {
+    await page
+      .getByRole('button', { name: fill(en.people.attendees.away.addLabel, { name: 'Ann' }) })
+      .click();
+    const group = page.getByRole('group', {
+      name: fill(en.people.attendees.away.legend, { name: 'Ann' })
+    });
+    await expectNoAxeViolations(page);
+    await group.getByLabel(en.people.attendees.away.from).fill('2026-12-28');
+    await group.getByLabel(en.people.attendees.away.to).fill('2026-12-30');
+    await group.getByRole('button', { name: en.people.attendees.away.save }).click();
+
+    const away = page.getByRole('list', {
+      name: fill(en.people.attendees.away.list, { name: 'Ann' })
+    });
+    await expect(
+      away.getByText(fill(en.people.attendees.away.range, { dates: '28–30 Dec' }))
+    ).toBeVisible();
+    await expect
+      .poll(() => api.holidays.get(holidayId)?.attendees.get(annId)?.awayDates)
+      .toEqual([{ from: '2026-12-28', to: '2026-12-30' }]);
+
+    await away
+      .getByRole('button', {
+        name: fill(en.people.attendees.away.removeLabel, { name: 'Ann', dates: '28–30 Dec' })
+      })
+      .click();
+    await expect(away).toBeHidden();
+    await expect
+      .poll(() => api.holidays.get(holidayId)?.attendees.get(annId)?.awayDates)
+      .toEqual([]);
+  });
+
   test('a version conflict shows their version and offers Refresh holiday', async ({
     page,
     api
@@ -143,6 +176,7 @@ test.describe('people', () => {
     api.conflictNext('PUT', `/holidays/${holidayId}/attendees/${annId}`, {
       id: annId,
       name: 'Anna',
+      awayDates: [],
       version: 2,
       updatedAt: '2026-11-28T01:00:00Z',
       updatedBy: bobSub

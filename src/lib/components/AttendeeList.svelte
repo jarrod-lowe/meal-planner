@@ -6,6 +6,7 @@
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import AwayDates from './AwayDates.svelte';
   import { mealLabelOn } from '#lib/plan/meal-label.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
 
@@ -96,6 +97,16 @@
         fields: { name, awayDates: attendee.awayDates }
       });
     }
+  }
+
+  /** Saves the attendee's away dates, at the version shown. */
+  function saveAwayDates(attendee: Attendee, awayDates: Attendee['awayDates']) {
+    return store.mutate({
+      kind: 'attendees',
+      id: attendee.id,
+      fields: { name: attendee.name, awayDates },
+      expectedVersion: attendee.version
+    });
   }
 
   function onEditKeydown(event: KeyboardEvent, id: string) {
@@ -212,6 +223,11 @@
               </div>
             </div>
           {/if}
+          <AwayDates
+            name={attendee.name}
+            awayDates={attendee.awayDates}
+            onsave={(awayDates: Attendee['awayDates']) => saveAwayDates(attendee, awayDates)}
+          />
         </li>
       {/each}
     </ul>

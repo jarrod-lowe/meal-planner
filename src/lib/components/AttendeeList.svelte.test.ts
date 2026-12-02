@@ -374,3 +374,134 @@ describe('AttendeeList, deleting someone who eats nameless meals', () => {
     ).toBeTruthy();
   });
 });
+
+describe('AttendeeList, away dates', () => {
+  const away = (name: string) =>
+    screen.getByRole('list', { name: t('people.attendees.away.list', { name }) });
+  const addButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.away.addLabel', { name }) });
+
+  it('lists an attendee’s away dates', async () => {
+    await setup([{ ...ann, awayDates: [{ from: '2026-12-28', to: '2026-12-30' }] }]);
+
+    expect(
+      within(away('Ann')).getByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))
+    ).toBeTruthy();
+  });
+
+  it('shows no list without away dates', async () => {
+    await setup();
+
+    expect(
+      screen.queryByRole('list', { name: t('people.attendees.away.list', { name: 'Ann' }) })
+    ).toBeNull();
+  });
+
+  it('adds away dates in date order, sending the version it read', async () => {
+    const awayDates = [{ from: '2027-01-01', to: '2027-01-02' }];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    const sent = [
+      { from: '2026-12-28', to: '2026-12-29' },
+      { from: '2027-01-01', to: '2027-01-02' }
+    ];
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: sent, version: 3 }));
+
+    await user.click(addButton('Ann'));
+    const group = screen.getByRole('group', {
+      name: t('people.attendees.away.legend', { name: 'Ann' })
+    });
+    const from = within(group).getByLabelText(t('people.attendees.away.from'));
+    expect(document.activeElement).toBe(from);
+    await user.type(from, '2026-12-28');
+    const to = within(group).getByLabelText(t('people.attendees.away.to'));
+    await user.clear(to);
+    await user.type(to, '2026-12-29');
+    await user.click(within(group).getByRole('button', { name: t('people.attendees.away.save') }));
+
+    expect(requests).toEqual([
+      { method: 'PUT', path: path(annId), body: { name: 'Ann', awayDates: sent, version: 2 } }
+    ]);
+    expect(
+      within(away('Ann'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent?.trim())
+    ).toEqual([expect.stringContaining('28–29 Dec'), expect.stringContaining('1–2 Jan')]);
+    expect(document.activeElement).toBe(addButton('Ann'));
+  });
+
+  it('fills the to date from the from date', async () => {
+    const { user } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28');
+
+    expect(screen.getByLabelText<HTMLInputElement>(t('people.attendees.away.to')).value).toBe(
+      '2026-12-28'
+    );
+  });
+
+  it('won’t add a to date before the from date, and says why', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28');
+    const to = screen.getByLabelText(t('people.attendees.away.to'));
+    await user.clear(to);
+    await user.type(to, '2026-12-27');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.save') }));
+
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(to.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      t('people.attendees.away.toBeforeFrom')
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  it('won’t add without dates', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.save') }));
+
+    const from = screen.getByLabelText(t('people.attendees.away.from'));
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(from);
+    expect(requests).toHaveLength(0);
+  });
+
+  it('cancels with Escape, back on the add button', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28{Escape}');
+
+    expect(screen.queryByLabelText(t('people.attendees.away.from'))).toBeNull();
+    expect(document.activeElement).toBe(addButton('Ann'));
+    expect(requests).toHaveLength(0);
+  });
+
+  it('removes away dates', async () => {
+    const awayDates = [
+      { from: '2026-12-28', to: '2026-12-28' },
+      { from: '2027-01-01', to: '2027-01-02' }
+    ];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: awayDates.slice(1), version: 3 }));
+
+    await user.click(
+      screen.getByRole('button', {
+        name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
+      })
+    );
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Ann', awayDates: awayDates.slice(1), version: 2 }
+      }
+    ]);
+    expect(within(away('Ann')).getAllByRole('listitem')).toHaveLength(1);
+    expect(document.activeElement).toBe(addButton('Ann'));
+  });
+});

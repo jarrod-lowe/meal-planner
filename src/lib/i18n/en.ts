@@ -73,7 +73,22 @@ export const en = {
         '{name} is eating these meals. Deleting them takes them off each meal first. It can’t be undone.',
       deleteMealsFailed:
         'Couldn’t take {name} off {meal}, so {name} wasn’t deleted. Try again once the plan has caught up.',
-      deletingMeals: 'Taking {name} off their meals…'
+      deletingMeals: 'Taking {name} off their meals…',
+      away: {
+        list: '{name}’s away dates',
+        range: 'Away {dates}',
+        remove: 'Remove',
+        removeLabel: 'Remove {name}’s away dates, {dates}',
+        add: 'Add away dates',
+        addLabel: 'Add away dates for {name}',
+        legend: 'Away dates for {name}',
+        from: 'From',
+        to: 'To',
+        save: 'Add',
+        cancel: 'Cancel',
+        dateRequired: 'Enter a date.',
+        toBeforeFrom: 'Choose a to date on or after the from date.'
+      }
     },
     members: {
       heading: 'Members',
