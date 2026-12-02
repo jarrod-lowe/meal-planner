@@ -5,6 +5,16 @@
     "shopSection": "produce"
   },
   {
+    "name": "Asparagus",
+    "unit": "bunch",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Aubergine",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
     "name": "Avocado",
     "unit": "each",
     "shopSection": "produce"
@@ -20,7 +30,32 @@
     "shopSection": "produce"
   },
   {
+    "name": "Bean sprouts",
+    "unit": "g",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Beetroot",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Bok choy",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
     "name": "Broccoli",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Brussels sprouts",
+    "unit": "g",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Butternut",
     "unit": "each",
     "shopSection": "produce"
   },
@@ -95,6 +130,11 @@
     "shopSection": "produce"
   },
   {
+    "name": "Kale",
+    "unit": "bunch",
+    "shopSection": "produce"
+  },
+  {
     "name": "Kiwifruit",
     "unit": "each",
     "shopSection": "produce"
@@ -102,6 +142,11 @@
   {
     "name": "Kumara",
     "unit": "kg",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Leek",
+    "unit": "each",
     "shopSection": "produce"
   },
   {
@@ -145,6 +190,11 @@
     "shopSection": "produce"
   },
   {
+    "name": "Parsnip",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
     "name": "Potato",
     "unit": "kg",
     "shopSection": "produce"
@@ -155,12 +205,32 @@
     "shopSection": "produce"
   },
   {
+    "name": "Red chilli",
+    "unit": "each",
+    "shopSection": "produce"
+  },
+  {
     "name": "Red onion",
     "unit": "each",
     "shopSection": "produce"
   },
   {
+    "name": "Rocket",
+    "unit": "g",
+    "shopSection": "produce"
+  },
+  {
     "name": "Salad leaves",
+    "unit": "g",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Silverbeet",
+    "unit": "bunch",
+    "shopSection": "produce"
+  },
+  {
+    "name": "Snow peas",
     "unit": "g",
     "shopSection": "produce"
   },
@@ -216,6 +286,11 @@
   },
   {
     "name": "English muffins",
+    "unit": "packet",
+    "shopSection": "bakery"
+  },
+  {
+    "name": "Naan bread",
     "unit": "packet",
     "shopSection": "bakery"
   },
@@ -330,12 +405,27 @@
     "shopSection": "meat-fish"
   },
   {
+    "name": "Almond milk",
+    "unit": "l",
+    "shopSection": "dairy"
+  },
+  {
     "name": "Butter",
     "unit": "g",
     "shopSection": "dairy"
   },
   {
     "name": "Cheese",
+    "unit": "g",
+    "shopSection": "dairy"
+  },
+  {
+    "name": "Coconut yoghurt",
+    "unit": "g",
+    "shopSection": "dairy"
+  },
+  {
+    "name": "Cottage cheese",
     "unit": "g",
     "shopSection": "dairy"
   },
@@ -370,11 +460,6 @@
     "shopSection": "dairy"
   },
   {
-    "name": "Halloumi",
-    "unit": "g",
-    "shopSection": "dairy"
-  },
-  {
     "name": "Milk",
     "unit": "l",
     "shopSection": "dairy"
@@ -390,7 +475,17 @@
     "shopSection": "dairy"
   },
   {
+    "name": "Oat milk",
+    "unit": "l",
+    "shopSection": "dairy"
+  },
+  {
     "name": "Parmesan",
+    "unit": "g",
+    "shopSection": "dairy"
+  },
+  {
+    "name": "Ricotta",
     "unit": "g",
     "shopSection": "dairy"
   },
@@ -400,9 +495,74 @@
     "shopSection": "dairy"
   },
   {
+    "name": "Soy milk",
+    "unit": "l",
+    "shopSection": "dairy"
+  },
+  {
     "name": "Yoghurt",
     "unit": "g",
     "shopSection": "dairy"
+  },
+  {
+    "name": "Falafel",
+    "unit": "packet",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Fresh pasta",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Gnocchi",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Halloumi",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Hummus",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Paneer",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Plant-based burger patties",
+    "unit": "packet",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Plant-based mince",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Silken tofu",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Tempeh",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Tofu",
+    "unit": "g",
+    "shopSection": "chilled"
+  },
+  {
+    "name": "Vegetarian sausages",
+    "unit": "packet",
+    "shopSection": "chilled"
   },
   {
     "name": "Fish fingers",
@@ -425,6 +585,11 @@
     "shopSection": "frozen"
   },
   {
+    "name": "Frozen edamame",
+    "unit": "g",
+    "shopSection": "frozen"
+  },
+  {
     "name": "Frozen mixed vegetables",
     "unit": "g",
     "shopSection": "frozen"
@@ -437,6 +602,11 @@
   {
     "name": "Frozen pizza",
     "unit": "each",
+    "shopSection": "frozen"
+  },
+  {
+    "name": "Frozen spinach",
+    "unit": "g",
     "shopSection": "frozen"
   },
   {
@@ -455,6 +625,16 @@
     "shopSection": "frozen"
   },
   {
+    "name": "Puff pastry",
+    "unit": "packet",
+    "shopSection": "frozen"
+  },
+  {
+    "name": "Almonds",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Baked beans",
     "unit": "can",
     "shopSection": "pantry"
@@ -470,13 +650,38 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Basmati rice",
+    "unit": "kg",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Biscuits",
     "unit": "packet",
     "shopSection": "pantry"
   },
   {
+    "name": "Black beans",
+    "unit": "can",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Breakfast cereal",
     "unit": "box",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Cannellini beans",
+    "unit": "can",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Cashews",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Chia seeds",
+    "unit": "g",
     "shopSection": "pantry"
   },
   {
@@ -500,6 +705,11 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Coconut cream",
+    "unit": "can",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Coconut milk",
     "unit": "can",
     "shopSection": "pantry"
@@ -510,8 +720,18 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Couscous",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Crackers",
     "unit": "box",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Cumin",
+    "unit": "jar",
     "shopSection": "pantry"
   },
   {
@@ -525,6 +745,11 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Garam masala",
+    "unit": "jar",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Honey",
     "unit": "jar",
     "shopSection": "pantry"
@@ -535,7 +760,22 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Kidney beans",
+    "unit": "can",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Lasagne sheets",
+    "unit": "packet",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Mayonnaise",
+    "unit": "jar",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Miso paste",
     "unit": "jar",
     "shopSection": "pantry"
   },
@@ -570,6 +810,11 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Passata",
+    "unit": "jar",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Pasta",
     "unit": "g",
     "shopSection": "pantry"
@@ -590,8 +835,28 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Pesto",
+    "unit": "jar",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Potato chips",
     "unit": "packet",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Pumpkin seeds",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Quinoa",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Red lentils",
+    "unit": "g",
     "shopSection": "pantry"
   },
   {
@@ -601,6 +866,16 @@
   },
   {
     "name": "Salt",
+    "unit": "g",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Sesame oil",
+    "unit": "bottle",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Sesame seeds",
     "unit": "g",
     "shopSection": "pantry"
   },
@@ -630,6 +905,16 @@
     "shopSection": "pantry"
   },
   {
+    "name": "Sweet chilli sauce",
+    "unit": "bottle",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Tahini",
+    "unit": "jar",
+    "shopSection": "pantry"
+  },
+  {
     "name": "Tea bags",
     "unit": "box",
     "shopSection": "pantry"
@@ -652,6 +937,16 @@
   {
     "name": "Vegetable oil",
     "unit": "bottle",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Vegetable stock",
+    "unit": "ml",
+    "shopSection": "pantry"
+  },
+  {
+    "name": "Walnuts",
+    "unit": "g",
     "shopSection": "pantry"
   },
   {
