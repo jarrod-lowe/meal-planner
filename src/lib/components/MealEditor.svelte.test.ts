@@ -67,6 +67,8 @@ interface Options {
   oncreaterecipe?: (query: string) => void;
   /** Stock for the plan; by default, plenty of everything from the holiday's start. */
   stockChanges?: Schemas['StockChange'][];
+  /** The holiday's attendees; by default, `people`. */
+  attendees?: Schemas['Attendee'][];
 }
 
 const stockAdd = (
@@ -87,7 +89,7 @@ const plenty = [stockAdd(mince, 100000, 1), stockAdd(onion, 1000, 2)];
 async function setup(options: Options = {}) {
   const holiday = await loadedHoliday(
     facts({
-      attendees: people,
+      attendees: options.attendees ?? people,
       meals: options.meals ?? [],
       stockChanges: options.stockChanges ?? plenty
     })
@@ -1455,5 +1457,80 @@ describe('MealEditor, leaving with unsaved changes', () => {
 
     expect(await navigate(`/holidays/${holidayId}/plan`, { type: 'goto' })).toBe(false);
     expect(leaveDialog()).toBeNull();
+  });
+});
+
+describe('MealEditor, away dates', () => {
+  // Bob is away 27–28 Dec.
+  const withBobAway = people.map((person) =>
+    person.name === 'Bob'
+      ? { ...person, awayDates: [{ from: '2026-12-27', to: '2026-12-28' }] }
+      : person
+  );
+  const flags = () =>
+    screen.queryByRole('list', { name: t('meal.away.label') })
+      ? within(screen.getByRole('list', { name: t('meal.away.label') }))
+          .getAllByRole('listitem')
+          .map((item) => item.firstChild?.textContent?.trim())
+      : [];
+
+  it('leaves who’s away out of a new meal on that day', async () => {
+    await setup({ date: '2026-12-27', slot: 'dinner', attendees: withBobAway });
+
+    expect(checked()).toEqual(['Ann', 'Cat', 'Dan', 'Eve', 'Fay']);
+    expect(flags()).toEqual([]);
+  });
+
+  it('flags someone ticked back in on a day they’re away', async () => {
+    const { user } = await setup({ date: '2026-12-27', slot: 'dinner', attendees: withBobAway });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Bob' }));
+
+    expect(flags()).toEqual([t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' })]);
+  });
+
+  it('leaves them out of the new days they’re away in several days', async () => {
+    const { user } = await setup({ date: '2026-12-26', slot: 'lunch', attendees: withBobAway });
+    await user.click(severalDays());
+    await setTo('2026-12-29');
+
+    expect(cell('Bob', 'Sat 26 Dec').checked).toBe(true);
+    expect(cell('Bob', 'Sun 27 Dec').checked).toBe(false);
+    expect(cell('Bob', 'Mon 28 Dec').checked).toBe(false);
+    expect(cell('Bob', 'Tue 29 Dec').checked).toBe(true);
+    expect(flags()).toEqual([]);
+  });
+
+  it('doesn’t change a saved meal, but flags who’s away, and takes them off', async () => {
+    const { user, reply, writes } = await setup({
+      mealId,
+      meals: [saved()],
+      attendees: withBobAway
+    });
+
+    expect(checked()).toEqual(['Ann', 'Bob']);
+    expect(flags()).toEqual([t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' })]);
+
+    await user.click(button(t('meal.away.takeOffLabel', { name: 'Bob', day: 'Sun 27 Dec' })));
+
+    expect(checked()).toEqual(['Ann']);
+    expect(flags()).toEqual([]);
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Bob' }));
+    reply('PUT', stored);
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes[0]?.attendeeIds).toEqual([everyone[0]]);
+  });
+
+  it('flags each day of a series someone is away', async () => {
+    await setup({
+      mealId,
+      meals: [saved({ mealtimes: series(['2026-12-26', '2026-12-27', '2026-12-28']) })],
+      attendees: withBobAway
+    });
+
+    expect(flags()).toEqual([
+      t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' }),
+      t('meal.away.flag', { name: 'Bob', day: 'Mon 28 Dec' })
+    ]);
   });
 });

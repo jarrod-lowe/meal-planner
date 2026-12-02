@@ -329,3 +329,16 @@ describe('plannerGrid trips', () => {
     expect(grid.days.every((day) => day.trips.length === 0)).toBe(true);
   });
 });
+
+describe('plannerGrid away dates', () => {
+  it('gives each chip its eaters who are away that day', () => {
+    const away = { ...ann, awayDates: [{ from: '2027-01-01', to: '2027-01-01' }] };
+    const grid = plannerGrid({
+      ...holiday([meal('dinner', ['2026-12-31T18:30', '2027-01-01T18:30'])]),
+      attendees: [away]
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.away).toEqual([]);
+    expect(grid.days[1]?.cells.dinner[0]?.away).toEqual([away]);
+  });
+});

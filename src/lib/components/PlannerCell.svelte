@@ -30,6 +30,11 @@
   /** In the table, a cell in a joined bar puts "+" beside its chip, so the bar can reach the next row. */
   const hasRun = $derived(joined && chips.some((chip) => chip.join !== 'none'));
 
+  const names = new Intl.ListFormat('en-GB', { type: 'conjunction' });
+  /** "Bob away", "Bob and Cat away": the chip's eaters who are away that day. */
+  const awayText = (away: readonly { readonly name: string }[]) =>
+    t('plan.away', { names: names.format(away.map((attendee) => attendee.name)) });
+
   const shortText = (count: number) =>
     count === 1 ? t('plan.shortOne') : t('plan.short', { count });
 
@@ -51,7 +56,7 @@
   {#if chips.length > 0}
     <ul>
       {#each chips as chip (chip.mealtime.id)}
-        {@const { meal, servings, run, shortCount } = chip}
+        {@const { meal, servings, run, shortCount, away } = chip}
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
@@ -88,7 +93,10 @@
             {/if}
             <span class="servings">
               {t('plan.servings', { count: servings })}
-            </span>{#if shortCount > 0}<span class="visually-hidden">
+            </span>{#if away.length > 0}<span class="visually-hidden">, </span>
+              <span class="away">{awayText(away)}</span>{/if}{#if shortCount > 0}<span
+                class="visually-hidden"
+              >
                 , {shortText(shortCount)}
               </span><span class="dot" aria-hidden="true">!</span>{/if}
           </a>
@@ -247,6 +255,13 @@
   .day,
   .servings {
     color: var(--color-text-muted);
+  }
+
+  /* Eaters away that day (DESIGN §7.4): said in words, not colour alone. */
+  .away {
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    color: var(--color-warning);
   }
 
   .add,

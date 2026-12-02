@@ -6,6 +6,7 @@
 // row also lists its date's shopping trips, in time order.
 import type { Schemas } from '#lib/api/client.js';
 import type { Shortfall } from '#lib/engine/index.js';
+import { awayEaters } from '#lib/model/away.js';
 import { datesFrom } from '#lib/model/dates.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
@@ -36,6 +37,8 @@ export interface Chip {
   readonly join: Join;
   /** How many distinct ingredients the mealtime is short of, past or upcoming. */
   readonly shortCount: number;
+  /** Its eaters who are away that day, in the holiday's order (DESIGN §7.4). */
+  readonly away: readonly Schemas['Attendee'][];
 }
 
 export interface PlannerDay {
@@ -68,6 +71,7 @@ interface Placed {
   run: Run;
   join: Join;
   shortCount: number;
+  away: readonly Schemas['Attendee'][];
   row: number;
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
@@ -147,6 +151,7 @@ export function plannerGrid({ holiday, attendees, meals, trips, shortfalls }: Fa
         run: { index: 1, length: 1 },
         join: 'none',
         shortCount: short.get(mealtime.id) ?? 0,
+        away: awayEaters(mealtime, attendees),
         row: cell.row,
         cell: cell.chips
       };

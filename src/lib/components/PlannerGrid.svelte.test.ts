@@ -563,3 +563,20 @@ describe('nameless meals', () => {
     ]);
   });
 });
+
+describe('away flags', () => {
+  it('says on a chip who’s eating on a day they’re away', () => {
+    const input = facts({
+      holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+      attendees: [ann, { ...bob, awayDates: [{ from: '2027-01-01', to: '2027-01-02' }] }],
+      meals: [dinnerA]
+    });
+    render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese] });
+
+    const away = t('plan.away', { names: 'Bob' });
+    expect(within(table()).getByText(away)).toBeTruthy();
+    expect(
+      within(table()).getByRole('link', { name: `Dinner A, Bolognese, 2 eating, ${away}` })
+    ).toBeTruthy();
+  });
+});

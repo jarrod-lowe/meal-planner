@@ -345,6 +345,7 @@ export const en = {
     runDay: 'day {index} of {length}',
     short: 'short of {count} ingredients',
     shortOne: 'short of 1 ingredient',
+    away: '{names} away',
     trip: '{time} {name}',
     tripLabel: 'Shopping trip, {time} {name}',
     tripGlyph: '🧺',
@@ -386,6 +387,12 @@ export const en = {
     remove: 'Remove',
     removeLabel: 'Remove the recipe',
     eating: 'Who’s eating',
+    away: {
+      label: 'Away that day',
+      flag: '{name} is away on {day}',
+      takeOff: 'Remove',
+      takeOffLabel: 'Remove {name} from {day}'
+    },
     everyone: 'Everyone',
     noOne: 'No one',
     noAttendees: 'This holiday has no attendees yet. Add them on People.',
