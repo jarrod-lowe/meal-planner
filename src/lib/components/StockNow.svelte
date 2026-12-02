@@ -101,17 +101,21 @@
                     quantity: formatQuantity(row.balance),
                     unit: row.ingredient.unit
                   })}
-                  {#if row.out}
-                    <span class="out">{t('stock.out')}</span>
-                  {/if}
                 </span>
-                {#if row.shortfall}
-                  <span class="short">
-                    {t('stock.shortBy', {
-                      missing: formatQuantity(row.shortfall.missing),
-                      unit: row.ingredient.unit,
-                      day: formatDay(row.shortfall.at.slice(0, 10))
-                    })}
+                {#if row.out || row.shortfall}
+                  <span class="status">
+                    {#if row.out}
+                      <span class="out">{t('stock.out')}</span>
+                    {/if}
+                    {#if row.shortfall}
+                      <span class="short">
+                        {t('stock.shortBy', {
+                          missing: formatQuantity(row.shortfall.missing),
+                          unit: row.ingredient.unit,
+                          day: formatDay(row.shortfall.at.slice(0, 10))
+                        })}
+                      </span>
+                    {/if}
                   </span>
                 {/if}
               </a>
@@ -214,11 +218,16 @@
   }
 
   .balance {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: var(--space-1);
     white-space: nowrap;
+  }
+
+  /* Out of stock and the shortfall share one line, wrapping only when it's too narrow. */
+  .status {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
   }
 
   .out {
@@ -228,10 +237,10 @@
     color: var(--color-warning);
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-bold);
+    white-space: nowrap;
   }
 
   .short {
-    grid-column: 1 / -1;
     color: var(--color-danger);
   }
 

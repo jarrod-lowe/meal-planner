@@ -130,6 +130,22 @@ describe('StockNow', () => {
     );
   });
 
+  it('puts the out pill and the shortfall together, after the quantity', async () => {
+    await setup([], [dinner]);
+
+    const link = screen.getByRole('link');
+    const quantity = within(link).getByText(t('stock.quantity', { quantity: '0', unit: 'can' }));
+    const out = within(link).getByText(t('stock.out'));
+    const short = within(link).getByText(
+      t('stock.shortBy', { missing: '3', unit: 'can', day: 'Sun 3 Jan' })
+    );
+    // One status line, read as quantity, then out, then short.
+    expect(out.parentElement).toBe(short.parentElement);
+    expect(quantity.contains(out)).toBe(false);
+    expect(quantity.compareDocumentPosition(out) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(out.compareDocumentPosition(short) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('keeps same-named ingredients apart by unit when both are out', async () => {
     await setup([], [breakfast]);
 
