@@ -5,6 +5,7 @@
   import { t } from '#lib/i18n/en.js';
   import type { MealSlot } from '#lib/model/slots.js';
   import type { Chip } from './planner-grid.js';
+  import { dietMarkText } from './diet-notes.js';
 
   let {
     holidayId,
@@ -56,7 +57,7 @@
   {#if chips.length > 0}
     <ul>
       {#each chips as chip (chip.mealtime.id)}
-        {@const { meal, servings, run, shortCount, away } = chip}
+        {@const { meal, servings, run, shortCount, away, diet } = chip}
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
@@ -94,7 +95,12 @@
             <span class="servings">
               {t('plan.servings', { count: servings })}
             </span>{#if away.length > 0}<span class="visually-hidden">, </span>
-              <span class="away">{awayText(away)}</span>{/if}{#if shortCount > 0}<span
+              <span class="away">{awayText(away)}</span>{/if}{#if diet.length > 0}<span
+                class="visually-hidden"
+              >
+                ,
+              </span>
+              <span class="diet">{dietMarkText(diet)}</span>{/if}{#if shortCount > 0}<span
                 class="visually-hidden"
               >
                 , {shortText(shortCount)}
@@ -262,6 +268,12 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-bold);
     color: var(--color-warning);
+  }
+
+  /* Diet notes (DESIGN §7.4): notes, not warnings, so muted. */
+  .diet {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
   }
 
   .add,

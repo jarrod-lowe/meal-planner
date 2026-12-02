@@ -8,6 +8,7 @@ import type { Schemas } from '#lib/api/client.js';
 import type { Shortfall } from '#lib/engine/index.js';
 import { awayEaters } from '#lib/model/away.js';
 import { datesFrom } from '#lib/model/dates.js';
+import { dietNotes, type DietNote } from '#lib/model/diet.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 
@@ -39,6 +40,8 @@ export interface Chip {
   readonly shortCount: number;
   /** Its eaters who are away that day, in the holiday's order (DESIGN §7.4). */
   readonly away: readonly Schemas['Attendee'][];
+  /** Its diet notes for the meal's recipe (DESIGN §2.3): notes, not warnings. */
+  readonly diet: readonly DietNote<Schemas['Attendee']>[];
 }
 
 export interface PlannerDay {
@@ -62,6 +65,8 @@ export interface PlannerGrid {
 type Facts = Pick<Schemas['HolidayFacts'], 'holiday' | 'attendees' | 'meals' | 'trips'> & {
   /** The plan's shortfalls; none if left out. */
   readonly shortfalls?: readonly Pick<Shortfall, 'mealtimeId' | 'ingredientId'>[];
+  /** The catalogue's recipes by id, for diet notes; none if left out. */
+  readonly recipes?: ReadonlyMap<string, Pick<Schemas['Recipe'], 'suitability'>>;
 };
 
 interface Placed {
@@ -72,6 +77,7 @@ interface Placed {
   join: Join;
   shortCount: number;
   away: readonly Schemas['Attendee'][];
+  diet: readonly DietNote<Schemas['Attendee']>[];
   row: number;
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
@@ -123,7 +129,14 @@ function shortCounts(shortfalls: Facts['shortfalls'] = []): Map<string, number> 
   return new Map([...short].map(([id, ingredients]) => [id, ingredients.size]));
 }
 
-export function plannerGrid({ holiday, attendees, meals, trips, shortfalls }: Facts): PlannerGrid {
+export function plannerGrid({
+  holiday,
+  attendees,
+  meals,
+  trips,
+  shortfalls,
+  recipes
+}: Facts): PlannerGrid {
   const short = shortCounts(shortfalls);
   const cells = new Map<string, { row: number; chips: Chip[] }>();
   const days = datesFrom(holiday.startDate, holiday.endDate).map((date, row) => {
@@ -136,6 +149,7 @@ export function plannerGrid({ holiday, attendees, meals, trips, shortfalls }: Fa
   const outside: (Meal | Trip)[] = [];
   const byMeal: Placed[][] = [];
   for (const meal of meals) {
+    const recipe = meal.recipeId === null ? undefined : recipes?.get(meal.recipeId);
     const placed: Placed[] = [];
     let isOutside = false;
     for (const mealtime of meal.mealtimes) {
@@ -152,6 +166,7 @@ export function plannerGrid({ holiday, attendees, meals, trips, shortfalls }: Fa
         join: 'none',
         shortCount: short.get(mealtime.id) ?? 0,
         away: awayEaters(mealtime, attendees),
+        diet: dietNotes(mealtime, attendees, recipe),
         row: cell.row,
         cell: cell.chips
       };

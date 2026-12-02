@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import type { LocalDateTime, ShoppingListLine, Shortfall } from '#lib/engine/index.js';
+import { t } from '#lib/i18n/en.js';
 import { recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import Next48Hours from './Next48Hours.svelte';
@@ -157,5 +158,39 @@ describe('Next48Hours, nameless meals', () => {
     const row = screen.getAllByRole('listitem')[1] as HTMLElement;
     expect(within(row).getByRole('link', { name: 'No recipe yet' })).toBeTruthy();
     expect(within(row).getAllByText('No recipe yet')).toHaveLength(1);
+  });
+});
+
+describe('Next48Hours diet notes', () => {
+  it('lists a mealtime’s diet notes below it, as the meal editor words them', () => {
+    const lasagne = recipe('Lasagne', {
+      suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
+    });
+    render(Next48Hours, {
+      holidayId,
+      meals: [meal('03', 'Feast', '2026-12-30T18:00', lasagne.id), lunch],
+      trips: [],
+      attendees: [
+        { ...ann, dietaryNeeds: ['vegetarian'] },
+        { ...bob, dietaryNeeds: ['lactose-intolerant'] }
+      ],
+      recipes: [lasagne],
+      shortfalls: [],
+      shoppingLists: new Map(),
+      now: '2026-12-30T12:00'
+    });
+
+    const notes = screen.getAllByRole('list', { name: t('dietNotes.label') });
+    expect(notes).toHaveLength(1);
+    expect(
+      within(notes[0] as HTMLElement)
+        .getAllByRole('listitem')
+        .map(text)
+    ).toEqual([
+      'Ann (vegetarian): Lasagne doesn’t suit',
+      'Bob (lactose intolerant): Lasagne is adaptable, see notes'
+    ]);
+    const feastRow = notes[0]?.parentElement as HTMLElement;
+    expect(within(feastRow).getAllByRole('link')[0]?.textContent.trim()).toBe('Feast');
   });
 });

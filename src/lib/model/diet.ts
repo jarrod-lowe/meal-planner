@@ -68,3 +68,45 @@ export function withSuitability(
 ): RecipeSuitability {
   return orderedSuitability({ ...suitability, [need]: value });
 }
+
+/** An attendee as far as dietary needs go. Stored before they existed, it has none. */
+export interface DietAttendee {
+  readonly id: string;
+  readonly dietaryNeeds?: readonly DietaryNeed[];
+}
+
+/** An eater whose recipe doesn't suit one of their needs, or needs adapting for it. */
+export interface DietNote<A extends DietAttendee = DietAttendee> {
+  readonly attendee: A;
+  readonly need: DietaryNeed;
+  readonly suitability: Exclude<Suitability, 'suits'>;
+}
+
+/**
+ * A mealtime's diet notes (DESIGN §2.3): each of its eaters with a need that
+ * `recipe` marks `unsuitable` or `adaptable`, in the holiday's attendee order,
+ * then `DIETARY_NEEDS` order. A need the recipe suits or hasn't set gives no
+ * note, and no recipe (none chosen, or missing) gives none. Notes only: never
+ * warnings, and the engine ignores them.
+ */
+export function dietNotes<A extends DietAttendee>(
+  mealtime: { readonly attendeeIds: readonly string[] },
+  attendees: readonly A[],
+  recipe: { readonly suitability?: RecipeSuitability } | undefined
+): DietNote<A>[] {
+  const suitability = recipe?.suitability;
+  if (!suitability) return [];
+  const eating = new Set(mealtime.attendeeIds);
+  const notes: DietNote<A>[] = [];
+  for (const attendee of attendees) {
+    if (!eating.has(attendee.id)) continue;
+    const needs = attendee.dietaryNeeds ?? [];
+    for (const need of DIETARY_NEEDS) {
+      const value = suitability[need];
+      if (needs.includes(need) && (value === 'unsuitable' || value === 'adaptable')) {
+        notes.push({ attendee, need, suitability: value });
+      }
+    }
+  }
+  return notes;
+}

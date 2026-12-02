@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { en } from '#lib/i18n/en.js';
 import {
   DIETARY_NEEDS,
+  dietNotes,
   orderedSuitability,
   SUITABILITIES,
   withNeed,
@@ -95,5 +96,49 @@ describe('orderedSuitability', () => {
 
   it('treats a missing suitability as none set', () => {
     expect(orderedSuitability(undefined)).toEqual({});
+  });
+});
+
+describe('dietNotes', () => {
+  const ann = { id: 'ann', name: 'Ann', dietaryNeeds: ['vegetarian'] as const };
+  const bob = {
+    id: 'bob',
+    name: 'Bob',
+    dietaryNeeds: ['lactose-intolerant', 'vegetarian'] as const
+  };
+  const cat = { id: 'cat', name: 'Cat', dietaryNeeds: [] as const };
+  /** Stored before dietary needs existed. */
+  const old = { id: 'old', name: 'Old' };
+  const lasagne = {
+    suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' } as const
+  };
+
+  it('lists eaters with a need the recipe doesn’t suit or needs adapting for, by attendee then need', () => {
+    expect(dietNotes({ attendeeIds: ['bob', 'cat', 'ann'] }, [ann, bob, cat], lasagne)).toEqual([
+      { attendee: ann, need: 'vegetarian', suitability: 'unsuitable' },
+      { attendee: bob, need: 'vegetarian', suitability: 'unsuitable' },
+      { attendee: bob, need: 'lactose-intolerant', suitability: 'adaptable' }
+    ]);
+  });
+
+  it('gives no note for a need the recipe suits or hasn’t set', () => {
+    expect(
+      dietNotes({ attendeeIds: ['ann', 'bob'] }, [ann, bob], {
+        suitability: { vegetarian: 'suits' }
+      })
+    ).toEqual([]);
+  });
+
+  it('leaves out attendees who aren’t eating, and IDs that aren’t attendees', () => {
+    expect(dietNotes({ attendeeIds: ['gone', 'cat'] }, [ann, cat], lasagne)).toEqual([]);
+  });
+
+  it('gives none without a recipe, or for a recipe stored before suitability', () => {
+    expect(dietNotes({ attendeeIds: ['ann'] }, [ann], undefined)).toEqual([]);
+    expect(dietNotes({ attendeeIds: ['ann'] }, [ann], {})).toEqual([]);
+  });
+
+  it('treats an attendee stored before dietary needs as having none', () => {
+    expect(dietNotes({ attendeeIds: ['old'] }, [old], lasagne)).toEqual([]);
   });
 });

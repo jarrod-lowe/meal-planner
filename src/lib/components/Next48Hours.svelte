@@ -5,6 +5,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { next48Hours } from './next-48-hours.js';
+  import { dietNoteText } from './diet-notes.js';
   import { listSizeText } from '#lib/plan/shopping-list.js';
 
   let {
@@ -30,10 +31,12 @@
     now: LocalDateTime | null;
   } = $props();
 
-  const items = $derived(
-    now === null ? [] : next48Hours({ meals, trips, attendees, shortfalls }, now)
-  );
   const recipesById = $derived(new Map(recipes.map((item) => [item.id, item])));
+  const items = $derived(
+    now === null
+      ? []
+      : next48Hours({ meals, trips, attendees, shortfalls, recipes: recipesById }, now)
+  );
 
   const atText = (at: LocalDateTime) =>
     t('overview.next48.at', { day: formatDay(at.slice(0, 10)), time: at.slice(11, 16) });
@@ -89,6 +92,14 @@
               <span class="mark" aria-hidden="true">{t('overview.next48.shortMark')}</span>
             {/if}
           </span>
+          {#if item.diet.length > 0}
+            <!-- Notes, not warnings (DESIGN §7.4): plain and muted. -->
+            <ul class="diet" aria-label={t('dietNotes.label')}>
+              {#each item.diet as note (`${note.attendee.id} ${note.need}`)}
+                <li>{dietNoteText(note, recipeText(item.meal.recipeId))}</li>
+              {/each}
+            </ul>
+          {/if}
         {/if}
       </li>
     {/each}
@@ -118,6 +129,20 @@
     flex-direction: column;
     padding: var(--space-2) 0;
     border-block-end: 1px solid var(--color-border);
+  }
+
+  ul.diet {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  ul.diet li {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
   }
 
   .at {

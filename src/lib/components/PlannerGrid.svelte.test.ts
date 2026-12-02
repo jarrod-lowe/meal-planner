@@ -582,3 +582,59 @@ describe('away flags', () => {
     ).toBeTruthy();
   });
 });
+
+describe('diet marks', () => {
+  const lasagne = recipe('Lasagne', {
+    suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
+  });
+  const dinner = meal('e1', 'Dinner A', 'dinner', '2027-01-01T18:30', {
+    recipeId: lasagne.id,
+    mealtimes: [
+      {
+        id: '0190a0b0-0000-7000-8000-0000000001e1',
+        at: '2027-01-01T18:30',
+        attendeeIds: [ann.id, bob.id]
+      }
+    ]
+  });
+
+  it('says on a chip whose recipe doesn’t suit or needs adapting, after the away text', () => {
+    const input = facts({
+      holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+      attendees: [
+        { ...ann, dietaryNeeds: ['vegetarian'] },
+        {
+          ...bob,
+          dietaryNeeds: ['lactose-intolerant'],
+          awayDates: [{ from: '2027-01-01', to: '2027-01-01' }]
+        }
+      ],
+      meals: [dinner]
+    });
+    render(PlannerGrid, { holidayId, facts: input, recipes: [lasagne] });
+
+    const mark = 'Ann: doesn’t suit, Bob: adaptable';
+    const away = t('plan.away', { names: 'Bob' });
+    expect(within(table()).getByText(mark)).toBeTruthy();
+    expect(
+      within(table()).getByRole('link', {
+        name: `Dinner A, Lasagne, 2 eating, ${away}, ${mark}`
+      })
+    ).toBeTruthy();
+  });
+
+  it('has no mark when the recipe suits everyone', () => {
+    const input = facts({
+      holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+      attendees: [{ ...ann, dietaryNeeds: ['vegetarian'] }, bob],
+      meals: [dinner]
+    });
+    render(PlannerGrid, {
+      holidayId,
+      facts: input,
+      recipes: [{ ...lasagne, suitability: { vegetarian: 'suits' } }]
+    });
+
+    expect(within(table()).getByRole('link', { name: 'Dinner A, Lasagne, 2 eating' })).toBeTruthy();
+  });
+});

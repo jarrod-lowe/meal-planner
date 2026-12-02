@@ -70,6 +70,8 @@ interface Options {
   stockChanges?: Schemas['StockChange'][];
   /** The holiday's attendees; by default, `people`. */
   attendees?: Schemas['Attendee'][];
+  /** The catalogue's recipes; by default, bolognese and curry. */
+  recipes?: Schemas['Recipe'][];
 }
 
 const stockAdd = (
@@ -96,7 +98,7 @@ async function setup(options: Options = {}) {
     })
   );
   const catalogue = await loadedCatalogue({
-    recipes: [bolognese, curry],
+    recipes: options.recipes ?? [bolognese, curry],
     ingredients: [mince, onion]
   });
   const oncreated = vi.fn();
@@ -1532,6 +1534,109 @@ describe('MealEditor, away dates', () => {
     expect(flags()).toEqual([
       t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' }),
       t('meal.away.flag', { name: 'Bob', day: 'Mon 28 Dec' })
+    ]);
+  });
+});
+
+describe('MealEditor, diet notes', () => {
+  // Ann is vegetarian; Bob is vegetarian and lactose intolerant.
+  const withNeeds = people.map((person) =>
+    person.name === 'Ann'
+      ? { ...person, dietaryNeeds: ['vegetarian' as const] }
+      : person.name === 'Bob'
+        ? { ...person, dietaryNeeds: ['vegetarian' as const, 'lactose-intolerant' as const] }
+        : person
+  );
+  const lasagne = recipe('Lasagne', {
+    servings: 4,
+    lines: [{ ingredientId: mince.id, quantity: 500 }],
+    suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
+  });
+  const notesList = () => screen.queryByRole('list', { name: t('dietNotes.label') });
+  const notes = () => {
+    const list = notesList();
+    return list
+      ? within(list)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent.replace(/\s+/g, ' ').trim())
+      : [];
+  };
+
+  it('lists the draft’s eaters the recipe doesn’t suit or needs adapting for', async () => {
+    await setup({
+      mealId,
+      meals: [saved({ recipeId: lasagne.id })],
+      attendees: withNeeds,
+      recipes: [lasagne, curry]
+    });
+
+    expect(notes()).toEqual([
+      'Ann (vegetarian): Lasagne doesn’t suit',
+      'Bob (vegetarian): Lasagne doesn’t suit',
+      'Bob (lactose intolerant): Lasagne is adaptable, see notes'
+    ]);
+  });
+
+  it('follows the draft’s eaters and recipe, and doesn’t stop a save', async () => {
+    const { user, reply, writes } = await setup({
+      mealId,
+      meals: [saved({ recipeId: lasagne.id })],
+      attendees: withNeeds,
+      recipes: [lasagne, curry]
+    });
+
+    await user.click(screen.getByRole('checkbox', { name: 'Bob' }));
+    expect(notes()).toEqual(['Ann (vegetarian): Lasagne doesn’t suit']);
+
+    reply('PUT', stored);
+    await user.click(button(t('meal.save')));
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('has none when the recipe hasn’t set the needs, or there’s no recipe', async () => {
+    await setup({ mealId, meals: [saved()], attendees: withNeeds });
+    expect(notesList()).toBeNull();
+  });
+
+  it('groups a series’ notes by day', async () => {
+    await setup({
+      mealId,
+      meals: [
+        saved({
+          recipeId: lasagne.id,
+          mealtimes: [
+            ...series(['2026-12-26'], [everyone[0] ?? '']),
+            ...series(['2026-12-27'], [everyone[2] ?? '']).map((m) => ({
+              ...m,
+              id: '0190a0b0-0000-7000-8000-000000000201'
+            })),
+            ...series(['2026-12-28'], [everyone[1] ?? '']).map((m) => ({
+              ...m,
+              id: '0190a0b0-0000-7000-8000-000000000202'
+            }))
+          ]
+        })
+      ],
+      attendees: withNeeds,
+      recipes: [lasagne, curry]
+    });
+
+    const list = notesList() as HTMLElement;
+    const days = Array.from(list.children).map((day) => ({
+      day: day.firstElementChild?.textContent.trim(),
+      notes: within(day as HTMLElement)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent.trim())
+    }));
+    expect(days).toEqual([
+      { day: 'Sat 26 Dec', notes: ['Ann (vegetarian): Lasagne doesn’t suit'] },
+      {
+        day: 'Mon 28 Dec',
+        notes: [
+          'Bob (vegetarian): Lasagne doesn’t suit',
+          'Bob (lactose intolerant): Lasagne is adaptable, see notes'
+        ]
+      }
     ]);
   });
 });

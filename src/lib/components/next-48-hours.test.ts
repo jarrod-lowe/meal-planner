@@ -197,3 +197,31 @@ describe('next48Hours', () => {
     expect(items).toEqual([]);
   });
 });
+
+describe('next48Hours diet notes', () => {
+  const lasagne = {
+    id: '0190a0b0-0000-7000-8000-0000000000e1',
+    suitability: { vegetarian: 'adaptable' as const }
+  };
+  const vegAnn = { ...ann, dietaryNeeds: ['vegetarian' as const] };
+
+  it('gives each mealtime its diet notes for the meal’s recipe', () => {
+    const dinner = { ...meal('01', 'Dinner', ['2026-12-30T18:00']), recipeId: lasagne.id };
+    const lunch = meal('02', 'Lunch', ['2026-12-30T12:30'], 'lunch');
+    const items = next48Hours(
+      {
+        meals: [dinner, lunch],
+        trips: [],
+        attendees: [vegAnn, bob],
+        shortfalls: [],
+        recipes: new Map([[lasagne.id, lasagne]])
+      },
+      '2026-12-30T12:00'
+    );
+
+    expect(items.map((item) => (item.kind === 'mealtime' ? item.diet : null))).toEqual([
+      [],
+      [{ attendee: vegAnn, need: 'vegetarian', suitability: 'adaptable' }]
+    ]);
+  });
+});

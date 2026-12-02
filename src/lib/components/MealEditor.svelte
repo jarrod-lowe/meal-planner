@@ -11,6 +11,7 @@
   import { t } from '#lib/i18n/en.js';
   import { awayEaters, leaveOutAway } from '#lib/model/away.js';
   import { isLocalDate } from '#lib/model/dates.js';
+  import { dietNotes } from '#lib/model/diet.js';
   import { servings as servingsOf } from '#lib/model/meals.js';
   import type { Mealtime } from '#lib/model/mealtimes.js';
   import { MEAL_SLOTS, SLOT_DEFAULT_TIMES, type MealSlot } from '#lib/model/slots.js';
@@ -39,6 +40,7 @@
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
   import WhoIsEating from './WhoIsEating.svelte';
+  import { dietNoteText } from './diet-notes.js';
 
   type Meal = Schemas['Meal'];
 
@@ -494,6 +496,26 @@
 
   const recipe = $derived(draft.recipeId === null ? undefined : recipesById.get(draft.recipeId));
   const firstMealtime = $derived(draft.mealtimes[0]);
+
+  /**
+   * Each mealtime's diet notes for the draft's recipe and eaters (DESIGN
+   * §7.4), leaving out days with none: notes only, they never stop a save.
+   */
+  const dietDays = $derived(
+    (draft.several ? draft.mealtimes : draft.mealtimes.slice(0, 1))
+      .map((mealtime) => {
+        const at = draft.several ? mealtime.at : `${draft.date}T${draft.time}`;
+        return {
+          mealtimeId: mealtime.id,
+          day: formatDay(at.slice(0, 10)),
+          notes: dietNotes(mealtime, attendees, recipe).map((note) => ({
+            key: `${note.attendee.id} ${note.need}`,
+            text: dietNoteText(note, recipe?.name ?? '')
+          }))
+        };
+      })
+      .filter((day) => day.notes.length > 0)
+  );
   const servings = $derived(servingsOf(firstMealtime ?? { attendeeIds: [] }, attendees));
 
   /**
@@ -793,6 +815,26 @@
                   </button>
                 </li>
               {/each}
+            </ul>
+          {/if}
+          {#if dietDays.length > 0}
+            <ul class="diet" aria-label={t('dietNotes.label')}>
+              {#if draft.several}
+                {#each dietDays as day (day.mealtimeId)}
+                  <li class="diet-day">
+                    <span class="day">{day.day}</span>
+                    <ul>
+                      {#each day.notes as note (note.key)}
+                        <li>{note.text}</li>
+                      {/each}
+                    </ul>
+                  </li>
+                {/each}
+              {:else}
+                {#each dietDays[0]?.notes ?? [] as note (note.key)}
+                  <li>{note.text}</li>
+                {/each}
+              {/if}
             </ul>
           {/if}
         {/if}
@@ -1189,6 +1231,33 @@
   .eating ul.away li {
     flex-wrap: wrap;
     color: var(--color-warning);
+    font-weight: var(--font-weight-bold);
+  }
+
+  /* Diet notes (DESIGN §7.4): plain text, not warnings. */
+  .eating ul.diet,
+  .eating ul.diet ul {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .eating ul.diet {
+    margin-block-start: var(--space-2);
+    color: var(--color-text-muted);
+  }
+
+  .eating ul.diet li {
+    min-block-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .eating ul.diet li.diet-day {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .eating ul.diet .day {
     font-weight: var(--font-weight-bold);
   }
 
