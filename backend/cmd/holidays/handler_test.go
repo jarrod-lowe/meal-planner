@@ -397,6 +397,37 @@ func TestSuccessPaths(t *testing.T) {
 			},
 		},
 		{
+			name: "set an attendee's dietary needs",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+				body:   `{"name":"Sam","awayDates":[],"dietaryNeeds":["vegetarian","lactose-intolerant"],"version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if !strings.Contains(body, `"dietaryNeeds":["vegetarian","lactose-intolerant"]`) {
+					t.Errorf("body = %s", body)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: attSK}, &stored) || len(stored.DietaryNeeds) != 2 || stored.DietaryNeeds[1] != model.DietaryNeedLactoseIntolerant {
+					t.Errorf("stored = %+v", stored)
+				}
+			},
+		},
+		{
+			name: "attendee without dietary needs",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me, body: `{"name":"Alex","awayDates":[],"version":0}`,
+				params: map[string]string{"holidayId": hol, "id": newAtt}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if !strings.Contains(body, `"dietaryNeeds":[]`) {
+					t.Errorf("body = %s", body)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: model.AttendeePrefix + newAtt}, &stored) || stored.DietaryNeeds == nil {
+					t.Errorf("stored = %+v, want an empty list", stored)
+				}
+			},
+		},
+		{
 			name: "rename an attendee",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: friend, body: `{"name":"Samantha","version":2}`,
 				params: map[string]string{"holidayId": hol, "id": att}},
@@ -951,6 +982,8 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: away to before from", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-24","to":"2026-12-23"}],"version":0}`)},
 		{name: "attendee: repeated away dates", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-23","to":"2026-12-24"},{"from":"2026-12-23","to":"2026-12-24"}],"version":0}`)},
 		{name: "attendee: away date not real", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-02-30","to":"2026-03-01"}],"version":0}`)},
+		{name: "attendee: unknown dietary need", req: putAttendee(newAtt, `{"name":"A","dietaryNeeds":["vegan"],"version":0}`)},
+		{name: "attendee: repeated dietary need", req: putAttendee(newAtt, `{"name":"A","dietaryNeeds":["vegetarian","vegetarian"],"version":0}`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,

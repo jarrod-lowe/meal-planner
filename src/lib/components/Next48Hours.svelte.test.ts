@@ -10,6 +10,7 @@ const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
   name: 'Ann',
   awayDates: [],
+  dietaryNeeds: [],
   version: 1,
   ...meta
 };
@@ -17,6 +18,7 @@ const bob = {
   id: '0190a0b0-0000-7000-8000-0000000000a2',
   name: 'Bob',
   awayDates: [],
+  dietaryNeeds: [],
   version: 1,
   ...meta
 };

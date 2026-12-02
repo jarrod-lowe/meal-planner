@@ -54,9 +54,10 @@ func TestMemberJSON(t *testing.T) {
 func TestAttendeeJSON(t *testing.T) {
 	a := Attendee{ID: "a1", Name: "Sam", Versioned: versioned}
 	a.SetKeys("h1")
-	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"dietaryNeeds":[],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	a.StorageKeys = StorageKeys{}
 	a.AwayDates = []DateRange{} // none is written as an empty list
+	a.DietaryNeeds = []DietaryNeed{}
 	if !reflect.DeepEqual(got, a) {
 		t.Errorf("round trip = %+v, want %+v", got, a)
 	}

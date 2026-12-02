@@ -140,7 +140,29 @@ func AttendeeInput(in model.AttendeeInput) error {
 	if err := first(Name("name", in.Name), Version(in.Version)); err != nil {
 		return err
 	}
-	return awayDates(in.AwayDates)
+	return first(awayDates(in.AwayDates), dietaryNeeds(in.DietaryNeeds))
+}
+
+// DietaryNeed checks n is one of the fixed dietary needs (DESIGN §2.1).
+func DietaryNeed(field string, n model.DietaryNeed) error {
+	if !slices.Contains(model.DietaryNeeds, n) {
+		return errorf("%s must be a known dietary need", field)
+	}
+	return nil
+}
+
+// dietaryNeeds checks each need is known, and none repeated.
+func dietaryNeeds(needs []model.DietaryNeed) error {
+	for i, n := range needs {
+		field := fmt.Sprintf("dietaryNeeds[%d]", i)
+		if err := DietaryNeed(field, n); err != nil {
+			return err
+		}
+		if slices.Contains(needs[:i], n) {
+			return errorf("%s repeats an earlier need", field)
+		}
+	}
+	return nil
 }
 
 // MaxAwayDates is the most date ranges an attendee can be away for.

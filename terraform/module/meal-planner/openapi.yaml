@@ -164,9 +164,23 @@ components:
       items:
         $ref: '#/components/schemas/DateRange'
 
+    DietaryNeed:
+      description: Something an attendee can or can't eat (DESIGN §2.1). Display names come from i18n.
+      type: string
+      enum:
+        - vegetarian
+        - lactose-intolerant
+
+    DietaryNeeds:
+      description: An attendee's dietary needs, none repeated (DESIGN §2.2). Only notes for the cook.
+      type: array
+      uniqueItems: true
+      items:
+        $ref: '#/components/schemas/DietaryNeed'
+
     Attendee:
       type: object
-      required: [id, name, awayDates, version, updatedAt, updatedBy]
+      required: [id, name, awayDates, dietaryNeeds, version, updatedAt, updatedBy]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -174,6 +188,8 @@ components:
           $ref: '#/components/schemas/Name'
         awayDates:
           $ref: '#/components/schemas/AwayDates'
+        dietaryNeeds:
+          $ref: '#/components/schemas/DietaryNeeds'
         version:
           $ref: '#/components/schemas/Version'
         updatedAt:
@@ -183,12 +199,14 @@ components:
 
     AttendeeInput:
       type: object
-      required: [name, awayDates, version]
+      required: [name, awayDates, dietaryNeeds, version]
       properties:
         name:
           $ref: '#/components/schemas/Name'
         awayDates:
           $ref: '#/components/schemas/AwayDates'
+        dietaryNeeds:
+          $ref: '#/components/schemas/DietaryNeeds'
         version:
           $ref: '#/components/schemas/InputVersion'
 

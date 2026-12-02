@@ -9,7 +9,14 @@ import { apiError, facts, holidayId, json, loadedHoliday, meta } from '#lib/test
 import AttendeeList from './AttendeeList.svelte';
 
 const annId = '0190a0b0-0000-7000-8000-0000000000a1';
-const ann: Schemas['Attendee'] = { id: annId, name: 'Ann', awayDates: [], version: 2, ...meta };
+const ann: Schemas['Attendee'] = {
+  id: annId,
+  name: 'Ann',
+  awayDates: [],
+  dietaryNeeds: [],
+  version: 2,
+  ...meta
+};
 const path = (id: string) => `/holidays/${holidayId}/attendees/${id}`;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -41,6 +48,7 @@ describe('AttendeeList', () => {
         id: request.path.split('/').at(-1),
         name: 'Bob',
         awayDates: [],
+        dietaryNeeds: [],
         version: 1,
         ...meta
       })
@@ -55,7 +63,7 @@ describe('AttendeeList', () => {
     expect(request?.method).toBe('PUT');
     const id = request?.path.split('/').at(-1) ?? '';
     expect(id).toMatch(uuid);
-    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], version: 0 });
+    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], dietaryNeeds: [], version: 0 });
     expect(within(list()).getByText('Bob')).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
   });
@@ -85,7 +93,11 @@ describe('AttendeeList', () => {
     await user.type(field, 'Annie{Enter}');
 
     expect(requests).toEqual([
-      { method: 'PUT', path: path(annId), body: { name: 'Annie', awayDates: [], version: 2 } }
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Annie', awayDates: [], dietaryNeeds: [], version: 2 }
+      }
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
     expect(document.activeElement).toBe(
@@ -93,10 +105,14 @@ describe('AttendeeList', () => {
     );
   });
 
-  it('keeps the away dates when renaming', async () => {
+  it('keeps the away dates and dietary needs when renaming', async () => {
     const awayDates = [{ from: '2026-12-28', to: '2026-12-29' }];
-    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
-    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates, name: 'Annie', version: 3 }));
+    const dietaryNeeds: Schemas['DietaryNeed'][] = ['vegetarian'];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates, dietaryNeeds }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, awayDates, dietaryNeeds, name: 'Annie', version: 3 })
+    );
 
     await user.click(
       screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
@@ -105,7 +121,7 @@ describe('AttendeeList', () => {
     await user.clear(field);
     await user.type(field, 'Annie{Enter}');
 
-    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, version: 2 });
+    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, dietaryNeeds, version: 2 });
   });
 
   it('cancels a rename with Escape', async () => {
@@ -192,6 +208,7 @@ describe('AttendeeList, deleting someone who eats meals', () => {
     id: '0190a0b0-0000-7000-8000-0000000000a2',
     name: 'Bob',
     awayDates: [],
+    dietaryNeeds: [],
     version: 1,
     ...meta
   };
@@ -419,7 +436,11 @@ describe('AttendeeList, away dates', () => {
     await user.click(within(group).getByRole('button', { name: t('people.attendees.away.save') }));
 
     expect(requests).toEqual([
-      { method: 'PUT', path: path(annId), body: { name: 'Ann', awayDates: sent, version: 2 } }
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Ann', awayDates: sent, dietaryNeeds: [], version: 2 }
+      }
     ]);
     expect(
       within(away('Ann'))
@@ -480,13 +501,17 @@ describe('AttendeeList, away dates', () => {
     expect(requests).toHaveLength(0);
   });
 
-  it('removes away dates', async () => {
+  it('removes away dates, keeping the dietary needs', async () => {
     const awayDates = [
       { from: '2026-12-28', to: '2026-12-28' },
       { from: '2027-01-01', to: '2027-01-02' }
     ];
-    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
-    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: awayDates.slice(1), version: 3 }));
+    const dietaryNeeds: Schemas['DietaryNeed'][] = ['lactose-intolerant'];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates, dietaryNeeds }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, awayDates: awayDates.slice(1), dietaryNeeds, version: 3 })
+    );
 
     await user.click(
       screen.getByRole('button', {
@@ -498,7 +523,7 @@ describe('AttendeeList, away dates', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates: awayDates.slice(1), version: 2 }
+        body: { name: 'Ann', awayDates: awayDates.slice(1), dietaryNeeds, version: 2 }
       }
     ]);
     expect(within(away('Ann')).getAllByRole('listitem')).toHaveLength(1);
@@ -510,7 +535,7 @@ describe('AttendeeList, repeated away dates', () => {
   it('lists a range stored twice without breaking, and removing takes both', async () => {
     const range = { from: '2026-12-28', to: '2026-12-28' };
     const { user, reply, requests } = await setup([{ ...ann, awayDates: [range, range] }]);
-    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], version: 3 }));
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], dietaryNeeds: [], version: 3 }));
 
     const away = screen.getByRole('list', {
       name: t('people.attendees.away.list', { name: 'Ann' })
@@ -521,6 +546,6 @@ describe('AttendeeList, repeated away dates', () => {
       name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
     });
     if (remove) await user.click(remove);
-    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], version: 2 });
+    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], dietaryNeeds: [], version: 2 });
   });
 });

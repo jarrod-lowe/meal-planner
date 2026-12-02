@@ -96,7 +96,10 @@ export class MockApi {
     this.holidays.set(holiday.id, {
       holiday: { version: 1, ...stamp, ...holiday },
       attendees: new Map(
-        attendees.map((a) => [a.id, { version: 1, awayDates: [], ...stamp, ...a }])
+        attendees.map((a) => [
+          a.id,
+          { version: 1, awayDates: [], dietaryNeeds: [], ...stamp, ...a }
+        ])
       ),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
       trips: new Map(trips.map((trip) => [trip.id, { version: 1, ...stamp, ...trip }])),
@@ -250,6 +253,7 @@ export class MockApi {
           id,
           name: input.name,
           awayDates: input.awayDates,
+          dietaryNeeds: input.dietaryNeeds,
           version: input.version + 1,
           ...now
         };

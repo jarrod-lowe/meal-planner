@@ -219,6 +219,10 @@ export const en = {
     'corner-shop': 'Corner shop',
     other: 'Other'
   },
+  dietaryNeeds: {
+    vegetarian: 'Vegetarian',
+    'lactose-intolerant': 'Lactose intolerant'
+  },
   picker: {
     option: '{name} · {unit} · {section}',
     suggestions: 'Add to catalogue',

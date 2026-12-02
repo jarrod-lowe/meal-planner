@@ -67,7 +67,11 @@
     }
     const name = newName.trim();
     newName = '';
-    await store.mutate({ kind: 'attendees', id: uuidv7(), fields: { name, awayDates: [] } });
+    await store.mutate({
+      kind: 'attendees',
+      id: uuidv7(),
+      fields: { name, awayDates: [], dietaryNeeds: [] }
+    });
   }
 
   function startRename(attendee: Attendee) {
@@ -94,7 +98,7 @@
       await store.mutate({
         kind: 'attendees',
         id: attendee.id,
-        fields: { name, awayDates: attendee.awayDates }
+        fields: { name, awayDates: attendee.awayDates, dietaryNeeds: attendee.dietaryNeeds }
       });
     }
   }
@@ -104,7 +108,7 @@
     return store.mutate({
       kind: 'attendees',
       id: attendee.id,
-      fields: { name: attendee.name, awayDates },
+      fields: { name: attendee.name, awayDates, dietaryNeeds: attendee.dietaryNeeds },
       expectedVersion: attendee.version
     });
   }

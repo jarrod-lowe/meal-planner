@@ -659,3 +659,26 @@ func TestAttendeeInputRepeatedAwayDates(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestAttendeeInputDietaryNeeds(t *testing.T) {
+	with := func(needs ...model.DietaryNeed) model.AttendeeInput {
+		return model.AttendeeInput{Name: "Sam", DietaryNeeds: needs, Version: 1}
+	}
+	check(t, AttendeeInput(with()), false)
+	check(t, AttendeeInput(with("vegetarian")), false)
+	check(t, AttendeeInput(with("lactose-intolerant", "vegetarian")), false)
+	check(t, AttendeeInput(with("vegan")), true)
+	check(t, AttendeeInput(with("")), true)
+	check(t, AttendeeInput(with("vegetarian", "vegetarian")), true)
+}
+
+func TestAttendeeInputDietaryNeedsMessages(t *testing.T) {
+	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Version: 1, DietaryNeeds: []model.DietaryNeed{"vegetarian", "vegan"}})
+	if err == nil || err.Error() != "dietaryNeeds[1] must be a known dietary need" {
+		t.Errorf("unknown: error = %v", err)
+	}
+	err = AttendeeInput(model.AttendeeInput{Name: "Sam", Version: 1, DietaryNeeds: []model.DietaryNeed{"vegetarian", "vegetarian"}})
+	if err == nil || err.Error() != "dietaryNeeds[1] repeats an earlier need" {
+		t.Errorf("repeat: error = %v", err)
+	}
+}

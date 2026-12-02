@@ -103,22 +103,38 @@ type DateRange struct {
 	To   string `json:"to" dynamodbav:"to"`
 }
 
+// DietaryNeed is something an attendee can or can't eat (DESIGN §2.1).
+type DietaryNeed string
+
+// Dietary needs (DESIGN §2.1).
+const (
+	DietaryNeedVegetarian        DietaryNeed = "vegetarian"
+	DietaryNeedLactoseIntolerant DietaryNeed = "lactose-intolerant"
+)
+
+// DietaryNeeds lists every dietary need.
+var DietaryNeeds = []DietaryNeed{DietaryNeedVegetarian, DietaryNeedLactoseIntolerant}
+
 // Attendee is a person who eats at a holiday, with or without a login. Their
-// away dates are the holiday-local date ranges they aren't there (DESIGN
-// §2.2). An attendee stored before away dates existed has none.
+// away dates are the holiday-local date ranges they aren't there, and their
+// dietary needs are notes for the cook (DESIGN §2.2). An attendee stored
+// before either existed has none.
 type Attendee struct {
 	StorageKeys
-	ID        string      `json:"id" dynamodbav:"id"`
-	Name      string      `json:"name" dynamodbav:"name"`
-	AwayDates []DateRange `json:"awayDates" dynamodbav:"awayDates"`
+	ID           string        `json:"id" dynamodbav:"id"`
+	Name         string        `json:"name" dynamodbav:"name"`
+	AwayDates    []DateRange   `json:"awayDates" dynamodbav:"awayDates"`
+	DietaryNeeds []DietaryNeed `json:"dietaryNeeds" dynamodbav:"dietaryNeeds"`
 	Versioned
 }
 
-// MarshalJSON writes no away dates as an empty array, never null.
+// MarshalJSON writes no away dates or dietary needs as an empty array, never
+// null.
 func (a Attendee) MarshalJSON() ([]byte, error) {
 	type plain Attendee
 	p := plain(a)
 	p.AwayDates = nonNil(p.AwayDates)
+	p.DietaryNeeds = nonNil(p.DietaryNeeds)
 	return json.Marshal(p)
 }
 
@@ -223,9 +239,10 @@ type HolidayInput struct {
 
 // AttendeeInput is the body of PUT /holidays/{holidayId}/attendees/{id}.
 type AttendeeInput struct {
-	Name      string      `json:"name"`
-	AwayDates []DateRange `json:"awayDates,omitempty"`
-	Version   int         `json:"version"`
+	Name         string        `json:"name"`
+	AwayDates    []DateRange   `json:"awayDates,omitempty"`
+	DietaryNeeds []DietaryNeed `json:"dietaryNeeds,omitempty"`
+	Version      int           `json:"version"`
 }
 
 // MemberInput is the body of PUT /holidays/{holidayId}/members/{userSub}.

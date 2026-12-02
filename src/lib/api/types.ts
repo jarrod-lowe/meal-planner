@@ -355,10 +355,18 @@ export interface components {
     };
     /** @description The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap or fall outside the holiday, but not repeat. */
     AwayDates: components['schemas']['DateRange'][];
+    /**
+     * @description Something an attendee can or can't eat (DESIGN §2.1). Display names come from i18n.
+     * @enum {string}
+     */
+    DietaryNeed: 'vegetarian' | 'lactose-intolerant';
+    /** @description An attendee's dietary needs, none repeated (DESIGN §2.2). Only notes for the cook. */
+    DietaryNeeds: components['schemas']['DietaryNeed'][];
     Attendee: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
       awayDates: components['schemas']['AwayDates'];
+      dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
       updatedBy: components['schemas']['UpdatedBy'];
@@ -366,6 +374,7 @@ export interface components {
     AttendeeInput: {
       name: components['schemas']['Name'];
       awayDates: components['schemas']['AwayDates'];
+      dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['InputVersion'];
     };
     /**
