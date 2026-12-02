@@ -159,6 +159,64 @@ describe('get_meals', () => {
     ]);
   });
 
+  /** The sample holiday with dietary needs, and Bolognese's suitability set. */
+  function withDiets(suitability: Record<string, string>) {
+    const { b, ids, meals } = sampleHoliday();
+    const built = b.build();
+    const needs: Record<string, string[]> = {
+      [ids.ann]: ['lactose-intolerant', 'vegetarian'],
+      [ids.bob]: ['vegetarian']
+    };
+    built.facts.attendees = built.facts.attendees.map((attendee) => ({
+      ...attendee,
+      dietaryNeeds: (needs[attendee.id] ?? []) as typeof attendee.dietaryNeeds
+    }));
+    built.catalogue.recipes = built.catalogue.recipes.map((recipe) => ({
+      ...recipe,
+      suitability: suitability
+    }));
+    return { built, ids, meals };
+  }
+
+  type Listed = {
+    meals: { id: string; mealtimes: { attendees: unknown[]; dietNotes?: unknown[] }[] }[];
+  };
+
+  it('gives attendees’ dietary needs, and diet notes where the recipe is unsuitable or adaptable', async () => {
+    const { built, ids, meals } = withDiets({
+      vegetarian: 'unsuitable',
+      'lactose-intolerant': 'adaptable'
+    });
+    const result = await run(getMeals(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    const { meals: listed } = body(result) as Listed;
+    const welcome = listed.find((meal) => meal.id === meals.welcome.id)?.mealtimes[0];
+    expect(welcome?.attendees).toEqual([
+      { id: ids.ann, name: 'Ann', dietaryNeeds: ['vegetarian', 'lactose-intolerant'] },
+      { id: ids.bob, name: 'Bob', dietaryNeeds: ['vegetarian'] },
+      { id: ids.cat, name: 'Cat' }
+    ]);
+    expect(welcome?.dietNotes).toEqual([
+      { attendeeId: ids.ann, name: 'Ann', need: 'vegetarian', suitability: 'unsuitable' },
+      { attendeeId: ids.ann, name: 'Ann', need: 'lactose-intolerant', suitability: 'adaptable' },
+      { attendeeId: ids.bob, name: 'Bob', need: 'vegetarian', suitability: 'unsuitable' }
+    ]);
+    const lunch = listed.find((meal) => meal.id === meals.lunch.id)?.mealtimes[0];
+    expect(lunch).not.toHaveProperty('dietNotes');
+  });
+
+  it('gives no diet note for a need the recipe suits or hasn’t set', async () => {
+    const { built, meals } = withDiets({ vegetarian: 'suits' });
+    const result = await run(getMeals(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    const { meals: listed } = body(result) as Listed;
+    expect(listed.find((meal) => meal.id === meals.welcome.id)?.mealtimes[0]).not.toHaveProperty(
+      'dietNotes'
+    );
+  });
+
   it('lists meals in planner order, labelled as the app labels them', async () => {
     const { b, ids, meals } = sampleHoliday();
     const built = b.build();

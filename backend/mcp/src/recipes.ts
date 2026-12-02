@@ -10,6 +10,13 @@
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { t } from '#lib/i18n/en.js';
+import {
+  DIETARY_NEEDS,
+  SUITABILITIES,
+  type DietaryNeed,
+  type RecipeSuitability,
+  type Suitability
+} from '#lib/model/diet.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 import type { Replay } from './api.js';
 import { jsonResult, ToolFailure } from './results.js';
@@ -243,12 +250,81 @@ async function createIngredients(api: ApiClient, created: readonly NewIngredient
 /** A recipe's notes, if given. */
 const notesArg = (args: Args) => textArg(args, 'notes', 10000);
 
+const needList = DIETARY_NEEDS.join(', ');
+const suitabilityList = 'suits, adaptable or unsuitable';
+
+/** The `suitability` input: each dietary need's suitability, or with `clearing`, null to clear it. */
+const suitabilityProperty = (clearing: boolean) =>
+  ({
+    type: 'object',
+    description: clearing
+      ? `Suitabilities to change, by dietary need (${needList}): ${suitabilityList}, or null to make it not set. Needs left out stay as they are.`
+      : `Optional: how well the recipe suits each dietary need (${needList}): ${suitabilityList}. A need left out is not set.`,
+    properties: Object.fromEntries(
+      DIETARY_NEEDS.map((need) => [
+        need,
+        clearing
+          ? { type: ['string', 'null'], enum: [...SUITABILITIES, null] }
+          : { type: 'string', enum: SUITABILITIES }
+      ])
+    ),
+    additionalProperties: false
+  }) as const;
+
+/**
+ * The `suitability` argument, checked: each key a dietary need, each value a
+ * suitability, or with `clearing`, null to clear that need.
+ */
+function suitabilityArg(
+  args: Args,
+  clearing: boolean
+): Partial<Record<DietaryNeed, Suitability | null>> | undefined {
+  const value = args.suitability;
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ToolFailure(
+      `suitability must be an object from dietary need (${needList}) to ${suitabilityList}.`
+    );
+  }
+  const checked: Partial<Record<DietaryNeed, Suitability | null>> = {};
+  for (const [need, each] of Object.entries(value as Args)) {
+    if (!DIETARY_NEEDS.includes(need as DietaryNeed)) {
+      throw new ToolFailure(`suitability: ${need} isn’t a dietary need; use ${needList}.`);
+    }
+    if (!(clearing && each === null) && !SUITABILITIES.includes(each as Suitability)) {
+      throw new ToolFailure(
+        `suitability.${need} must be ${suitabilityList}${clearing ? ', or null to clear it' : ''}.`
+      );
+    }
+    checked[need as DietaryNeed] = each as Suitability | null;
+  }
+  return checked;
+}
+
+/** The stored suitability with the changes applied: null clears a need. */
+function patchSuitability(
+  stored: RecipeSuitability,
+  changes: Partial<Record<DietaryNeed, Suitability | null>>
+): RecipeSuitability {
+  const patched: RecipeSuitability = { ...stored };
+  for (const need of DIETARY_NEEDS) {
+    const change = changes[need];
+    if (change === null) delete patched[need];
+    else if (change !== undefined) patched[need] = change;
+  }
+  return patched;
+}
+
+/** Whether two suitabilities set the same needs the same way. */
+const sameSuitability = (a: RecipeSuitability, b: RecipeSuitability) =>
+  DIETARY_NEEDS.every((need) => a[need] === b[need]);
+
 /** `create_recipe`: a new recipe in the shared catalogue. */
 export function createRecipe(replay: Replay): Tool {
   return {
     name: 'create_recipe',
     description:
-      'Create a recipe in the shared catalogue: its name, how many people it serves, its ingredients with quantities for those servings, and optional notes (method, source). Ingredients that don’t exist yet are created first. Returns the recipe’s ID, and any new ingredients.',
+      'Create a recipe in the shared catalogue: its name, how many people it serves, its ingredients with quantities for those servings, optional notes (method, source), and optionally its suitability for each dietary need. Ingredients that don’t exist yet are created first. Returns the recipe’s ID, and any new ingredients.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -260,6 +336,7 @@ export function createRecipe(replay: Replay): Tool {
         },
         ingredients: ingredientsProperty,
         notes: { type: 'string', description: 'Optional: method, source and so on.' },
+        suitability: suitabilityProperty(false),
         id: idProperty
       },
       required: ['name', 'servings', 'ingredients'],
@@ -272,6 +349,7 @@ export function createRecipe(replay: Replay): Tool {
         const servings = quantityArg(args, 'servings');
         const items = linesArg(args, 'ingredients');
         const notes = notesArg(args) ?? '';
+        const suitability = (suitabilityArg(args, false) ?? {}) as RecipeSuitability;
         const id = idArg(args);
         const api = replay(caller.token);
         const { ingredients } = await api.get('/catalogue');
@@ -293,7 +371,7 @@ export function createRecipe(replay: Replay): Tool {
                 servings,
                 lines: [...lines],
                 notes,
-                suitability: {},
+                suitability,
                 deleted: false,
                 version: 0
               }
@@ -308,6 +386,7 @@ export function createRecipe(replay: Replay): Tool {
               stored.name === name &&
               near(stored.servings, servings) &&
               stored.notes === notes &&
+              sameSuitability(stored.suitability, suitability) &&
               sameLines(stored.lines, lines)
             );
           }
@@ -327,6 +406,7 @@ function recipeView(recipe: Schemas['Recipe'], ingredients: ReadonlyMap<string, 
     name: recipe.name,
     servings: recipe.servings,
     notes: recipe.notes,
+    suitability: recipe.suitability,
     hidden: recipe.deleted,
     ingredients: recipe.lines.map((line) => {
       const ingredient = ingredients.get(line.ingredientId);
@@ -347,7 +427,7 @@ export function getRecipe(replay: Replay): Tool {
   return {
     name: 'get_recipe',
     description:
-      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section. A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
+      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section, and its suitability for each dietary need (suits, adaptable or unsuitable; a need left out is not set). A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
     inputSchema: {
       type: 'object',
       properties: { recipeId: recipeIdProperty },
@@ -404,7 +484,8 @@ function changesArg(args: Args) {
   const items = args.ingredients === undefined ? [] : linesArg(args, 'ingredients');
   const removals =
     args.removeIngredientIds === undefined ? [] : idsArg(args, 'removeIngredientIds');
-  return { name, servings, notes, items, removals };
+  const suitability = suitabilityArg(args, true);
+  return { name, servings, notes, items, removals, suitability };
 }
 
 /** `update_recipe`: changes to a recipe, read and written under its version. */
@@ -412,7 +493,7 @@ export function updateRecipe(replay: Replay): Tool {
   return {
     name: 'update_recipe',
     description:
-      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), or remove ingredients. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
+      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), remove ingredients, or set or clear its suitability for dietary needs. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -428,7 +509,8 @@ export function updateRecipe(replay: Replay): Tool {
           type: 'array',
           items: { type: 'string' },
           description: 'IDs of ingredients to take out of the recipe.'
-        }
+        },
+        suitability: suitabilityProperty(true)
       },
       required: ['recipeId'],
       additionalProperties: false
@@ -444,10 +526,11 @@ export function updateRecipe(replay: Replay): Tool {
           changes.servings === undefined &&
           changes.notes === undefined &&
           changes.items.length === 0 &&
-          removals.length === 0
+          removals.length === 0 &&
+          Object.keys(changes.suitability ?? {}).length === 0
         ) {
           throw new ToolFailure(
-            'Nothing to change: give a name, servings, notes, ingredients or removeIngredientIds.'
+            'Nothing to change: give a name, servings, notes, ingredients, removeIngredientIds or suitability.'
           );
         }
         const api = replay(caller.token);
@@ -489,7 +572,7 @@ export function updateRecipe(replay: Replay): Tool {
               servings: changes.servings ?? recipe.servings,
               lines: [...kept, ...added],
               notes: changes.notes ?? recipe.notes,
-              suitability: recipe.suitability,
+              suitability: patchSuitability(recipe.suitability, changes.suitability ?? {}),
               deleted: recipe.deleted,
               version: recipe.version
             }

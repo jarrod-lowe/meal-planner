@@ -20,6 +20,7 @@ import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { isAwayOn } from '#lib/model/away.js';
+import { DIETARY_NEEDS } from '#lib/model/diet.js';
 import { eaters, servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
@@ -152,12 +153,34 @@ function compareMeals(a: Meal, b: Meal): number {
   );
 }
 
+/**
+ * A mealtime's diet notes (DESIGN §2.3): each eater, in attendee order, with a
+ * need the recipe marks unsuitable or adaptable, needs in the app's order. A
+ * need the recipe suits or hasn't set gives no note; no recipe, no notes.
+ * Notes for the cook, never warnings.
+ */
+function mealtimeDietNotes(
+  eating: readonly Schemas['Attendee'][],
+  recipe: Schemas['Recipe'] | undefined
+) {
+  if (!recipe) return [];
+  return eating.flatMap((attendee) =>
+    DIETARY_NEEDS.flatMap((need) => {
+      const suitability = recipe.suitability[need];
+      return attendee.dietaryNeeds.includes(need) &&
+        (suitability === 'unsuitable' || suitability === 'adaptable')
+        ? [{ attendeeId: attendee.id, name: attendee.name, need, suitability }]
+        : [];
+    })
+  );
+}
+
 /** `get_meals`: every meal and its mealtimes, labelled and ordered as the planner shows them. */
 export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_meals',
     description:
-      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with away: true for anyone eating on a day they’re away (worth checking with the user).',
+      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with their dietaryNeeds if they have any, and away: true for anyone eating on a day they’re away (worth checking with the user). A mealtime whose recipe is unsuitable or adaptable for an eater’s dietary need has dietNotes: each such eater’s attendeeId and name, the need and the recipe’s suitability for it. They’re notes for the cook, not warnings.',
     render: ({ facts, recipes }) => ({
       holiday: { id: facts.holiday.id, name: facts.holiday.name },
       meals: facts.meals
@@ -173,17 +196,32 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
           label: mealLabel(meal, recipes),
           slot: meal.slot,
           recipe: (meal.recipeId === null ? undefined : recipes.get(meal.recipeId))?.name ?? null,
-          mealtimes: meal.mealtimes.map((mealtime) => ({
-            id: mealtime.id,
-            at: mealtime.at,
-            label: mealLabelOn(meal, mealtime, recipes),
-            eating: servings(mealtime, facts.attendees),
-            attendees: eaters(mealtime, facts.attendees).map((attendee) => ({
-              id: attendee.id,
-              name: attendee.name,
-              ...(isAwayOn(attendee, mealtime.at.slice(0, 10)) ? { away: true } : {})
-            }))
-          }))
+          mealtimes: meal.mealtimes.map((mealtime) => {
+            const eating = eaters(mealtime, facts.attendees);
+            const notes = mealtimeDietNotes(
+              eating,
+              meal.recipeId === null ? undefined : recipes.get(meal.recipeId)
+            );
+            return {
+              id: mealtime.id,
+              at: mealtime.at,
+              label: mealLabelOn(meal, mealtime, recipes),
+              eating: servings(mealtime, facts.attendees),
+              attendees: eating.map((attendee) => ({
+                id: attendee.id,
+                name: attendee.name,
+                ...(attendee.dietaryNeeds.length > 0
+                  ? {
+                      dietaryNeeds: DIETARY_NEEDS.filter((need) =>
+                        attendee.dietaryNeeds.includes(need)
+                      )
+                    }
+                  : {}),
+                ...(isAwayOn(attendee, mealtime.at.slice(0, 10)) ? { away: true } : {})
+              })),
+              ...(notes.length > 0 ? { dietNotes: notes } : {})
+            };
+          })
         }))
     })
   });

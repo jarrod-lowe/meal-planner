@@ -124,6 +124,7 @@ describe('create_recipe', () => {
       'servings',
       'ingredients',
       'notes',
+      'suitability',
       'id'
     ]);
   });
@@ -216,6 +217,7 @@ describe('create_recipe', () => {
     name: 'Pancakes',
     servings: 4,
     notes: 'Rest the batter.',
+    suitability: { vegetarian: 'adaptable' },
     ingredients: [
       { ingredientId: flour, quantity: 200 },
       { name: 'Eggs', unit: 'each', shopSection: 'dairy', quantity: 2 }
@@ -266,6 +268,7 @@ describe('create_recipe', () => {
     ['another name', { name: 'Waffles' }],
     ['other servings', { servings: 2 }],
     ['other notes', { notes: '' }],
+    ['other suitability', { suitability: {} }],
     [
       'another quantity',
       {
@@ -487,6 +490,43 @@ describe('create_recipe', () => {
     expect(putsTo(replay, '/catalogue/recipes/{id}')).toEqual([]);
   });
 
+  it('saves the suitability given for each dietary need', async () => {
+    const replay = replaying(catalogue());
+    const result = await createRecipe(replay).run(
+      {
+        name: 'Pancakes',
+        servings: 4,
+        ingredients: [{ ingredientId: flour, quantity: 200 }],
+        suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' }
+      },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' }
+    });
+  });
+
+  it.each([
+    [
+      { vegan: 'suits' },
+      /suitability: vegan isn’t a dietary need; use vegetarian, lactose-intolerant/
+    ],
+    [{ vegetarian: 'maybe' }, /suitability\.vegetarian must be suits, adaptable or unsuitable/],
+    [{ vegetarian: null }, /suitability\.vegetarian must be suits, adaptable or unsuitable/],
+    ['suits', /suitability must be an object/],
+    [['vegetarian'], /suitability must be an object/]
+  ])('refuses the suitability %j before any write', async (suitability, text) => {
+    const replay = replaying(catalogue());
+    const result = await createRecipe(replay).run(
+      { name: 'Pancakes', servings: 4, ingredients: [], suitability },
+      caller
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(text);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
   it('passes a validation failure’s reason on', async () => {
     const replay = replaying(catalogue(), () =>
       Promise.reject(new ApiError(400, 'validation', 'notes are too long'))
@@ -513,7 +553,8 @@ describe('update_recipe', () => {
       'servings',
       'notes',
       'ingredients',
-      'removeIngredientIds'
+      'removeIngredientIds',
+      'suitability'
     ]);
   });
 
@@ -556,6 +597,7 @@ describe('update_recipe', () => {
         name: 'Pancakes',
         servings: 6,
         notes: 'Rest the batter.',
+        suitability: { vegetarian: 'adaptable' },
         hidden: false,
         ingredients: [
           {
@@ -635,6 +677,39 @@ describe('update_recipe', () => {
     expect(await at({ ...pancakes, version: 4 })).not.toBe(first);
   });
 
+  it('sets the needs it’s given, clears those given as null, and keeps the rest', async () => {
+    const stored = {
+      ...pancakes,
+      suitability: { vegetarian: 'adaptable', 'lactose-intolerant': 'unsuitable' }
+    } satisfies Schemas['Recipe'];
+    const replay = replaying(catalogue(undefined, [stored]));
+    const result = await updateRecipe(replay).run(
+      { recipeId, suitability: { vegetarian: 'suits' } },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({
+      name: 'Pancakes',
+      lines: pancakes.lines,
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'unsuitable' }
+    });
+    expect(body(result)).toMatchObject({
+      recipe: { suitability: { vegetarian: 'suits', 'lactose-intolerant': 'unsuitable' } }
+    });
+
+    const cleared = replaying(catalogue(undefined, [stored]));
+    await updateRecipe(cleared).run(
+      { recipeId, suitability: { 'lactose-intolerant': null } },
+      caller
+    );
+    expect(cleared.puts.mock.calls[0]?.[2]).toMatchObject({
+      suitability: { vegetarian: 'adaptable' }
+    });
+    expect(
+      (cleared.puts.mock.calls[0]?.[2] as { suitability: object }).suitability
+    ).not.toHaveProperty('lactose-intolerant');
+  });
+
   it('on a version conflict says someone else changed it, and doesn’t retry', async () => {
     const replay = replaying(catalogue(undefined, [pancakes]), () =>
       Promise.reject(new ApiError(409, 'version-conflict', 'stale', { ...pancakes, version: 4 }))
@@ -652,6 +727,9 @@ describe('update_recipe', () => {
     [{ recipeId, name: '' }, /name/],
     [{ recipeId, servings: -1 }, /servings/],
     [{ recipeId }, /Nothing to change/],
+    [{ recipeId, suitability: {} }, /Nothing to change/],
+    [{ recipeId, suitability: { vegan: 'suits' } }, /vegan isn’t a dietary need/],
+    [{ recipeId, suitability: { vegetarian: 'maybe' } }, /suits, adaptable or unsuitable, or null/],
     [{ recipeId, removeIngredientIds: [eggs] }, /isn’t in this recipe/],
     [{ recipeId, removeIngredientIds: ['x'] }, /removeIngredientIds\[0\] must be a UUID/],
     [{ recipeId: 'nope', servings: 2 }, /recipeId must be a UUID/]
@@ -699,6 +777,7 @@ describe('get_recipe', () => {
         name: 'Pancakes',
         servings: 4,
         notes: 'Rest the batter.',
+        suitability: { vegetarian: 'adaptable' },
         hidden: false,
         ingredients: [
           {
