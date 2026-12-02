@@ -385,7 +385,7 @@ components:
         sends them. A trip covering none would never buy anything.
       type: array
       minItems: 1
-      maxItems: 10
+      maxItems: 11
       uniqueItems: true
       items:
         $ref: '#/components/schemas/ShopSection'
@@ -498,6 +498,7 @@ components:
         - pantry
         - drinks
         - household
+        - corner-shop
         - other
 
     Unit:

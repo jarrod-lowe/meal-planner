@@ -64,7 +64,7 @@ An _ingredient_ is a thing we eat or cook with, and the unit we count it in. It 
 
 * A name
 * A unit
-* A _shop section_ (e.g. Produce, Dairy, Frozen, Bakery, Pantry), so shoppers can pick up things from nearby aisles together
+* A _shop section_ (e.g. Produce, Dairy, Frozen, Bakery, Pantry), so shoppers can pick up things from nearby aisles together; the Corner shop section is for things bought separately at a small local shop
 
 E.g. "Sugar, grams, Pantry".
 

@@ -13,6 +13,7 @@ export const SHOP_SECTIONS = [
   'pantry',
   'drinks',
   'household',
+  'corner-shop',
   'other'
 ] as const satisfies readonly ShopSection[];
 

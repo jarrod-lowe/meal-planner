@@ -317,7 +317,7 @@ run "catalogue_schemas_keep_section_order_and_positive_quantities" {
   assert {
     condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.ShopSection.enum == [
       "produce", "bakery", "meat-fish", "dairy", "chilled", "frozen",
-      "pantry", "drinks", "household", "other",
+      "pantry", "drinks", "household", "corner-shop", "other",
     ]
     error_message = "ShopSection must list DESIGN §2.1's sections, in order"
   }

@@ -64,7 +64,7 @@ export function largeHoliday() {
 
   // A trip each morning before breakfast. The first planned one covers every
   // section, so nothing after now runs short; the others cover a rotating
-  // five of the nine.
+  // five of the sections.
   const trips = Array.from({ length: DAYS }, (_, d) => {
     const sections =
       d === NOW_DAY
