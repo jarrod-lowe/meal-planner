@@ -31,7 +31,7 @@ const facts = (): Facts => ({
     version: 3,
     ...meta
   },
-  attendees: [{ id: annId, name: 'Ann', version: 2, ...meta }],
+  attendees: [{ id: annId, name: 'Ann', awayDates: [], version: 2, ...meta }],
   meals: [],
   trips: [],
   stockChanges: [],
@@ -212,14 +212,20 @@ describe('HolidayStore.mutate', () => {
     const pending = deferred();
     reply(`PUT ${attendeePath(annId)}`, pending.promise);
 
-    const result = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+    const result = store.mutate({
+      kind: 'attendees',
+      id: annId,
+      fields: { name: 'Annie', awayDates: [] }
+    });
 
-    expect(store.facts?.attendees).toEqual([{ id: annId, name: 'Annie', version: 2, ...meta }]);
+    expect(store.facts?.attendees).toEqual([
+      { id: annId, name: 'Annie', awayDates: [], version: 2, ...meta }
+    ]);
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1]).toEqual({
       method: 'PUT',
       path: attendeePath(annId),
-      body: { name: 'Annie', version: 2 }
+      body: { name: 'Annie', awayDates: [], version: 2 }
     });
 
     const stored = { id: annId, name: 'Annie', version: 3, updatedAt: 'later', updatedBy: 'sub-1' };
@@ -231,17 +237,21 @@ describe('HolidayStore.mutate', () => {
 
   it('creates an item with version 0', async () => {
     const { store, reply, requests } = await loaded();
-    const stored = { id: newId, name: 'Bob', version: 1, ...meta };
+    const stored = { id: newId, name: 'Bob', awayDates: [], version: 1, ...meta };
     reply(`PUT ${attendeePath(newId)}`, json(200, stored));
 
-    const result = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+    const result = store.mutate({
+      kind: 'attendees',
+      id: newId,
+      fields: { name: 'Bob', awayDates: [] }
+    });
     expect(store.facts?.attendees.map((a) => [a.name, a.version])).toEqual([
       ['Ann', 2],
       ['Bob', 0]
     ]);
 
     await expect(result).resolves.toEqual({ outcome: 'saved' });
-    expect(requests[1]?.body).toEqual({ name: 'Bob', version: 0 });
+    expect(requests[1]?.body).toEqual({ name: 'Bob', awayDates: [], version: 0 });
     expect(store.facts?.attendees.at(-1)).toEqual(stored);
   });
 
@@ -292,7 +302,7 @@ describe('HolidayStore.mutate', () => {
   describe('on a version conflict', () => {
     it('replaces the item with current and toasts with Refresh holiday', async () => {
       const { store, reply, toasts, requests } = await loaded();
-      const current = { id: annId, name: 'Anna', version: 5, ...meta };
+      const current = { id: annId, name: 'Anna', awayDates: [], version: 5, ...meta };
       reply(
         `PUT ${attendeePath(annId)}`,
         json(409, { error: { code: 'version-conflict', message: 'x' }, current })
@@ -301,7 +311,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie' }
+        fields: { name: 'Annie', awayDates: [] }
       });
 
       expect(result).toEqual({ outcome: 'conflict' });
@@ -327,7 +337,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie' }
+        fields: { name: 'Annie', awayDates: [] }
       });
 
       expect(result).toEqual({ outcome: 'conflict' });
@@ -342,7 +352,12 @@ describe('HolidayStore.mutate', () => {
         json(409, { error: { code: 'version-conflict', message: 'x' }, current: null })
       );
 
-      await store.mutate({ kind: 'attendees', id: annId, fields: { name: 'A' }, label: 'Ann B' });
+      await store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'A', awayDates: [] },
+        label: 'Ann B'
+      });
 
       expect(toasts.items[0]?.message).toBe(t('mutate.conflictDeleted', { item: 'Ann B' }));
     });
@@ -351,7 +366,7 @@ describe('HolidayStore.mutate', () => {
   describe('on network errors and 5xx', () => {
     it('retries with backoff, then succeeds', async () => {
       const { store, reply, sleeps, toasts } = await loaded();
-      const stored = { id: annId, name: 'Annie', version: 3, ...meta };
+      const stored = { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta };
       reply(
         `PUT ${attendeePath(annId)}`,
         new TypeError('offline'),
@@ -363,7 +378,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie' }
+        fields: { name: 'Annie', awayDates: [] }
       });
 
       expect(result).toEqual({ outcome: 'saved' });
@@ -380,7 +395,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie' }
+        fields: { name: 'Annie', awayDates: [] }
       });
 
       expect(result).toMatchObject({ outcome: 'failed' });
@@ -396,7 +411,7 @@ describe('HolidayStore.mutate', () => {
       const offline = () => new TypeError('offline');
       reply(`PUT ${attendeePath(newId)}`, offline(), offline(), offline(), offline());
 
-      await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+      await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob', awayDates: [] } });
 
       expect(store.facts?.attendees).toEqual(facts().attendees);
     });
@@ -439,12 +454,16 @@ describe('HolidayStore.mutate', () => {
 
     it('re-fetches, and treats a matching stored item as saved', async () => {
       const { store, reply, toasts } = await loaded();
-      const stored = { id: newId, name: 'Bob', version: 1, ...meta };
+      const stored = { id: newId, name: 'Bob', awayDates: [], version: 1, ...meta };
       // The first attempt timed out after the server stored it.
       reply(`PUT ${attendeePath(newId)}`, new TypeError('timeout'), alreadyExists());
       reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), attendees: [stored] }));
 
-      const result = await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+      const result = await store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bob', awayDates: [] }
+      });
 
       expect(result).toEqual({ outcome: 'saved' });
       expect(store.facts?.attendees).toEqual([...facts().attendees, stored]);
@@ -453,11 +472,15 @@ describe('HolidayStore.mutate', () => {
 
     it('handles a stored item that differs as a conflict', async () => {
       const { store, reply, toasts } = await loaded();
-      const stored = { id: newId, name: 'Robert', version: 2, ...meta };
+      const stored = { id: newId, name: 'Robert', awayDates: [], version: 2, ...meta };
       reply(`PUT ${attendeePath(newId)}`, alreadyExists());
       reply(`GET /holidays/${holidayId}`, json(200, { ...facts(), attendees: [stored] }));
 
-      const result = await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+      const result = await store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bob', awayDates: [] }
+      });
 
       expect(result).toEqual({ outcome: 'conflict' });
       expect(store.facts?.attendees).toEqual([...facts().attendees, stored]);
@@ -479,7 +502,11 @@ describe('HolidayStore.mutate', () => {
       const { store, reply, requests } = await loaded();
       reply(`PUT ${attendeePath(annId)}`, alreadyExists());
 
-      const result = await store.mutate({ kind: 'attendees', id: annId, fields: { name: 'A' } });
+      const result = await store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'A', awayDates: [] }
+      });
 
       expect(result).toMatchObject({ outcome: 'failed' });
       expect(requests.filter((r) => r.method === 'GET')).toHaveLength(1);
@@ -495,9 +522,13 @@ describe('HolidayStore.mutate', () => {
     reply(`PUT ${attendeePath(annId)}`, pending.promise);
     reply(`GET /holidays/${otherId}`, json(200, other));
 
-    const result = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+    const result = store.mutate({
+      kind: 'attendees',
+      id: annId,
+      fields: { name: 'Annie', awayDates: [] }
+    });
     await store.load(otherId);
-    pending.resolve(json(200, { id: annId, name: 'Annie', version: 3, ...meta }));
+    pending.resolve(json(200, { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta }));
     await result;
 
     expect(store.facts).toEqual(other);
@@ -512,14 +543,18 @@ describe('HolidayStore.mutate', () => {
       reply(`PUT ${attendeePath(annId)}`, pending.promise);
       reply(`DELETE ${attendeePath(annId)}`, new Response(null, { status: 204 }));
 
-      const renaming = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+      const renaming = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
       const removing = store.mutate({ kind: 'attendees', id: annId, remove: true });
       expect(store.facts?.attendees).toEqual([]);
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       await Promise.resolve();
       expect(requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
 
-      pending.resolve(json(200, { id: annId, name: 'Annie', version: 3, ...meta }));
+      pending.resolve(json(200, { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta }));
       await expect(renaming).resolves.toEqual({ outcome: 'saved' });
       expect(store.facts?.attendees).toEqual([]);
       await expect(removing).resolves.toEqual({ outcome: 'saved' });
@@ -531,22 +566,30 @@ describe('HolidayStore.mutate', () => {
     it('sends a rename after a create with the created version', async () => {
       const { store, reply, requests } = await loaded();
       const pending = deferred();
-      const renamed = { id: newId, name: 'Bobby', version: 2, ...meta };
+      const renamed = { id: newId, name: 'Bobby', awayDates: [], version: 2, ...meta };
       reply(`PUT ${attendeePath(newId)}`, pending.promise, json(200, renamed));
 
-      const creating = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
-      const renaming = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bobby' } });
+      const creating = store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bob', awayDates: [] }
+      });
+      const renaming = store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bobby', awayDates: [] }
+      });
       expect(store.facts?.attendees.at(-1)?.name).toBe('Bobby');
       await vi.waitFor(() => expect(requests).toHaveLength(2));
 
-      pending.resolve(json(200, { id: newId, name: 'Bob', version: 1, ...meta }));
+      pending.resolve(json(200, { id: newId, name: 'Bob', awayDates: [], version: 1, ...meta }));
       await expect(creating).resolves.toEqual({ outcome: 'saved' });
       expect(store.facts?.attendees.at(-1)?.name).toBe('Bobby');
       await expect(renaming).resolves.toEqual({ outcome: 'saved' });
 
       expect(requests.slice(1).map((r) => r.body)).toEqual([
-        { name: 'Bob', version: 0 },
-        { name: 'Bobby', version: 1 }
+        { name: 'Bob', awayDates: [], version: 0 },
+        { name: 'Bobby', awayDates: [], version: 1 }
       ]);
       expect(store.facts?.attendees).toEqual([...facts().attendees, renamed]);
     });
@@ -555,8 +598,16 @@ describe('HolidayStore.mutate', () => {
       const { store, reply, requests, toasts } = await loaded();
       reply(`PUT ${attendeePath(newId)}`, offline(), offline(), offline(), offline());
 
-      const creating = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
-      const renaming = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bobby' } });
+      const creating = store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bob', awayDates: [] }
+      });
+      const renaming = store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bobby', awayDates: [] }
+      });
       const removing = store.mutate({ kind: 'attendees', id: newId, remove: true });
 
       await expect(creating).resolves.toMatchObject({ outcome: 'failed' });
@@ -571,14 +622,22 @@ describe('HolidayStore.mutate', () => {
 
     it('drops queued writes after a conflict, keeping the current item', async () => {
       const { store, reply, requests } = await loaded();
-      const current = { id: annId, name: 'Anna', version: 5, ...meta };
+      const current = { id: annId, name: 'Anna', awayDates: [], version: 5, ...meta };
       reply(
         `PUT ${attendeePath(annId)}`,
         json(409, { error: { code: 'version-conflict', message: 'x' }, current })
       );
 
-      const first = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
-      const second = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Ann B' } });
+      const first = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
+      const second = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Ann B', awayDates: [] }
+      });
 
       await expect(first).resolves.toEqual({ outcome: 'conflict' });
       await expect(second).resolves.toEqual({ outcome: 'conflict' });
@@ -593,12 +652,20 @@ describe('HolidayStore.mutate', () => {
       reply(`PUT ${attendeePath(annId)}`, ann.promise);
       reply(`PUT ${attendeePath(newId)}`, bob.promise);
 
-      const renaming = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
-      const creating = store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+      const renaming = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
+      const creating = store.mutate({
+        kind: 'attendees',
+        id: newId,
+        fields: { name: 'Bob', awayDates: [] }
+      });
       await vi.waitFor(() => expect(requests).toHaveLength(3));
 
-      bob.resolve(json(200, { id: newId, name: 'Bob', version: 1, ...meta }));
-      ann.resolve(json(200, { id: annId, name: 'Annie', version: 3, ...meta }));
+      bob.resolve(json(200, { id: newId, name: 'Bob', awayDates: [], version: 1, ...meta }));
+      ann.resolve(json(200, { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta }));
       await expect(renaming).resolves.toEqual({ outcome: 'saved' });
       await expect(creating).resolves.toEqual({ outcome: 'saved' });
     });
@@ -609,11 +676,11 @@ describe('HolidayStore.mutate', () => {
       const { store, reply } = await loaded();
       const slow = deferred();
       reply(`GET /holidays/${holidayId}`, slow.promise);
-      const bob = { id: newId, name: 'Bob', version: 1, ...meta };
+      const bob = { id: newId, name: 'Bob', awayDates: [], version: 1, ...meta };
       reply(`PUT ${attendeePath(newId)}`, json(200, bob));
 
       const refreshing = store.refresh();
-      await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob' } });
+      await store.mutate({ kind: 'attendees', id: newId, fields: { name: 'Bob', awayDates: [] } });
       const old = facts();
       old.holiday.name = 'Winter';
       slow.resolve(json(200, old));
@@ -644,11 +711,15 @@ describe('HolidayStore.mutate', () => {
       reply(`PUT ${attendeePath(annId)}`, pending.promise);
       reply(`GET /holidays/${holidayId}`, json(200, facts()));
 
-      const renaming = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+      const renaming = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
       await store.refresh();
       expect(store.facts?.attendees[0]?.name).toBe('Annie');
 
-      const stored = { id: annId, name: 'Annie', version: 3, ...meta };
+      const stored = { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta };
       pending.resolve(json(200, stored));
       await renaming;
       expect(store.facts?.attendees).toEqual([stored]);
@@ -668,7 +739,11 @@ describe('HolidayStore.mutate', () => {
       const { store, reply, requests, toasts } = await loaded({ sleep: () => backoff });
       reply(`PUT ${attendeePath(annId)}`, new TypeError('offline'), json(200, {}));
 
-      const result = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+      const result = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       store.clear();
       wake();
@@ -684,11 +759,15 @@ describe('HolidayStore.mutate', () => {
       const pending = deferred();
       reply(`PUT ${attendeePath(annId)}`, pending.promise);
 
-      const first = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+      const first = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
       const second = store.mutate({ kind: 'attendees', id: annId, remove: true });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       store.clear();
-      pending.resolve(json(200, { id: annId, name: 'Annie', version: 3, ...meta }));
+      pending.resolve(json(200, { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta }));
 
       await expect(first).resolves.toMatchObject({ outcome: 'failed' });
       await expectCancelled(second);
@@ -700,13 +779,17 @@ describe('HolidayStore.mutate', () => {
       const pending = deferred();
       reply(`PUT ${attendeePath(annId)}`, pending.promise);
 
-      const result = store.mutate({ kind: 'attendees', id: annId, fields: { name: 'Annie' } });
+      const result = store.mutate({
+        kind: 'attendees',
+        id: annId,
+        fields: { name: 'Annie', awayDates: [] }
+      });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       store.clear();
       // The same holiday, opened again (say, by the next user).
       reply(`GET /holidays/${holidayId}`, json(200, facts()));
       await store.load(holidayId);
-      pending.resolve(json(200, { id: annId, name: 'Annie', version: 3, ...meta }));
+      pending.resolve(json(200, { id: annId, name: 'Annie', awayDates: [], version: 3, ...meta }));
 
       await expectCancelled(result);
       expect(store.facts).toEqual(facts());
@@ -718,7 +801,7 @@ describe('HolidayStore.mutate', () => {
     const { store } = setup();
 
     await expect(
-      store.mutate({ kind: 'attendees', id: annId, fields: { name: 'A' } })
+      store.mutate({ kind: 'attendees', id: annId, fields: { name: 'A', awayDates: [] } })
     ).rejects.toThrow();
   });
 });

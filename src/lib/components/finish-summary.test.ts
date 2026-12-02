@@ -19,7 +19,13 @@ const breakfast = recipe('Pancakes', {
 const salty = recipe('Salty', { servings: 1, lines: [{ ingredientId: salt.id, quantity: 5 }] });
 const catalogue = { recipes: [breakfast, salty], ingredients: [beans, milk, flour, salt] };
 
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 const mealtime = (id: string, at: string): Schemas['Mealtime'] => ({
   id,
   at,

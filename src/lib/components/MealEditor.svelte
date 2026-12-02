@@ -9,6 +9,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
+  import { awayEaters, leaveOutAway } from '#lib/model/away.js';
   import { isLocalDate } from '#lib/model/dates.js';
   import { servings as servingsOf } from '#lib/model/meals.js';
   import type { Mealtime } from '#lib/model/mealtimes.js';
@@ -117,7 +118,7 @@
     if (meal) {
       const kept = { name: meal.name, slot: meal.slot, recipeId: meal.recipeId, removedDays: [] };
       if (meal.mealtimes.length > 1) {
-        return { ...kept, ...severalDays(meal.mealtimes, everyone(), uuidv7) };
+        return { ...kept, ...severalDays(meal.mealtimes, everyone(), uuidv7, attendees) };
       }
       const [first] = meal.mealtimes;
       const date = first?.at.slice(0, 10) ?? '';
@@ -142,7 +143,13 @@
       date,
       to: date,
       time,
-      mealtimes: [{ id: uuidv7(), at: `${date}T${time}`, attendeeIds: everyone() }],
+      mealtimes: [
+        {
+          id: uuidv7(),
+          at: `${date}T${time}`,
+          attendeeIds: leaveOutAway(everyone(), attendees, date)
+        }
+      ],
       removedDays: []
     };
   }
@@ -225,7 +232,7 @@
   /** In Several days, one mealtime per day of the range, once it's valid. */
   function regenerate() {
     if (!draft.several) return;
-    const next = withRange($state.snapshot(draft), everyone(), uuidv7);
+    const next = withRange($state.snapshot(draft), everyone(), uuidv7, attendees);
     draft.mealtimes = next.mealtimes;
     draft.removedDays = next.removedDays;
   }
@@ -299,6 +306,36 @@
   function setEveryone(all: boolean) {
     edited();
     for (const mealtime of draft.mealtimes) mealtime.attendeeIds = all ? everyone() : [];
+  }
+
+  /**
+   * Eaters who are away on their mealtime's day (DESIGN §7.4): derived from
+   * the draft, so ticking someone back in flags them, and taking them off
+   * clears it. One day's mealtime is at the draft's date.
+   */
+  const awayFlags = $derived(
+    (draft.several ? draft.mealtimes : draft.mealtimes.slice(0, 1)).flatMap((mealtime) => {
+      const at = draft.several ? mealtime.at : `${draft.date}T${draft.time}`;
+      return awayEaters({ at, attendeeIds: mealtime.attendeeIds }, attendees).map((attendee) => ({
+        mealtimeId: mealtime.id,
+        attendee,
+        day: formatDay(at.slice(0, 10))
+      }));
+    })
+  );
+  let eatingGroup = $state<HTMLFieldSetElement>();
+
+  /** Takes an away attendee off one mealtime, then focuses their checkbox for it. */
+  async function takeOff(mealtimeId: string, attendeeId: string) {
+    const mealtime = draft.mealtimes.find((candidate) => candidate.id === mealtimeId);
+    if (!mealtime) return;
+    edited();
+    mealtime.attendeeIds = mealtime.attendeeIds.filter((id) => id !== attendeeId);
+    await tick();
+    const box = draft.several
+      ? eatingGroup?.querySelector<HTMLInputElement>(`[data-cell="${mealtimeId} ${attendeeId}"]`)
+      : document.getElementById(fieldId(`attendee-${attendeeId}`));
+    box?.focus();
   }
 
   async function chooseRecipe(recipe: Recipe) {
@@ -713,7 +750,7 @@
         {/if}
       </section>
 
-      <fieldset class="eating">
+      <fieldset class="eating" bind:this={eatingGroup}>
         <legend>{t('meal.eating')}</legend>
         {#if attendees.length === 0}
           <p class="note">{t('meal.noAttendees')}</p>
@@ -735,6 +772,25 @@
                     onchange={(event) => setAttendee(attendee.id, event.currentTarget.checked)}
                   />
                   <label for={fieldId(`attendee-${attendee.id}`)}>{attendee.name}</label>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+          {#if awayFlags.length > 0}
+            <ul class="away" aria-label={t('meal.away.label')}>
+              {#each awayFlags as flag (`${flag.mealtimeId} ${flag.attendee.id}`)}
+                <li>
+                  <span>{t('meal.away.flag', { name: flag.attendee.name, day: flag.day })}</span>
+                  <button
+                    type="button"
+                    aria-label={t('meal.away.takeOffLabel', {
+                      name: flag.attendee.name,
+                      day: flag.day
+                    })}
+                    onclick={() => takeOff(flag.mealtimeId, flag.attendee.id)}
+                  >
+                    {t('meal.away.takeOff')}
+                  </button>
                 </li>
               {/each}
             </ul>
@@ -1120,6 +1176,20 @@
 
   .eating li label {
     font-weight: var(--font-weight-normal);
+  }
+
+  /* Eaters away that day (DESIGN §7.4): one line each, with Take off. */
+  .eating ul.away {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-block-start: var(--space-2);
+  }
+
+  .eating ul.away li {
+    flex-wrap: wrap;
+    color: var(--color-warning);
+    font-weight: var(--font-weight-bold);
   }
 
   input[type='checkbox'] {

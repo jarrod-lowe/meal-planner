@@ -132,6 +132,33 @@ describe('read tools', () => {
 });
 
 describe('get_meals', () => {
+  it('marks an attendee eating on a day they’re away', async () => {
+    const { b, ids, meals } = sampleHoliday();
+    const built = b.build();
+    built.facts.attendees = built.facts.attendees.map((attendee) =>
+      attendee.id === ids.bob
+        ? { ...attendee, awayDates: [{ from: '2027-01-01', to: '2027-01-01' }] }
+        : attendee
+    );
+    const result = await run(getMeals(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    const { meals: listed } = body(result) as {
+      meals: { id: string; mealtimes: { attendees: unknown[] }[] }[];
+    };
+    expect(listed.find((meal) => meal.id === meals.welcome.id)?.mealtimes[0]?.attendees).toEqual([
+      { id: ids.ann, name: 'Ann' },
+      { id: ids.bob, name: 'Bob', away: true },
+      { id: ids.cat, name: 'Cat' }
+    ]);
+    expect(
+      listed.find((meal) => meal.id === meals.saturdayDinner.id)?.mealtimes[0]?.attendees
+    ).toEqual([
+      { id: ids.ann, name: 'Ann' },
+      { id: ids.bob, name: 'Bob' }
+    ]);
+  });
+
   it('lists meals in planner order, labelled as the app labels them', async () => {
     const { b, ids, meals } = sampleHoliday();
     const built = b.build();

@@ -370,6 +370,33 @@ func TestSuccessPaths(t *testing.T) {
 			},
 		},
 		{
+			name: "set an attendee's away dates",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+				body:   `{"name":"Sam","awayDates":[{"from":"2026-12-23","to":"2026-12-24"}],"version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if !strings.Contains(body, `"awayDates":[{"from":"2026-12-23","to":"2026-12-24"}]`) {
+					t.Errorf("body = %s", body)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: attSK}, &stored) || len(stored.AwayDates) != 1 || stored.AwayDates[0].To != "2026-12-24" {
+					t.Errorf("stored = %+v", stored)
+				}
+			},
+		},
+		{
+			name: "attendee without away dates",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me, body: `{"name":"Alex","version":0}`,
+				params: map[string]string{"holidayId": hol, "id": newAtt}},
+			wantStatus: 200,
+			check: func(t *testing.T, _ *fakeStore, body string) {
+				if !strings.Contains(body, `"awayDates":[]`) {
+					t.Errorf("body = %s", body)
+				}
+			},
+		},
+		{
 			name: "rename an attendee",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: friend, body: `{"name":"Samantha","version":2}`,
 				params: map[string]string{"holidayId": hol, "id": att}},
@@ -921,6 +948,9 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: long name", req: putAttendee(newAtt, `{"name":"`+strings.Repeat("é", 101)+`","version":0}`)},
 		{name: "attendee: negative version", req: putAttendee(newAtt, `{"name":"A","version":-2}`)},
 		{name: "attendee: not JSON", req: putAttendee(newAtt, `[]`)},
+		{name: "attendee: away to before from", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-24","to":"2026-12-23"}],"version":0}`)},
+		{name: "attendee: repeated away dates", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-23","to":"2026-12-24"},{"from":"2026-12-23","to":"2026-12-24"}],"version":0}`)},
+		{name: "attendee: away date not real", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-02-30","to":"2026-03-01"}],"version":0}`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,

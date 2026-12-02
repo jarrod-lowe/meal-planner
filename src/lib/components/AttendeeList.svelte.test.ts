@@ -9,7 +9,7 @@ import { apiError, facts, holidayId, json, loadedHoliday, meta } from '#lib/test
 import AttendeeList from './AttendeeList.svelte';
 
 const annId = '0190a0b0-0000-7000-8000-0000000000a1';
-const ann = { id: annId, name: 'Ann', version: 2, ...meta };
+const ann: Schemas['Attendee'] = { id: annId, name: 'Ann', awayDates: [], version: 2, ...meta };
 const path = (id: string) => `/holidays/${holidayId}/attendees/${id}`;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -37,7 +37,13 @@ describe('AttendeeList', () => {
   it('adds an attendee with a new UUIDv7, and clears the field', async () => {
     const { user, reply, requests } = await setup([]);
     reply('PUT', (request) =>
-      json(200, { id: request.path.split('/').at(-1), name: 'Bob', version: 1, ...meta })
+      json(200, {
+        id: request.path.split('/').at(-1),
+        name: 'Bob',
+        awayDates: [],
+        version: 1,
+        ...meta
+      })
     );
     const field = screen.getByLabelText(t('people.attendees.newName'));
 
@@ -49,7 +55,7 @@ describe('AttendeeList', () => {
     expect(request?.method).toBe('PUT');
     const id = request?.path.split('/').at(-1) ?? '';
     expect(id).toMatch(uuid);
-    expect(request?.body).toEqual({ name: 'Bob', version: 0 });
+    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], version: 0 });
     expect(within(list()).getByText('Bob')).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
   });
@@ -79,12 +85,27 @@ describe('AttendeeList', () => {
     await user.type(field, 'Annie{Enter}');
 
     expect(requests).toEqual([
-      { method: 'PUT', path: path(annId), body: { name: 'Annie', version: 2 } }
+      { method: 'PUT', path: path(annId), body: { name: 'Annie', awayDates: [], version: 2 } }
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Annie' }) })
     );
+  });
+
+  it('keeps the away dates when renaming', async () => {
+    const awayDates = [{ from: '2026-12-28', to: '2026-12-29' }];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates, name: 'Annie', version: 3 }));
+
+    await user.click(
+      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+    );
+    const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
+    await user.clear(field);
+    await user.type(field, 'Annie{Enter}');
+
+    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, version: 2 });
   });
 
   it('cancels a rename with Escape', async () => {
@@ -167,7 +188,13 @@ describe('AttendeeList', () => {
 });
 
 describe('AttendeeList, deleting someone who eats meals', () => {
-  const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+  const bob = {
+    id: '0190a0b0-0000-7000-8000-0000000000a2',
+    name: 'Bob',
+    awayDates: [],
+    version: 1,
+    ...meta
+  };
   const meal = (n: number, name: string, eaters: string[][]): Schemas['Meal'] => ({
     id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
     name,
@@ -345,5 +372,155 @@ describe('AttendeeList, deleting someone who eats nameless meals', () => {
         })
       )
     ).toBeTruthy();
+  });
+});
+
+describe('AttendeeList, away dates', () => {
+  const away = (name: string) =>
+    screen.getByRole('list', { name: t('people.attendees.away.list', { name }) });
+  const addButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.away.addLabel', { name }) });
+
+  it('lists an attendee’s away dates', async () => {
+    await setup([{ ...ann, awayDates: [{ from: '2026-12-28', to: '2026-12-30' }] }]);
+
+    expect(
+      within(away('Ann')).getByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))
+    ).toBeTruthy();
+  });
+
+  it('shows no list without away dates', async () => {
+    await setup();
+
+    expect(
+      screen.queryByRole('list', { name: t('people.attendees.away.list', { name: 'Ann' }) })
+    ).toBeNull();
+  });
+
+  it('adds away dates in date order, sending the version it read', async () => {
+    const awayDates = [{ from: '2027-01-01', to: '2027-01-02' }];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    const sent = [
+      { from: '2026-12-28', to: '2026-12-29' },
+      { from: '2027-01-01', to: '2027-01-02' }
+    ];
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: sent, version: 3 }));
+
+    await user.click(addButton('Ann'));
+    const group = screen.getByRole('group', {
+      name: t('people.attendees.away.legend', { name: 'Ann' })
+    });
+    const from = within(group).getByLabelText(t('people.attendees.away.from'));
+    expect(document.activeElement).toBe(from);
+    await user.type(from, '2026-12-28');
+    const to = within(group).getByLabelText(t('people.attendees.away.to'));
+    await user.clear(to);
+    await user.type(to, '2026-12-29');
+    await user.click(within(group).getByRole('button', { name: t('people.attendees.away.save') }));
+
+    expect(requests).toEqual([
+      { method: 'PUT', path: path(annId), body: { name: 'Ann', awayDates: sent, version: 2 } }
+    ]);
+    expect(
+      within(away('Ann'))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent?.trim())
+    ).toEqual([expect.stringContaining('28–29 Dec'), expect.stringContaining('1–2 Jan')]);
+    expect(document.activeElement).toBe(addButton('Ann'));
+  });
+
+  it('fills the to date from the from date', async () => {
+    const { user } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28');
+
+    expect(screen.getByLabelText<HTMLInputElement>(t('people.attendees.away.to')).value).toBe(
+      '2026-12-28'
+    );
+  });
+
+  it('won’t add a to date before the from date, and says why', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28');
+    const to = screen.getByLabelText(t('people.attendees.away.to'));
+    await user.clear(to);
+    await user.type(to, '2026-12-27');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.save') }));
+
+    expect(to.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(to.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      t('people.attendees.away.toBeforeFrom')
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  it('won’t add without dates', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.save') }));
+
+    const from = screen.getByLabelText(t('people.attendees.away.from'));
+    expect(from.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(from);
+    expect(requests).toHaveLength(0);
+  });
+
+  it('cancels with Escape, back on the add button', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(addButton('Ann'));
+    await user.type(screen.getByLabelText(t('people.attendees.away.from')), '2026-12-28{Escape}');
+
+    expect(screen.queryByLabelText(t('people.attendees.away.from'))).toBeNull();
+    expect(document.activeElement).toBe(addButton('Ann'));
+    expect(requests).toHaveLength(0);
+  });
+
+  it('removes away dates', async () => {
+    const awayDates = [
+      { from: '2026-12-28', to: '2026-12-28' },
+      { from: '2027-01-01', to: '2027-01-02' }
+    ];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: awayDates.slice(1), version: 3 }));
+
+    await user.click(
+      screen.getByRole('button', {
+        name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
+      })
+    );
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Ann', awayDates: awayDates.slice(1), version: 2 }
+      }
+    ]);
+    expect(within(away('Ann')).getAllByRole('listitem')).toHaveLength(1);
+    expect(document.activeElement).toBe(addButton('Ann'));
+  });
+});
+
+describe('AttendeeList, repeated away dates', () => {
+  it('lists a range stored twice without breaking, and removing takes both', async () => {
+    const range = { from: '2026-12-28', to: '2026-12-28' };
+    const { user, reply, requests } = await setup([{ ...ann, awayDates: [range, range] }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], version: 3 }));
+
+    const away = screen.getByRole('list', {
+      name: t('people.attendees.away.list', { name: 'Ann' })
+    });
+    expect(within(away).getAllByRole('listitem')).toHaveLength(2);
+
+    const [remove] = within(away).getAllByRole('button', {
+      name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
+    });
+    if (remove) await user.click(remove);
+    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], version: 2 });
   });
 });

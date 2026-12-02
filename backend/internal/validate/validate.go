@@ -137,7 +137,35 @@ func HolidayInput(in model.HolidayInput) error {
 
 // AttendeeInput checks the body of PUT /holidays/{holidayId}/attendees/{id}.
 func AttendeeInput(in model.AttendeeInput) error {
-	return first(Name("name", in.Name), Version(in.Version))
+	if err := first(Name("name", in.Name), Version(in.Version)); err != nil {
+		return err
+	}
+	return awayDates(in.AwayDates)
+}
+
+// MaxAwayDates is the most date ranges an attendee can be away for.
+const MaxAwayDates = 50
+
+// awayDates checks each range is two real dates, the second on or after the
+// first, and none repeated. Ranges may overlap, and may fall outside the
+// holiday.
+func awayDates(ranges []model.DateRange) error {
+	if len(ranges) > MaxAwayDates {
+		return errorf("awayDates must have at most %d entries", MaxAwayDates)
+	}
+	for i, r := range ranges {
+		field := fmt.Sprintf("awayDates[%d]", i)
+		if err := first(LocalDate(field+".from", r.From), LocalDate(field+".to", r.To)); err != nil {
+			return err
+		}
+		if r.To < r.From {
+			return errorf("%s.to must be on or after %s.from", field, field)
+		}
+		if slices.Contains(ranges[:i], r) {
+			return errorf("%s repeats an earlier range", field)
+		}
+	}
+	return nil
 }
 
 // MemberInput checks the body of PUT /holidays/{holidayId}/members/{userSub}.

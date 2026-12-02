@@ -15,7 +15,13 @@ const beanStew = recipe('Bean stew', {
   servings: 1,
   lines: [{ ingredientId: beans.id, quantity: 3 }]
 });
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 const dinner: Schemas['Meal'] = {
   id: '0190a0b0-0000-7000-8000-0000000000c1',
   name: '2 Jan Dinner',

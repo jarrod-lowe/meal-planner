@@ -97,12 +97,29 @@ func (m *Member) SetKeys(holidayID string) {
 	m.GSI1SK = HolidayPK(holidayID)
 }
 
-// Attendee is a person who eats at a holiday, with or without a login.
+// DateRange is an inclusive range of LocalDates, YYYY-MM-DD.
+type DateRange struct {
+	From string `json:"from" dynamodbav:"from"`
+	To   string `json:"to" dynamodbav:"to"`
+}
+
+// Attendee is a person who eats at a holiday, with or without a login. Their
+// away dates are the holiday-local date ranges they aren't there (DESIGN
+// §2.2). An attendee stored before away dates existed has none.
 type Attendee struct {
 	StorageKeys
-	ID   string `json:"id" dynamodbav:"id"`
-	Name string `json:"name" dynamodbav:"name"`
+	ID        string      `json:"id" dynamodbav:"id"`
+	Name      string      `json:"name" dynamodbav:"name"`
+	AwayDates []DateRange `json:"awayDates" dynamodbav:"awayDates"`
 	Versioned
+}
+
+// MarshalJSON writes no away dates as an empty array, never null.
+func (a Attendee) MarshalJSON() ([]byte, error) {
+	type plain Attendee
+	p := plain(a)
+	p.AwayDates = nonNil(p.AwayDates)
+	return json.Marshal(p)
 }
 
 // SetKeys sets the attendee's storage keys from its ID.
@@ -206,8 +223,9 @@ type HolidayInput struct {
 
 // AttendeeInput is the body of PUT /holidays/{holidayId}/attendees/{id}.
 type AttendeeInput struct {
-	Name    string `json:"name"`
-	Version int    `json:"version"`
+	Name      string      `json:"name"`
+	AwayDates []DateRange `json:"awayDates,omitempty"`
+	Version   int         `json:"version"`
 }
 
 // MemberInput is the body of PUT /holidays/{holidayId}/members/{userSub}.

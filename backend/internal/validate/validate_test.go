@@ -622,3 +622,40 @@ func TestTripInputMessages(t *testing.T) {
 		t.Errorf("no sections: error = %v", err)
 	}
 }
+
+func TestAttendeeInputAwayDates(t *testing.T) {
+	with := func(ranges ...model.DateRange) model.AttendeeInput {
+		return model.AttendeeInput{Name: "Sam", AwayDates: ranges, Version: 1}
+	}
+	check(t, AttendeeInput(with()), false)
+	check(t, AttendeeInput(with(model.DateRange{From: "2026-12-16", To: "2026-12-16"})), false)
+	check(t, AttendeeInput(with(model.DateRange{From: "2026-12-16", To: "2027-01-02"},
+		model.DateRange{From: "2026-12-01", To: "2026-12-20"})), false) // overlaps are harmless
+	check(t, AttendeeInput(with(model.DateRange{From: "2026-12-17", To: "2026-12-16"})), true)
+	check(t, AttendeeInput(with(model.DateRange{From: "2026-02-30", To: "2026-03-01"})), true)
+	check(t, AttendeeInput(with(model.DateRange{From: "2026-03-01", To: ""})), true)
+	many := make([]model.DateRange, MaxAwayDates+1)
+	for i := range many {
+		day := fmt.Sprintf("2027-01-%02d", i%28+1)
+		many[i] = model.DateRange{From: day, To: fmt.Sprintf("2027-%02d-28", i/28+1)}
+	}
+	check(t, AttendeeInput(with(many[:MaxAwayDates]...)), false)
+	check(t, AttendeeInput(with(many...)), true)
+}
+
+func TestAttendeeInputAwayDatesMessages(t *testing.T) {
+	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Version: 1,
+		AwayDates: []model.DateRange{{From: "2026-12-01", To: "2026-12-02"}, {From: "2026-12-17", To: "2026-12-16"}}})
+	if err == nil || err.Error() != "awayDates[1].to must be on or after awayDates[1].from" {
+		t.Errorf("error = %v", err)
+	}
+}
+
+func TestAttendeeInputRepeatedAwayDates(t *testing.T) {
+	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Version: 1,
+		AwayDates: []model.DateRange{{From: "2026-12-01", To: "2026-12-02"}, {From: "2026-12-03", To: "2026-12-03"}, {From: "2026-12-01", To: "2026-12-02"}}})
+	check(t, err, true)
+	if err.Error() != "awayDates[2] repeats an earlier range" {
+		t.Errorf("error = %v", err)
+	}
+}

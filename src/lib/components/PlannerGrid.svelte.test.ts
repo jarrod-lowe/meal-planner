@@ -8,8 +8,20 @@ import { recipe } from '#lib/test/catalogue.js';
 import { facts, holidayId, meta } from '#lib/test/holiday.js';
 import PlannerGrid from './PlannerGrid.svelte';
 
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
-const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
+const bob = {
+  id: '0190a0b0-0000-7000-8000-0000000000a2',
+  name: 'Bob',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 const gone = '0190a0b0-0000-7000-8000-0000000000a9';
 const bolognese = recipe('Bolognese');
 
@@ -549,5 +561,22 @@ describe('nameless meals', () => {
       t('plan.outside.meal', { name: 'Bolognese', date: '30 Dec 2026' }),
       t('plan.outside.meal', { name: t('slots.dinner'), date: '5 Jan 2027' })
     ]);
+  });
+});
+
+describe('away flags', () => {
+  it('says on a chip who’s eating on a day they’re away', () => {
+    const input = facts({
+      holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+      attendees: [ann, { ...bob, awayDates: [{ from: '2027-01-01', to: '2027-01-02' }] }],
+      meals: [dinnerA]
+    });
+    render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese] });
+
+    const away = t('plan.away', { names: 'Bob' });
+    expect(within(table()).getByText(away)).toBeTruthy();
+    expect(
+      within(table()).getByRole('link', { name: `Dinner A, Bolognese, 2 eating, ${away}` })
+    ).toBeTruthy();
   });
 });

@@ -90,6 +90,7 @@
                 type="checkbox"
                 checked={eats(mealtime, attendee.id)}
                 aria-label={t('meal.grid.cell', { name: attendee.name, day })}
+                data-cell="{mealtime.id} {attendee.id}"
                 onchange={(event) => setCell(mealtime.id, attendee.id, event.currentTarget.checked)}
               />
             </td>

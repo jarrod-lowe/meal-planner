@@ -1,6 +1,7 @@
 // The meal editor's working copy (DESIGN §7.4): what it saves, and the checks
 // before saving, in One day and Several days.
 import type { Schemas } from '#lib/api/client.js';
+import type { AwayAttendee } from '#lib/model/away.js';
 import { datesFrom, isLocalDate } from '#lib/model/dates.js';
 import {
   rangeErrors,
@@ -56,12 +57,14 @@ const dateOf = (mealtime: { readonly at: string }) => mealtime.at.slice(0, 10);
 
 /**
  * A stored series in Several days: its range, and one mealtime per day from
- * `regenerate` (the first per date, at the first mealtime's time).
+ * `regenerate` (the first per date, at the first mealtime's time). A gap day
+ * filled in is new, so it leaves out the `attendees` away then.
  */
 export function severalDays(
   mealtimes: readonly Mealtime[],
   everyone: readonly string[],
-  newId: () => string
+  newId: () => string,
+  attendees: readonly AwayAttendee[] = []
 ): Pick<MealDraft, 'several' | 'date' | 'to' | 'time' | 'mealtimes'> {
   const range = rangeOf(mealtimes) ?? { from: '', to: '', time: '' };
   return {
@@ -69,19 +72,20 @@ export function severalDays(
     date: range.from,
     to: range.to,
     time: range.time,
-    mealtimes: regenerate(mealtimes, range, everyone, newId)
+    mealtimes: regenerate(mealtimes, range, everyone, newId, attendees)
   };
 }
 
 /**
  * The mealtimes for the draft's range (`regenerate`), bringing back as they
  * were any days removed earlier in this edit. An unfinished range changes
- * nothing.
+ * nothing. A new day leaves out the `attendees` away then.
  */
 export function withRange(
   draft: MealDraft,
   everyone: readonly string[],
-  newId: () => string
+  newId: () => string,
+  attendees: readonly AwayAttendee[] = []
 ): Pick<MealDraft, 'mealtimes' | 'removedDays'> {
   const range = rangeOfDraft(draft);
   if (hasErrors(rangeErrors(range))) {
@@ -92,7 +96,13 @@ export function withRange(
   const returning = draft.removedDays.filter(
     (mealtime) => inRange.has(dateOf(mealtime)) && !current.has(dateOf(mealtime))
   );
-  const mealtimes = regenerate([...draft.mealtimes, ...returning], range, everyone, newId);
+  const mealtimes = regenerate(
+    [...draft.mealtimes, ...returning],
+    range,
+    everyone,
+    newId,
+    attendees
+  );
   const kept = new Set(mealtimes.map(dateOf));
   // The latest removal of a date wins.
   const removed = new Map(

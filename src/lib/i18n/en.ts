@@ -73,7 +73,22 @@ export const en = {
         '{name} is eating these meals. Deleting them takes them off each meal first. It can’t be undone.',
       deleteMealsFailed:
         'Couldn’t take {name} off {meal}, so {name} wasn’t deleted. Try again once the plan has caught up.',
-      deletingMeals: 'Taking {name} off their meals…'
+      deletingMeals: 'Taking {name} off their meals…',
+      away: {
+        list: '{name}’s away dates',
+        range: 'Away {dates}',
+        remove: 'Remove',
+        removeLabel: 'Remove {name}’s away dates, {dates}',
+        add: 'Add away dates',
+        addLabel: 'Add away dates for {name}',
+        legend: 'Away dates for {name}',
+        from: 'From',
+        to: 'To',
+        save: 'Add',
+        cancel: 'Cancel',
+        dateRequired: 'Enter a date.',
+        toBeforeFrom: 'Choose a to date on or after the from date.'
+      }
     },
     members: {
       heading: 'Members',
@@ -330,6 +345,7 @@ export const en = {
     runDay: 'day {index} of {length}',
     short: 'short of {count} ingredients',
     shortOne: 'short of 1 ingredient',
+    away: '{names} away',
     trip: '{time} {name}',
     tripLabel: 'Shopping trip, {time} {name}',
     tripGlyph: '🧺',
@@ -371,6 +387,12 @@ export const en = {
     remove: 'Remove',
     removeLabel: 'Remove the recipe',
     eating: 'Who’s eating',
+    away: {
+      label: 'Away that day',
+      flag: '{name} is away on {day}',
+      takeOff: 'Remove',
+      takeOffLabel: 'Remove {name} from {day}'
+    },
     everyone: 'Everyone',
     noOne: 'No one',
     noAttendees: 'This holiday has no attendees yet. Add them on People.',

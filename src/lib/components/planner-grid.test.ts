@@ -3,7 +3,13 @@ import type { Schemas } from '#lib/api/client.js';
 import { facts, meta } from '#lib/test/holiday.js';
 import { plannerGrid } from './planner-grid.js';
 
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 
 let next = 0;
 function meal(
@@ -321,5 +327,18 @@ describe('plannerGrid trips', () => {
 
     expect(grid.outside.map((item) => item.id)).toEqual([early.id, before.id, after.id]);
     expect(grid.days.every((day) => day.trips.length === 0)).toBe(true);
+  });
+});
+
+describe('plannerGrid away dates', () => {
+  it('gives each chip its eaters who are away that day', () => {
+    const away = { ...ann, awayDates: [{ from: '2027-01-01', to: '2027-01-01' }] };
+    const grid = plannerGrid({
+      ...holiday([meal('dinner', ['2026-12-31T18:30', '2027-01-01T18:30'])]),
+      attendees: [away]
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.away).toEqual([]);
+    expect(grid.days[1]?.cells.dinner[0]?.away).toEqual([away]);
   });
 });

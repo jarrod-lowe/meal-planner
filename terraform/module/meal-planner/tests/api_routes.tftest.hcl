@@ -576,3 +576,28 @@ run "routes_use_the_lambda_token_authoriser" {
     error_message = "The access log must take the caller's sub from the authoriser's flat context"
   }
 }
+
+# DESIGN §2.2, §5.2: an attendee has away dates, each an inclusive range of
+# local dates; the client always sends them.
+run "attendee_away_dates_follow_design" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for s in ["Attendee", "AttendeeInput"] :
+      contains(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required, "awayDates") &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.awayDates["$ref"] == "#/components/schemas/AwayDates"
+    ])
+    error_message = "Attendee and AttendeeInput must require AwayDates"
+  }
+
+  assert {
+    condition = (
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.AwayDates.maxItems == 50 &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.AwayDates.uniqueItems == true &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DateRange.required == ["from", "to"] &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DateRange.properties.to["$ref"] == "#/components/schemas/LocalDate"
+    )
+    error_message = "AwayDates must be at most 50 distinct DateRanges of two LocalDates"
+  }
+}
