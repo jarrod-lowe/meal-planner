@@ -1,0 +1,104 @@
+// Dietary needs (DESIGN §2.3, §7.4): tick a need on People, mark a recipe's
+// suitability, and see the diet note on the planner and in the meal editor.
+import { expect, test } from './fixtures.js';
+import {
+  en,
+  expectNoAxeViolations,
+  fakeUsers,
+  greeting,
+  heading,
+  submitSignIn
+} from './helpers.js';
+
+const { normal } = fakeUsers;
+const holidayId = '0190a0b0-0000-7000-8000-000000000001';
+const ann = { id: '0190a0b0-0000-7000-8000-0000000000a0', name: 'Ann' };
+const lasagneId = '0190a0b0-0000-7000-8000-0000000000b1';
+const minceId = '0190a0b0-0000-7000-8000-0000000000b2';
+const dinnerId = '0190a0b0-0000-7000-8000-0000000000c1';
+
+test.beforeEach(async ({ page, api }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T09:00:00+13:00'));
+  api.users = [{ sub: normal.sub, name: normal.name }];
+  api.seedCatalogue({
+    ingredients: [
+      { id: minceId, name: 'Mince', unit: 'g', shopSection: 'meat-fish', deleted: false }
+    ],
+    recipes: [
+      {
+        id: lasagneId,
+        name: 'Lasagne',
+        servings: 4,
+        lines: [{ ingredientId: minceId, quantity: 500 }],
+        notes: '',
+        deleted: false
+      }
+    ]
+  });
+  api.seed({
+    holiday: {
+      id: holidayId,
+      name: 'Summer',
+      timeZone: 'Pacific/Auckland',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28'
+    },
+    attendees: [ann],
+    meals: [
+      {
+        id: dinnerId,
+        name: 'Dinner',
+        slot: 'dinner',
+        recipeId: lasagneId,
+        mealtimes: [
+          {
+            id: '0190a0b0-0000-7000-8000-0000000000d1',
+            at: '2026-12-26T18:30',
+            attendeeIds: [ann.id]
+          }
+        ]
+      }
+    ],
+    members: [normal.sub]
+  });
+  await page.goto('/');
+  await submitSignIn(page, normal.email, normal.password);
+  await expect(heading(page, greeting(normal.name))).toBeVisible();
+});
+
+test('a need ticked on People and a recipe that doesn’t suit give a diet note', async ({
+  page,
+  api
+}) => {
+  await page.goto(`/holidays/${holidayId}/people`);
+  const needs = page.getByRole('group', { name: 'Dietary needs for Ann' });
+  await needs.getByRole('checkbox', { name: en.dietaryNeeds.vegetarian }).check();
+  await expect
+    .poll(() => api.holidays.get(holidayId)?.attendees.get(ann.id)?.dietaryNeeds)
+    .toEqual(['vegetarian']);
+  await expect(page.getByText('Vegetarian', { exact: true }).first()).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await page.goto(`/recipes/${lasagneId}`);
+  await page
+    .getByRole('group', { name: en.recipe.suitability.legend })
+    .getByRole('combobox', { name: en.dietaryNeeds.vegetarian })
+    .selectOption({ label: en.recipe.suitability.unsuitable });
+  await page.getByRole('button', { name: en.recipe.save }).click();
+  await expect
+    .poll(() => api.catalogue.recipes.get(lasagneId)?.suitability)
+    .toEqual({ vegetarian: 'unsuitable' });
+  await expectNoAxeViolations(page);
+
+  await page.goto(`/holidays/${holidayId}/plan`);
+  const chip = page.getByRole('link', { name: /^Dinner.*Ann: doesn’t suit/u });
+  await expect(chip.first()).toBeVisible();
+
+  await chip.first().click();
+  await expect(
+    page
+      .getByRole('list', { name: en.dietNotes.label })
+      .getByText('Ann (vegetarian): Lasagne doesn’t suit')
+  ).toBeVisible();
+  await expectNoAxeViolations(page);
+});
