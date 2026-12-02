@@ -45,10 +45,13 @@ Go structs in `backend/internal/model` mirror them.
 ### 2.1 Fixed lists
 
 ```ts
-// Order here is the order sections appear on a shopping list.
+// Order here is the order sections appear on a shopping list. 'corner-shop'
+// is a separate small shop (a corner shop or dairy) rather than an aisle, so it
+// comes after the main shop's aisles.
 const SHOP_SECTIONS = [
   'produce', 'bakery', 'meat-fish', 'dairy', 'chilled',
-  'frozen', 'pantry', 'drinks', 'household', 'other',
+  'frozen', 'pantry', 'drinks', 'household', 'corner-shop',
+  'other',
 ] as const;
 type ShopSection = typeof SHOP_SECTIONS[number];
 

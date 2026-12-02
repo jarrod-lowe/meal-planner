@@ -510,6 +510,7 @@ export interface components {
       | 'pantry'
       | 'drinks'
       | 'household'
+      | 'corner-shop'
       | 'other';
     /** @description Free text, such as g, can or box */
     Unit: string;

@@ -221,22 +221,24 @@ type ShopSection string
 
 // Shop sections, in the order they appear on a shopping list (DESIGN §2.1).
 const (
-	ShopSectionProduce   ShopSection = "produce"
-	ShopSectionBakery    ShopSection = "bakery"
-	ShopSectionMeatFish  ShopSection = "meat-fish"
-	ShopSectionDairy     ShopSection = "dairy"
-	ShopSectionChilled   ShopSection = "chilled"
-	ShopSectionFrozen    ShopSection = "frozen"
-	ShopSectionPantry    ShopSection = "pantry"
-	ShopSectionDrinks    ShopSection = "drinks"
-	ShopSectionHousehold ShopSection = "household"
-	ShopSectionOther     ShopSection = "other"
+	ShopSectionProduce    ShopSection = "produce"
+	ShopSectionBakery     ShopSection = "bakery"
+	ShopSectionMeatFish   ShopSection = "meat-fish"
+	ShopSectionDairy      ShopSection = "dairy"
+	ShopSectionChilled    ShopSection = "chilled"
+	ShopSectionFrozen     ShopSection = "frozen"
+	ShopSectionPantry     ShopSection = "pantry"
+	ShopSectionDrinks     ShopSection = "drinks"
+	ShopSectionHousehold  ShopSection = "household"
+	ShopSectionCornerShop ShopSection = "corner-shop"
+	ShopSectionOther      ShopSection = "other"
 )
 
 // ShopSections lists every shop section in shopping-list order.
 var ShopSections = []ShopSection{
 	ShopSectionProduce, ShopSectionBakery, ShopSectionMeatFish, ShopSectionDairy, ShopSectionChilled,
-	ShopSectionFrozen, ShopSectionPantry, ShopSectionDrinks, ShopSectionHousehold, ShopSectionOther,
+	ShopSectionFrozen, ShopSectionPantry, ShopSectionDrinks, ShopSectionHousehold, ShopSectionCornerShop,
+	ShopSectionOther,
 }
 
 // Ingredient is a catalogue ingredient. Deletes are soft (DESIGN §2.3).
