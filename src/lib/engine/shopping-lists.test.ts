@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ShopSection } from '#lib/model/sections.js';
+import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 import { EPSILON, plan, type ShoppingListLine } from './index.js';
 import { factsBuilder } from './test/facts-builder.js';
 
@@ -31,16 +31,7 @@ const line = (ingredientId: string, listQuantity: number): ShoppingListLine => (
 const listOf = (result: ReturnType<typeof plan>, tripId: string) =>
   result.shoppingLists.get(tripId)?.map((l) => [l.ingredientId, l.listQuantity]);
 
-const ALL_BUT_FROZEN: ShopSection[] = [
-  'produce',
-  'bakery',
-  'meat-fish',
-  'dairy',
-  'pantry',
-  'drinks',
-  'household',
-  'other'
-];
+const ALL_BUT_FROZEN: ShopSection[] = SHOP_SECTIONS.filter((section) => section !== 'frozen');
 
 describe('plan: shopping lists', () => {
   it("lists 4 cans for the brief's beans example, with no shortfall", () => {

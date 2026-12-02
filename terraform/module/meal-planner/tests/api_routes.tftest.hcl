@@ -316,7 +316,7 @@ run "catalogue_schemas_keep_section_order_and_positive_quantities" {
   # DESIGN §2.1: the enum's order is the order sections appear on a list.
   assert {
     condition = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.ShopSection.enum == [
-      "produce", "bakery", "meat-fish", "dairy", "frozen",
+      "produce", "bakery", "meat-fish", "dairy", "chilled", "frozen",
       "pantry", "drinks", "household", "other",
     ]
     error_message = "ShopSection must list DESIGN §2.1's sections, in order"
@@ -516,7 +516,7 @@ run "trip_schemas_follow_design" {
       description = local.openapi.components.schemas.TripSections.description
       type        = "array"
       minItems    = 1
-      maxItems    = 9
+      maxItems    = length(local.openapi.components.schemas.ShopSection.enum) # every section, no more
       uniqueItems = true
       items       = { "$ref" = "#/components/schemas/ShopSection" }
     }

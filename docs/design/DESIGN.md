@@ -47,8 +47,8 @@ Go structs in `backend/internal/model` mirror them.
 ```ts
 // Order here is the order sections appear on a shopping list.
 const SHOP_SECTIONS = [
-  'produce', 'bakery', 'meat-fish', 'dairy', 'frozen',
-  'pantry', 'drinks', 'household', 'other',
+  'produce', 'bakery', 'meat-fish', 'dairy', 'chilled',
+  'frozen', 'pantry', 'drinks', 'household', 'other',
 ] as const;
 type ShopSection = typeof SHOP_SECTIONS[number];
 

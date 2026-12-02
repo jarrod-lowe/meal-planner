@@ -225,6 +225,7 @@ const (
 	ShopSectionBakery    ShopSection = "bakery"
 	ShopSectionMeatFish  ShopSection = "meat-fish"
 	ShopSectionDairy     ShopSection = "dairy"
+	ShopSectionChilled   ShopSection = "chilled"
 	ShopSectionFrozen    ShopSection = "frozen"
 	ShopSectionPantry    ShopSection = "pantry"
 	ShopSectionDrinks    ShopSection = "drinks"
@@ -234,8 +235,8 @@ const (
 
 // ShopSections lists every shop section in shopping-list order.
 var ShopSections = []ShopSection{
-	ShopSectionProduce, ShopSectionBakery, ShopSectionMeatFish, ShopSectionDairy, ShopSectionFrozen,
-	ShopSectionPantry, ShopSectionDrinks, ShopSectionHousehold, ShopSectionOther,
+	ShopSectionProduce, ShopSectionBakery, ShopSectionMeatFish, ShopSectionDairy, ShopSectionChilled,
+	ShopSectionFrozen, ShopSectionPantry, ShopSectionDrinks, ShopSectionHousehold, ShopSectionOther,
 }
 
 // Ingredient is a catalogue ingredient. Deletes are soft (DESIGN §2.3).

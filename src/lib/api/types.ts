@@ -505,6 +505,7 @@ export interface components {
       | 'bakery'
       | 'meat-fish'
       | 'dairy'
+      | 'chilled'
       | 'frozen'
       | 'pantry'
       | 'drinks'
