@@ -62,10 +62,17 @@ type MealSlot = typeof MEAL_SLOTS[number];
 const SLOT_DEFAULT_TIMES: Record<MealSlot, string> = {
   breakfast: '08:00', lunch: '12:30', dinner: '18:30', snacks: '15:00', other: '12:00',
 };
+
+const DIETARY_NEEDS = ['vegetarian', 'lactose-intolerant'] as const;
+type DietaryNeed = typeof DIETARY_NEEDS[number];
+
+const SUITABILITIES = ['suits', 'adaptable', 'unsuitable'] as const;
+type Suitability = typeof SUITABILITIES[number];
 ```
 
 Shop sections are a fixed list (an OpenAPI enum) so that trips and ingredients
-always agree. Display names come from i18n.
+always agree. Dietary needs are a fixed list for the same reason: attendees'
+needs and recipes' suitability always agree. Display names come from i18n.
 
 ### 2.2 Stored facts
 
@@ -88,6 +95,7 @@ interface Attendee extends Versioned {
   id: string;
   name: string;
   awayDates: DateRange[]; // when they aren't there; [] for none, and for attendees stored before
+  dietaryNeeds: DietaryNeed[]; // none repeated; [] for none, and for attendees stored before
 }
 
 interface DateRange {
@@ -142,6 +150,7 @@ interface Recipe extends Versioned {
   servings: number;           // > 0
   lines: { ingredientId: string; quantity: number }[];   // quantity > 0; an ingredient may appear once
   notes: string;              // free text: method, source, etc.
+  suitability: Partial<Record<DietaryNeed, Suitability>>; // a missing need is not set; {} for recipes stored before
   deleted: boolean;
 }
 
@@ -193,6 +202,14 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   instead (`awayEaters`), which is derived, not stored. The engine ignores
   away dates; servings are still the mealtime's attendees. Ranges may
   overlap or fall outside the holiday, which is harmless.
+- **Dietary needs are only notes.** Suitability is set per recipe, not per
+  ingredient line, and there are no ingredient tags or per-line swaps. A
+  mealtime's diet notes (`dietNotes` in `src/lib/model/diet.ts`) list each
+  eater whose recipe is `unsuitable` or `adaptable` for one of their needs;
+  they're derived, not stored. A need the recipe hasn't set gives no note.
+  Diet notes are never warnings and never count toward the alerts badge. The
+  engine ignores dietary needs: they don't change servings, shopping lists or
+  shortfalls, and the recipe picker doesn't filter by them.
 - **Duplicate ingredients** (same name *and* unit) are allowed by the server.
   The UI warns before creating one. Same name with a different unit is normal
   ("Cereal, box" vs "Cereal, kg").
@@ -595,7 +612,8 @@ would have pushed the SPA onto the OAuth code flow.
 - string lengths: names 1–100 characters, except a meal's name, 0–100
   (`OptionalName`); units 1–20; notes ≤ 10,000 characters
 - quantities and servings > 0
-- the `ShopSection` and `MealSlot` enums
+- the `ShopSection`, `MealSlot`, `DietaryNeed` and `Suitability` enums, and
+  a recipe's `suitability` having no keys but dietary needs
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
   UUID pattern on IDs
 - array limits: 1–100 mealtimes per meal; ≤ 200 recipe lines; ≤ 50 away
@@ -618,6 +636,14 @@ would have pushed the SPA onto the OAuth code flow.
   sends them back; the Lambda stores a missing list as `[]`. An attendee item
   stored before away dates has no `awayDates` attribute, and reads back with
   none.
+- **Dietary needs:** each is a known need, and none repeats (`uniqueItems` in
+  the schema too). `AttendeeInput` requires `dietaryNeeds`, like
+  `awayDates`, so every attendee `PUT` sends them back; the Lambda stores a
+  missing list as `[]`, and an attendee stored before has none.
+- **Suitability:** each key is a known need and each value a known
+  suitability. `RecipeInput` requires `suitability`, so every recipe `PUT`
+  sends it back; the Lambda stores a missing one as `{}`, and a recipe stored
+  before has every need not set.
 - **Holiday doesn't exist yet**, before creating one. This is enforced by the
   transaction's conditions.
 - **Last member:** removing a holiday's last member returns `409 last-member`.
@@ -880,6 +906,10 @@ gets the fallbacks below.
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
     joined bar shows its own day's.
+  - A chip whose mealtime has diet notes (`dietNotes`, §2.3) shows a small
+    mark, like the away text but in `--color-text-muted`, not a warning
+    colour: "Ann: doesn't suit", "Bob: adaptable". It's part of the link's
+    name, after any away text.
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
   joined into one vertical bar, so a five-day lunch reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
@@ -953,6 +983,11 @@ gets the fallbacks below.
     which unticks them on that mealtime and focuses their checkbox. It's
     derived from the draft, so ticking someone back in flags them. *Everyone*
     ticks everyone, away or not.
+  - below that, a list labelled "Diet notes" gives each mealtime's diet notes
+    (`dietNotes`, §2.3) for the draft's recipe and eaters: "Ann
+    (vegetarian): Lasagne doesn't suit", or "Ann (vegetarian): Lasagne is
+    adaptable, see notes". A series groups them by day. They're notes, not
+    warnings: plain text, with no action, and they don't stop a save.
 - **Preview:** the scaled ingredients from `plan.consumption` for the first
   mealtime, or a per-day table for a series. It updates live while editing.
   - It plans the draft in place of the stored meal, so its consumption and
@@ -987,6 +1022,10 @@ gets the fallbacks below.
 #### Recipe editor
 
 - **Fields:** name, servings and notes.
+- **Suitability:** a select per dietary need ("Vegetarian", "Lactose
+  intolerant"), with *Not set*, *Suits*, *Adaptable – see notes* and
+  *Doesn't suit*. *Not set* leaves the need out of `suitability`. The recipes
+  list shows each set need as a small badge ("Vegetarian: suits").
 - **Ingredient lines:** each is an ingredient picker plus a quantity, with the
   unit shown beside the quantity.
 - **Keyboard flow:** Enter on the quantity adds a new line.
@@ -1220,6 +1259,9 @@ gets the fallbacks below.
     named "short of 2 ingredients" for screen readers. A nameless meal's row
     links its recipe text (or *No recipe yet*) to the editor instead, without
     repeating it; the row already gives the time.
+  - A mealtime row with diet notes lists them below, as the meal editor
+    words them ("Ann (vegetarian): Lasagne doesn't suit"). They're never
+    warnings, and don't count toward the alerts badge.
   - A trip row shows the day and time, the name (linking to the trip page)
     and the list size.
   - With none, it says "Nothing in the next 48 hours". *Upcoming trips* stays
@@ -1233,6 +1275,11 @@ gets the fallbacks below.
     fieldset named "Away dates for Ann"); the To date follows the From date
     until it's set later. Escape or Cancel closes it, back on the button.
     Adding and removing are attendee `PUT`s at the version shown.
+  - Each attendee has a checkbox per dietary need ("Vegetarian", "Lactose
+    intolerant", in a fieldset named "Dietary needs for Ann"). Ticking or
+    unticking one is an attendee `PUT` at the version shown. The row
+    summarises the needs before the away dates: "Vegetarian · Away 28–30
+    Dec".
   - Deleting an attendee assigned to mealtimes first lists them, then removes
     the attendee from those meals (a `PUT` per meal) before deleting. A
     nameless meal in the list shows `mealLabelOn` for the whole meal, so like

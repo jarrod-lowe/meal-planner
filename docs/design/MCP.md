@@ -167,7 +167,10 @@ are eating and who: each attendee's ID and name, in the holiday's attendee
 order as the meal editor lists them, with `away: true` on anyone eating on a
 day they're away (`isAwayOn`), as the meal editor flags them. Both use
 `eaters` from `src/lib/model/meals.ts`, so a deleted attendee left on a
-mealtime is in neither.
+mealtime is in neither. Each `get_meals` mealtime also carries its diet
+notes, from the app's `dietNotes` (`src/lib/model/diet.ts`): each eater
+whose recipe is marked unsuitable or adaptable for one of their dietary
+needs, as the meal editor lists them. They're notes, not warnings.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
@@ -276,6 +279,13 @@ servings, notes and lines, each with the ingredient's ID, name, quantity,
 unit and shop section. As in the recipe editor, a hidden recipe or
 ingredient still shows, flagged `hidden`. `update_recipe` answers with the
 recipe as saved, in the same shape.
+
+`get_recipe`, `create_recipe` and `update_recipe` also carry the recipe's
+suitability for each dietary need (`suits`, `adaptable` or `unsuitable`; a
+need left out is not set). `update_recipe` patches it like the other fields:
+the needs it's given replace the stored ones, and the rest stay as stored
+(the API requires the whole `suitability` on every recipe `PUT`, so it
+always sends the stored one back).
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again
