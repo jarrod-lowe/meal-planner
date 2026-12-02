@@ -88,3 +88,32 @@ describe('RecipeList', () => {
     expect(within(item).queryByText(t('recipes.hidden'))).toBeNull();
   });
 });
+
+describe('RecipeList, suitability', () => {
+  it('shows each set need as a badge, in DIETARY_NEEDS order', async () => {
+    const lasagne = recipe('Lasagne', {
+      suitability: { 'lactose-intolerant': 'unsuitable', vegetarian: 'adaptable' }
+    });
+    await setup([lasagne, porridge]);
+
+    const item = within(list()).getByRole('link', { name: 'Lasagne' }).closest('li') as HTMLElement;
+    const badges = within(item)
+      .getAllByText(/: /)
+      .map((badge) => badge.textContent?.trim());
+    expect(badges).toEqual([
+      t('recipes.suitabilityBadge', {
+        need: t('dietaryNeeds.vegetarian'),
+        suitability: t('recipes.suitability.adaptable')
+      }),
+      t('recipes.suitabilityBadge', {
+        need: t('dietaryNeeds.lactose-intolerant'),
+        suitability: t('recipes.suitability.unsuitable')
+      })
+    ]);
+    expect(badges[0]).toBe('Vegetarian: adaptable');
+    const plain = within(list())
+      .getByRole('link', { name: 'Porridge' })
+      .closest('li') as HTMLElement;
+    expect(within(plain).queryByText(/: /)).toBeNull();
+  });
+});

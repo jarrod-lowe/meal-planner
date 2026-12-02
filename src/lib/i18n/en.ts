@@ -278,7 +278,13 @@ export const en = {
     showAgain: 'Show again',
     showAgainLabel: 'Show again: {name}',
     empty: 'No recipes yet. Create one with New recipe.',
-    noMatches: 'No recipes match “{query}”.'
+    noMatches: 'No recipes match “{query}”.',
+    suitabilityBadge: '{need}: {suitability}',
+    suitability: {
+      suits: 'suits',
+      adaptable: 'adaptable',
+      unsuitable: 'doesn’t suit'
+    }
   },
   recipe: {
     title: '{name} · Meal planner',
@@ -290,6 +296,13 @@ export const en = {
     servings: 'Servings',
     notes: 'Notes',
     notesHelp: 'Method, source, or anything else worth remembering.',
+    suitability: {
+      legend: 'Dietary needs',
+      notSet: 'Not set',
+      suits: 'Suits',
+      adaptable: 'Adaptable – see notes',
+      unsuitable: 'Doesn’t suit'
+    },
     lines: 'Ingredients',
     linesHelp: 'Press Enter in a quantity to add another ingredient.',
     ingredientLabel: 'Ingredient, line {n}',

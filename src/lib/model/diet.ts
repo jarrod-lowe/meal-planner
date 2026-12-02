@@ -46,3 +46,25 @@ export function withNeed(
   else next.delete(need);
   return DIETARY_NEEDS.filter((n) => next.has(n));
 }
+
+/** `suitability` with its set needs in `DIETARY_NEEDS` order; a missing one has none set. */
+export function orderedSuitability(suitability: RecipeSuitability | undefined): RecipeSuitability {
+  const ordered: RecipeSuitability = {};
+  for (const need of DIETARY_NEEDS) {
+    const value = suitability?.[need];
+    if (value !== undefined) ordered[need] = value;
+  }
+  return ordered;
+}
+
+/**
+ * `suitability` with `need` set to `value`, or left out when `value` is
+ * undefined (not set), in `DIETARY_NEEDS` order.
+ */
+export function withSuitability(
+  suitability: RecipeSuitability | undefined,
+  need: DietaryNeed,
+  value: Suitability | undefined
+): RecipeSuitability {
+  return orderedSuitability({ ...suitability, [need]: value });
+}

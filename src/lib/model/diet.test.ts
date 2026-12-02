@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '#lib/i18n/en.js';
-import { DIETARY_NEEDS, SUITABILITIES, withNeed } from './diet.js';
+import {
+  DIETARY_NEEDS,
+  orderedSuitability,
+  SUITABILITIES,
+  withNeed,
+  withSuitability
+} from './diet.js';
 
 // A string enum as written in openapi.yaml, in order.
 function openapiEnum(name: string): string[] {
@@ -53,5 +59,41 @@ describe('withNeed', () => {
 
   it('treats missing needs as none', () => {
     expect(withNeed(undefined, 'vegetarian', true)).toEqual(['vegetarian']);
+  });
+});
+
+describe('withSuitability', () => {
+  it('sets a need, in DIETARY_NEEDS order', () => {
+    const next = withSuitability({ 'lactose-intolerant': 'unsuitable' }, 'vegetarian', 'suits');
+    expect(next).toEqual({ vegetarian: 'suits', 'lactose-intolerant': 'unsuitable' });
+    expect(Object.keys(next)).toEqual(['vegetarian', 'lactose-intolerant']);
+  });
+
+  it('changes a need', () => {
+    expect(withSuitability({ vegetarian: 'suits' }, 'vegetarian', 'adaptable')).toEqual({
+      vegetarian: 'adaptable'
+    });
+  });
+
+  it('leaves a need out when it’s not set', () => {
+    expect(
+      withSuitability(
+        { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' },
+        'vegetarian',
+        undefined
+      )
+    ).toEqual({ 'lactose-intolerant': 'adaptable' });
+  });
+});
+
+describe('orderedSuitability', () => {
+  it('lists the set needs in DIETARY_NEEDS order', () => {
+    expect(
+      Object.keys(orderedSuitability({ 'lactose-intolerant': 'suits', vegetarian: 'suits' }))
+    ).toEqual(['vegetarian', 'lactose-intolerant']);
+  });
+
+  it('treats a missing suitability as none set', () => {
+    expect(orderedSuitability(undefined)).toEqual({});
   });
 });

@@ -84,6 +84,14 @@ describe('recipeFields', () => {
     });
   });
 
+  it('lists the suitability in DIETARY_NEEDS order, so a draft’s edits compare alike', () => {
+    const fields = recipeFields(
+      draft({ suitability: { 'lactose-intolerant': 'unsuitable', vegetarian: 'adaptable' } }),
+      false
+    );
+    expect(Object.keys(fields.suitability)).toEqual(['vegetarian', 'lactose-intolerant']);
+  });
+
   it('keeps the recipe hidden if it was', () => {
     expect(recipeFields(draft(), true).deleted).toBe(true);
   });
