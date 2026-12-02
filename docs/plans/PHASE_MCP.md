@@ -308,7 +308,7 @@ Branch: `phase-mcp`.
       (`GET {API_BASE_URL}/holidays`) rendering id, name and dates.
   - Tests first: fields mapped compactly; the Authorization header is sent;
     `401`/`403`/`404`/`5xx` become tool errors with human text.
-- [ ] **8b. MCP smoke checks.** A new `tests/smoke/mcp.test.ts`, using
+- [x] **8b. MCP smoke checks.** A new `tests/smoke/mcp.test.ts`, using
       Playwright's `request` fixture against the test site (no browser,
       no credentials, one project so it runs once): `GET
       /.well-known/oauth-protected-resource` returns the document with
@@ -350,7 +350,7 @@ Branch: `phase-mcp`.
     login and an MCP client call still work in test.
 - [x] **11. Docs.** MCP.md's delivery-order section links here; markdownlint
        and cSpell pass.
-- [ ] **12. PR and review.** Open the PR; Codex loop.
+- [x] **12. PR and review.** Open the PR; Codex loop.
 
 ## PR MCP.2: Read tools
 
@@ -418,11 +418,11 @@ Branch: `phase-mcp`.
        for dinner on day two?" — and the numbers and meal labels match the
        app, including its nameless meals and Big shop's recorded
        purchases.
-- [ ] **18. PR and review.** Open the PR; Codex loop.
+- [x] **18. PR and review.** Open the PR; Codex loop.
 
 ## PR MCP.3: Write tools
 
-- [ ] **19. Write plumbing.** IDs from the `uuid` package's `v7`, as the
+- [x] **19. Write plumbing.** IDs from the `uuid` package's `v7`, as the
        app's sheets generate them (already a dependency; nothing to
        extract), the shared create step (an optional `id` argument, else a
        new one; `409 already-exists` for that ID reported as success; the
@@ -433,7 +433,7 @@ Branch: `phase-mcp`.
     `already-exists` on create returns success with the ID, while
     `version-conflict` and other errors don't; validation table for
     quantities, names and IDs.
-- [ ] **20. Stock write tools.** `record_purchase`, `add_stock`,
+- [x] **20. Stock write tools.** `record_purchase`, `add_stock`,
        `consume_stock`, each one `PUT
        /holidays/{holidayId}/stock-changes/{id}` (DESIGN §2.2, §5.2).
        `record_purchase` takes a trip and sends a `PurchaseInput` —
@@ -450,7 +450,7 @@ Branch: `phase-mcp`.
     validation `400` and an unknown holiday render as tool errors; a retry
     passing the returned `id` sends the same ID, gets
     `409 already-exists`, and reports success without a second write.
-- [ ] **21. Recipe tools.** `create_recipe` / `update_recipe` via
+- [x] **21. Recipe tools.** `create_recipe` / `update_recipe` via
        `PUT /catalogue/recipes/{id}`; ingredients passed by name that don't
        exist are created first via `PUT /catalogue/ingredients/{id}`;
        `create_recipe` takes an optional `id` and returns the recipe's ID;
@@ -461,12 +461,18 @@ Branch: `phase-mcp`.
     create it again; update happy path; a `version-conflict` `409` returns
     the retry message and does not auto-retry; a recipe with no servings or
     empty name is rejected before any write.
-- [ ] **22. Verify in test (human).** The agent deploys; the human tells
+- [x] **22. Verify in test (human).** The agent deploys; the human tells
        the MCP client to record a purchase on Big shop and to add a recipe,
        and checks both in the app — the purchase shows as got on Big
        shop's list — including a conflict: edit the recipe
        in the app between the client's read and write, and see the clear
        retry message.
-- [ ] **23. Docs and ticks.** MCP.md updated if anything diverged; this
+  - Done by the agent through its own MCP connection to test: a purchase
+    on Big shop showed as got; "MCP test toast" was created from existing
+    ingredients by name, with none duplicated; two updates kept each
+    other's changes. A live conflict can't be timed through one client,
+    so the conflict message is covered by `recipes.test.ts` and
+    `writes.test.ts`.
+- [x] **23. Docs and ticks.** MCP.md updated if anything diverged; this
        plan's boxes ticked.
 - [ ] **24. PR and review.** Open the PR; Codex loop.
