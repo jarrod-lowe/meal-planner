@@ -786,20 +786,21 @@ backend/
 
 ### 7.2 Routes
 
-| Route                                        | View                                                      | Primary device |
-| -------------------------------------------- | --------------------------------------------------------- | -------------- |
-| `/login`                                     | Sign in; set new password on first login                  | Both           |
-| `/`                                          | My holidays; create holiday                               | Both           |
-| `/holidays/[holidayId]`                      | Overview: next 48 h, shortfalls, warnings, upcoming trips | Both           |
-| `/holidays/[holidayId]/plan`                 | Planner grid                                              | Desktop        |
-| `/holidays/[holidayId]/meals/[mealId]`       | Meal editor (`new` creates)                               | Desktop        |
-| `/holidays/[holidayId]/trips`                | Trips list; add and edit trips in a sheet                 | Both           |
-| `/holidays/[holidayId]/trips/[tripId]`       | Trip page: shopping mode; finish and reopen the trip      | **Mobile**     |
-| `/holidays/[holidayId]/stock`                | Stock now; add/remove                                     | **Mobile**     |
-| `/holidays/[holidayId]/stock/[ingredientId]` | One ingredient's stock history; add/remove; edit changes  | **Mobile**     |
-| `/holidays/[holidayId]/people`               | Attendees and members                                     | Both           |
-| `/recipes`, `/recipes/[recipeId]`            | Recipe list and editor                                    | Desktop        |
-| `/ingredients`                               | Ingredient list and editor                                | Desktop        |
+| Route                                                    | View                                                      | Primary device |
+| -------------------------------------------------------- | --------------------------------------------------------- | -------------- |
+| `/login`                                                 | Sign in; set new password on first login                  | Both           |
+| `/`                                                      | My holidays; create holiday                               | Both           |
+| `/holidays/[holidayId]`                                  | Overview: next 48 h, shortfalls, warnings, upcoming trips | Both           |
+| `/holidays/[holidayId]/plan`                             | Planner grid                                              | Desktop        |
+| `/holidays/[holidayId]/meals/[mealId]`                   | Meal editor (`new` creates)                               | Desktop        |
+| `/holidays/[holidayId]/meals/[mealId]/cook/[mealtimeId]` | Cooking view: one mealtime's recipe, scaled               | **Mobile**     |
+| `/holidays/[holidayId]/trips`                            | Trips list; add and edit trips in a sheet                 | Both           |
+| `/holidays/[holidayId]/trips/[tripId]`                   | Trip page: shopping mode; finish and reopen the trip      | **Mobile**     |
+| `/holidays/[holidayId]/stock`                            | Stock now; add/remove                                     | **Mobile**     |
+| `/holidays/[holidayId]/stock/[ingredientId]`             | One ingredient's stock history; add/remove; edit changes  | **Mobile**     |
+| `/holidays/[holidayId]/people`                           | Attendees and members                                     | Both           |
+| `/recipes`, `/recipes/[recipeId]`                        | Recipe list and editor                                    | Desktop        |
+| `/ingredients`                                           | Ingredient list and editor                                | Desktop        |
 
 Both stock routes take `?change=<id>`, which opens that stock change's sheet,
 so warnings can link to it. An unknown ID is ignored, and so is a purchase's,
@@ -1000,6 +1001,19 @@ gets the fallbacks below.
   - Each ingredient's name links to its stock history. It's a plain link, so
     leaving this way, like *Back* or the navigation, gets the unsaved-changes
     warning below. Only the recipe detour keeps a draft.
+- **Cook links:** for a stored meal with a recipe, each stored mealtime with
+  someone eating links to its cooking view.
+  - They come from the stored meal, not the draft, so an unsaved edit neither
+    adds nor hides a link; the cooking view shows the stored meal, and says
+    how many it's for.
+  - They sit at the top of the editor, by the heading, styled as primary
+    buttons but still links. For one mealtime, a **Cook** link comes first,
+    beside the secondary *Delete meal* button. For a series, a "Cook" label
+    heads a wrapping row of the days ("Sun 3 Jan"), each link named "Cook Sun
+    3 Jan", under the heading and *Delete meal*.
+  - There are none for a new meal, a meal without a recipe (or whose recipe
+    isn't in the catalogue), or a mealtime with no one eating, which the plan
+    has no consumption for.
 - **Save** sends one `PUT` for the meal.
 - **Unsaved changes:** the editor has them while the draft differs from what
   was last loaded or saved, less what a save in flight has sent.
@@ -1018,6 +1032,40 @@ gets the fallbacks below.
   - While there are unsaved changes, a `beforeunload` handler calls
     `preventDefault()`, so a tab close or reload gets the browser's own prompt.
     It's removed once they're saved.
+
+#### Cooking view (`/meals/[mealId]/cook/[mealtimeId]`, mobile-first)
+
+One mealtime of a stored meal with a recipe, for the cook. It's read-only:
+to change the headcount or the recipe, change the meal.
+
+- **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
+  as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
+  recipe serves 4". The count is the mealtime's attendees who still exist.
+- **Diet notes:** that mealtime's `dietNotes` (§2.3), worded as in the meal
+  editor, in a list labelled "Diet notes". Plain text, as there.
+- **Ingredients:** the plan's `consumption` for the mealtime, so the numbers
+  are the ones the shopping lists and stock use, and scaling is fixed to who's
+  eating. There's no servings stepper.
+  - In the recipe's line order, each ingredient once, as "1.5 can Tomatoes"
+    with `formatQuantity` (at most 2 decimals).
+  - A line whose ingredient isn't in the catalogue is left out; the plan's
+    `missing-ingredient` warning covers it.
+  - A line the plan's `shortfalls` say this mealtime runs short of says so in
+    text, "2 can short", in `--color-warning`, with a warning-coloured bar
+    down its side. Other mealtimes' shortfalls aren't shown.
+  - A recipe with no lines says "The recipe has no ingredients."
+- **Notes:** the recipe's notes, if any, as written: line breaks kept and long
+  lines wrapped. Numbers in them aren't scaled, so when the headcount isn't
+  the recipe's servings a line under them says "Numbers in the notes aren't
+  scaled."
+- **Nothing to cook:** an unknown meal or mealtime, a meal without a recipe,
+  or a mealtime with no one eating shows "Nothing to cook here", with the
+  *Back to the meal* link, not an error page.
+- **Wake lock:** the page keeps the screen awake while it's open
+  (`wake-lock.ts`). It requests a `'screen'` wake lock on mount, again
+  whenever the page becomes visible (the browser drops it when hidden), and
+  releases it on leaving. Where the API is missing or the request is refused
+  it does nothing; there's no toggle and no message.
 
 #### Recipe editor
 

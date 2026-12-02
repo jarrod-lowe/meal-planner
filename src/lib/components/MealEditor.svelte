@@ -589,6 +589,29 @@
 
   const otherDays = $derived(draft.mealtimes.length - 1);
   const holidayId = $derived(facts?.holiday.id ?? '');
+
+  /**
+   * The stored meal's mealtimes to cook: each with someone eating, when the
+   * stored meal has a recipe. From the stored meal, not the draft, so an
+   * unsaved edit neither adds nor hides a link to what isn't saved.
+   */
+  const cookable = $derived(
+    existing && existing.recipeId !== null && recipesById.has(existing.recipeId)
+      ? existing.mealtimes
+          .filter((mealtime) => servingsOf(mealtime, attendees) > 0)
+          .map((mealtime) => ({
+            id: mealtime.id,
+            day: formatDay(mealtime.at.slice(0, 10)),
+            href: resolve('/holidays/[holidayId]/meals/[mealId]/cook/[mealtimeId]', {
+              holidayId,
+              mealId: existing.id,
+              mealtimeId: mealtime.id
+            })
+          }))
+      : []
+  );
+  /** A stored series links each day; a single mealtime, just "Cook". */
+  const cookSeries = $derived((existing?.mealtimes.length ?? 0) > 1);
   const holidayName = $derived(facts?.holiday.name ?? '');
 </script>
 
@@ -624,9 +647,32 @@
     <div class="title">
       <h1>{existingHeading ?? t('meal.newHeading')}</h1>
       {#if existing}
-        <button type="button" class="danger" onclick={askDelete} aria-disabled={busy}>
-          {t('meal.delete')}
-        </button>
+        <div class="title-actions">
+          {#if cookable.length > 0 && !cookSeries}
+            <a class="button primary" href={cookable[0]?.href}>{t('meal.cook')}</a>
+          {/if}
+          <button type="button" class="danger" onclick={askDelete} aria-disabled={busy}>
+            {t('meal.delete')}
+          </button>
+        </div>
+      {/if}
+      {#if cookable.length > 0 && cookSeries}
+        <div class="cook">
+          <span id={fieldId('cook')} class="cook-heading">{t('meal.cook')}</span>
+          <ul aria-labelledby={fieldId('cook')}>
+            {#each cookable as mealtime (mealtime.id)}
+              <li>
+                <a
+                  class="button primary"
+                  href={mealtime.href}
+                  aria-label={t('meal.cookLabel', { day: mealtime.day })}
+                >
+                  {mealtime.day}
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/if}
     </div>
     <!-- Always present, so screen readers announce the notice when it appears. -->
@@ -1001,6 +1047,36 @@
     gap: var(--space-3);
   }
 
+  /* Cook, the primary action, first; Delete meal stays secondary. */
+  .title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* A series' cooking views: a labelled row of day links, under the heading. */
+  .cook {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .cook-heading {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .cook ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   h1 {
     font-size: var(--font-size-2xl);
     line-height: var(--line-height-tight);
@@ -1311,7 +1387,8 @@
     font-weight: var(--font-weight-bold);
   }
 
-  button {
+  button,
+  .button {
     font: inherit;
     cursor: pointer;
     min-block-size: 2.75rem;
@@ -1320,6 +1397,15 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  /* A link that looks like a button: it navigates, so it stays an <a>. */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    text-decoration: none;
   }
 
   .primary {
