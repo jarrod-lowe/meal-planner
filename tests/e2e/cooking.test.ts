@@ -128,6 +128,9 @@ test.describe('on a phone', () => {
       'href',
       cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id)
     );
+    // At the top, beside Delete meal: on screen without scrolling.
+    await expect(cook).toBeInViewport();
+    await expect(page.getByRole('button', { name: en.meal.delete })).toBeInViewport();
     await cook.click();
 
     await expect(page).toHaveURL(cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id));

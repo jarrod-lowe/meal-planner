@@ -90,3 +90,10 @@ This is not a numbered phase in
   the cooking view's subsection; cSpell terms if any.
 - [x] **6. Test environment.** `make deploy-test`, then check the "You can"
   list on a phone-sized browser against the seeded holiday.
+- [x] **7. Make the Cook links prominent.** The links beside the date and
+  time were easy to miss. A one-mealtime meal gets a button-styled "Cook" link
+  beside *Delete meal* at the top of the editor. A series gets a labelled
+  block of button-styled day links in the same place.
+  - Tests first: update the cook-link tests in `MealEditor.svelte.test.ts`
+    and `tests/e2e/cooking.test.ts` for the new place; the links stay
+    reachable by keyboard and named as before.

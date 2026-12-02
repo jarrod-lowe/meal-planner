@@ -647,9 +647,32 @@
     <div class="title">
       <h1>{existingHeading ?? t('meal.newHeading')}</h1>
       {#if existing}
-        <button type="button" class="danger" onclick={askDelete} aria-disabled={busy}>
-          {t('meal.delete')}
-        </button>
+        <div class="title-actions">
+          {#if cookable.length > 0 && !cookSeries}
+            <a class="button primary" href={cookable[0]?.href}>{t('meal.cook')}</a>
+          {/if}
+          <button type="button" class="danger" onclick={askDelete} aria-disabled={busy}>
+            {t('meal.delete')}
+          </button>
+        </div>
+      {/if}
+      {#if cookable.length > 0 && cookSeries}
+        <div class="cook">
+          <span id={fieldId('cook')} class="cook-heading">{t('meal.cook')}</span>
+          <ul aria-labelledby={fieldId('cook')}>
+            {#each cookable as mealtime (mealtime.id)}
+              <li>
+                <a
+                  class="button primary"
+                  href={mealtime.href}
+                  aria-label={t('meal.cookLabel', { day: mealtime.day })}
+                >
+                  {mealtime.day}
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </div>
       {/if}
     </div>
     <!-- Always present, so screen readers announce the notice when it appears. -->
@@ -755,28 +778,7 @@
               <p id={fieldId('time-error')} class="error">{t(`meal.errors.${errors.time}`)}</p>
             {/if}
           </div>
-          {#if cookable.length > 0 && !cookSeries}
-            <a class="cook-link" href={cookable[0]?.href}>{t('meal.cook')}</a>
-          {/if}
         </div>
-        {#if cookable.length > 0 && cookSeries}
-          <div class="cook">
-            <span id={fieldId('cook')} class="cook-heading">{t('meal.cook')}</span>
-            <ul aria-labelledby={fieldId('cook')}>
-              {#each cookable as mealtime (mealtime.id)}
-                <li>
-                  <a
-                    class="cook-link"
-                    href={mealtime.href}
-                    aria-label={t('meal.cookLabel', { day: mealtime.day })}
-                  >
-                    {mealtime.day}
-                  </a>
-                </li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
       </fieldset>
 
       <section class="recipe" aria-labelledby={fieldId('recipe')}>
@@ -1045,6 +1047,36 @@
     gap: var(--space-3);
   }
 
+  /* Cook, the primary action, first; Delete meal stays secondary. */
+  .title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
+  /* A series' cooking views: a labelled row of day links, under the heading. */
+  .cook {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .cook-heading {
+    font-weight: var(--font-weight-bold);
+  }
+
+  .cook ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
   h1 {
     font-size: var(--font-size-2xl);
     line-height: var(--line-height-tight);
@@ -1189,38 +1221,6 @@
     block-size: 1.25rem;
     margin: 0;
     accent-color: var(--color-primary);
-  }
-
-  /* The stored mealtimes' cooking views: plain links beside the date and time. */
-  .cook-link {
-    display: inline-flex;
-    align-items: center;
-    min-block-size: 2.75rem;
-    color: var(--color-primary);
-  }
-
-  .fields > .cook-link {
-    align-self: flex-end;
-  }
-
-  .cook {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0 var(--space-3);
-  }
-
-  .cook-heading {
-    font-weight: var(--font-weight-bold);
-  }
-
-  .cook ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 var(--space-3);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
 
   .scroll {
@@ -1387,7 +1387,8 @@
     font-weight: var(--font-weight-bold);
   }
 
-  button {
+  button,
+  .button {
     font: inherit;
     cursor: pointer;
     min-block-size: 2.75rem;
@@ -1396,6 +1397,15 @@
     background: var(--color-surface);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  /* A link that looks like a button: it navigates, so it stays an <a>. */
+  .button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    text-decoration: none;
   }
 
   .primary {

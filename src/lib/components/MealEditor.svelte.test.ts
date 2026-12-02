@@ -1651,16 +1651,27 @@ describe('MealEditor, cook links', () => {
         name: link.getAttribute('aria-label') ?? link.textContent?.trim(),
         href: link.getAttribute('href')
       }));
+  /** At the top, with Delete meal: before the form's fields, not beside the date and time. */
+  const expectAtTheTop = (element: HTMLElement) => {
+    expect(
+      element.compareDocumentPosition(nameField()) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    expect(screen.getByRole('group', { name: t('meal.when') }).contains(element)).toBe(false);
+  };
 
-  it('links a stored one-day meal’s mealtime to its cooking view', async () => {
+  it('links a stored one-day meal’s mealtime to its cooking view, beside Delete meal', async () => {
     await setup({ mealId, meals: [saved()] });
 
     const link = screen.getByRole('link', { name: t('meal.cook') });
     expect(link.getAttribute('href')).toBe(cookPath(mealtimeId));
     expect(cookLinks()).toHaveLength(1);
+    expectAtTheTop(link);
+    // The primary action, a sibling of Delete meal.
+    expect(link.parentElement).toBe(button(t('meal.delete')).parentElement);
+    expect(link.classList.contains('primary')).toBe(true);
   });
 
-  it('links each stored mealtime of a series, named by its day', async () => {
+  it('links each stored mealtime of a series, named by its day, in a labelled list at the top', async () => {
     const mealtimes = series(['2026-12-27', '2026-12-28', '2026-12-29']);
     await setup({ mealId, meals: [saved({ mealtimes })] });
 
@@ -1669,9 +1680,14 @@ describe('MealEditor, cook links', () => {
       { name: t('meal.cookLabel', { day: 'Mon 28 Dec' }), href: cookPath(mealtimes[1]!.id) },
       { name: t('meal.cookLabel', { day: 'Tue 29 Dec' }), href: cookPath(mealtimes[2]!.id) }
     ]);
-    expect(
-      screen.getByRole('link', { name: t('meal.cookLabel', { day: 'Mon 28 Dec' }) })
-    ).toBeTruthy();
+    const list = screen.getByRole('list', { name: t('meal.cook') });
+    expectAtTheTop(list);
+    expect(within(list).getAllByRole('link')).toHaveLength(3);
+    const monday = within(list).getByRole('link', {
+      name: t('meal.cookLabel', { day: 'Mon 28 Dec' })
+    });
+    expect(monday.textContent?.trim()).toBe('Mon 28 Dec');
+    expect(monday.classList.contains('primary')).toBe(true);
   });
 
   it('leaves out a stored mealtime with no one eating', async () => {

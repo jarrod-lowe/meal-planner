@@ -1006,9 +1006,11 @@ gets the fallbacks below.
   - They come from the stored meal, not the draft, so an unsaved edit neither
     adds nor hides a link; the cooking view shows the stored meal, and says
     how many it's for.
-  - For one mealtime, a **Cook** link sits beside the date and time. For a
-    series, a "Cook" label heads a list of the days ("Sun 3 Jan"), each link
-    named "Cook Sun 3 Jan", below the dates.
+  - They sit at the top of the editor, by the heading, styled as primary
+    buttons but still links. For one mealtime, a **Cook** link comes first,
+    beside the secondary *Delete meal* button. For a series, a "Cook" label
+    heads a wrapping row of the days ("Sun 3 Jan"), each link named "Cook Sun
+    3 Jan", under the heading and *Delete meal*.
   - There are none for a new meal, a meal without a recipe (or whose recipe
     isn't in the catalogue), or a mealtime with no one eating, which the plan
     has no consumption for.
