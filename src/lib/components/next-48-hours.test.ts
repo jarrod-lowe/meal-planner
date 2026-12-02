@@ -4,8 +4,20 @@ import type { Shortfall } from '#lib/engine/index.js';
 import { meta } from '#lib/test/holiday.js';
 import { next48Hours, type Next48Item } from './next-48-hours.js';
 
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
-const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
+const bob = {
+  id: '0190a0b0-0000-7000-8000-0000000000a2',
+  name: 'Bob',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 
 function meal(
   id: string,

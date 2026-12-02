@@ -227,7 +227,7 @@ describe('HolidayFrame’s alerts badge', () => {
     const base = facts();
     return {
       ...base,
-      attendees: [{ id: annaId, name: 'Anna', ...meta }],
+      attendees: [{ id: annaId, name: 'Anna', awayDates: [], ...meta }],
       meals: [
         {
           id: '0190a0b0-0000-7000-8000-0000000000b4',

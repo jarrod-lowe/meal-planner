@@ -348,15 +348,24 @@ export interface components {
       /** @enum {integer} */
       version: 0;
     };
+    /** @description Holiday-local dates from and to, inclusive; to is on or after from (the Lambda checks) */
+    DateRange: {
+      from: components['schemas']['LocalDate'];
+      to: components['schemas']['LocalDate'];
+    };
+    /** @description The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap or fall outside the holiday. */
+    AwayDates: components['schemas']['DateRange'][];
     Attendee: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
+      awayDates: components['schemas']['AwayDates'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
       updatedBy: components['schemas']['UpdatedBy'];
     };
     AttendeeInput: {
       name: components['schemas']['Name'];
+      awayDates: components['schemas']['AwayDates'];
       version: components['schemas']['InputVersion'];
     };
     /**

@@ -6,8 +6,20 @@ import { recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import Next48Hours from './Next48Hours.svelte';
 
-const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann', version: 1, ...meta };
-const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+const ann = {
+  id: '0190a0b0-0000-7000-8000-0000000000a1',
+  name: 'Ann',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
+const bob = {
+  id: '0190a0b0-0000-7000-8000-0000000000a2',
+  name: 'Bob',
+  awayDates: [],
+  version: 1,
+  ...meta
+};
 const pie = recipe('Pie');
 
 const meal = (id: string, name: string, at: string, recipeId: string | null): Schemas['Meal'] => ({

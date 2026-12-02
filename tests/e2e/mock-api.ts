@@ -95,7 +95,9 @@ export class MockApi {
   }: SeedHoliday) {
     this.holidays.set(holiday.id, {
       holiday: { version: 1, ...stamp, ...holiday },
-      attendees: new Map(attendees.map((a) => [a.id, { version: 1, ...stamp, ...a }])),
+      attendees: new Map(
+        attendees.map((a) => [a.id, { version: 1, awayDates: [], ...stamp, ...a }])
+      ),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
       trips: new Map(trips.map((trip) => [trip.id, { version: 1, ...stamp, ...trip }])),
       stockChanges: new Map(stockChanges.map((c) => [c.id, { version: 1, ...stamp, ...c }])),
@@ -244,7 +246,13 @@ export class MockApi {
         if (input.version !== (existing?.version ?? 0)) {
           return fail(route, 409, 'version-conflict', { current: existing ?? null });
         }
-        const attendee: Attendee = { id, name: input.name, version: input.version + 1, ...now };
+        const attendee: Attendee = {
+          id,
+          name: input.name,
+          awayDates: input.awayDates,
+          version: input.version + 1,
+          ...now
+        };
         stored.attendees.set(id, attendee);
         return json(route, 200, attendee);
       }

@@ -313,7 +313,11 @@ func (h *handler) putAttendee(ctx context.Context, c call) (httpx.Response, erro
 	if err := h.requireMember(ctx, holidayID, c.caller.Sub); err != nil {
 		return httpx.Response{}, err
 	}
-	attendee := &model.Attendee{ID: id, Name: in.Name, Versioned: model.Versioned{Version: in.Version}}
+	awayDates := in.AwayDates
+	if awayDates == nil {
+		awayDates = []model.DateRange{} // stored as an empty list, not NULL
+	}
+	attendee := &model.Attendee{ID: id, Name: in.Name, AwayDates: awayDates, Versioned: model.Versioned{Version: in.Version}}
 	attendee.SetKeys(holidayID)
 	if err := h.store.Put(ctx, attendee, c.caller.Sub); err != nil {
 		return httpx.Response{}, err

@@ -9,7 +9,7 @@ import { apiError, facts, holidayId, json, loadedHoliday, meta } from '#lib/test
 import AttendeeList from './AttendeeList.svelte';
 
 const annId = '0190a0b0-0000-7000-8000-0000000000a1';
-const ann = { id: annId, name: 'Ann', version: 2, ...meta };
+const ann: Schemas['Attendee'] = { id: annId, name: 'Ann', awayDates: [], version: 2, ...meta };
 const path = (id: string) => `/holidays/${holidayId}/attendees/${id}`;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -37,7 +37,13 @@ describe('AttendeeList', () => {
   it('adds an attendee with a new UUIDv7, and clears the field', async () => {
     const { user, reply, requests } = await setup([]);
     reply('PUT', (request) =>
-      json(200, { id: request.path.split('/').at(-1), name: 'Bob', version: 1, ...meta })
+      json(200, {
+        id: request.path.split('/').at(-1),
+        name: 'Bob',
+        awayDates: [],
+        version: 1,
+        ...meta
+      })
     );
     const field = screen.getByLabelText(t('people.attendees.newName'));
 
@@ -49,7 +55,7 @@ describe('AttendeeList', () => {
     expect(request?.method).toBe('PUT');
     const id = request?.path.split('/').at(-1) ?? '';
     expect(id).toMatch(uuid);
-    expect(request?.body).toEqual({ name: 'Bob', version: 0 });
+    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], version: 0 });
     expect(within(list()).getByText('Bob')).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
   });
@@ -79,12 +85,27 @@ describe('AttendeeList', () => {
     await user.type(field, 'Annie{Enter}');
 
     expect(requests).toEqual([
-      { method: 'PUT', path: path(annId), body: { name: 'Annie', version: 2 } }
+      { method: 'PUT', path: path(annId), body: { name: 'Annie', awayDates: [], version: 2 } }
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Annie' }) })
     );
+  });
+
+  it('keeps the away dates when renaming', async () => {
+    const awayDates = [{ from: '2026-12-28', to: '2026-12-29' }];
+    const { user, reply, requests } = await setup([{ ...ann, awayDates }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates, name: 'Annie', version: 3 }));
+
+    await user.click(
+      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+    );
+    const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
+    await user.clear(field);
+    await user.type(field, 'Annie{Enter}');
+
+    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, version: 2 });
   });
 
   it('cancels a rename with Escape', async () => {
@@ -167,7 +188,13 @@ describe('AttendeeList', () => {
 });
 
 describe('AttendeeList, deleting someone who eats meals', () => {
-  const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob', version: 1, ...meta };
+  const bob = {
+    id: '0190a0b0-0000-7000-8000-0000000000a2',
+    name: 'Bob',
+    awayDates: [],
+    version: 1,
+    ...meta
+  };
   const meal = (n: number, name: string, eaters: string[][]): Schemas['Meal'] => ({
     id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
     name,

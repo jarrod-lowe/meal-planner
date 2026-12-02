@@ -66,7 +66,7 @@
     }
     const name = newName.trim();
     newName = '';
-    await store.mutate({ kind: 'attendees', id: uuidv7(), fields: { name } });
+    await store.mutate({ kind: 'attendees', id: uuidv7(), fields: { name, awayDates: [] } });
   }
 
   function startRename(attendee: Attendee) {
@@ -89,7 +89,13 @@
     const name = editName.trim();
     const changed = name !== attendee.name;
     await finishRename(attendee.id);
-    if (changed) await store.mutate({ kind: 'attendees', id: attendee.id, fields: { name } });
+    if (changed) {
+      await store.mutate({
+        kind: 'attendees',
+        id: attendee.id,
+        fields: { name, awayDates: attendee.awayDates }
+      });
+    }
   }
 
   function onEditKeydown(event: KeyboardEvent, id: string) {

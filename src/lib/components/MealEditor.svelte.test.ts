@@ -28,6 +28,7 @@ beforeEach(() => {
 const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
   id: `0190a0b0-0000-7000-8000-0000000000a${n}`,
   name,
+  awayDates: [],
   version: 1,
   ...meta
 }));
