@@ -19,6 +19,7 @@
     label,
     focus = 'name',
     onsave,
+    onsaveandadd,
     oncancel,
     onuseexisting
   }: {
@@ -32,6 +33,12 @@
     label: string;
     focus?: 'name' | 'unit';
     onsave: (fields: IngredientFields) => void | Promise<void>;
+    /**
+     * Offers "Save and add another" (not when editing): the form clears the
+     * name, keeps the unit and shop section, says what was added and stays
+     * open while this saves. Keeping an existing duplicate stays open too.
+     */
+    onsaveandadd?: (fields: IngredientFields) => void | Promise<void>;
     oncancel: () => void;
     /** Use the duplicate instead (once shown again, if it was hidden). */
     onuseexisting?: (ingredient: Ingredient) => void;
@@ -49,12 +56,17 @@
   let submitted = $state(false);
   let busy = $state(false);
   let duplicate = $state.raw<Ingredient | null>(null);
+  /** Whether the last submit was "Save and add another", for "Create anyway". */
+  let another = false;
+  /** Says what "Save and add another" last did with an ingredient. */
+  let status = $state('');
 
   let nameField = $state<HTMLInputElement>();
   let unitField = $state<HTMLInputElement>();
 
   const errors = $derived(submitted ? ingredientErrors({ name, unit }) : {});
   const units = $derived(unitSuggestions(store.ingredients, name));
+  const canAddAnother = $derived(purpose !== 'edit' && onsaveandadd !== undefined);
   const fields = $derived<IngredientFields>({ name: name.trim(), unit: unit.trim(), shopSection });
 
   function edited() {
@@ -63,6 +75,7 @@
 
   async function submit(event: SubmitEvent) {
     event.preventDefault();
+    another = canAddAnother && event.submitter?.dataset.another !== undefined;
     submitted = true;
     const found = ingredientErrors({ name, unit });
     if (found.name) return nameField?.focus();
@@ -74,6 +87,7 @@
 
   async function save() {
     if (busy) return;
+    if (another && onsaveandadd) return saveAndAdd();
     busy = true;
     try {
       await onsave(fields);
@@ -82,16 +96,41 @@
     }
   }
 
+  /** Clears the name for the next ingredient, keeping the unit and shop section. */
+  function next(message: string) {
+    name = '';
+    submitted = false;
+    duplicate = null;
+    status = message;
+    nameField?.focus();
+  }
+
+  /**
+   * Clears the form for the next ingredient straight away, then saves. A
+   * failed save toasts, as when the form closes.
+   */
+  async function saveAndAdd() {
+    const saving = fields;
+    next(t('ingredientForm.added', { name: saving.name, unit: saving.unit }));
+    await onsaveandadd?.(saving);
+  }
+
+  /** Keeps the existing ingredient: adding another goes on, otherwise the caller uses it. */
+  function keep(existing: Ingredient) {
+    if (!another) return onuseexisting?.(existing);
+    next(t('ingredientForm.kept', { name: existing.name, unit: existing.unit }));
+  }
+
   async function useExisting() {
     const existing = duplicate;
     if (!existing || busy) return;
-    if (!existing.deleted) return onuseexisting?.(existing);
+    if (!existing.deleted) return keep(existing);
     busy = true;
     try {
       // On a failure or conflict the store toasts; the form stays open to retry.
       const { outcome } = await store.show('ingredients', existing.id);
       const shown = store.ingredients.find((item) => item.id === existing.id);
-      if (outcome === 'saved' && shown && !shown.deleted) onuseexisting?.(shown);
+      if (outcome === 'saved' && shown && !shown.deleted) keep(shown);
       else if (shown) duplicate = shown;
     } finally {
       busy = false;
@@ -201,7 +240,16 @@
 
   <div class="buttons">
     <button type="submit" class="primary" aria-disabled={busy}>{t('ingredientForm.save')}</button>
+    {#if canAddAnother}
+      <button type="submit" data-another aria-disabled={busy}>
+        {t('ingredientForm.saveAndAdd')}
+      </button>
+    {/if}
     <button type="button" onclick={oncancel}>{t('ingredientForm.cancel')}</button>
+    {#if canAddAnother}
+      <!-- Always present, so screen readers announce each change. -->
+      <p class="status" role="status">{status}</p>
+    {/if}
   </div>
 </form>
 
@@ -259,6 +307,12 @@
 
   .error {
     color: var(--color-danger);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .status {
+    align-self: center;
+    color: var(--color-success);
     font-weight: var(--font-weight-bold);
   }
 

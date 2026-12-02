@@ -170,6 +170,7 @@
       label={t('ingredients.addForm')}
       initial={{ name: query.trim(), unit: '', shopSection: 'other' }}
       onsave={addFromForm}
+      onsaveandadd={create}
       oncancel={closeAdd}
       onuseexisting={closeAdd}
     />
