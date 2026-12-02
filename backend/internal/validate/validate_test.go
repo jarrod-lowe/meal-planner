@@ -228,6 +228,7 @@ func TestIngredientInput(t *testing.T) {
 		{name: "first shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "produce" }},
 		{name: "last shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "other" }},
 		{name: "chilled shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "chilled" }},
+		{name: "corner-shop shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "corner-shop" }},
 		{name: "unknown shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "garden" }, wantErr: true},
 		{name: "wrong-case shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "Pantry" }, wantErr: true},
 		{name: "empty shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "" }, wantErr: true},

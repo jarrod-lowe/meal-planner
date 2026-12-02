@@ -201,6 +201,7 @@ export const en = {
     pantry: 'Pantry',
     drinks: 'Drinks',
     household: 'Household',
+    'corner-shop': 'Corner shop',
     other: 'Other'
   },
   picker: {
@@ -220,6 +221,9 @@ export const en = {
     unit: 'Unit',
     shopSection: 'Shop section',
     save: 'Save',
+    saveAndAdd: 'Save and add another',
+    added: 'Added {name} ({unit}).',
+    kept: 'Kept the existing {name} ({unit}).',
     cancel: 'Cancel',
     duplicate: 'There’s already an ingredient called {name}, measured in {unit}.',
     duplicateHidden:
