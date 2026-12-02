@@ -13,6 +13,7 @@ import {
   type Clock
 } from './reads.js';
 import { jsonResult, replaying, type ToolResult } from './results.js';
+import { updateIngredient } from './ingredients.js';
 import { createRecipe, getRecipe, updateRecipe } from './recipes.js';
 import { addStock, consumeStock, recordPurchase } from './stock.js';
 
@@ -75,6 +76,7 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     addStock(replay, now),
     consumeStock(replay, now),
     createRecipe(replay),
-    updateRecipe(replay)
+    updateRecipe(replay),
+    updateIngredient(replay)
   ];
 }

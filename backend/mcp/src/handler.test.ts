@@ -118,10 +118,14 @@ describe('initialize', () => {
       'consume_stock',
       'get_recipe',
       'create_recipe',
-      'update_recipe'
+      'update_recipe',
+      'update_ingredient'
     ]) {
       expect(instructions).toContain(tool);
     }
+    expect(instructions).toMatch(
+      /update_ingredient[^\n]*search_catalogue|search_catalogue[^\n]*update_ingredient/
+    );
     expect(instructions).toMatch(/retry/i);
     expect(instructions).toMatch(/\bid\b/);
     expect(instructions).toMatch(/finish/);
