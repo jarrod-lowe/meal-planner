@@ -20,7 +20,7 @@ import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { isAwayOn } from '#lib/model/away.js';
-import { DIETARY_NEEDS } from '#lib/model/diet.js';
+import { DIETARY_NEEDS, dietNotes } from '#lib/model/diet.js';
 import { eaters, servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
@@ -153,28 +153,6 @@ function compareMeals(a: Meal, b: Meal): number {
   );
 }
 
-/**
- * A mealtime's diet notes (DESIGN §2.3): each eater, in attendee order, with a
- * need the recipe marks unsuitable or adaptable, needs in the app's order. A
- * need the recipe suits or hasn't set gives no note; no recipe, no notes.
- * Notes for the cook, never warnings.
- */
-function mealtimeDietNotes(
-  eating: readonly Schemas['Attendee'][],
-  recipe: Schemas['Recipe'] | undefined
-) {
-  if (!recipe) return [];
-  return eating.flatMap((attendee) =>
-    DIETARY_NEEDS.flatMap((need) => {
-      const suitability = recipe.suitability[need];
-      return attendee.dietaryNeeds.includes(need) &&
-        (suitability === 'unsuitable' || suitability === 'adaptable')
-        ? [{ attendeeId: attendee.id, name: attendee.name, need, suitability }]
-        : [];
-    })
-  );
-}
-
 /** `get_meals`: every meal and its mealtimes, labelled and ordered as the planner shows them. */
 export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
@@ -198,10 +176,17 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
           recipe: (meal.recipeId === null ? undefined : recipes.get(meal.recipeId))?.name ?? null,
           mealtimes: meal.mealtimes.map((mealtime) => {
             const eating = eaters(mealtime, facts.attendees);
-            const notes = mealtimeDietNotes(
-              eating,
+            // DESIGN §2.3's diet notes, shared with the app: notes for the cook, never warnings.
+            const notes = dietNotes(
+              mealtime,
+              facts.attendees,
               meal.recipeId === null ? undefined : recipes.get(meal.recipeId)
-            );
+            ).map(({ attendee, need, suitability }) => ({
+              attendeeId: attendee.id,
+              name: attendee.name,
+              need,
+              suitability
+            }));
             return {
               id: mealtime.id,
               at: mealtime.at,

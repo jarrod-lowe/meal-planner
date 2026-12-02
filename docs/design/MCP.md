@@ -173,8 +173,9 @@ mealtime is in neither. Each eater with dietary needs carries
 each eater, in attendee order, and each of their needs that the recipe marks
 `unsuitable` or `adaptable`, the attendee's ID and name, the need and the
 suitability. A need the recipe suits or hasn't set gives no note, and a
-meal without a recipe has none. They follow DESIGN §2.3's `dietNotes`, as
-the meal editor lists them, and they're notes, not warnings.
+meal without a recipe has none. They come from DESIGN §2.3's `dietNotes`
+in `src/lib/model/diet.ts`, as the meal editor lists them, and they're
+notes, not warnings.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
