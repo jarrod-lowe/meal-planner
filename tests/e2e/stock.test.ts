@@ -208,21 +208,28 @@ test('an ingredient with nothing in stock says it’s out, in light and dark', a
   const beans = page.getByRole('link', { name: /^Beans/ });
   await expect(beans).toContainText(en.stock.out);
   await expect(beans).toContainText(fill(en.stock.quantity, { quantity: 0, unit: 'can' }));
-  // Out of stock and the shortfall share the line under the name and quantity.
-  const parts = await Promise.all(
-    [
-      beans.getByText(en.stock.out),
-      beans.getByText(fill(en.stock.shortBy, { missing: 3, unit: 'can', day: '' }).trim(), {
-        exact: false
-      }),
-      beans.getByText('Beans', { exact: true })
-    ].map((part) => part.boundingBox())
+  // Out of stock and the shortfall share one line under the name and quantity.
+  const outPill = beans.getByText(en.stock.out);
+  const shortText = beans.getByText(
+    fill(en.stock.shortBy, { missing: 3, unit: 'can', day: '' }).trim(),
+    { exact: false }
   );
-  const [out, short, name] = parts;
+  const nameText = beans.getByText('Beans', { exact: true });
+  // Both sit in one container, whatever the font: at 375px a wide font may
+  // wrap that line, so the pixels are checked where it fits.
+  const shortHandle = await shortText.elementHandle();
+  expect(
+    await outPill.evaluate((el, other) => el.parentElement === other?.parentElement, shortHandle)
+  ).toBe(true);
+  await page.setViewportSize({ width: 768, height: 700 });
+  const [out, short, name] = await Promise.all(
+    [outPill, shortText, nameText].map((part) => part.boundingBox())
+  );
   if (!out || !short || !name) throw new Error('The Beans row isn’t laid out.');
   expect(Math.abs(out.y + out.height / 2 - (short.y + short.height / 2))).toBeLessThan(4);
   expect(short.x).toBeGreaterThan(out.x + out.width);
   expect(out.y).toBeGreaterThanOrEqual(name.y + name.height);
+  await page.setViewportSize({ width: 375, height: 700 });
   await expectNoAxeViolations(page);
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectNoAxeViolations(page);
