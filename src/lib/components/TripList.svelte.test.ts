@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
+import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { ingredient, loadedCatalogue, recipe } from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
@@ -30,17 +31,7 @@ const trip = (overrides: Partial<Schemas['ShoppingTrip']> = {}): Schemas['Shoppi
   id: '0190a0b0-0000-7000-8000-0000000000f1',
   name: 'Big shop',
   at: '2027-01-02T10:00',
-  sections: [
-    'produce',
-    'bakery',
-    'meat-fish',
-    'dairy',
-    'frozen',
-    'pantry',
-    'drinks',
-    'household',
-    'other'
-  ],
+  sections: [...SHOP_SECTIONS],
   status: 'planned',
   version: 1,
   ...meta,

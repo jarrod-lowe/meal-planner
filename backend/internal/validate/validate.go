@@ -356,7 +356,7 @@ func purchaseFields(in model.StockChangeInput) error {
 }
 
 // TripInput checks the body of PUT /holidays/{holidayId}/trips/{id}. A trip
-// covers 1 to 9 shop sections, none repeated, kept in the order sent, and
+// covers at least one shop section, none repeated, kept in the order sent, and
 // is planned or done.
 func TripInput(in model.TripInput) error {
 	if err := first(

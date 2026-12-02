@@ -62,14 +62,15 @@ def sampleStockChanges: [
 
 # The sample shopping trips (DESIGN §2.2): a name, a day of the holiday and a
 # time, and the shop sections covered, in SHOP_SECTIONS order. Big shop, on the
-# second morning, comes after the first dinner, so that dinner keeps its
+# second morning, covers every section ($sections, from openapi.yaml's
+# ShopSection enum), comes after the first dinner, so that dinner keeps its
 # shortfalls and can show "Add a trip before this". Corner dairy, on the fifth
 # morning, only does Bakery and Dairy: Big shop's list stops there for the
 # bread, eggs and butter, but still buys everything else for the rest of the
 # stay.
 def sampleTrips: [
   {name: "Big shop", day: 1, time: "10:00",
-    sections: ["produce", "bakery", "meat-fish", "dairy", "frozen", "pantry", "drinks", "household", "other"]},
+    sections: $sections[0]},
   {name: "Corner dairy", day: 4, time: "09:00", sections: ["bakery", "dairy"]}
 ];
 
