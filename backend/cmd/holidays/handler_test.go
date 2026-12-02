@@ -949,6 +949,7 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: negative version", req: putAttendee(newAtt, `{"name":"A","version":-2}`)},
 		{name: "attendee: not JSON", req: putAttendee(newAtt, `[]`)},
 		{name: "attendee: away to before from", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-24","to":"2026-12-23"}],"version":0}`)},
+		{name: "attendee: repeated away dates", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-12-23","to":"2026-12-24"},{"from":"2026-12-23","to":"2026-12-24"}],"version":0}`)},
 		{name: "attendee: away date not real", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-02-30","to":"2026-03-01"}],"version":0}`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},

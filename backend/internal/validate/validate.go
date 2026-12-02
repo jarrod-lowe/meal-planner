@@ -147,7 +147,8 @@ func AttendeeInput(in model.AttendeeInput) error {
 const MaxAwayDates = 50
 
 // awayDates checks each range is two real dates, the second on or after the
-// first. Ranges may overlap, and may fall outside the holiday.
+// first, and none repeated. Ranges may overlap, and may fall outside the
+// holiday.
 func awayDates(ranges []model.DateRange) error {
 	if len(ranges) > MaxAwayDates {
 		return errorf("awayDates must have at most %d entries", MaxAwayDates)
@@ -159,6 +160,9 @@ func awayDates(ranges []model.DateRange) error {
 		}
 		if r.To < r.From {
 			return errorf("%s.to must be on or after %s.from", field, field)
+		}
+		if slices.Contains(ranges[:i], r) {
+			return errorf("%s repeats an earlier range", field)
 		}
 	}
 	return nil

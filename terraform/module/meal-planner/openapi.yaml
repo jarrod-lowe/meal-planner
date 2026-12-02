@@ -157,9 +157,10 @@ components:
     AwayDates:
       description: >-
         The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap
-        or fall outside the holiday.
+        or fall outside the holiday, but not repeat.
       type: array
       maxItems: 50
+      uniqueItems: true
       items:
         $ref: '#/components/schemas/DateRange'
 

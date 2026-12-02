@@ -84,7 +84,8 @@
 <div class="away">
   {#if awayDates.length > 0}
     <ul aria-label={t('people.attendees.away.list', { name })}>
-      {#each awayDates as range (`${range.from} ${range.to}`)}
+      <!-- By position: data saved before repeats were refused may hold one twice. -->
+      {#each awayDates as range, index (index)}
         <li>
           <span>{t('people.attendees.away.range', { dates: dates(range) })}</span>
           <button

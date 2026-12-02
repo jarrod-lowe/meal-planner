@@ -594,9 +594,10 @@ run "attendee_away_dates_follow_design" {
   assert {
     condition = (
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.AwayDates.maxItems == 50 &&
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.AwayDates.uniqueItems == true &&
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DateRange.required == ["from", "to"] &&
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.DateRange.properties.to["$ref"] == "#/components/schemas/LocalDate"
     )
-    error_message = "AwayDates must be at most 50 DateRanges of two LocalDates"
+    error_message = "AwayDates must be at most 50 distinct DateRanges of two LocalDates"
   }
 }

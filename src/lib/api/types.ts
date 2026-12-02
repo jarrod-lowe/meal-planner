@@ -353,7 +353,7 @@ export interface components {
       from: components['schemas']['LocalDate'];
       to: components['schemas']['LocalDate'];
     };
-    /** @description The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap or fall outside the holiday. */
+    /** @description The date ranges an attendee is away (DESIGN §2.2). Ranges may overlap or fall outside the holiday, but not repeat. */
     AwayDates: components['schemas']['DateRange'][];
     Attendee: {
       id: components['schemas']['Uuid'];

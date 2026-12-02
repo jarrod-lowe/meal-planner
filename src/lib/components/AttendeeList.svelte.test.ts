@@ -505,3 +505,22 @@ describe('AttendeeList, away dates', () => {
     expect(document.activeElement).toBe(addButton('Ann'));
   });
 });
+
+describe('AttendeeList, repeated away dates', () => {
+  it('lists a range stored twice without breaking, and removing takes both', async () => {
+    const range = { from: '2026-12-28', to: '2026-12-28' };
+    const { user, reply, requests } = await setup([{ ...ann, awayDates: [range, range] }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], version: 3 }));
+
+    const away = screen.getByRole('list', {
+      name: t('people.attendees.away.list', { name: 'Ann' })
+    });
+    expect(within(away).getAllByRole('listitem')).toHaveLength(2);
+
+    const [remove] = within(away).getAllByRole('button', {
+      name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
+    });
+    if (remove) await user.click(remove);
+    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], version: 2 });
+  });
+});

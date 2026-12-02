@@ -611,10 +611,13 @@ would have pushed the SPA onto the OAuth code flow.
   missing holiday is `404 not-found`, an existing one `403 not-a-member`.
 - **Dates:** `startDate` is on or before `endDate`.
 - **Away dates:** each range's `from` and `to` are real dates, `to` on or
-  after `from`. `AttendeeInput` requires `awayDates`, so a client that
-  renames an attendee sends them back; the Lambda stores a missing list as
-  `[]`. An attendee item stored before away dates has no `awayDates`
-  attribute, and reads back with none.
+  after `from`, and no range repeats an earlier one (`uniqueItems` in the
+  schema too). The People page keys its list by position, and Remove drops
+  every copy, so a repeat saved before this check still shows and clears.
+  `AttendeeInput` requires `awayDates`, so a client that renames an attendee
+  sends them back; the Lambda stores a missing list as `[]`. An attendee item
+  stored before away dates has no `awayDates` attribute, and reads back with
+  none.
 - **Holiday doesn't exist yet**, before creating one. This is enforced by the
   transaction's conditions.
 - **Last member:** removing a holiday's last member returns `409 last-member`.
