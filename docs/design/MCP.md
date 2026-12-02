@@ -216,6 +216,22 @@ reimplementation:
   nothing is created (shop section `other` unless given), and a name
   without a unit that matches nothing is refused. Every argument and
   every name is checked before the first write
+- `update_ingredient` — a patch of an ingredient's name, unit or shop
+  section, found by ID (`search_catalogue` finds it), read and written
+  under its version like `update_recipe`, with the same "someone else
+  changed it, nothing was saved, call it again" answer to a `409
+  version-conflict`. Giving none of the three is refused. Like the
+  ingredients page's edit, it may change a hidden ingredient, and leaves
+  it hidden or not as it was: showing it again stays in the app. A new
+  unit is allowed, as the app allows it, but nothing is converted: the
+  quantities that recipes, stock changes and purchases already have keep
+  their numbers in the new unit, and the tool's description says so. Where
+  the app warns that the new name and unit (ignoring case and surrounding
+  spaces) are another ingredient's, hidden or not, and offers to save
+  anyway, the tool refuses and names that ingredient's ID, since the API
+  would save the duplicate. Only a new name or unit is checked, so a
+  section change to one of an existing duplicate pair goes ahead. It
+  answers with the ingredient's ID, name, unit and shop section label
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
