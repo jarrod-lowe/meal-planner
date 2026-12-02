@@ -79,11 +79,54 @@ test('adds an ingredient from a common suggestion, with no axe violations', asyn
   await form.getByLabel(en.ingredientForm.name).fill('flour');
   await form.getByLabel(en.ingredientForm.unit).fill('g');
   // Save, not Enter: WebKit's Enter goes to the unit's datalist, not the form.
-  await form.getByRole('button', { name: en.ingredientForm.save }).click();
+  await form.getByRole('button', { name: en.ingredientForm.save, exact: true }).click();
   await expect(page.getByRole('alert')).toContainText(
     fill(en.ingredientForm.duplicate, { name: 'Flour', unit: 'g' })
   );
   await expectNoAxeViolations(page);
+});
+
+test('adds several ingredients in a row with the keyboard', async ({ page, api }) => {
+  await appNav(page).getByRole('link', { name: en.appNav.ingredients }).click();
+  await page.getByRole('button', { name: en.ingredients.add }).click();
+  const form = page.getByRole('form', { name: en.ingredients.addForm });
+  const name = form.getByLabel(en.ingredientForm.name);
+  const saveAndAdd = form.getByRole('button', { name: en.ingredientForm.saveAndAdd });
+  await expect(name).toBeFocused();
+
+  // Keyboard only: type, Tab to each field, Enter on Save and add another.
+  await page.keyboard.type('Rice');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('g');
+  await page.keyboard.press('Tab');
+  await form.getByLabel(en.ingredientForm.shopSection).selectOption('pantry');
+  await saveAndAdd.focus();
+  await page.keyboard.press('Enter');
+
+  await expect(form.getByRole('status')).toHaveText(
+    fill(en.ingredientForm.added, { name: 'Rice', unit: 'g' })
+  );
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('');
+  await expect(form.getByLabel(en.ingredientForm.unit)).toHaveValue('g');
+  await expectNoAxeViolations(page);
+
+  await page.keyboard.type('Pasta');
+  await saveAndAdd.focus();
+  await page.keyboard.press('Enter');
+  await expect(form.getByRole('status')).toHaveText(
+    fill(en.ingredientForm.added, { name: 'Pasta', unit: 'g' })
+  );
+  await page.keyboard.press('Escape');
+
+  await expect(form).toBeHidden();
+  await expect(page.getByRole('button', { name: en.ingredients.add })).toBeFocused();
+  const pantry = page.getByRole('list', { name: en.shopSections.pantry });
+  await expect(pantry).toContainText(fill(en.ingredients.row, { name: 'Rice', unit: 'g' }));
+  await expect(pantry).toContainText(fill(en.ingredients.row, { name: 'Pasta', unit: 'g' }));
+  await expect
+    .poll(() => [...api.catalogue.ingredients.values()].map((i) => `${i.name} ${i.unit}`))
+    .toEqual(expect.arrayContaining(['Rice g', 'Pasta g']));
 });
 
 test('builds a recipe with the keyboard, then hides it and shows it again', async ({
