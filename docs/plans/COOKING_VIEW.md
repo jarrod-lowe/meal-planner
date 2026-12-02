@@ -56,15 +56,15 @@ This is not a numbered phase in
 
 ### PR: Cooking view
 
-- [ ] **1. Cooking data, pure.** `src/lib/plan/cooking.ts`:
-  `cookingView(plan, meal, mealtimeId, recipe, ingredients)` →
+- [x] **1. Cooking data, pure.** `src/lib/plan/cooking.ts`:
+  `cookingView(plan, meal, mealtimeId, recipe, ingredients, attendees)` →
   `{ servings, recipeServes, lines: { ingredient, quantity, short? }[] }` or
   `undefined` when there's nothing to cook.
   - Tests first (`cooking.test.ts`): scales to attendees; keeps recipe line
     order; skips missing ingredients; attaches the mealtime's shortfall
     `missing` to its line and ignores other mealtimes' shortfalls; returns
     `undefined` for an unknown mealtime, no recipe or no attendees.
-- [ ] **2. Wake lock.** `src/lib/wake-lock.ts`: `keepAwake()` returns a
+- [x] **2. Wake lock.** `src/lib/wake-lock.ts`: `keepAwake()` returns a
   release function.
   - Tests first: requests `'screen'` once; requests again when the document
     becomes visible; the release function releases and stops listening; no
