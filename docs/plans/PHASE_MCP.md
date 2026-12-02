@@ -475,4 +475,4 @@ Branch: `phase-mcp`.
     `writes.test.ts`.
 - [x] **23. Docs and ticks.** MCP.md updated if anything diverged; this
        plan's boxes ticked.
-- [ ] **24. PR and review.** Open the PR; Codex loop.
+- [x] **24. PR and review.** Open the PR; Codex loop.
