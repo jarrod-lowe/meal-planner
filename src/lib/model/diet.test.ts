@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '#lib/i18n/en.js';
-import { DIETARY_NEEDS, SUITABILITIES } from './diet.js';
+import { DIETARY_NEEDS, SUITABILITIES, withNeed } from './diet.js';
 
 // A string enum as written in openapi.yaml, in order.
 function openapiEnum(name: string): string[] {
@@ -30,5 +30,28 @@ describe('DIETARY_NEEDS', () => {
 describe('SUITABILITIES', () => {
   it('matches the openapi Suitability enum', () => {
     expect([...SUITABILITIES]).toEqual(openapiEnum('Suitability'));
+  });
+});
+
+describe('withNeed', () => {
+  it('adds a need, in DIETARY_NEEDS order', () => {
+    expect(withNeed(['lactose-intolerant'], 'vegetarian', true)).toEqual([
+      'vegetarian',
+      'lactose-intolerant'
+    ]);
+  });
+
+  it('doesn’t repeat a need already there', () => {
+    expect(withNeed(['vegetarian'], 'vegetarian', true)).toEqual(['vegetarian']);
+  });
+
+  it('removes a need', () => {
+    expect(withNeed(['vegetarian', 'lactose-intolerant'], 'vegetarian', false)).toEqual([
+      'lactose-intolerant'
+    ]);
+  });
+
+  it('treats missing needs as none', () => {
+    expect(withNeed(undefined, 'vegetarian', true)).toEqual(['vegetarian']);
   });
 });

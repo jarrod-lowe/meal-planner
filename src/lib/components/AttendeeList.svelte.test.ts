@@ -549,3 +549,83 @@ describe('AttendeeList, repeated away dates', () => {
     expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], dietaryNeeds: [], version: 2 });
   });
 });
+
+describe('AttendeeList, dietary needs', () => {
+  const needs = (name: string) =>
+    screen.getByRole('group', { name: t('people.attendees.diet.legend', { name }) });
+
+  it('has a checkbox per need, ticked for the attendee’s needs', async () => {
+    await setup([{ ...ann, dietaryNeeds: ['lactose-intolerant'] }]);
+
+    const boxes = within(needs('Ann')).getAllByRole<HTMLInputElement>('checkbox');
+    expect(boxes.map((box) => [box.labels?.[0]?.textContent?.trim(), box.checked])).toEqual([
+      [t('dietaryNeeds.vegetarian'), false],
+      [t('dietaryNeeds.lactose-intolerant'), true]
+    ]);
+  });
+
+  it('ticks a need, keeping the away dates and sending the version it read', async () => {
+    const awayDates = [{ from: '2026-12-28', to: '2026-12-30' }];
+    const { user, reply, requests } = await setup([
+      { ...ann, awayDates, dietaryNeeds: ['lactose-intolerant'] }
+    ]);
+    const sent: Schemas['DietaryNeed'][] = ['vegetarian', 'lactose-intolerant'];
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates, dietaryNeeds: sent, version: 3 }));
+
+    await user.click(
+      within(needs('Ann')).getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') })
+    );
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Ann', awayDates, dietaryNeeds: sent, version: 2 }
+      }
+    ]);
+    expect(
+      within(needs('Ann')).getByRole<HTMLInputElement>('checkbox', {
+        name: t('dietaryNeeds.vegetarian')
+      }).checked
+    ).toBe(true);
+  });
+
+  it('unticks a need', async () => {
+    const { user, reply, requests } = await setup([
+      { ...ann, dietaryNeeds: ['vegetarian', 'lactose-intolerant'] }
+    ]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, dietaryNeeds: ['lactose-intolerant'], version: 3 })
+    );
+
+    await user.click(
+      within(needs('Ann')).getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') })
+    );
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: ['lactose-intolerant'],
+      version: 2
+    });
+  });
+
+  it('summarises the needs before the away dates', async () => {
+    await setup([
+      {
+        ...ann,
+        awayDates: [{ from: '2026-12-28', to: '2026-12-30' }],
+        dietaryNeeds: ['vegetarian']
+      }
+    ]);
+
+    expect(within(list()).getByText('Vegetarian · Away 28–30 Dec')).toBeTruthy();
+  });
+
+  it('shows no summary with no needs or away dates', async () => {
+    await setup();
+
+    expect(within(list()).queryByText(/·/)).toBeNull();
+  });
+});

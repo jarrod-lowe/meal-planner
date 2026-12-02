@@ -88,7 +88,11 @@ export const en = {
         cancel: 'Cancel',
         dateRequired: 'Enter a date.',
         toBeforeFrom: 'Choose a to date on or after the from date.'
-      }
+      },
+      diet: {
+        legend: 'Dietary needs for {name}'
+      },
+      summarySeparator: ' · '
     },
     members: {
       heading: 'Members',

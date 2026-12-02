@@ -8,6 +8,8 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import AwayDates from './AwayDates.svelte';
   import { mealLabelOn } from '#lib/plan/meal-label.js';
+  import { formatShortDateRange } from '#lib/format/dates.js';
+  import { DIETARY_NEEDS, withNeed, type DietaryNeed } from '#lib/model/diet.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
 
   type Attendee = Schemas['Attendee'];
@@ -112,6 +114,31 @@
       expectedVersion: attendee.version
     });
   }
+
+  /** Saves the attendee with `need` ticked or unticked, at the version shown. */
+  function saveNeed(attendee: Attendee, need: DietaryNeed, on: boolean) {
+    return store.mutate({
+      kind: 'attendees',
+      id: attendee.id,
+      fields: {
+        name: attendee.name,
+        awayDates: attendee.awayDates,
+        dietaryNeeds: withNeed(attendee.dietaryNeeds, need, on)
+      },
+      expectedVersion: attendee.version
+    });
+  }
+
+  /** The attendee's needs, then their away dates: "Vegetarian · Away 28–30 Dec". */
+  const summary = (attendee: Attendee) =>
+    [
+      ...DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need)).map((need) =>
+        t(`dietaryNeeds.${need}`)
+      ),
+      ...attendee.awayDates.map((range) =>
+        t('people.attendees.away.range', { dates: formatShortDateRange(range.from, range.to) })
+      )
+    ].join(t('people.attendees.summarySeparator'));
 
   function onEditKeydown(event: KeyboardEvent, id: string) {
     if (event.key === 'Escape') {
@@ -227,6 +254,22 @@
               </div>
             </div>
           {/if}
+          {#if summary(attendee)}
+            <p class="muted summary">{summary(attendee)}</p>
+          {/if}
+          <fieldset class="needs">
+            <legend>{t('people.attendees.diet.legend', { name: attendee.name })}</legend>
+            {#each DIETARY_NEEDS as need (need)}
+              <label class="need">
+                <input
+                  type="checkbox"
+                  checked={attendee.dietaryNeeds.includes(need)}
+                  onchange={(event) => saveNeed(attendee, need, event.currentTarget.checked)}
+                />
+                {t(`dietaryNeeds.${need}`)}
+              </label>
+            {/each}
+          </fieldset>
           <AwayDates
             name={attendee.name}
             awayDates={attendee.awayDates}
@@ -346,6 +389,46 @@
 
   label {
     font-weight: var(--font-weight-bold);
+  }
+
+  .summary {
+    overflow-wrap: anywhere;
+  }
+
+  .needs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-4);
+    margin: var(--space-1) 0 0;
+    padding: 0;
+    border: 0;
+  }
+
+  /* Named for screen readers; the checkboxes' own labels say enough on screen. */
+  .needs legend {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .need {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
+    font-weight: normal;
+  }
+
+  .need input {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    min-block-size: 0;
+    margin: 0;
+    accent-color: var(--color-primary);
   }
 
   input {

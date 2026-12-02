@@ -31,3 +31,18 @@ void allSuitabilitiesListed;
 
 /** A recipe's suitability for each dietary need; a need left out is not set. */
 export type RecipeSuitability = components['schemas']['RecipeSuitability'];
+
+/**
+ * `needs` with `need` added (`on`) or removed, in `DIETARY_NEEDS` order and
+ * with none repeated: what an attendee saves when a need is ticked or unticked.
+ */
+export function withNeed(
+  needs: readonly DietaryNeed[] | undefined,
+  need: DietaryNeed,
+  on: boolean
+): DietaryNeed[] {
+  const next = new Set(needs ?? []);
+  if (on) next.add(need);
+  else next.delete(need);
+  return DIETARY_NEEDS.filter((n) => next.has(n));
+}
