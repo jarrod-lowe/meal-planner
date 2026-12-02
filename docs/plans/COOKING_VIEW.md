@@ -69,7 +69,7 @@ This is not a numbered phase in
   - Tests first: requests `'screen'` once; requests again when the document
     becomes visible; the release function releases and stops listening; no
     API or a rejected request doesn't throw.
-- [ ] **3. Cooking page.** `src/lib/components/CookingView.svelte` and the
+- [x] **3. Cooking page.** `src/lib/components/CookingView.svelte` and the
   route's `+page.svelte`, text in `en.ts`, colours from `theme.css`.
   - Tests first (`CookingView.svelte.test.ts`): heading is the meal label;
     "For 7 · recipe serves 4" and the local time; lines with quantity and

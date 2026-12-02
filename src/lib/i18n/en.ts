@@ -484,6 +484,23 @@ export const en = {
       tooManyDays: 'Choose 100 days or fewer.'
     }
   },
+  cook: {
+    title: 'Cook {name} · {holiday}',
+    back: 'Back to the meal',
+    at: '{day} {time}',
+    servings: 'For {servings} · recipe serves {recipeServes}',
+    ingredients: 'Ingredients',
+    amount: '{quantity} {unit}',
+    short: '{missing} {unit} short',
+    noIngredients: 'The recipe has no ingredients.',
+    notes: 'Notes',
+    notScaled: 'Numbers in the notes aren’t scaled.',
+    nothing: {
+      title: 'Nothing to cook · {holiday}',
+      heading: 'Nothing to cook here',
+      message: 'This mealtime has no recipe, or no one is eating.'
+    }
+  },
   stock: {
     title: 'Stock · {name}',
     heading: 'Stock',
