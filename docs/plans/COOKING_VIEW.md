@@ -84,7 +84,7 @@ This is not a numbered phase in
   - Tests first (`MealEditor.svelte.test.ts`): shown, with the right href,
     for each stored mealtime; hidden for a new meal, a meal with no recipe,
     and a mealtime with no attendees.
-- [ ] **5. End to end and docs.** `tests/e2e/cooking.test.ts`: from the meal
+- [x] **5. End to end and docs.** `tests/e2e/cooking.test.ts`: from the meal
   editor to the cooking view on a phone-sized viewport, checking the scaled
   quantities and a shortfall, with keyboard navigation. DESIGN.md §7.2 row and
   the cooking view's subsection; cSpell terms if any.
