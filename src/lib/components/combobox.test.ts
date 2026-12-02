@@ -24,6 +24,15 @@ describe('Combobox', () => {
     expect(box.active).toBe(-1);
   });
 
+  it('shows the list on a click, keeping the active option', () => {
+    const { box } = setup();
+    box.show();
+    expect([box.open, box.active]).toEqual([true, -1]);
+    box.keydown(key('ArrowDown'));
+    box.show();
+    expect([box.open, box.active]).toEqual([true, 0]);
+  });
+
   it('ArrowDown starts at the first option and wraps; ArrowUp starts at the last', () => {
     const { box } = setup();
     box.keydown(key('ArrowDown'));

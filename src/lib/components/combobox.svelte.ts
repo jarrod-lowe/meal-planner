@@ -22,6 +22,11 @@ export class Combobox {
     this.active = -1;
   }
 
+  /** The input was clicked: show the list, leaving the active option as it is. */
+  show() {
+    this.open = true;
+  }
+
   close() {
     this.open = false;
     this.active = -1;

@@ -174,6 +174,36 @@ describe('IngredientPicker', () => {
     expect(screen.queryByLabelText(t('ingredientForm.unit'))).toBeNull();
   });
 
+  it('offers New ingredient on an empty input, when clicked or with the arrow keys', async () => {
+    const { input, user, onselect, reply, writes } = await setup();
+    reply('PUT', stored);
+
+    await user.click(input);
+    expect(input.getAttribute('aria-expanded')).toBe('true');
+    expect(options().map((option) => option.textContent?.trim())).toEqual([t('picker.createNew')]);
+    await user.keyboard('{Escape}');
+    expect(input.getAttribute('aria-expanded')).toBe('false');
+
+    await user.keyboard('{ArrowDown}{Enter}');
+    const name = screen.getByLabelText<HTMLInputElement>(t('ingredientForm.name'));
+    expect(name.value).toBe('');
+    expect(document.activeElement).toBe(name);
+    await user.type(name, 'Sumac');
+    await user.type(screen.getByLabelText(t('ingredientForm.unit')), 'g{Enter}');
+
+    expect(writes()).toHaveLength(1);
+    expect(onselect).toHaveBeenCalledWith(expect.objectContaining({ name: 'Sumac', unit: 'g' }));
+  });
+
+  it('offers New ingredient again after the text is cleared', async () => {
+    const { input, user } = await setup();
+
+    await user.type(input, 'Zaatar');
+    await user.clear(input);
+
+    expect(options().map((option) => option.textContent?.trim())).toEqual([t('picker.createNew')]);
+  });
+
   it('suggests units already used for the name', async () => {
     const { input, user } = await setup([ingredient('Milk', 'carton')]);
 

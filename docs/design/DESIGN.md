@@ -957,6 +957,14 @@ gets the fallbacks below.
 - **Ingredient lines:** each is an ingredient picker plus a quantity, with the
   unit shown beside the quantity.
 - **Keyboard flow:** Enter on the quantity adds a new line.
+- **New ingredients:** a line's picker creates a missing ingredient in place,
+  with the picker's *Create new* form, so the recipe's unsaved edits stay. The
+  form saves through the catalogue's `mutate()`, as on the Ingredients page,
+  and the line takes the ingredient once the server has stored it (*Adding
+  Sumac…* shows meanwhile). So a recipe never saves a line whose ingredient's
+  create then failed and rolled back. Focus then moves to the line's quantity;
+  cancelling returns it to the picker. There's no *Save and add another*
+  here, since a line takes one ingredient.
 - **Usage:** a "Used in" list shows meals in the user's holidays that use the
   recipe. This is computed client-side from loaded holidays only, as a
   convenience, not a guarantee. Every entry has the same recipe, so a
@@ -970,9 +978,15 @@ gets the fallbacks below.
   are adjacent.
 - **Suggestions:** results from `data/common-ingredients.json` that aren't yet
   in the catalogue appear below, marked *Add to catalogue*.
-- **Create new:** an inline form for name, unit and shop section. Unit
-  suggestions are units already used for that name, then common units.
-- **Duplicates:** creating a name + unit that already exists shows a warning.
+- **Create new:** the last option, *Create "Sumac"…*, opens an inline form
+  for name, unit and shop section, with the name filled in and focus on the
+  unit. With nothing typed, clicking the input or pressing an arrow key shows
+  one option, *New ingredient…*, whose form starts blank with focus on the
+  name. Unit suggestions are units already used for that name, then common
+  units.
+- **Duplicates:** creating a name + unit that already exists shows a warning,
+  as on the Ingredients page, offering the existing ingredient (shown again,
+  if hidden) or creating it anyway.
 
 #### Trips list (`/trips`)
 

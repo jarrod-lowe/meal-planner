@@ -90,6 +90,77 @@ describe('RecipeEditor', () => {
     expect(oncreated).toHaveBeenCalledWith(id);
   });
 
+  it('creates a new ingredient from a line, keeping the draft, then goes to its quantity', async () => {
+    const { user, reply, writes, store } = await setup(pancakes.id);
+    reply('PUT', stored, stored);
+
+    await user.clear(screen.getByLabelText(t('recipe.name')));
+    await user.type(screen.getByLabelText(t('recipe.name')), 'Savoury pancakes');
+    await user.click(button(t('recipe.addLine')));
+    expect(document.activeElement).toBe(picker(3));
+    await user.keyboard('zaatar');
+    await user.click(screen.getByRole('option', { name: t('picker.create', { query: 'zaatar' }) }));
+
+    const form = screen.getByRole('form', { name: t('picker.newIngredient') });
+    expect(within(form).getByLabelText<HTMLInputElement>(t('ingredientForm.name')).value).toBe(
+      'zaatar'
+    );
+    expect(document.activeElement).toBe(within(form).getByLabelText(t('ingredientForm.unit')));
+    await user.keyboard('g{Enter}');
+
+    const zaatar = store.ingredients.find((item) => item.name === 'zaatar');
+    expect(zaatar?.version).toBe(1);
+    expect(screen.queryByRole('form', { name: t('picker.newIngredient') })).toBeNull();
+    expect(document.activeElement).toBe(quantity(3));
+    expect(within(lines()[2] as HTMLElement).getByText('g')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(t('recipe.name')).value).toBe(
+      'Savoury pancakes'
+    );
+    await user.keyboard('5');
+    await user.click(button(t('recipe.save')));
+
+    expect(writes().map((write) => write.path)).toEqual([
+      `/catalogue/ingredients/${zaatar?.id}`,
+      `/catalogue/recipes/${pancakes.id}`
+    ]);
+    expect((writes()[1]?.body as Recipe).lines).toEqual([
+      { ingredientId: flour.id, quantity: 200 },
+      { ingredientId: eggs.id, quantity: 2 },
+      { ingredientId: zaatar?.id, quantity: 5 }
+    ]);
+  });
+
+  it('uses the existing ingredient when a new one would duplicate it', async () => {
+    const { user, writes } = await setup('new');
+
+    await user.click(picker(1));
+    await user.keyboard('Milk');
+    await user.click(screen.getByRole('option', { name: t('picker.create', { query: 'Milk' }) }));
+    await user.keyboard('ML{Enter}');
+    expect(screen.getByRole('alert').textContent).toContain(
+      t('ingredientForm.duplicate', { name: 'Milk', unit: 'ml' })
+    );
+    await user.click(button(t('ingredientForm.useExisting')));
+
+    expect(writes()).toHaveLength(0);
+    expect(document.activeElement).toBe(quantity(1));
+    expect(within(lines()[0] as HTMLElement).getByText('ml')).toBeTruthy();
+  });
+
+  it('cancels a new ingredient back to the line’s picker', async () => {
+    const { user, writes } = await setup('new');
+
+    await user.click(picker(1));
+    await user.keyboard('{ArrowDown}{Enter}');
+    const form = screen.getByRole('form', { name: t('picker.newIngredient') });
+    expect(document.activeElement).toBe(within(form).getByLabelText(t('ingredientForm.name')));
+    await user.keyboard('{Escape}');
+
+    expect(screen.queryByRole('form', { name: t('picker.newIngredient') })).toBeNull();
+    expect(document.activeElement).toBe(picker(1));
+    expect(writes()).toHaveLength(0);
+  });
+
   it('edits an existing recipe and saves it with one PUT at its version', async () => {
     const { user, reply, writes, oncreated } = await setup(pancakes.id);
     reply(`PUT /catalogue/recipes/${pancakes.id}`, stored);
