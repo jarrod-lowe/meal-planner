@@ -137,7 +137,8 @@ describe('createTools', () => {
       'add_stock',
       'consume_stock',
       'create_recipe',
-      'update_recipe'
+      'update_recipe',
+      'update_ingredient'
     ]);
   });
 
