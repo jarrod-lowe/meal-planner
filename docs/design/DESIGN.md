@@ -1277,9 +1277,7 @@ gets the fallbacks below.
     Adding and removing are attendee `PUT`s at the version shown.
   - Each attendee has a checkbox per dietary need ("Vegetarian", "Lactose
     intolerant", in a fieldset named "Dietary needs for Ann"). Ticking or
-    unticking one is an attendee `PUT` at the version shown. The row
-    summarises the needs, "Vegetarian · Lactose intolerant", or shows
-    nothing with none; away dates stay in their own list.
+    unticking one is an attendee `PUT` at the version shown.
   - Deleting an attendee assigned to mealtimes first lists them, then removes
     the attendee from those meals (a `PUT` per meal) before deleting. A
     nameless meal in the list shows `mealLabelOn` for the whole meal, so like

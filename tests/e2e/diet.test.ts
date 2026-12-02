@@ -76,7 +76,7 @@ test('a need ticked on People and a recipe that doesn’t suit give a diet note'
   await expect
     .poll(() => api.holidays.get(holidayId)?.attendees.get(ann.id)?.dietaryNeeds)
     .toEqual(['vegetarian']);
-  await expect(page.getByText('Vegetarian', { exact: true }).first()).toBeVisible();
+  await expect(needs.getByRole('checkbox', { name: en.dietaryNeeds.vegetarian })).toBeChecked();
   await expectNoAxeViolations(page);
 
   await page.goto(`/recipes/${lasagneId}`);

@@ -611,7 +611,7 @@ describe('AttendeeList, dietary needs', () => {
     });
   });
 
-  it('summarises the needs, leaving the away dates to their own list', async () => {
+  it('shows the needs only as their ticked checkboxes, with no summary line', async () => {
     await setup([
       {
         ...ann,
@@ -620,15 +620,8 @@ describe('AttendeeList, dietary needs', () => {
       }
     ]);
 
-    expect(within(list()).getByText('Vegetarian · Lactose intolerant')).toBeTruthy();
-    expect(
-      within(list()).getAllByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))
-    ).toHaveLength(1);
-  });
-
-  it('shows no summary with no needs, even with away dates', async () => {
-    await setup([{ ...ann, awayDates: [{ from: '2026-12-28', to: '2026-12-30' }] }]);
-
+    expect(within(list()).getAllByText(t('dietaryNeeds.vegetarian'))).toHaveLength(1);
+    expect(within(list()).getAllByText(t('dietaryNeeds.lactose-intolerant'))).toHaveLength(1);
     expect(within(list()).queryByText(/·/)).toBeNull();
     expect(
       within(list()).getAllByText(t('people.attendees.away.range', { dates: '28–30 Dec' }))

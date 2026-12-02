@@ -128,12 +128,6 @@
     });
   }
 
-  /** The attendee's needs: "Vegetarian · Lactose intolerant"; empty with none. */
-  const summary = (attendee: Attendee) =>
-    DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need))
-      .map((need) => t(`dietaryNeeds.${need}`))
-      .join(t('people.attendees.summarySeparator'));
-
   function onEditKeydown(event: KeyboardEvent, id: string) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -247,9 +241,6 @@
                 </button>
               </div>
             </div>
-          {/if}
-          {#if summary(attendee)}
-            <p class="muted summary">{summary(attendee)}</p>
           {/if}
           <fieldset class="needs">
             <legend>{t('people.attendees.diet.legend', { name: attendee.name })}</legend>
@@ -383,10 +374,6 @@
 
   label {
     font-weight: var(--font-weight-bold);
-  }
-
-  .summary {
-    overflow-wrap: anywhere;
   }
 
   .needs {

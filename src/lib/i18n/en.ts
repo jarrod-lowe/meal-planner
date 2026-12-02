@@ -91,8 +91,7 @@ export const en = {
       },
       diet: {
         legend: 'Dietary needs for {name}'
-      },
-      summarySeparator: ' · '
+      }
     },
     members: {
       heading: 'Members',
