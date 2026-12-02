@@ -88,5 +88,5 @@ This is not a numbered phase in
   editor to the cooking view on a phone-sized viewport, checking the scaled
   quantities and a shortfall, with keyboard navigation. DESIGN.md §7.2 row and
   the cooking view's subsection; cSpell terms if any.
-- [ ] **6. Test environment.** `make deploy-test`, then check the "You can"
+- [x] **6. Test environment.** `make deploy-test`, then check the "You can"
   list on a phone-sized browser against the seeded holiday.
