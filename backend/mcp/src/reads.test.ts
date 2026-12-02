@@ -75,7 +75,7 @@ function sampleHoliday() {
   const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['dairy']);
   return {
     b,
-    ids: { mince, onion, milkL, bolognese },
+    ids: { ann, bob, cat, mince, onion, milkL, bolognese },
     meals: { welcome, saturdayDinner, lunch, brekkie },
     trips: { bigShop, dairy }
   };
@@ -133,7 +133,7 @@ describe('read tools', () => {
 
 describe('get_meals', () => {
   it('lists meals in planner order, labelled as the app labels them', async () => {
-    const { b, meals } = sampleHoliday();
+    const { b, ids, meals } = sampleHoliday();
     const built = b.build();
     const result = await run(getMeals(replaying(built), evening), {
       holidayId: built.facts.holiday.id
@@ -152,7 +152,12 @@ describe('get_meals', () => {
               id: mealtime(meals.welcome),
               at: '2027-01-01T18:30',
               label: 'Welcome dinner · Dinner, Fri 1 Jan',
-              eating: 3
+              eating: 3,
+              attendees: [
+                { id: ids.ann, name: 'Ann' },
+                { id: ids.bob, name: 'Bob' },
+                { id: ids.cat, name: 'Cat' }
+              ]
             }
           ]
         },
@@ -166,7 +171,8 @@ describe('get_meals', () => {
               id: mealtime(meals.brekkie),
               at: '2027-01-02T08:00',
               label: 'Brekkie · Breakfast, Sat 2 Jan',
-              eating: 0
+              eating: 0,
+              attendees: []
             }
           ]
         },
@@ -180,7 +186,8 @@ describe('get_meals', () => {
               id: mealtime(meals.lunch),
               at: '2027-01-02T12:00',
               label: 'Lunch, Sat 2 Jan',
-              eating: 1
+              eating: 1,
+              attendees: [{ id: ids.ann, name: 'Ann' }]
             }
           ]
         },
@@ -194,7 +201,11 @@ describe('get_meals', () => {
               id: mealtime(meals.saturdayDinner),
               at: '2027-01-02T18:30',
               label: 'Bolognese · Dinner, Sat 2 Jan',
-              eating: 2
+              eating: 2,
+              attendees: [
+                { id: ids.ann, name: 'Ann' },
+                { id: ids.bob, name: 'Bob' }
+              ]
             }
           ]
         }
@@ -213,7 +224,7 @@ describe('get_meals', () => {
     expect(result.meals.map((meal) => meal.id)).toEqual([lunch.id, snack.id]);
   });
 
-  it('counts only attendees the holiday still has as eating', async () => {
+  it('counts and lists only attendees the holiday still has as eating', async () => {
     const b = factsBuilder();
     const [ann, bob] = b.attendees('Ann', 'Bob');
     b.meal({ slot: 'dinner', name: 'Roast', at: '2027-01-01T18:00', eaters: [ann, bob] });
@@ -222,8 +233,24 @@ describe('get_meals', () => {
     built.facts.attendees = built.facts.attendees.filter((each) => each.id !== bob);
     const result = body(
       await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
-    ) as { meals: { mealtimes: { eating: number }[] }[] };
+    ) as { meals: { mealtimes: { eating: number; attendees: unknown[] }[] }[] };
     expect(result.meals[0]?.mealtimes[0]?.eating).toBe(1);
+    expect(result.meals[0]?.mealtimes[0]?.attendees).toEqual([{ id: ann, name: 'Ann' }]);
+  });
+
+  it('lists who is eating in the holiday’s attendee order, as the app does', async () => {
+    const b = factsBuilder();
+    const [ann, bob, cat] = b.attendees('Ann', 'Bob', 'Cat');
+    b.meal({ slot: 'dinner', name: 'Roast', at: '2027-01-01T18:00', eaters: [cat, ann, bob] });
+    const built = b.build();
+    const result = body(
+      await run(getMeals(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { meals: { mealtimes: { attendees: { name: string }[] }[] }[] };
+    expect(result.meals[0]?.mealtimes[0]?.attendees.map((each) => each.name)).toEqual([
+      'Ann',
+      'Bob',
+      'Cat'
+    ]);
   });
 
   it('lists every mealtime of a meal over several days', async () => {

@@ -140,15 +140,17 @@ Phase 1 is read-only. Names use the domain terms exactly.
 | Tool                | Returns                                                              |
 | ------------------- | -------------------------------------------------------------------- |
 | `list_holidays`     | The caller's holidays: ID, name, dates, time zone                    |
-| `get_meals`         | A holiday's meals and mealtimes, labelled as the app labels them     |
+| `get_meals`         | A holiday's meals and mealtimes, labelled, with who eats at each     |
 | `get_trips`         | A holiday's shopping trips: time, shop sections, planned or done     |
 | `get_shopping_list` | One trip's list by shop section: listed, and recorded so far         |
 | `get_shortfalls`    | The holiday's shortfalls, each linked to its mealtime and ingredient |
 | `get_stock`         | Projected stock per ingredient, at a time (default: now)             |
 | `search_catalogue`  | Recipes and ingredients by fuzzy name match, as the UI pickers do    |
+| `get_recipe`        | One recipe: name, servings, notes, and its lines with their units    |
 
-All tools are stateless and take a `holidayId` (except the first and last), so
-the client's workflow is: `list_holidays`, then ask about one holiday. The
+All tools are stateless and take a `holidayId` (except the first and the
+catalogue ones), so the client's workflow is: `list_holidays`, then ask
+about one holiday. The
 server's MCP `instructions` field summarises the domain model
 (holiday/meal/mealtime/trip/stock) so the model doesn't have to guess.
 
@@ -160,7 +162,11 @@ Those helpers, the shopping list's grouping, the stock view's rows
 which the app and the server both import, so `get_stock` and `get_trips`
 match the Stock and Trips pages; their text stays in `en.ts`. At a given
 time, `get_stock` flags each ingredient's next shortfall from that time on,
-as the Stock page does from now.
+as the Stock page does from now. Each `get_meals` mealtime gives how many
+are eating and who: each attendee's ID and name, in the holiday's attendee
+order as the meal editor lists them. Both use `eaters` from
+`src/lib/model/meals.ts`, so a deleted attendee left on a mealtime is in
+neither.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
@@ -180,19 +186,79 @@ reimplementation:
   stock-change **create** (client-generated UUIDv7, `version` `0` — DESIGN
   §5.1's create sentinel — so `attribute_not_exists` applies). A purchase
   is `{ kind: purchase, tripId, ingredientId, quantity }` with no time of
-  its own: it happens at its trip's time
+  its own: it happens at its trip's time. Before writing, it reads the
+  holiday and the catalogue together, and refuses a `tripId` that isn't one
+  of the holiday's trips (in `get_shopping_list`'s words) or an
+  `ingredientId` the catalogue doesn't have, writing nothing. The API itself
+  doesn't check references (DESIGN §5.2): the engine ignores orphans, and
+  the app's offline queue can send a purchase before its trip, so the MCP
+  tool checks them instead, since a model's made-up ID would otherwise save
+  an orphan that's reported as created
 - `add_stock` / `consume_stock` — manual stock changes (kind `add` or
-  `remove`, with an `at` and an optional note), created as above
+  `remove`, with an `at` and an optional note), created as above. Before
+  writing, each reads the catalogue and refuses an `ingredientId` it
+  doesn't have, as `record_purchase` does, since the engine skips a change
+  to an unknown ingredient. `at` defaults to now in the holiday's time
+  zone, which takes a read of the holiday alongside the catalogue's
 - `create_recipe` / `update_recipe` — catalogue writes. A create is a `PUT`
   that creates missing ingredients by name first; an update is
   read-then-write under the version condition, and a `409` comes back to
-  the model as "someone else changed this recipe — fetch it and retry"
+  the model as "someone else changed this recipe — re-read it and retry",
+  with no silent retry. An update is a patch: the name, servings and notes
+  it's given replace the stored ones, each ingredient it's given sets that
+  line's quantity (adding the line if it's new), `removeIngredientIds`
+  drops lines, and everything else stays as stored
+- A recipe's ingredients are given by ID, or by name. A name matches a
+  visible ingredient (ignoring case and spacing), as the pickers do, with
+  an optional unit to tell same-named ones apart; a name that matches
+  several is refused with their IDs. A name with a unit that matches
+  nothing is created (shop section `other` unless given), and a name
+  without a unit that matches nothing is refused. Every argument and
+  every name is checked before the first write
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
-`409 already-exists` rather than writing twice, and the tool reports that
-as success. A retried `create_recipe` finds the ingredients it created by
-name, so it doesn't create them again.
+`409 already-exists` rather than writing twice. As DESIGN §5.3 says, the
+tool then reads the stored record and compares it with what it sent: if it
+matches, the create succeeded, with that ID; if not, the ID was reused, and
+the tool error names the ID and says it already holds a different record.
+A match is the fields the tool sent, quantities and servings within the
+engine's `EPSILON`: a purchase's kind, trip, ingredient and quantity; a
+manual change's kind, ingredient, quantity, `at` and note (an empty note
+and no note alike, as the API stores them); a recipe's name, servings,
+notes and lines, in any order (not whether it's hidden, since hiding it
+doesn't make it another recipe); and a new ingredient's name, unit and
+shop section. A manual change retried without `at` resolves a new now, which
+may have moved on, so its match ignores `at`: the stored time is the
+original call's, and the tool answers with it. A retried `create_recipe`
+finds the ingredients it created by name, so it doesn't create them again.
+A retry can also overlap the call it retries, both reading the catalogue
+before either creates a missing ingredient, so a new ingredient's ID isn't
+random: it's a UUIDv7 with the recipe ID's timestamp bits and the rest from
+a SHA-256 of the recipe ID and the ingredient's normalised name and unit.
+Both calls then create the same ingredient, the second's `409
+already-exists` matches, and both save the same recipe, so only a
+genuinely different record gets the "different record" error. A create
+without `id` gets a new recipe ID, so its ingredients are new too.
+`update_recipe` derives them the same way from the recipe ID and the
+version it read: overlapping updates create one ingredient, the loser gets
+the version conflict, and calling it again finds that ingredient by name.
+When a create's outcome is unknown — the API couldn't be reached, timed out
+or answered `5xx` — the tool error names the ID to retry with, and a manual
+change's error also names the `at` it resolved.
+
+A write's other errors keep what the model needs to act: a `409
+version-conflict` says someone else changed the record and nothing was
+saved; any other `409` says the change conflicts with what's stored, with
+the API's message; a `400 validation` passes the Lambda's reason on, so the
+model can fix its arguments; and a `403` or `404` on a holiday is "no such
+holiday", as the reads say.
+
+`get_recipe` reads one recipe for `update_recipe` to patch: its name,
+servings, notes and lines, each with the ingredient's ID, name, quantity,
+unit and shop section. As in the recipe editor, a hidden recipe or
+ingredient still shows, flagged `hidden`. `update_recipe` answers with the
+recipe as saved, in the same shape.
 
 Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
 trips, attendees, creating holidays, eventually membership — each tool again

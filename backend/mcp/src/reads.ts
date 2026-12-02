@@ -19,13 +19,13 @@ import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
-import { servings } from '#lib/model/meals.js';
+import { eaters, servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
 import { shoppingListGroups, tripSectionsText } from '#lib/plan/shopping-list.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
-import { errorResult, jsonResult, replaying, type ToolResult } from './results.js';
+import { guarded, jsonResult, ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
 
 type Schemas = components['schemas'];
@@ -33,10 +33,7 @@ type Schemas = components['schemas'];
 /** The current time; the Lambda's clock outside tests. */
 export type Clock = () => Date;
 
-/** A failure the model can act on: its message is the tool error's text. */
-class ToolFailure extends Error {}
-
-const holidayIdProperty = {
+export const holidayIdProperty = {
   type: 'string',
   description: 'The holiday’s ID, from list_holidays.'
 } as const;
@@ -55,15 +52,13 @@ function stringArg(args: Readonly<Record<string, unknown>>, name: string, what: 
 const holidayIdArg = (args: Readonly<Record<string, unknown>>) =>
   stringArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
 
-/** Runs a tool, turning failures into tool errors with human text. */
-async function guarded(run: () => Promise<ToolResult>): Promise<ToolResult> {
-  try {
-    return await replaying(run);
-  } catch (error) {
-    if (error instanceof ToolFailure) return errorResult(error.message);
-    throw error;
-  }
-}
+/** A holiday the API won't show: missing, not a member, or a malformed ID. */
+export const noSuchHoliday = (holidayId: string) =>
+  `No such holiday: ${holidayId}. It may not exist, or you may not be a member of it; list_holidays shows yours.`;
+
+/** A trip ID the holiday doesn't have. */
+export const noSuchTrip = (tripId: string) =>
+  `No such trip on this holiday: ${tripId}. get_trips lists the holiday’s trips.`;
 
 interface Loaded {
   readonly facts: Schemas['HolidayFacts'];
@@ -83,9 +78,7 @@ async function load(api: ApiClient, holidayId: string, clock: Clock): Promise<Lo
   const [facts, catalogue] = await Promise.all([
     api.get('/holidays/{holidayId}', { holidayId }).catch((error: unknown) => {
       if (error instanceof ApiError && [400, 403, 404].includes(error.status)) {
-        throw new ToolFailure(
-          `No such holiday: ${holidayId}. It may not exist, or you may not be a member of it; list_holidays shows yours.`
-        );
+        throw new ToolFailure(noSuchHoliday(holidayId));
       }
       throw error;
     }),
@@ -137,7 +130,7 @@ function holidayTool(
 }
 
 /** "625 g": a quantity in the display format, with its unit. */
-const amount = (quantity: number, unit: string) =>
+export const amount = (quantity: number, unit: string) =>
   t('stock.quantity', { quantity: formatQuantity(quantity), unit });
 
 const sectionName = (section: ShopSection) => t(`shopSections.${section}`);
@@ -163,7 +156,7 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_meals',
     description:
-      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), and how many attendees are eating.',
+      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order.',
     render: ({ facts, recipes }) => ({
       holiday: { id: facts.holiday.id, name: facts.holiday.name },
       meals: facts.meals
@@ -183,7 +176,8 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
             id: mealtime.id,
             at: mealtime.at,
             label: mealLabelOn(meal, mealtime, recipes),
-            eating: servings(mealtime, facts.attendees)
+            eating: servings(mealtime, facts.attendees),
+            attendees: eaters(mealtime, facts.attendees).map(({ id, name }) => ({ id, name }))
           }))
         }))
     })
@@ -228,9 +222,7 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
       const tripId = args.tripId as string;
       const trip = facts.trips.find((each) => each.id === tripId);
       if (!trip) {
-        throw new ToolFailure(
-          `No such trip on this holiday: ${tripId}. get_trips lists the holiday’s trips.`
-        );
+        throw new ToolFailure(noSuchTrip(tripId));
       }
       const groups = shoppingListGroups(
         plan.shoppingLists.get(trip.id) ?? [],
@@ -313,7 +305,7 @@ export function getShortfalls(replay: Replay, clock: Clock): Tool {
 const localDateTime = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
 
 /** A holiday-local `YYYY-MM-DDTHH:mm`, or a failure saying so. */
-function atArg(value: unknown): LocalDateTime {
+export function atArg(value: unknown): LocalDateTime {
   const match = typeof value === 'string' ? localDateTime.exec(value) : null;
   const [month, day, hour, minute] = (match?.slice(2) ?? []).map(Number);
   if (
