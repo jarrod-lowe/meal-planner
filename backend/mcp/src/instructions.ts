@@ -9,5 +9,10 @@ export const instructions = [
   '- A recipe serves a number of people; at each mealtime its ingredients are scaled to the attendees eating.',
   '- A shopping trip happens at a time and covers some shop sections. Its shopping list is what the plan says to buy there. A trip is planned until the shopper finishes it in the app, then done; a planned trip whose time has passed is not finished. Purchases recorded on a trip are what was bought.',
   '- Stock is what the holiday has of each ingredient over time: added and removed by hand, bought on trips and used at mealtimes. A shortfall is a mealtime that won’t have enough of an ingredient.',
-  'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.'
+  'Start with list_holidays, then pass a holiday’s ID to the other tools. Quantities are the app’s numbers, with their units.',
+  'Writes:',
+  '- record_purchase records something bought on a trip, planned or done; add_stock and consume_stock add or remove stock by hand. Find ingredient IDs with search_catalogue or get_shopping_list. None of them finishes a trip: the shopper finishes trips in the app.',
+  '- get_recipe reads a recipe with its ingredients. create_recipe adds a recipe to the shared catalogue and update_recipe changes one (everything you don’t pass stays as it is; read it with get_recipe first). Give ingredients by ID, or by name: a name finds an existing ingredient, and with a unit creates one that doesn’t exist yet. If update_recipe says someone else changed the recipe, nothing was saved: call it again to apply your changes to the latest version.',
+  '- Each create (record_purchase, add_stock, consume_stock, create_recipe) takes an optional id and returns the new record’s id. To retry a create that failed or timed out, pass the same id again: the one its error names, or one you chose up front. It can’t be saved twice: if the id already holds what you sent, that’s success; if it holds something else, you get an error and should leave id out.',
+  '- A write the meal planner refuses comes back as an error saying why; nothing was saved.'
 ].join('\n');
