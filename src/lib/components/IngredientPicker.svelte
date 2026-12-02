@@ -55,9 +55,10 @@
 
   const matches = $derived(searchIngredients(store.ingredients, query, { limit: 8 }));
   const suggestions = $derived(suggestIngredients(common, store.ingredients, query, 5));
+  // With nothing typed, the only choice is a blank new ingredient.
   const choices = $derived<Choice[]>(
     query.trim() === ''
-      ? []
+      ? [{ kind: 'create' }]
       : [
           ...matches.map((ingredient) => ({ kind: 'ingredient' as const, ingredient })),
           ...suggestions.map((entry) => ({ kind: 'suggestion' as const, entry })),
@@ -141,6 +142,7 @@
       bind:value={query}
       bind:this={input}
       oninput={() => box.input()}
+      onclick={() => box.show()}
       onkeydown={(event) => box.keydown(event)}
       onblur={() => box.close()}
     />
@@ -215,7 +217,7 @@
       })}
       <span class="tag">{t('picker.addToCatalogue')}</span>
     {:else}
-      {t('picker.create', { query: query.trim() })}
+      {query.trim() ? t('picker.create', { query: query.trim() }) : t('picker.createNew')}
     {/if}
   </div>
 {/snippet}

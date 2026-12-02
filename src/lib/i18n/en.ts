@@ -208,6 +208,7 @@ export const en = {
     suggestions: 'Add to catalogue',
     addToCatalogue: 'Add to catalogue',
     create: 'Create “{query}”…',
+    createNew: 'New ingredient…',
     adding: 'Adding {name}…',
     newIngredient: 'New ingredient'
   },

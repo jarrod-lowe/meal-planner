@@ -224,6 +224,57 @@ test('builds a recipe with the keyboard, then hides it and shows it again', asyn
   await expect.poll(() => api.catalogue.recipes.get(saved?.id ?? '')?.deleted).toBe(false);
 });
 
+test('creates a new ingredient from a recipe line, without leaving the recipe', async ({
+  page,
+  api
+}) => {
+  await appNav(page).getByRole('link', { name: en.appNav.recipes }).click();
+  await page.getByRole('link', { name: en.recipes.new }).click();
+  await expect(heading(page, en.recipe.newHeading)).toBeVisible();
+
+  // Keyboard only: the recipe's name, then a line whose ingredient isn't in the catalogue.
+  await page.getByLabel(en.recipe.name).focus();
+  await page.keyboard.type('Flatbread');
+  const picker = page.getByRole('combobox', { name: fill(en.recipe.ingredientLabel, { n: 1 }) });
+  const quantity = page.getByLabel(fill(en.recipe.quantityLabel, { n: 1 }));
+  await picker.focus();
+  await page.keyboard.type('Zaatar');
+  const create = page.getByRole('option', { name: fill(en.picker.create, { query: 'Zaatar' }) });
+  await expect(create).toBeVisible();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+
+  const form = page.getByRole('form', { name: en.picker.newIngredient });
+  await expect(form.getByLabel(en.ingredientForm.name)).toHaveValue('Zaatar');
+  await expect(form.getByLabel(en.ingredientForm.unit)).toBeFocused();
+  await expectNoAxeViolations(page);
+  await page.keyboard.type('g');
+  await page.keyboard.press('Tab');
+  await form.getByLabel(en.ingredientForm.shopSection).selectOption('pantry');
+  await form.getByRole('button', { name: en.ingredientForm.save, exact: true }).focus();
+  await page.keyboard.press('Enter');
+
+  await expect(form).toBeHidden();
+  await expect(quantity).toBeFocused();
+  await expect(
+    page.getByText(
+      fill(en.picker.option, { name: 'Zaatar', unit: 'g', section: en.shopSections.pantry })
+    )
+  ).toBeVisible();
+  await expect(page.getByLabel(en.recipe.name)).toHaveValue('Flatbread');
+  await page.keyboard.type('10');
+  await page.getByRole('button', { name: en.recipe.save }).click();
+
+  await expect(page).toHaveURL(/\/recipes\/[0-9a-f-]{36}$/);
+  const zaatar = [...api.catalogue.ingredients.values()].find((i) => i.name === 'Zaatar');
+  expect(zaatar).toMatchObject({ unit: 'g', shopSection: 'pantry', deleted: false });
+  const [saved] = [...api.catalogue.recipes.values()];
+  expect(saved).toMatchObject({
+    name: 'Flatbread',
+    lines: [{ ingredientId: zaatar?.id, quantity: 10 }]
+  });
+});
+
 test('hides an ingredient and shows it again', async ({ page, api }) => {
   await page.goto('/ingredients');
   await page
