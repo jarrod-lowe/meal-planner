@@ -38,6 +38,7 @@ const pancakes: Schemas['Recipe'] = {
   servings: 4,
   lines: [{ ingredientId: flour, quantity: 200 }],
   notes: 'Rest the batter.',
+  suitability: { vegetarian: 'adaptable' },
   deleted: false,
   version: 3,
   ...stamp
@@ -143,6 +144,7 @@ describe('create_recipe', () => {
       servings: 4,
       lines: [{ ingredientId: flour, quantity: 200 }],
       notes: '',
+      suitability: {},
       deleted: false,
       version: 0
     });
@@ -543,6 +545,7 @@ describe('update_recipe', () => {
           { ingredientId: eggs, quantity: 3 }
         ],
         notes: 'Rest the batter.',
+        suitability: { vegetarian: 'adaptable' },
         deleted: false,
         version: 3
       }

@@ -136,6 +136,7 @@ export function factsBuilder(options: HolidayOptions = {}) {
         servings,
         lines: lines.map(([ingredientId, quantity]) => ({ ingredientId, quantity })),
         notes: '',
+        suitability: {},
         deleted: false,
         ...meta,
         ...overrides

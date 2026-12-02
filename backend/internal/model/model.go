@@ -115,6 +115,19 @@ const (
 // DietaryNeeds lists every dietary need.
 var DietaryNeeds = []DietaryNeed{DietaryNeedVegetarian, DietaryNeedLactoseIntolerant}
 
+// Suitability says how well a recipe suits a dietary need (DESIGN §2.1).
+type Suitability string
+
+// Suitabilities (DESIGN §2.1). Adaptable means the recipe's notes say how.
+const (
+	SuitabilitySuits      Suitability = "suits"
+	SuitabilityAdaptable  Suitability = "adaptable"
+	SuitabilityUnsuitable Suitability = "unsuitable"
+)
+
+// Suitabilities lists every suitability.
+var Suitabilities = []Suitability{SuitabilitySuits, SuitabilityAdaptable, SuitabilityUnsuitable}
+
 // Attendee is a person who eats at a holiday, with or without a login. Their
 // away dates are the holiday-local date ranges they aren't there, and their
 // dietary needs are notes for the cook (DESIGN §2.2). An attendee stored
@@ -301,15 +314,18 @@ type RecipeLine struct {
 	Quantity     float64 `json:"quantity" dynamodbav:"quantity"`
 }
 
-// Recipe is a catalogue recipe. Deletes are soft (DESIGN §2.3).
+// Recipe is a catalogue recipe. Deletes are soft (DESIGN §2.3). Its
+// suitability is keyed by dietary need; a need missing from it is not set,
+// and a recipe stored before suitability existed has none set.
 type Recipe struct {
 	StorageKeys
-	ID       string       `json:"id" dynamodbav:"id"`
-	Name     string       `json:"name" dynamodbav:"name"`
-	Servings float64      `json:"servings" dynamodbav:"servings"`
-	Lines    []RecipeLine `json:"lines" dynamodbav:"lines"`
-	Notes    string       `json:"notes" dynamodbav:"notes"`
-	Deleted  bool         `json:"deleted" dynamodbav:"deleted"`
+	ID          string                      `json:"id" dynamodbav:"id"`
+	Name        string                      `json:"name" dynamodbav:"name"`
+	Servings    float64                     `json:"servings" dynamodbav:"servings"`
+	Lines       []RecipeLine                `json:"lines" dynamodbav:"lines"`
+	Notes       string                      `json:"notes" dynamodbav:"notes"`
+	Suitability map[DietaryNeed]Suitability `json:"suitability" dynamodbav:"suitability"`
+	Deleted     bool                        `json:"deleted" dynamodbav:"deleted"`
 	Versioned
 }
 
@@ -321,11 +337,15 @@ func (r *Recipe) SetKeys() {
 // Deletion returns the recipe's soft-delete flag.
 func (r *Recipe) Deletion() *bool { return &r.Deleted }
 
-// MarshalJSON writes nil lines as an empty array, never null.
+// MarshalJSON writes nil lines as an empty array, and no suitability as an
+// empty object, never null.
 func (r Recipe) MarshalJSON() ([]byte, error) {
 	type plain Recipe
 	p := plain(r)
 	p.Lines = nonNil(p.Lines)
+	if p.Suitability == nil {
+		p.Suitability = map[DietaryNeed]Suitability{}
+	}
 	return json.Marshal(p)
 }
 
@@ -348,12 +368,13 @@ func (c Catalogue) MarshalJSON() ([]byte, error) {
 // RecipeInput is the body of PUT /catalogue/recipes/{id}. Version 0
 // creates; `deleted: false` shows a hidden recipe again.
 type RecipeInput struct {
-	Name     string       `json:"name"`
-	Servings float64      `json:"servings"`
-	Lines    []RecipeLine `json:"lines"`
-	Notes    string       `json:"notes"`
-	Deleted  bool         `json:"deleted"`
-	Version  int          `json:"version"`
+	Name        string                      `json:"name"`
+	Servings    float64                     `json:"servings"`
+	Lines       []RecipeLine                `json:"lines"`
+	Notes       string                      `json:"notes"`
+	Suitability map[DietaryNeed]Suitability `json:"suitability,omitempty"`
+	Deleted     bool                        `json:"deleted"`
+	Version     int                         `json:"version"`
 }
 
 // IngredientInput is the body of PUT /catalogue/ingredients/{id}. Version 0

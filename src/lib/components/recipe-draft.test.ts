@@ -5,6 +5,7 @@ const draft = (overrides: Partial<RecipeDraft> = {}): RecipeDraft => ({
   name: ' Pancakes ',
   servings: 4,
   notes: 'Mix.',
+  suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' },
   lines: [
     { key: 'a', ingredientId: 'flour', quantity: 200 },
     { key: 'b', ingredientId: 'eggs', quantity: 2 }
@@ -64,7 +65,7 @@ describe('recipeErrors', () => {
 });
 
 describe('recipeFields', () => {
-  it('trims the name and drops blank lines', () => {
+  it('trims the name and drops blank lines, keeping the suitability', () => {
     expect(
       recipeFields(
         draft({ lines: [...draft().lines, { key: 'c', ingredientId: null, quantity: null }] }),
@@ -78,6 +79,7 @@ describe('recipeFields', () => {
         { ingredientId: 'flour', quantity: 200 },
         { ingredientId: 'eggs', quantity: 2 }
       ],
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' },
       deleted: false
     });
   });

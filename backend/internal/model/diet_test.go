@@ -76,3 +76,73 @@ func TestAttendeeDietaryNeedsDynamoDBRoundTrip(t *testing.T) {
 		t.Errorf("dietaryNeeds = %+v, want %+v", back.DietaryNeeds, a.DietaryNeeds)
 	}
 }
+
+func TestSuitabilitiesAreTheFixedList(t *testing.T) {
+	want := []Suitability{"suits", "adaptable", "unsuitable"}
+	if !reflect.DeepEqual(Suitabilities, want) {
+		t.Errorf("Suitabilities = %v, want %v", Suitabilities, want)
+	}
+}
+
+func TestRecipeSuitabilityJSON(t *testing.T) {
+	r := Recipe{ID: "r1", Name: "Lasagne", Servings: 4, Lines: []RecipeLine{}, Notes: "Tofu for meat.",
+		Suitability: map[DietaryNeed]Suitability{DietaryNeedVegetarian: SuitabilityAdaptable, DietaryNeedLactoseIntolerant: SuitabilityUnsuitable},
+		Versioned:   versioned}
+	r.SetKeys()
+	got := jsonRoundTrip(t, r,
+		`{"id":"r1","name":"Lasagne","servings":4,"lines":[],"notes":"Tofu for meat.","suitability":{"lactose-intolerant":"unsuitable","vegetarian":"adaptable"},"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	r.StorageKeys = StorageKeys{}
+	if !reflect.DeepEqual(got, r) {
+		t.Errorf("round trip = %+v, want %+v", got, r)
+	}
+}
+
+func TestRecipeInputSuitabilityJSON(t *testing.T) {
+	var in RecipeInput
+	if err := json.Unmarshal([]byte(`{"name":"Lasagne","servings":4,"suitability":{"vegetarian":"suits"},"version":1}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(in.Suitability, map[DietaryNeed]Suitability{DietaryNeedVegetarian: SuitabilitySuits}) {
+		t.Errorf("RecipeInput = %+v", in)
+	}
+}
+
+// A recipe stored before suitability existed has no suitability attribute:
+// it reads back with every need not set, written as an empty object in JSON.
+func TestRecipeWithoutSuitabilityInDynamoDB(t *testing.T) {
+	old := Recipe{ID: "r1", Name: "Lasagne", Servings: 4, Versioned: versioned}
+	old.SetKeys()
+	av, err := attributevalue.MarshalMap(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(av, "suitability")
+	var back Recipe
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(back)
+	if !strings.Contains(string(b), `"suitability":{}`) {
+		t.Errorf("JSON = %s", b)
+	}
+}
+
+func TestRecipeSuitabilityDynamoDBRoundTrip(t *testing.T) {
+	r := Recipe{ID: "r1", Name: "Lasagne", Servings: 4,
+		Suitability: map[DietaryNeed]Suitability{DietaryNeedVegetarian: SuitabilitySuits}, Versioned: versioned}
+	r.SetKeys()
+	av, err := attributevalue.MarshalMap(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := av["suitability"]; !ok {
+		t.Fatalf("no suitability attribute in %v", av)
+	}
+	var back Recipe
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Suitability, r.Suitability) {
+		t.Errorf("suitability = %+v, want %+v", back.Suitability, r.Suitability)
+	}
+}

@@ -173,8 +173,13 @@ func (h *handler) putRecipe(ctx context.Context, c call) (httpx.Response, error)
 	if lines == nil {
 		lines = []model.RecipeLine{}
 	}
+	suitability := in.Suitability
+	if suitability == nil {
+		suitability = map[model.DietaryNeed]model.Suitability{} // stored as an empty map, not NULL
+	}
 	return h.put(ctx, c, &model.Recipe{
-		ID: id, Name: in.Name, Servings: in.Servings, Lines: lines, Notes: in.Notes, Deleted: in.Deleted,
+		ID: id, Name: in.Name, Servings: in.Servings, Lines: lines, Notes: in.Notes, Suitability: suitability,
+		Deleted:   in.Deleted,
 		Versioned: model.Versioned{Version: in.Version},
 	})
 }

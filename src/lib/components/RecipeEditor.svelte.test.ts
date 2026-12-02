@@ -23,6 +23,7 @@ const lard = ingredient('Lard', 'g', { shopSection: 'dairy', deleted: true });
 const pancakes = recipe('Pancakes', {
   servings: 4,
   notes: 'Whisk.',
+  suitability: { vegetarian: 'suits' },
   lines: [
     { ingredientId: flour.id, quantity: 200 },
     { ingredientId: eggs.id, quantity: 2 }
@@ -84,6 +85,7 @@ describe('RecipeEditor', () => {
         { ingredientId: flour.id, quantity: 150 },
         { ingredientId: milk.id, quantity: 300 }
       ],
+      suitability: {},
       deleted: false,
       version: 0
     });
@@ -188,6 +190,7 @@ describe('RecipeEditor', () => {
             { ingredientId: flour.id, quantity: 200 },
             { ingredientId: eggs.id, quantity: 3 }
           ],
+          suitability: { vegetarian: 'suits' },
           deleted: false,
           version: 1
         }

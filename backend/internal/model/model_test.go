@@ -192,14 +192,15 @@ func TestRecipeJSON(t *testing.T) {
 		t.Errorf("recipe keys = %+v", r.StorageKeys)
 	}
 	got := jsonRoundTrip(t, r,
-		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","suitability":{},"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	r.StorageKeys = StorageKeys{}
+	r.Suitability = map[DietaryNeed]Suitability{} // none is written as an empty object
 	if !reflect.DeepEqual(got, r) {
 		t.Errorf("round trip = %+v, want %+v", got, r)
 	}
 	// A recipe with no lines writes an empty array, never null.
 	empty := jsonRoundTrip(t, Recipe{ID: "r2"},
-		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
+		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","suitability":{},"deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
 	if empty.ID != "r2" {
 		t.Errorf("round trip = %+v", empty)
 	}

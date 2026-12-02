@@ -38,6 +38,7 @@ export function recipe(name: string, overrides: Partial<Recipe> = {}): Recipe {
     servings: 4,
     lines: [],
     notes: '',
+    suitability: {},
     deleted: false,
     version: 1,
     ...meta,

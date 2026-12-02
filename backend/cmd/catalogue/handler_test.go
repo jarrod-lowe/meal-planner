@@ -158,7 +158,7 @@ func TestGetCatalogue(t *testing.T) {
 	if !hidden["Old"] || hidden["Cake"] {
 		t.Errorf("hidden = %v, want Old hidden and Cake shown", hidden)
 	}
-	for _, want := range []string{`"lines":[]`, `"shopSection":"pantry"`, `"quantity":200`} {
+	for _, want := range []string{`"lines":[]`, `"shopSection":"pantry"`, `"quantity":200`, `"suitability":{}`} {
 		if !strings.Contains(res.body, want) {
 			t.Errorf("body %s lacks %s", res.body, want)
 		}
@@ -231,6 +231,26 @@ func TestPutRecipe(t *testing.T) {
 		res := run(t, seeded(), putRecipe(newRecipe, `{"name":"Toast","servings":1,"notes":"","deleted":false,"version":0}`))
 		if res.status != 200 || !strings.Contains(res.body, `"lines":[]`) {
 			t.Errorf("got %d %s, want 200 with empty lines", res.status, res.body)
+		}
+	})
+	t.Run("create with suitability", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putRecipe(newRecipe, withField(validRecipe, "suitability", `{"vegetarian":"adaptable","lactose-intolerant":"unsuitable"}`)))
+		if res.status != 200 || !strings.Contains(res.body, `"suitability":{"lactose-intolerant":"unsuitable","vegetarian":"adaptable"}`) {
+			t.Fatalf("got %d %s", res.status, res.body)
+		}
+		if stored, _ := f.getRecipe(newRecipe); stored.Suitability[model.DietaryNeedVegetarian] != model.SuitabilityAdaptable {
+			t.Errorf("stored = %+v", stored)
+		}
+	})
+	t.Run("create without suitability", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putRecipe(newRecipe, validRecipe))
+		if res.status != 200 || !strings.Contains(res.body, `"suitability":{}`) {
+			t.Fatalf("got %d %s, want 200 with no suitability set", res.status, res.body)
+		}
+		if stored, _ := f.getRecipe(newRecipe); stored.Suitability == nil {
+			t.Errorf("stored = %+v, want an empty map", stored)
 		}
 	})
 	t.Run("update", func(t *testing.T) {
@@ -390,6 +410,8 @@ func TestValidation(t *testing.T) {
 		{name: "recipe: repeated ingredient", req: putRecipe(newRecipe, withField(validRecipe, "lines",
 			`[{"ingredientId":"`+sugar+`","quantity":1},{"ingredientId":"`+sugar+`","quantity":2}]`))},
 		{name: "recipe: negative version", req: putRecipe(newRecipe, withField(validRecipe, "version", "-1"))},
+		{name: "recipe: unknown dietary need", req: putRecipe(newRecipe, withField(validRecipe, "suitability", `{"vegan":"suits"}`))},
+		{name: "recipe: unknown suitability", req: putRecipe(newRecipe, withField(validRecipe, "suitability", `{"vegetarian":"maybe"}`))},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: kindParams("meals", cake), sub: me}},
 		{name: "delete: no kind", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: idParam(cake), sub: me}},
 		{name: "delete: bad id", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: kindParams("recipes", badID), sub: me}},

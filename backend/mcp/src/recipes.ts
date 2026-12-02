@@ -288,7 +288,15 @@ export function createRecipe(replay: Replay): Tool {
             return api.put(
               '/catalogue/recipes/{id}',
               { id },
-              { name, servings, lines: [...lines], notes, deleted: false, version: 0 }
+              {
+                name,
+                servings,
+                lines: [...lines],
+                notes,
+                suitability: {},
+                deleted: false,
+                version: 0
+              }
             );
           },
           // The fields sent, not `deleted`: hiding it since doesn't make it another recipe.
@@ -481,6 +489,7 @@ export function updateRecipe(replay: Replay): Tool {
               servings: changes.servings ?? recipe.servings,
               lines: [...kept, ...added],
               notes: changes.notes ?? recipe.notes,
+              suitability: recipe.suitability,
               deleted: recipe.deleted,
               version: recipe.version
             }

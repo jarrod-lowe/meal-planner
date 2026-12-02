@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '#lib/i18n/en.js';
-import { DIETARY_NEEDS } from './diet.js';
+import { DIETARY_NEEDS, SUITABILITIES } from './diet.js';
 
 // A string enum as written in openapi.yaml, in order.
 function openapiEnum(name: string): string[] {
@@ -24,5 +24,11 @@ describe('DIETARY_NEEDS', () => {
 
   it('has a display name for each need', () => {
     expect(Object.keys(en.dietaryNeeds)).toEqual([...DIETARY_NEEDS]);
+  });
+});
+
+describe('SUITABILITIES', () => {
+  it('matches the openapi Suitability enum', () => {
+    expect([...SUITABILITIES]).toEqual(openapiEnum('Suitability'));
   });
 });

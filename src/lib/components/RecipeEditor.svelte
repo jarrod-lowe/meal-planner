@@ -71,9 +71,16 @@
           name: recipe.name,
           servings: recipe.servings,
           notes: recipe.notes,
+          suitability: recipe.suitability,
           lines: recipe.lines.map((line) => ({ ...newLine(), ...line }))
         }
-      : { name: untrack(() => startName) ?? '', servings: 4, notes: '', lines: [newLine()] };
+      : {
+          name: untrack(() => startName) ?? '',
+          servings: 4,
+          notes: '',
+          suitability: {},
+          lines: [newLine()]
+        };
   /** What a draft would save, for telling whether it has edits. */
   const saveable = (from: RecipeDraft) => JSON.stringify(recipeFields(from, false));
 

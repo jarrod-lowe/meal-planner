@@ -253,6 +253,26 @@ func RecipeInput(in model.RecipeInput) error {
 		}
 		seen[line.IngredientID] = true
 	}
+	return suitability(in.Suitability)
+}
+
+// suitability checks each key is a known dietary need, and each value a
+// known suitability. A need left out is not set.
+func suitability(s map[model.DietaryNeed]model.Suitability) error {
+	needs := make([]model.DietaryNeed, 0, len(s))
+	for need := range s {
+		needs = append(needs, need)
+	}
+	slices.Sort(needs) // the same error for the same input
+	for _, need := range needs {
+		field := "suitability." + string(need)
+		if err := DietaryNeed(field, need); err != nil {
+			return err
+		}
+		if !slices.Contains(model.Suitabilities, s[need]) {
+			return errorf("%s must be suits, adaptable or unsuitable", field)
+		}
+	}
 	return nil
 }
 

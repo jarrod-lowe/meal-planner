@@ -17,7 +17,7 @@ type StockChange = Schemas['StockChange'];
 type ShoppingTrip = Schemas['ShoppingTrip'];
 
 export interface SeedCatalogue {
-  readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy'> &
+  readonly recipes?: readonly (Omit<Recipe, 'version' | 'updatedAt' | 'updatedBy' | 'suitability'> &
     Partial<Recipe>)[];
   readonly ingredients?: readonly (Omit<Ingredient, 'version' | 'updatedAt' | 'updatedBy'> &
     Partial<Ingredient>)[];
@@ -111,7 +111,7 @@ export class MockApi {
   /** Adds catalogue items, at version 1. */
   seedCatalogue({ recipes = [], ingredients = [] }: SeedCatalogue) {
     for (const recipe of recipes) {
-      this.catalogue.recipes.set(recipe.id, { version: 1, ...stamp, ...recipe });
+      this.catalogue.recipes.set(recipe.id, { version: 1, suitability: {}, ...stamp, ...recipe });
     }
     for (const ingredient of ingredients) {
       this.catalogue.ingredients.set(ingredient.id, { version: 1, ...stamp, ...ingredient });

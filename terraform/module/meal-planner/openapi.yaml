@@ -617,9 +617,30 @@ components:
       items:
         $ref: '#/components/schemas/RecipeLine'
 
+    Suitability:
+      description: How well a recipe suits a dietary need (DESIGN §2.1). Adaptable means the notes say how.
+      type: string
+      enum:
+        - suits
+        - adaptable
+        - unsuitable
+
+    RecipeSuitability:
+      description: >-
+        A recipe's suitability for each dietary need (DESIGN §2.2). A need
+        left out is not set. Only notes for the cook; the engine ignores it.
+      type: object
+      additionalProperties: false
+      properties:
+        vegetarian:
+          $ref: '#/components/schemas/Suitability'
+        lactose-intolerant:
+          $ref: '#/components/schemas/Suitability'
+
     Recipe:
       type: object
-      required: [id, name, servings, lines, notes, deleted, version, updatedAt, updatedBy]
+      required:
+        [id, name, servings, lines, notes, suitability, deleted, version, updatedAt, updatedBy]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -631,6 +652,8 @@ components:
           $ref: '#/components/schemas/RecipeLines'
         notes:
           $ref: '#/components/schemas/Notes'
+        suitability:
+          $ref: '#/components/schemas/RecipeSuitability'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:
@@ -642,7 +665,7 @@ components:
 
     RecipeInput:
       type: object
-      required: [name, servings, lines, notes, deleted, version]
+      required: [name, servings, lines, notes, suitability, deleted, version]
       properties:
         name:
           $ref: '#/components/schemas/Name'
@@ -652,6 +675,8 @@ components:
           $ref: '#/components/schemas/RecipeLines'
         notes:
           $ref: '#/components/schemas/Notes'
+        suitability:
+          $ref: '#/components/schemas/RecipeSuitability'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:

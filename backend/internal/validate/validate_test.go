@@ -682,3 +682,27 @@ func TestAttendeeInputDietaryNeedsMessages(t *testing.T) {
 		t.Errorf("repeat: error = %v", err)
 	}
 }
+
+func TestRecipeInputSuitability(t *testing.T) {
+	with := func(s map[model.DietaryNeed]model.Suitability) model.RecipeInput {
+		return model.RecipeInput{Name: "Lasagne", Servings: 4, Suitability: s, Version: 1}
+	}
+	check(t, RecipeInput(with(nil)), false)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{})), false)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{"vegetarian": "suits", "lactose-intolerant": "adaptable"})), false)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{"vegetarian": "unsuitable"})), false)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{"vegan": "suits"})), true)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{"vegetarian": "maybe"})), true)
+	check(t, RecipeInput(with(map[model.DietaryNeed]model.Suitability{"vegetarian": ""})), true)
+}
+
+func TestRecipeInputSuitabilityMessages(t *testing.T) {
+	err := RecipeInput(model.RecipeInput{Name: "L", Servings: 1, Suitability: map[model.DietaryNeed]model.Suitability{"vegan": "suits"}})
+	if err == nil || err.Error() != "suitability.vegan must be a known dietary need" {
+		t.Errorf("unknown need: error = %v", err)
+	}
+	err = RecipeInput(model.RecipeInput{Name: "L", Servings: 1, Suitability: map[model.DietaryNeed]model.Suitability{"vegetarian": "maybe"}})
+	if err == nil || err.Error() != "suitability.vegetarian must be suits, adaptable or unsuitable" {
+		t.Errorf("unknown suitability: error = %v", err)
+	}
+}
