@@ -2,13 +2,12 @@
   import { resolve } from '$app/paths';
   import { searchRecipes } from '#lib/catalogue/search.js';
   import { t } from '#lib/i18n/en.js';
-  import { DIETARY_NEEDS } from '#lib/model/diet.js';
   import {
     catalogue as appCatalogue,
     type CatalogueStore,
     type Recipe
   } from '#lib/stores/catalogue.svelte.js';
-  import DietIcon from './DietIcon.svelte';
+  import DietSymbols from './DietSymbols.svelte';
 
   let { store = appCatalogue }: { store?: CatalogueStore } = $props();
 
@@ -53,31 +52,7 @@
             <span class="muted">
               {t('recipes.serves', { count: recipe.servings })} · {ingredientCount(recipe)}
             </span>
-            {#if DIETARY_NEEDS.some((need) => recipe.suitability[need])}
-              <span class="diet">
-                {#each DIETARY_NEEDS as need (need)}
-                  {@const suitability = recipe.suitability[need]}
-                  {#if suitability}
-                    {@const label = t('recipes.suitabilityBadge', {
-                      need: t(`dietaryNeeds.${need}`),
-                      suitability: t(`recipes.suitability.${suitability}`)
-                    })}
-                    <span
-                      class="symbol"
-                      title={label}
-                      data-need={need}
-                      data-suitability={suitability}
-                    >
-                      <DietIcon {need} struck={suitability === 'unsuitable'} />
-                      {#if suitability === 'adaptable'}
-                        <span class="adaptable-mark" aria-hidden="true">*</span>
-                      {/if}
-                      <span class="visually-hidden">{label}</span>
-                    </span>
-                  {/if}
-                {/each}
-              </span>
-            {/if}
+            <DietSymbols suitability={recipe.suitability} />
             {#if recipe.deleted}
               <span class="badge">{t('recipes.hidden')}</span>
             {/if}
@@ -208,34 +183,6 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
     padding: 0 var(--space-2);
-  }
-
-  .diet {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    color: var(--color-text-muted);
-  }
-
-  .symbol {
-    position: relative;
-    display: inline-flex;
-    align-items: flex-start;
-  }
-
-  .adaptable-mark {
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-bold);
-    line-height: 1;
-  }
-
-  .visually-hidden {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
   }
 
   button {

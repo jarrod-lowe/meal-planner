@@ -217,3 +217,24 @@ describe('CookingView', () => {
     expect(back.getAttribute('href')).toBe(`/holidays/${holidayId}/meals/${mealId}`);
   });
 });
+
+describe('CookingView, the recipe’s suitability', () => {
+  const header = () => screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
+  const symbols = () =>
+    [...header().querySelectorAll<HTMLElement>('[data-suitability]')].map((s) => s.title);
+
+  it('shows the recipe’s suitability as symbols in the header, outside the heading', () => {
+    show();
+
+    expect(symbols()).toEqual(['Vegetarian: doesn’t suit']);
+    expect(within(header()).getByText('Vegetarian: doesn’t suit')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent?.trim()).toBe('Bolognese');
+  });
+
+  it('shows none when the recipe has no needs set', () => {
+    const plain = { ...bolognese, suitability: {} };
+    show({ recipe: plain });
+
+    expect(symbols()).toEqual([]);
+  });
+});

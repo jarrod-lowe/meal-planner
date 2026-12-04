@@ -7,9 +7,10 @@
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
-  import { dietNotes } from '#lib/model/diet.js';
+  import { DIETARY_NEEDS, dietNotes } from '#lib/model/diet.js';
   import { cookingView } from '#lib/plan/cooking.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
+  import DietSymbols from './DietSymbols.svelte';
   import { dietNoteText } from './diet-notes.js';
 
   let {
@@ -60,6 +61,7 @@
         }))
       : []
   );
+  const hasSuitability = $derived(DIETARY_NEEDS.some((need) => recipe?.suitability[need]));
   const recipeNotes = $derived(recipe?.notes.trim() ? recipe.notes : '');
   const mealHref = $derived(resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId }));
 </script>
@@ -82,6 +84,9 @@
       <p class="servings">
         {t('cook.servings', { servings: view.servings, recipeServes: view.recipeServes })}
       </p>
+      {#if recipe && hasSuitability}
+        <p class="suitability"><DietSymbols suitability={recipe.suitability} /></p>
+      {/if}
     </header>
 
     {#if notes.length > 0}
@@ -178,6 +183,12 @@
 
   .servings {
     font-weight: var(--font-weight-bold);
+  }
+
+  /* The recipe's suitability symbols (DESIGN §7.4), a size up to read at arm's length. */
+  .suitability {
+    font-size: var(--font-size-lg);
+    --diet-icon-halo: var(--color-surface);
   }
 
   /* Diet notes (DESIGN §7.4): plain text, not warnings. */
