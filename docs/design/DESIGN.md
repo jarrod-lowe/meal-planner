@@ -1073,7 +1073,13 @@ to change the headcount or the recipe, change the meal.
 - **Suitability:** a select per dietary need ("Vegetarian", "Lactose
   intolerant"), with *Not set*, *Suits*, *Adaptable – see notes* and
   *Doesn't suit*. *Not set* leaves the need out of `suitability`. The recipes
-  list shows each set need as a small badge ("Vegetarian: suits").
+  list shows each set need as a small muted symbol (`DietIcon.svelte`: a leaf
+  for vegetarian, a milk bottle for lactose intolerant), grouped together in
+  `DIETARY_NEEDS` order. *Suits* is the icon alone, *adaptable* adds a raised
+  `*`, and *doesn't suit* strikes the icon through with a diagonal line. The
+  glyphs are hidden from screen readers; each symbol carries its meaning
+  ("Vegetarian: suits") as visually hidden text and as its `title`, which
+  shows on hover. A need not set shows nothing.
 - **Ingredient lines:** each is an ingredient picker plus a quantity, with the
   unit shown beside the quantity.
 - **Keyboard flow:** Enter on the quantity adds a new line.

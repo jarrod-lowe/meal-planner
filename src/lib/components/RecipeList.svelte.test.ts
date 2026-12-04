@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n/en.js';
+import type { DietaryNeed, Suitability } from '#lib/model/diet.js';
 import type { Recipe } from '#lib/stores/catalogue.svelte.js';
 import { loadedCatalogue, recipe, stored } from '#lib/test/catalogue.js';
 import RecipeList from './RecipeList.svelte';
@@ -90,30 +91,61 @@ describe('RecipeList', () => {
 });
 
 describe('RecipeList, suitability', () => {
-  it('shows each set need as a badge, in DIETARY_NEEDS order', async () => {
+  const label = (need: DietaryNeed, suitability: Suitability) =>
+    t('recipes.suitabilityBadge', {
+      need: t(`dietaryNeeds.${need}`),
+      suitability: t(`recipes.suitability.${suitability}`)
+    });
+  /** A symbol's text, leaving out its aria-hidden glyphs. */
+  const spoken = (symbol: HTMLElement) => {
+    const copy = symbol.cloneNode(true) as HTMLElement;
+    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+    return copy.textContent?.trim();
+  };
+  const symbols = (name: string) => {
+    const item = within(list()).getByRole('link', { name }).closest('li') as HTMLElement;
+    return [...item.querySelectorAll<HTMLElement>('[data-suitability]')];
+  };
+
+  it('shows each set need as a symbol, in DIETARY_NEEDS order, with its meaning as text', async () => {
     const lasagne = recipe('Lasagne', {
       suitability: { 'lactose-intolerant': 'unsuitable', vegetarian: 'adaptable' }
     });
-    await setup([lasagne, porridge]);
+    const salad = recipe('Salad', { suitability: { vegetarian: 'suits' } });
+    await setup([lasagne, porridge, salad]);
 
-    const item = within(list()).getByRole('link', { name: 'Lasagne' }).closest('li') as HTMLElement;
-    const badges = within(item)
-      .getAllByText(/: /)
-      .map((badge) => badge.textContent?.trim());
-    expect(badges).toEqual([
-      t('recipes.suitabilityBadge', {
-        need: t('dietaryNeeds.vegetarian'),
-        suitability: t('recipes.suitability.adaptable')
-      }),
-      t('recipes.suitabilityBadge', {
-        need: t('dietaryNeeds.lactose-intolerant'),
-        suitability: t('recipes.suitability.unsuitable')
-      })
+    const lasagneSymbols = symbols('Lasagne');
+    expect(lasagneSymbols.map((s) => [s.dataset.need, s.dataset.suitability])).toEqual([
+      ['vegetarian', 'adaptable'],
+      ['lactose-intolerant', 'unsuitable']
     ]);
-    expect(badges[0]).toBe('Vegetarian: adaptable');
-    const plain = within(list())
-      .getByRole('link', { name: 'Porridge' })
-      .closest('li') as HTMLElement;
-    expect(within(plain).queryByText(/: /)).toBeNull();
+    expect(lasagneSymbols.map(spoken)).toEqual([
+      label('vegetarian', 'adaptable'),
+      label('lactose-intolerant', 'unsuitable')
+    ]);
+    expect(lasagneSymbols.map((s) => s.title)).toEqual([
+      label('vegetarian', 'adaptable'),
+      label('lactose-intolerant', 'unsuitable')
+    ]);
+    expect(label('vegetarian', 'adaptable')).toBe('Vegetarian: adaptable');
+    for (const s of lasagneSymbols) {
+      expect(s.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    }
+    const within0 = within(lasagneSymbols[0] as HTMLElement);
+    expect(within0.getByText(label('vegetarian', 'adaptable'))).toBeTruthy();
+
+    const [adaptable, unsuitable] = lasagneSymbols as [HTMLElement, HTMLElement];
+    expect(adaptable.querySelector('.adaptable-mark')?.getAttribute('aria-hidden')).toBe('true');
+    expect(adaptable.querySelector('.strike')).toBeNull();
+    expect(unsuitable.querySelector('.strike')).not.toBeNull();
+    expect(unsuitable.querySelector('.adaptable-mark')).toBeNull();
+
+    const [suits] = symbols('Salad') as [HTMLElement];
+    expect(suits.dataset.suitability).toBe('suits');
+    expect(spoken(suits)).toBe(label('vegetarian', 'suits'));
+    expect(suits.querySelector('.strike')).toBeNull();
+    expect(suits.querySelector('.adaptable-mark')).toBeNull();
+
+    expect(symbols('Porridge')).toEqual([]);
   });
 });
