@@ -25,6 +25,7 @@
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import DietSymbols from './DietSymbols.svelte';
   import {
     afterSave,
     hasErrors,
@@ -787,6 +788,9 @@
           <div class="chosen">
             <span class="chosen-name">
               {recipe ? recipe.name : t('meal.missingRecipe')}
+              {#if recipe}
+                <DietSymbols suitability={recipe.suitability} />
+              {/if}
               {#if recipe?.deleted}
                 <span class="badge">{t('meal.hiddenRecipe')}</span>
               {/if}
@@ -1181,6 +1185,7 @@
   .chosen-name {
     flex: 1 1 10rem;
     overflow-wrap: anywhere;
+    --diet-icon-halo: var(--color-surface);
   }
 
   .badge {

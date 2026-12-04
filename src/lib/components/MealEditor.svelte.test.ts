@@ -1745,3 +1745,29 @@ describe('MealEditor, cook links', () => {
     expect(cookLinks()).toEqual([{ name: t('meal.cook'), href: cookPath(mealtimeId) }]);
   });
 });
+
+describe('MealEditor, the recipe’s suitability', () => {
+  const lasagne = recipe('Lasagne', {
+    suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
+  });
+  const symbols = () =>
+    [
+      ...screen
+        .getByRole('region', { name: t('meal.recipe') })
+        .querySelectorAll<HTMLElement>('[data-suitability]')
+    ].map((symbol) => symbol.title);
+
+  it('shows the chosen recipe’s suitability as symbols, with their meaning as text', async () => {
+    await setup({ mealId, meals: [saved({ recipeId: lasagne.id })], recipes: [lasagne, curry] });
+
+    expect(symbols()).toEqual(['Vegetarian: doesn’t suit', 'Lactose intolerant: adaptable']);
+    const region = screen.getByRole('region', { name: t('meal.recipe') });
+    expect(within(region).getByText('Vegetarian: doesn’t suit')).toBeTruthy();
+  });
+
+  it('shows none when the recipe has no needs set', async () => {
+    await setup({ mealId, meals: [saved()] });
+
+    expect(symbols()).toEqual([]);
+  });
+});

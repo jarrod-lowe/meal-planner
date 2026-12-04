@@ -952,6 +952,8 @@ gets the fallbacks below.
   rather than "a meal".
 - **Recipe:** a fuzzy picker, with an option to *create new recipe*, which
   opens the recipe editor and returns.
+  - The chosen recipe's name is followed by its suitability symbols (as in
+    the recipes list; see the Recipe editor) and, if it's hidden, a badge.
   - The detour keeps the draft in memory (`meal-drafts.ts`): the draft,
     whether the time was edited, and the version it was opened at. A draft
     kept from before names were optional, with its old `nameEdited` flag,
@@ -1041,6 +1043,9 @@ to change the headcount or the recipe, change the meal.
 - **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
   as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
   recipe serves 4". The count is the mealtime's attendees who still exist.
+  Under that, on its own line and outside the `h1`, the recipe's suitability
+  symbols (as in the recipes list; see the Recipe editor), a size up; none
+  when the recipe has no need set.
 - **Diet notes:** that mealtime's `dietNotes` (§2.3), worded as in the meal
   editor, in a list labelled "Diet notes". Plain text, as there.
 - **Ingredients:** the plan's `consumption` for the mealtime, so the numbers
@@ -1072,8 +1077,20 @@ to change the headcount or the recipe, change the meal.
 - **Fields:** name, servings and notes.
 - **Suitability:** a select per dietary need ("Vegetarian", "Lactose
   intolerant"), with *Not set*, *Suits*, *Adaptable – see notes* and
-  *Doesn't suit*. *Not set* leaves the need out of `suitability`. The recipes
-  list shows each set need as a small badge ("Vegetarian: suits").
+  *Doesn't suit*. *Not set* leaves the need out of `suitability`.
+  - The recipes list, the meal editor's chosen recipe and the cooking view's
+    header show each set need as a small muted symbol
+    (`DietSymbols.svelte`), grouped together in `DIETARY_NEEDS` order. A need
+    not set shows nothing, and a recipe with none set shows no symbols.
+  - Each symbol is a `DietIcon.svelte`: a leaf for vegetarian, a milk bottle
+    for lactose intolerant. *Suits* is the icon alone. *Adaptable* adds a
+    small `*` drawn inside the icon, tucked into its empty top-right corner
+    (beside the bottle's neck, just off the leaf's tip), so it reads as part
+    of the icon. *Doesn't suit* strikes the icon through with a diagonal
+    line, haloed in the colour of the surface behind it (`--diet-icon-halo`).
+  - The glyphs are hidden from screen readers; each symbol carries its
+    meaning ("Vegetarian: suits") as visually hidden text and as its `title`,
+    which shows on hover.
 - **Ingredient lines:** each is an ingredient picker plus a quantity, with the
   unit shown beside the quantity.
 - **Keyboard flow:** Enter on the quantity adds a new line.
