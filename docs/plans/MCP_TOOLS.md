@@ -287,11 +287,11 @@ already eating, so `update_mealtime` can't add anyone else without it.
   - Tests first: two trips' lists match `get_shopping_list`'s for each; a
     trip with an empty list is included with no sections.
   - Files: `backend/mcp/src/reads.ts` and test; `tools.ts`.
-- [ ] **14. Verify in test.** Create a series and a one-day meal, extend
+- [x] **14. Verify in test.** Create a series and a one-day meal, extend
       and shorten the series, delete a meal; create, move and delete a
       trip; read the whole holiday's shopping; refusals for a done trip and
       a middle day.
-- [ ] **15. Docs.** MCP.md, `instructions.ts`, TODOs.md (the meal and trip
+- [x] **15. Docs.** MCP.md, `instructions.ts`, TODOs.md (the meal and trip
       items, `get_holiday_shopping`).
 - [ ] **16. PR and review.** Open the PR; Codex loop.
 

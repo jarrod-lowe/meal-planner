@@ -161,6 +161,30 @@ describe('initialize', () => {
     expect(instructions).toMatch(/one mealtime a day/);
     expect(instructions).toMatch(/someone else changed[^\n]*call it again/);
   });
+
+  it('tells clients about the meal, mealtime and trip creates and deletes, and the holiday’s shopping', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const tool of [
+      'create_meal',
+      'delete_meal',
+      'create_mealtime',
+      'delete_mealtime',
+      'create_trip',
+      'delete_trip',
+      'get_holiday_shopping'
+    ]) {
+      expect(instructions).toContain(tool);
+    }
+    const creates = instructions.split('\n').find((line) => line.startsWith('- Each create'));
+    for (const tool of ['create_meal', 'create_mealtime', 'create_trip']) {
+      expect(creates).toContain(tool);
+    }
+    expect(instructions).toMatch(/delete[^\n]*can’t be undone[^\n]*what (it|they) deleted/);
+    expect(instructions).toMatch(/done trip[^\n]*purchases[^\n]*can’t be deleted/);
+    expect(instructions).toMatch(/get_holiday_shopping[^\n]*every trip/);
+  });
 });
 
 describe('methods', () => {
