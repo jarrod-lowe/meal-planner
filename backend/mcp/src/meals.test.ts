@@ -964,7 +964,8 @@ describe('create_mealtime', () => {
 
   it.each([
     ['the same eaters by default', {}],
-    ['the same eaters given', { attendeeIds: ['cat', 'bob'] }]
+    ['the same eaters given', { attendeeIds: ['cat', 'bob'] }],
+    ['the same eaters given with a repeat', { attendeeIds: ['bob', 'cat', 'bob'] }]
   ] as const)(
     'reports success, writing nothing, when a retry with the same id finds the same day and %s',
     async (_, change) => {
@@ -991,7 +992,8 @@ describe('create_mealtime', () => {
 
   it.each([
     ['another day', { date: '2027-01-01' }],
-    ['other eaters', { attendeeIds: ['ann'] }]
+    ['other eaters', { attendeeIds: ['ann'] }],
+    ['fewer eaters, repeated', { attendeeIds: ['bob', 'bob'] }]
   ] as const)('refuses a retry with the same id but %s', async (_, change) => {
     const sample = alreadyAdded();
     const replay = replaying(sample);
