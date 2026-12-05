@@ -297,26 +297,26 @@ already eating, so `update_mealtime` can't add anyone else without it.
 
 ## PR MCP.6: Stock corrections and attendees
 
-- [ ] **17. `get_stock_changes`.** A holiday's manual changes and
+- [x] **17. `get_stock_changes`.** A holiday's manual changes and
       purchases by time (a purchase at its trip's): ID, kind, ingredient
       (ID and name), quantity with unit, `at` or trip, note; optional
       `ingredientId` and `tripId` filters.
   - Tests first: order, both kinds' fields, each filter, an orphan
     purchase (deleted trip) shown with its trip as unknown.
   - Files: `backend/mcp/src/stock.ts` and test; `tools.ts`.
-- [ ] **18. `update_stock_change`.** By ID: `quantity`, and for a manual
+- [x] **18. `update_stock_change`.** By ID: `quantity`, and for a manual
       change `at` and `note`; versioned `PUT` with the kind (and a
       purchase's trip) unchanged.
   - Tests first: a purchase's quantity; a manual change's quantity, time
     and note (`""` clears it); `at` or `note` on a purchase refused; an
     unknown ID refused; the version conflict.
   - Files: `backend/mcp/src/stock.ts` and test.
-- [ ] **19. `delete_stock_change`.** By ID, either kind; answers with what
+- [x] **19. `delete_stock_change`.** By ID, either kind; answers with what
       it deleted.
   - Tests first: an unknown ID refused with nothing sent; `DELETE` sent
     otherwise.
   - Files: `backend/mcp/src/stock.ts` and test.
-- [ ] **20. `update_attendee`.** A patch of `name`, `dietaryNeeds` (set),
+- [x] **20. `update_attendee`.** A patch of `name`, `dietaryNeeds` (set),
       and `awayDates` to set, or ranges to add or remove (`addAwayDates` /
       `removeAwayDates` from `src/lib/model/away.ts`); mealtimes unchanged.
   - Tests first: each field, sent with the stored rest; an unknown need, a
