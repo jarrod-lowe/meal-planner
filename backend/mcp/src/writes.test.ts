@@ -14,6 +14,7 @@ import {
   noteArg,
   onHoliday,
   quantityArg,
+  retryingAs,
   updating,
   uuidArg,
   writeErrorResult,
@@ -196,6 +197,27 @@ describe('createOnce', () => {
       { at: '2027-01-02T18:30' }
     ).catch((caught: unknown) => caught);
     expect((failure as ToolFailure).message).toContain(`id ${anId} and at 2027-01-02T18:30,`);
+  });
+});
+
+describe('retryingAs', () => {
+  it('answers with what the write gives', async () => {
+    await expect(retryingAs(anId, () => Promise.resolve(3))).resolves.toBe(3);
+  });
+
+  it('names the ID to retry with when the write goes unanswered', async () => {
+    const failure = await retryingAs(anId, () =>
+      Promise.reject(new NetworkError(new Error('down')))
+    ).catch((caught: unknown) => caught);
+    expect(failure).toBeInstanceOf(ToolFailure);
+    expect((failure as ToolFailure).message).toContain(
+      `may not have been saved. Retry with id ${anId}, so`
+    );
+  });
+
+  it('lets other failures through', async () => {
+    const conflict = new ApiError(409, 'version-conflict', 'changed');
+    await expect(retryingAs(anId, () => Promise.reject(conflict))).rejects.toBe(conflict);
   });
 });
 

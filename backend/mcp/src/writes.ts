@@ -147,14 +147,27 @@ export async function createOrMatch(
  * the failure names the ID to retry with, and any values in `alsoRetryWith`
  * (such as a defaulted time) that a retry would otherwise resolve afresh.
  */
-export async function createOnce(
+export const createOnce = (
   id: string,
   write: () => Promise<unknown>,
   matches: () => Promise<boolean>,
   alsoRetryWith: Readonly<Record<string, string>> = {}
-): Promise<Created> {
+): Promise<Created> => retryingAs(id, () => createOrMatch(id, write, matches), alsoRetryWith);
+
+/**
+ * Runs `write`, which creates the record `id`: when the outcome is unknown
+ * (the API had a problem or didn't answer), the failure names the ID to retry
+ * with, and any values in `alsoRetryWith`. For a create that isn't a create
+ * of its own record, such as a mealtime added to its meal under the meal's
+ * version, so a retry finds it by ID.
+ */
+export async function retryingAs<T>(
+  id: string,
+  write: () => Promise<T>,
+  alsoRetryWith: Readonly<Record<string, string>> = {}
+): Promise<T> {
   try {
-    return await createOrMatch(id, write, matches);
+    return await write();
   } catch (error) {
     if (isRetryable(error)) {
       const values = [`id ${id}`, ...Object.entries(alsoRetryWith).map(([k, v]) => `${k} ${v}`)];

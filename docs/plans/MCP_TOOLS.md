@@ -246,7 +246,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
 
 ## PR MCP.5: Creating and deleting meals, mealtimes and trips
 
-- [ ] **9. `create_meal`.** `slot`, optional `name` and `recipeId`, `date`,
+- [x] **9. `create_meal`.** `slot`, optional `name` and `recipeId`, `date`,
       optional `to` (a series, at most 100 days) and `time` (default: the
       slot's), and optional `attendeeIds` (default: everyone), less who's
       away each day; optional `id`. Answers with the meal as `get_meals`
@@ -258,12 +258,12 @@ already eating, so `update_mealtime` can't add anyone else without it.
     reports success, a different meal under that `id` is refused; an
     unanswered write names the `id`.
   - Files: `backend/mcp/src/meals.ts` and test; `tools.ts`.
-- [ ] **10. `delete_meal`.** By `holidayId` and `mealId`; answers with the
+- [x] **10. `delete_meal`.** By `holidayId` and `mealId`; answers with the
       deleted meal's fields.
   - Tests first: `DELETE` sent after the meal is found; an unknown meal is
     refused with nothing sent; annotations mark it destructive.
   - Files: `backend/mcp/src/meals.ts` and test.
-- [ ] **11. `create_mealtime` and `delete_mealtime`.** Add the day before
+- [x] **11. `create_mealtime` and `delete_mealtime`.** Add the day before
       the first or after the last mealtime, at the meal's time, with
       attendees as `regenerate` gives a new day (or `attendeeIds`); remove
       the first or last day. Each a versioned meal `PUT`.

@@ -15,7 +15,14 @@ import {
 } from './reads.js';
 import { jsonResult, replaying, type ToolResult } from './results.js';
 import { updateIngredient } from './ingredients.js';
-import { updateMeal, updateMealtime } from './meals.js';
+import {
+  createMeal,
+  createMealtime,
+  deleteMeal,
+  deleteMealtime,
+  updateMeal,
+  updateMealtime
+} from './meals.js';
 import { createRecipe, getRecipe, updateRecipe } from './recipes.js';
 import { addStock, consumeStock, recordPurchase } from './stock.js';
 import { updateTrip } from './trips.js';
@@ -84,6 +91,10 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     updateIngredient(replay),
     updateMeal(replay),
     updateMealtime(replay),
-    updateTrip(replay, now)
+    updateTrip(replay, now),
+    createMeal(replay),
+    deleteMeal(replay),
+    createMealtime(replay),
+    deleteMealtime(replay)
   ];
 }
