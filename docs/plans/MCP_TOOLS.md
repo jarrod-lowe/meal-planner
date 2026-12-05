@@ -354,8 +354,8 @@ already eating, so `update_mealtime` can't add anyone else without it.
   - Tests first: range edges inclusive, meals with no mealtime in range
     left out, slot filter, compact's fields, bad dates or slot refused.
   - Files: `backend/mcp/src/reads.ts` and test.
-- [ ] **28. Verify in test.** Create and hide an ingredient and show it
+- [x] **28. Verify in test.** Create and hide an ingredient and show it
       again, find where a recipe is used, read one day's dinners compactly.
-- [ ] **29. Docs.** MCP.md, `instructions.ts`, TODOs.md left with "Nothing
+- [x] **29. Docs.** MCP.md, `instructions.ts`, TODOs.md left with "Nothing
       is outstanding."
 - [ ] **30. PR and review.** Open the PR; Codex loop.
