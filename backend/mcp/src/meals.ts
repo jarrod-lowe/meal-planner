@@ -426,9 +426,12 @@ function newMealArgs(args: Args) {
   };
 }
 
-/** Whether two lists hold the same IDs, in any order. */
-const sameIds = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && new Set([...a, ...b]).size === new Set(a).size;
+/** Whether two lists hold the same IDs, in any order and ignoring repeats, as saving drops them. */
+function sameIds(a: readonly string[], b: readonly string[]): boolean {
+  const first = new Set(a);
+  const second = new Set(b);
+  return first.size === second.size && [...first].every((id) => second.has(id));
+}
 
 /** Whether a stored meal is the one sent: the same fields, and the same mealtimes by ID. */
 function sameMeal(stored: Schemas['Meal'], sent: MealContent): boolean {
