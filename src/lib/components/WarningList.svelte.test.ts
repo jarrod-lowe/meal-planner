@@ -115,11 +115,13 @@ describe('WarningList', () => {
     const { items } = show([{ code: 'meal-without-recipe', mealId: feast.id }]);
 
     const item = only(items());
-    expect(item.textContent).toContain(t('overview.warnings.mealWithoutRecipe', { meal: 'Feast' }));
+    expect(item.textContent).toContain(
+      t('overview.warnings.mealWithoutRecipe', { meal: 'Feast · Dinner, Fri 1 Jan' })
+    );
     const link = linkIn(item);
     expect(link.getAttribute('href')).toBe(mealPath);
     expect(link.getAttribute('aria-label')).toBe(
-      t('overview.warnings.chooseRecipeLabel', { meal: 'Feast' })
+      t('overview.warnings.chooseRecipeLabel', { meal: 'Feast · Dinner, Fri 1 Jan' })
     );
   });
 
@@ -133,9 +135,7 @@ describe('WarningList', () => {
     ]);
 
     const item = only(items());
-    expect(item.textContent).toContain(
-      t('overview.warnings.mealtimeWithoutAttendees', { meal: 'Feast', day: 'Fri 1 Jan' })
-    );
+    expect(item.textContent).toContain('No one is eating Feast · Dinner, Fri 1 Jan.');
     expect(linkIn(item).getAttribute('href')).toBe(mealPath);
   });
 
@@ -143,7 +143,9 @@ describe('WarningList', () => {
     const { items } = show([{ code: 'missing-recipe', mealId: feast.id, recipeId: goneRecipe }]);
 
     const item = only(items());
-    expect(item.textContent).toContain(t('overview.warnings.missingRecipe', { meal: 'Feast' }));
+    expect(item.textContent).toContain(
+      t('overview.warnings.missingRecipe', { meal: 'Feast · Dinner, Fri 1 Jan' })
+    );
     expect(item.textContent).toContain('a recipe that no longer exists');
     expect(linkIn(item).getAttribute('href')).toBe(mealPath);
   });
@@ -187,11 +189,13 @@ describe('WarningList', () => {
     const { items } = show([{ code: 'outside-holiday-dates', mealId: feast.id }]);
 
     const item = only(items());
-    expect(item.textContent).toContain(t('overview.warnings.mealOutsideDates', { meal: 'Feast' }));
+    expect(item.textContent).toContain(
+      t('overview.warnings.mealOutsideDates', { meal: 'Feast · Dinner, Fri 1 Jan' })
+    );
     const link = linkIn(item);
     expect(link.getAttribute('href')).toBe(mealPath);
     expect(link.getAttribute('aria-label')).toBe(
-      t('overview.warnings.editMealLabel', { meal: 'Feast' })
+      t('overview.warnings.editMealLabel', { meal: 'Feast · Dinner, Fri 1 Jan' })
     );
   });
 
@@ -332,5 +336,92 @@ describe('WarningList, nameless meals', () => {
     expect(linkIn(item).getAttribute('aria-label')).toBe(
       'Choose who’s eating Pie · Breakfast, Sun 3 Jan'
     );
+  });
+});
+
+describe('WarningList, named meals', () => {
+  // Named after its own slot, over two evenings: a list of these was
+  // "Dinner has no recipe yet." over and over.
+  const dinner: Schemas['Meal'] = {
+    ...feast,
+    id: '0190a0b0-0000-7000-8000-0000000000c4',
+    name: 'Dinner',
+    mealtimes: [
+      { id: '0190a0b0-0000-7000-8000-0000000000d7', at: '2027-01-03T18:00', attendeeIds: [] },
+      { id: '0190a0b0-0000-7000-8000-0000000000d6', at: '2027-01-02T18:00', attendeeIds: [] }
+    ]
+  };
+  const brekkie: Schemas['Meal'] = {
+    ...brekkies,
+    id: '0190a0b0-0000-7000-8000-0000000000c5',
+    name: 'Brekkie'
+  };
+
+  function showNamed(warnings: Warning[], now: string | null = null) {
+    render(WarningList, {
+      holidayId,
+      warnings,
+      meals: [dinner, brekkie],
+      recipes: [pie],
+      ingredients: [],
+      stockChanges: [],
+      trips: [],
+      now
+    });
+    return screen.queryAllByRole('listitem');
+  }
+
+  it('names a meal called after its slot by the slot and day only', () => {
+    const item = only(showNamed([{ code: 'meal-without-recipe', mealId: dinner.id }]));
+
+    expect(item.textContent).toContain('Dinner, Sat 2 Jan has no recipe yet.');
+    expect(linkIn(item).getAttribute('aria-label')).toBe('Choose a recipe for Dinner, Sat 2 Jan');
+  });
+
+  it('gives a named meal its slot and its first mealtime at or after now', () => {
+    const item = only(
+      showNamed(
+        [{ code: 'missing-recipe', mealId: brekkie.id, recipeId: goneRecipe }],
+        '2027-01-02T09:00'
+      )
+    );
+
+    expect(item.textContent).toContain(
+      'Brekkie · Breakfast, Sun 3 Jan uses a recipe that no longer exists.'
+    );
+    expect(linkIn(item).getAttribute('aria-label')).toBe(
+      'Choose a recipe for Brekkie · Breakfast, Sun 3 Jan'
+    );
+  });
+
+  it('gives a meal named after its slot its next mealtime’s day', () => {
+    const items = showNamed(
+      [{ code: 'meal-without-recipe', mealId: dinner.id }],
+      '2027-01-02T19:00'
+    );
+
+    expect(only(items).textContent).toContain('Dinner, Sun 3 Jan has no recipe yet.');
+  });
+
+  it('names the mealtime no one eats of a named meal, without repeating its day', () => {
+    const item = only(
+      showNamed([
+        {
+          code: 'mealtime-without-attendees',
+          mealId: dinner.id,
+          mealtimeId: '0190a0b0-0000-7000-8000-0000000000d7'
+        }
+      ])
+    );
+
+    expect(item.textContent).toContain('No one is eating Dinner, Sun 3 Jan.');
+    expect(linkIn(item).getAttribute('aria-label')).toBe('Choose who’s eating Dinner, Sun 3 Jan');
+  });
+
+  it('names a meal that no longer exists generically', () => {
+    const gone = '0190a0b0-0000-7000-8000-0000000000c9';
+    const item = only(showNamed([{ code: 'meal-without-recipe', mealId: gone }]));
+
+    expect(item.textContent).toContain('A meal has no recipe yet.');
   });
 });

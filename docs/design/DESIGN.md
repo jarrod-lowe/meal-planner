@@ -874,20 +874,22 @@ used to show member names.
 
 A meal's name is optional (§2.3), so one pure helper,
 `src/lib/plan/meal-label.ts`, gives every view the same text for a
-meal. Named meals show their name everywhere, as before; only a nameless meal
-gets the fallbacks below.
+meal. Named meals show their name everywhere, as before (warnings are the
+exception, below); only a nameless meal gets the fallbacks below.
 
 - `mealLabel(meal, recipes)` is the name if there is one; else the recipe's
   name ("Pancakes"); else the slot ("Dinner"). A missing recipe counts as
   none.
 - `mealLabelOn(meal, mealtime, recipes)` adds the slot and day: "Pancakes ·
-  Breakfast, Sat 2 Jan", leaving out the slot when the label already is the
-  slot ("Dinner, Sat 2 Jan"). With `null` for the mealtime it labels the
-  whole meal: its one day, or a series' range ("Pancakes · Breakfast,
-  2–5 Jan").
+  Breakfast, Sat 2 Jan", leaving out the slot whenever the label is the slot,
+  named or not, ignoring case and spaces ("Dinner, Sat 2 Jan" for a meal with
+  no name or recipe, or one named "Dinner" or "dinner"). With `null` for the
+  mealtime it labels the whole meal: its one day, or a series' range
+  ("Pancakes · Breakfast, 2–5 Jan").
 - Where a view uses `mealLabelOn`, it does so only for a nameless meal: a
   named meal keeps its plain name (and, where the view already added one, its
-  day).
+  day). Warnings are the exception: they use `mealLabelOn` for every meal, so
+  meals that share a name (several called "Dinner") read apart.
 
 #### Planner grid (`/plan`)
 
@@ -1301,11 +1303,13 @@ to change the headcount or the recipe, change the meal.
   Finish it, or move it if it hasn't happened.") and links to the trip page.
   It counts toward the alerts badge like every warning, so there's no
   separate block for unfinished trips.
-  - A meal's warnings name a nameless meal by `mealLabelOn`. For
+  - A meal's warnings name every meal, named or not, by `mealLabelOn`. For
     `mealtime-without-attendees` that's the warning's own mealtime, so it
     reads "No one is eating Pancakes · Breakfast, Sat 2 Jan." with no second
     day. The others use the meal's first mealtime at or after now (or its
-    last, once all have passed): "Breakfast, Sat 2 Jan has no recipe yet."
+    last, once all have passed): "Brekkie · Breakfast, Sat 2 Jan has no recipe
+    yet.", or "Dinner, Sat 26 Dec has no recipe yet." for a meal named
+    "Dinner".
 - **Upcoming trips:** the next three trips at or after now, each with its
   name (linking to the trip page), day and time, and list size, then an *All
   trips* link. With none, it says "No upcoming trips" and links to the trips
