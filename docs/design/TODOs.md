@@ -8,25 +8,9 @@ within the list below.
 
 ## Priority
 
-1. Stock corrections and `update_attendee`
-2. Everything else: catalogue tidy-ups and read efficiency
+1. Catalogue tidy-ups and read efficiency
 
 You don't perform these actions; you make the tools available.
-
-## Stock
-
-### delete_stock_change / delete_purchase
-
-Remove a stock change or recorded purchase by its ID, such as one recorded by
-mistake. Stock and shopping lists are recalculated. Alternatively, allow
-correcting its quantity.
-
-## People
-
-### update_attendee
-
-Change an attendee's name, dietary needs or dates. Changing their dates doesn't
-change existing mealtimes' attendees unless asked to.
 
 ## Catalogue
 

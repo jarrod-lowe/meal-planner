@@ -326,7 +326,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
 - [x] **21. Verify in test.** Record, correct and delete a purchase and a
       manual change, checking `get_stock` and the shopping list; give an
       attendee away dates and see `get_meals` flag them.
-- [ ] **22. Docs.** MCP.md, `instructions.ts`, TODOs.md (stock and people).
+- [x] **22. Docs.** MCP.md, `instructions.ts`, TODOs.md (stock and people).
 - [ ] **23. PR and review.** Open the PR; Codex loop.
 
 ## PR MCP.7: Catalogue and lighter reads

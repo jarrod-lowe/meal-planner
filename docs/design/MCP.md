@@ -161,6 +161,10 @@ terms exactly.
 | `create_trip`          | A new planned trip, as `get_trips` shows it                            |
 | `delete_trip`          | Deletes a planned trip with no purchases; answers with what it deleted |
 | `get_holiday_shopping` | Every trip's list, by time, as `get_shopping_list` shows each          |
+| `get_stock_changes`    | A holiday's manual stock changes and purchases by time, with IDs       |
+| `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
+| `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
+| `update_attendee`      | An attendee's new name, dietary needs or away dates                    |
 
 All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
@@ -415,6 +419,47 @@ send a `DELETE` only after the read that finds the record, so nothing is
 sent for an unknown meal or a refused trip. The API's delete has no version
 and holiday items are deleted for good, so each delete is marked
 `destructiveHint` and its description says it can't be undone.
+
+Last come the corrections: stock changes recorded by mistake, and the
+attendee edits the People page makes:
+
+- `get_stock_changes` — a holiday's manual stock changes and purchases, by
+  the time they count (a purchase at its trip's), manual changes before
+  purchases at the same time, as the engine orders them. Each has its ID,
+  kind, ingredient (ID and name), quantity and unit; a manual change its
+  `at` and note, if it has one; a purchase its trip's ID, name and time.
+  A purchase whose trip was deleted has `trip` and `at` `null`, and doesn't
+  count. Optional `ingredientId` and `tripId` filters narrow it to one
+  ingredient's changes or one trip's purchases. It's where the next two
+  tools find stock change IDs
+- `update_stock_change` — a patch of a stock change's `quantity`, and for a
+  manual change its `at` and `note` (`""` clears it). Its kind, ingredient
+  and a purchase's trip can't change: delete it and record it again. A
+  purchase counts at its trip's time and has no note, so `at` or `note` on
+  one is refused, pointing at `update_trip`. It's a `PUT` under the version
+  read, and answers with the change as `get_stock_changes` shows it
+- `delete_stock_change` — a manual change or a purchase, on a done trip or
+  a planned one. It answers with the deleted change as `get_stock_changes`
+  shows it, enough to make it again with `add_stock`, `consume_stock` or
+  `record_purchase`
+- `update_attendee` — a patch of an attendee's `name`, `dietaryNeeds`
+  (replacing theirs; `[]` for none) and away dates: `awayDates` to replace
+  them all, or `addAwayDates` and `removeAwayDates` to change some, not
+  both, merged as the People page merges them (`addAwayDates` /
+  `removeAwayDates` from `src/lib/model/away.ts`). A range to remove must
+  be one they have, as `list_attendees` shows it, and at most 50 ranges
+  are kept. An unknown need, a range with `to` before `from`, an unknown
+  attendee or an empty patch is refused before writing. It's a `PUT` under
+  the version read, and answers with the attendee as `list_attendees` shows
+  them. Existing mealtimes are unchanged, as in the app: an answer that
+  changed away dates says so, since `get_meals` flags anyone eating on a
+  day they're away and `update_mealtime` changes who's eating
+
+Each checks its ID against the holiday it reads first, naming the read
+that lists the right IDs, so nothing is sent for an unknown stock change
+or attendee. The updates answer a `409 version-conflict` as the other
+edits do, and `delete_stock_change`, like the other deletes, is marked
+`destructiveHint` and says it can't be undone.
 
 ## Authentication and authorisation
 
