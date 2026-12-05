@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { plan as runEngine } from '#lib/engine/index.js';
 import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { factsBuilder } from '#lib/engine/test/facts-builder.js';
-import { mealView, tripView } from './views.js';
+import { compactMealView, mealView, tripView } from './views.js';
 
 describe('mealView', () => {
   it('renders one meal as get_meals shows it: label, recipe, mealtimes by time, eaters and diet notes', () => {
@@ -77,6 +77,25 @@ describe('mealView', () => {
       label: 'Lunch',
       recipe: null,
       mealtimes: [{ eating: 0, attendees: [] }]
+    });
+  });
+
+  it('flags a hidden recipe with recipeHidden, in the full and compact views', () => {
+    const b = factsBuilder();
+    const flour = b.ingredient('Flour', 'g', 'pantry');
+    const pancakes = b.recipe('Pancakes', 4, [[flour, 200]]);
+    const meal = b.meal({ slot: 'breakfast', name: '', at: '2027-01-02T08:00', recipe: pancakes });
+    const built = b.build();
+    const recipes = new Map(
+      built.catalogue.recipes.map((recipe) => [recipe.id, { ...recipe, deleted: true }])
+    );
+    expect(mealView(meal, built.facts.attendees, recipes)).toMatchObject({
+      recipe: 'Pancakes',
+      recipeHidden: true
+    });
+    expect(compactMealView(meal, built.facts.attendees, recipes)).toMatchObject({
+      recipe: 'Pancakes',
+      recipeHidden: true
     });
   });
 });

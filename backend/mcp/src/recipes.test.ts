@@ -554,7 +554,8 @@ describe('update_recipe', () => {
       'notes',
       'ingredients',
       'removeIngredientIds',
-      'suitability'
+      'suitability',
+      'hidden'
     ]);
   });
 
@@ -815,5 +816,51 @@ describe('get_recipe', () => {
     const result = await getRecipe(replaying(catalogue(undefined, [pancakes]))).run(args, caller);
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(text);
+  });
+});
+
+describe('update_recipe’s hidden', () => {
+  const hiddenPancakes = { ...pancakes, deleted: true };
+
+  it('takes hidden', () => {
+    const tool = updateRecipe(replaying(catalogue()));
+    expect(tool.inputSchema.properties.hidden).toMatchObject({ type: 'boolean' });
+  });
+
+  it.each([
+    ['true hides', pancakes, true],
+    ['false shows again', hiddenPancakes, false]
+  ])('%s, alone, keeping the rest as stored', async (_, stored, hidden) => {
+    const replay = replaying(catalogue(undefined, [stored]));
+    const result = await updateRecipe(replay).run({ recipeId, hidden }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts).toHaveBeenCalledWith(
+      '/catalogue/recipes/{id}',
+      { id: recipeId },
+      {
+        name: 'Pancakes',
+        servings: 4,
+        lines: [{ ingredientId: flour, quantity: 200 }],
+        notes: 'Rest the batter.',
+        suitability: { vegetarian: 'adaptable' },
+        deleted: hidden,
+        version: 3
+      }
+    );
+    expect(body(result)).toMatchObject({ recipe: { hidden } });
+  });
+
+  it('other changes keep a hidden recipe hidden', async () => {
+    const replay = replaying(catalogue(undefined, [hiddenPancakes]));
+    await updateRecipe(replay).run({ recipeId, servings: 6 }, caller);
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ servings: 6, deleted: true });
+  });
+
+  it('refuses a hidden that isn’t true or false', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes]));
+    const result = await updateRecipe(replay).run({ recipeId, hidden: 'yes' }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/hidden must be true or false/);
+    expect(replay.puts).not.toHaveBeenCalled();
   });
 });

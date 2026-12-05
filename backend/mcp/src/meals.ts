@@ -12,12 +12,12 @@ import type { components } from '#lib/api/types.js';
 import { mealFields } from '#lib/components/meal-draft.js';
 import { maxNameLength } from '#lib/components/names.js';
 import { leaveOutAway } from '#lib/model/away.js';
-import { addDays, datesFrom, isLocalDate } from '#lib/model/dates.js';
+import { addDays, datesFrom } from '#lib/model/dates.js';
 import { maxRangeDays, rangeErrors, rangeOf, regenerate } from '#lib/model/mealtimes.js';
 import { MEAL_SLOTS, SLOT_DEFAULT_TIMES, type MealSlot } from '#lib/model/slots.js';
 import { mealLabel } from '#lib/plan/meal-label.js';
 import type { Replay } from './api.js';
-import { atArg, holidayIdProperty } from './reads.js';
+import { atArg, dateArg, holidayIdProperty } from './reads.js';
 import { jsonResult, ToolFailure } from './results.js';
 import type { Tool } from './tools.js';
 import { compareByTime, mealView } from './views.js';
@@ -382,15 +382,6 @@ export function updateMealtime(replay: Replay): Tool {
         return jsonResult({ meal: saved });
       })
   };
-}
-
-/** The argument as a `LocalDate`, `YYYY-MM-DD`, or a failure naming it. */
-function dateArg(args: Args, name: string): string {
-  const value = args[name];
-  if (typeof value !== 'string' || !isLocalDate(value)) {
-    throw new ToolFailure(`${name} must be a date, YYYY-MM-DD, such as 2027-01-03.`);
-  }
-  return value;
 }
 
 /** What `create_meal` is asked for, checked before anything is read. */

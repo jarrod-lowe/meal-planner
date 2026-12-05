@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import type { Replay } from './api.js';
-import { updateIngredient } from './ingredients.js';
+import { createIngredient, updateIngredient } from './ingredients.js';
 import type { ToolResult } from './results.js';
 
 type Schemas = components['schemas'];
@@ -71,7 +71,8 @@ describe('update_ingredient', () => {
       'ingredientId',
       'name',
       'unit',
-      'shopSection'
+      'shopSection',
+      'hidden'
     ]);
     expect(tool.inputSchema.properties.shopSection).toMatchObject({
       enum: expect.arrayContaining(['produce', 'pantry', 'other']) as unknown
@@ -98,7 +99,8 @@ describe('update_ingredient', () => {
         id: flour,
         name: fields.name,
         unit: fields.unit,
-        section: fields.shopSection === 'bakery' ? 'Bakery' : 'Pantry'
+        section: fields.shopSection === 'bakery' ? 'Bakery' : 'Pantry',
+        hidden: false
       }
     });
   });
@@ -199,6 +201,173 @@ describe('update_ingredient', () => {
     const result = await updateIngredient(replay).run(args, caller);
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(text);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+});
+
+describe('create_ingredient', () => {
+  const newId = '0193a000-0000-7000-8000-000000000a01';
+  const exists = () => Promise.reject(new ApiError(409, 'already-exists', 'exists'));
+
+  it('is a create taking a name, unit, shop section and optional id', () => {
+    const tool = createIngredient(replaying());
+    expect(tool.name).toBe('create_ingredient');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(tool.inputSchema.required).toEqual(['name', 'unit', 'shopSection']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(['name', 'unit', 'shopSection', 'id']);
+  });
+
+  it('creates the ingredient, visible, with version 0 and a new UUIDv7', async () => {
+    const replay = replaying();
+    const result = await createIngredient(replay).run(
+      { name: ' Plain flour ', unit: 'kg', shopSection: 'bakery' },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    const [path, params, sent] = replay.puts.mock.calls[0] ?? [];
+    expect(path).toBe('/catalogue/ingredients/{id}');
+    expect(params?.id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+    );
+    expect(sent).toEqual({
+      name: 'Plain flour',
+      unit: 'kg',
+      shopSection: 'bakery',
+      deleted: false,
+      version: 0
+    });
+    expect(body(result)).toEqual({
+      id: params?.id,
+      created: true,
+      ingredient: {
+        id: params?.id,
+        name: 'Plain flour',
+        unit: 'kg',
+        section: 'Bakery',
+        hidden: false
+      }
+    });
+  });
+
+  it('uses the id given', async () => {
+    const replay = replaying();
+    await createIngredient(replay).run(
+      { name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId },
+      caller
+    );
+    expect(replay.puts.mock.calls[0]?.[1]).toEqual({ id: newId });
+  });
+
+  it.each([
+    [
+      'a visible one',
+      { name: ' eggs ', unit: 'EACH' },
+      eggs,
+      /already an ingredient called Eggs, measured in each/
+    ],
+    ['a hidden one', { name: 'milk', unit: 'L' }, oldMilk, /hidden/]
+  ])('refuses a name and unit %s already has, naming its ID', async (_, fields, existing, text) => {
+    const replay = replaying();
+    const result = await createIngredient(replay).run({ ...fields, shopSection: 'dairy' }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toContain(existing);
+    expect(result.content[0]?.text).toMatch(text);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('retried with its id: an ID holding the same ingredient is success, not a duplicate', async () => {
+    const saved = ingredient(newId, 'Rice', 'g', { version: 1 });
+    const replay = replaying([...stored, saved], exists);
+    const result = await createIngredient(replay).run(
+      { name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(body(result)).toMatchObject({ id: newId, created: false });
+  });
+
+  it('retried with its id after it was hidden: still a match', async () => {
+    const saved = ingredient(newId, 'Rice', 'g', { version: 2, deleted: true });
+    const result = await createIngredient(replaying([...stored, saved], exists)).run(
+      { name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(body(result)).toMatchObject({
+      created: false,
+      ingredient: { id: newId, hidden: true }
+    });
+  });
+
+  it.each([
+    ['another name', { name: 'Basmati' }],
+    ['another unit', { unit: 'kg' }],
+    ['another section', { shopSection: 'other' as const }]
+  ])(
+    'on already-exists with %s stored, says the ID holds a different record',
+    async (_, change) => {
+      const saved = ingredient(newId, 'Rice', 'g', { version: 1, ...change });
+      const result = await createIngredient(replaying([...stored, saved], exists)).run(
+        { name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId },
+        caller
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain(newId);
+      expect(result.content[0]?.text).toMatch(/already holds a different record/);
+    }
+  );
+
+  it('when the write goes unanswered, names the ID to retry with', async () => {
+    const replay = replaying(stored, () => Promise.reject(new ApiError(503, 'internal', 'down')));
+    const result = await createIngredient(replay).run(
+      { name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId },
+      caller
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(new RegExp(`Retry with id ${newId}`));
+  });
+
+  it.each([
+    [{ unit: 'g', shopSection: 'pantry' }, /name must be a name of 1 to 100/],
+    [{ name: 'Rice', shopSection: 'pantry' }, /unit must be a name of 1 to 20/],
+    [{ name: 'Rice', unit: 'g' }, /shopSection must be one of produce, /],
+    [{ name: 'Rice', unit: 'g', shopSection: 'aisle-9' }, /shopSection must be one of/],
+    [{ name: 'Rice', unit: 'g', shopSection: 'pantry', id: 'nope' }, /id must be a UUID/]
+  ])('rejects %j before any write', async (args, text) => {
+    const replay = replaying();
+    const result = await createIngredient(replay).run(args, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(text);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+});
+
+describe('update_ingredient’s hidden', () => {
+  it('takes hidden', () => {
+    const tool = updateIngredient(replaying());
+    expect(tool.inputSchema.properties.hidden).toMatchObject({ type: 'boolean' });
+  });
+
+  it.each([
+    ['true hides', flour, { name: 'Flour', unit: 'g', shopSection: 'pantry' }, true],
+    ['false shows again', oldMilk, { name: 'Milk', unit: 'l', shopSection: 'dairy' }, false]
+  ])('%s, alone, keeping the rest as stored', async (_, ingredientId, fields, hidden) => {
+    const replay = replaying();
+    const result = await updateIngredient(replay).run({ ingredientId, hidden }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts).toHaveBeenCalledWith(
+      '/catalogue/ingredients/{id}',
+      { id: ingredientId },
+      { ...fields, deleted: hidden, version: 2 }
+    );
+    expect(body(result)).toMatchObject({ ingredient: { id: ingredientId, hidden } });
+  });
+
+  it('refuses a hidden that isn’t true or false', async () => {
+    const replay = replaying();
+    const result = await updateIngredient(replay).run({ ingredientId: flour, hidden: 1 }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/hidden must be true or false/);
     expect(replay.puts).not.toHaveBeenCalled();
   });
 });

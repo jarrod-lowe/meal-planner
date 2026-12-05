@@ -15,7 +15,7 @@ import {
   type Clock
 } from './reads.js';
 import { jsonResult, replaying, type ToolResult } from './results.js';
-import { updateIngredient } from './ingredients.js';
+import { createIngredient, updateIngredient } from './ingredients.js';
 import {
   createMeal,
   createMealtime,
@@ -34,6 +34,7 @@ import {
   updateStockChange
 } from './stock.js';
 import { createTrip, deleteTrip, updateTrip } from './trips.js';
+import { whereUsed } from './usage.js';
 
 export { errorResult, replayErrorResult, textResult, type ToolResult } from './results.js';
 
@@ -110,6 +111,8 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     getStockChanges(replay),
     updateStockChange(replay),
     deleteStockChange(replay),
-    updateAttendee(replay)
+    updateAttendee(replay),
+    createIngredient(replay),
+    whereUsed(replay)
   ];
 }

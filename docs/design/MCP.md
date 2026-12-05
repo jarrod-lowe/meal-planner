@@ -148,7 +148,7 @@ terms exactly.
 | `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
 | `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
-| `search_catalogue`     | Recipes and ingredients by fuzzy name match, as the UI pickers do      |
+| `search_catalogue`     | Recipes and ingredients by fuzzy name; hidden too with `includeHidden` |
 | `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
 | `list_attendees`       | A holiday's attendees: ID, name, dietary needs, away dates; members    |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
@@ -165,6 +165,8 @@ terms exactly.
 | `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
 | `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
 | `update_attendee`      | An attendee's new name, dietary needs or away dates                    |
+| `create_ingredient`    | A new ingredient in the shared catalogue: name, unit and shop section  |
+| `where_used`           | The recipes using an ingredient, or the meals using a recipe           |
 
 All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
@@ -246,9 +248,9 @@ reimplementation:
   section, found by ID (`search_catalogue` finds it), read and written
   under its version like `update_recipe`, with the same "someone else
   changed it, nothing was saved, call it again" answer to a `409
-  version-conflict`. Giving none of the three is refused. Like the
-  ingredients page's edit, it may change a hidden ingredient, and leaves
-  it hidden or not as it was: showing it again stays in the app. A new
+  version-conflict`. Giving none of the three, nor `hidden`, is refused.
+  Like the ingredients page's edit, it may change a hidden ingredient, and
+  leaves it hidden or not as it was unless given `hidden` (below). A new
   unit is allowed, as the app allows it, but nothing is converted: the
   quantities that recipes, stock changes and purchases already have keep
   their numbers in the new unit, and the tool's description says so. Where
@@ -257,7 +259,8 @@ reimplementation:
   anyway, the tool refuses and names that ingredient's ID, since the API
   would save the duplicate. Only a new name or unit is checked, so a
   section change to one of an existing duplicate pair goes ahead. It
-  answers with the ingredient's ID, name, unit and shop section label
+  answers with the ingredient's ID, name, unit, shop section label and
+  whether it's hidden
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
@@ -420,7 +423,7 @@ sent for an unknown meal or a refused trip. The API's delete has no version
 and holiday items are deleted for good, so each delete is marked
 `destructiveHint` and its description says it can't be undone.
 
-Last come the corrections: stock changes recorded by mistake, and the
+Then come the corrections: stock changes recorded by mistake, and the
 attendee edits the People page makes:
 
 - `get_stock_changes` — a holiday's manual stock changes and purchases, by
@@ -460,6 +463,47 @@ that lists the right IDs, so nothing is sent for an unknown stock change
 or attendee. The updates answer a `409 version-conflict` as the other
 edits do, and `delete_stock_change`, like the other deletes, is marked
 `destructiveHint` and says it can't be undone.
+
+Last come the catalogue tidy-ups and a lighter read of the meals:
+
+- `create_ingredient` — an ingredient on its own, as the ingredients page
+  adds one: `name`, `unit` and `shopSection`, all required. A name and unit
+  another ingredient already has (ignoring case and surrounding spaces),
+  hidden or not, is refused, naming that ingredient's ID, as
+  `update_ingredient` refuses one. It's a create with `version` `0` and an
+  optional `id`, safe to retry as above, and answers with the ingredient as
+  `update_ingredient` does
+- `hidden` on `update_recipe` and `update_ingredient` — `true` hides the
+  item, as the app's Hide does, and `false` shows it again; alone, it's a
+  change. A catalogue item is never deleted, only hidden (DESIGN §5.1), so
+  hiding is how one is retired: it leaves `search_catalogue` and the
+  pickers, and stays wherever it's already used. `get_recipe`, `where_used`
+  and the ingredient answers flag it `hidden`, and a meal with a hidden
+  recipe has `recipeHidden: true`. `search_catalogue` leaves hidden items
+  out unless given `includeHidden: true` (default `false`), which adds them
+  flagged `hidden: true` (visible ones are unchanged), so a client can find
+  a hidden item's ID to show it again
+- `where_used` — what uses a catalogue item, given an `ingredientId` or a
+  `recipeId`, not both. For an ingredient: the catalogue's recipes using it,
+  by name, each with its ID, servings, quantity of it for those servings,
+  unit and whether it's hidden. For a recipe: each of the caller's holidays
+  with meals using it, by start date, each meal with its ID, label, slot and
+  dates, found as the recipe editor's "Used in" list finds them
+  (`recipeUsage`). A holiday the API refuses (`403` or `404`) is left out.
+  It reads `GET /catalogue`, and for a recipe `GET /holidays` and each
+  holiday, so it's read-only. It's the check before hiding an item or
+  changing an ingredient's unit
+- `get_meals` filters — optional `from` and `to` (`YYYY-MM-DD`, inclusive)
+  keep only the mealtimes on those days, leaving out a meal with none left,
+  and `slot` keeps that slot's meals. `compact: true` leaves out each
+  mealtime's `attendees`, keeping `eating` and `dietNotes`, and adds `away`:
+  the names of anyone eating on a day they're away. A `to` before `from`, a
+  malformed date or an unknown slot is refused before anything is read.
+  Without them, `get_meals` answers as before
+
+A meal's recipe is shown by name, so the meal view (`views.ts`, used by
+`get_meals` and the meal writes) adds `recipeHidden: true` when that recipe
+is hidden, and nothing otherwise.
 
 ## Authentication and authorisation
 

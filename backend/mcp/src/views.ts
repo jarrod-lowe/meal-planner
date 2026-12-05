@@ -22,9 +22,10 @@ export const compareByTime = (a: Schemas['Mealtime'], b: Schemas['Mealtime']): n
 
 /**
  * A meal as `get_meals` shows it: its label, slot, recipe's name (null
- * without one) and its mealtimes by time, each with its label, who's eating
- * (in the holiday's attendee order, with their dietary needs and whether
- * they're away that day) and its diet notes.
+ * without one, with `recipeHidden` when the recipe is hidden) and its
+ * mealtimes by time, each with its label, who's eating (in the holiday's
+ * attendee order, with their dietary needs and whether they're away that day)
+ * and its diet notes.
  */
 export function mealView(
   meal: Schemas['Meal'],
@@ -38,6 +39,7 @@ export function mealView(
     label: mealLabel(meal, recipes),
     slot: meal.slot,
     recipe: recipe?.name ?? null,
+    ...(recipe?.deleted ? { recipeHidden: true } : {}),
     mealtimes: mealtimes.map((mealtime) => {
       const eating = eaters(mealtime, attendees);
       // DESIGN §2.3's diet notes, shared with the app: notes for the cook, never warnings.
@@ -65,6 +67,29 @@ export function mealView(
           ...(isAwayOn(attendee, mealtime.at.slice(0, 10)) ? { away: true } : {})
         })),
         ...(notes.length > 0 ? { dietNotes: notes } : {})
+      };
+    })
+  };
+}
+
+/**
+ * A meal as `get_meals` shows it with `compact`: each mealtime without its
+ * attendees, but with `away`, the names of anyone eating on a day they're away.
+ */
+export function compactMealView(
+  meal: Schemas['Meal'],
+  attendees: readonly Schemas['Attendee'][],
+  recipes: ReadonlyMap<string, Schemas['Recipe']>
+) {
+  const full = mealView(meal, attendees, recipes);
+  return {
+    ...full,
+    mealtimes: full.mealtimes.map(({ attendees: eating, dietNotes: notes, ...rest }) => {
+      const away = eating.filter((each) => each.away).map((each) => each.name);
+      return {
+        ...rest,
+        ...(away.length > 0 ? { away } : {}),
+        ...(notes ? { dietNotes: notes } : {})
       };
     })
   };

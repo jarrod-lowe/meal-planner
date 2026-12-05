@@ -102,6 +102,22 @@ export function textArg(args: Args, name: string, max: number): string | undefin
   return value;
 }
 
+/** The optional `hidden` argument of a catalogue item's update. */
+export function hiddenArg(args: Args): boolean | undefined {
+  const { hidden } = args;
+  if (hidden !== undefined && typeof hidden !== 'boolean') {
+    throw new ToolFailure('hidden must be true or false.');
+  }
+  return hidden;
+}
+
+/** The `hidden` input of a catalogue item's update; `what` is "recipe" or "ingredient". */
+export const hiddenProperty = (what: string) =>
+  ({
+    type: 'boolean',
+    description: `true hides the ${what}: it leaves the pickers and search, and stays wherever it’s already used. false shows it again.`
+  }) as const;
+
 /** A stock change's optional note. */
 export const noteArg = (args: Args): string | undefined => textArg(args, 'note', 10000);
 

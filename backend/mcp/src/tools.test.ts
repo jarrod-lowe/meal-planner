@@ -153,7 +153,9 @@ describe('createTools', () => {
       'get_stock_changes',
       'update_stock_change',
       'delete_stock_change',
-      'update_attendee'
+      'update_attendee',
+      'create_ingredient',
+      'where_used'
     ]);
   });
 
@@ -161,7 +163,7 @@ describe('createTools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
     for (const tool of tools) {
       expect(tool.description.length).toBeGreaterThan(40);
-      const reads = /^(list|get|search)_/.test(tool.name);
+      const reads = /^(list|get|search|where)_/.test(tool.name);
       expect(tool.annotations).toMatchObject({ readOnlyHint: reads });
     }
   });
