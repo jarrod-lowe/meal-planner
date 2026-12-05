@@ -149,6 +149,18 @@ describe('initialize', () => {
     expect(instructions).toMatch(/\bid\b/);
     expect(instructions).toMatch(/finish/);
   });
+
+  it('tells clients about the meal, mealtime and trip edits and where attendee IDs come from', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const tool of ['list_attendees', 'update_meal', 'update_trip', 'update_mealtime']) {
+      expect(instructions).toContain(tool);
+    }
+    expect(instructions).toMatch(/list_attendees[^\n]*attendee IDs/);
+    expect(instructions).toMatch(/one mealtime a day/);
+    expect(instructions).toMatch(/someone else changed[^\n]*call it again/);
+  });
 });
 
 describe('methods', () => {

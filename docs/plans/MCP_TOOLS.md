@@ -231,13 +231,13 @@ already eating, so `update_mealtime` can't add anyone else without it.
     `get_meals`; `at` on a series is refused, pointing at `update_meal`'s
     `time`; other mealtimes are sent unchanged; the version conflict.
   - Files: `backend/mcp/src/meals.ts` and test.
-- [ ] **6. Verify in test.** The agent deploys, then on the sample holiday:
+- [x] **6. Verify in test.** The agent deploys, then on the sample holiday:
       clears a meal's name, puts a recipe on a dinner, moves a series'
       time, moves a planned trip a day earlier and sees its list change,
       and takes one attendee out of one mealtime, checking each with
       `get_meals`, `get_trips` and `get_shopping_list`; and checks a done
       trip is refused.
-- [ ] **7. Docs.** MCP.md: the Tools table and a section for these tools,
+- [x] **7. Docs.** MCP.md: the Tools table and a section for these tools,
       the phase 3 paragraph and open question replaced by a link to this
       plan, the risk row and non-goal (question 2); `instructions.ts`;
       TODOs.md's `update_meal`, `update_trip`, `update_mealtime` and

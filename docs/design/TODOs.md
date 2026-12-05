@@ -8,10 +8,9 @@ within the list below.
 
 ## Priority
 
-1. `update_meal`: clear the "Dinner" names on 19 dinners; put recipes on dinners
-2. `update_trip`: move the first "Melissa Top-up" from Fri 1 Jan to Thu 31 Dec
-3. `update_mealtime`: attendance changes per occasion
-4. Everything else: tidy-ups and read efficiency
+1. Meals, mealtimes and trips: create and delete them; `get_holiday_shopping`
+2. Stock corrections and `update_attendee`
+3. Everything else: catalogue tidy-ups and read efficiency
 
 You don't perform these actions; you make the tools available.
 
@@ -28,18 +27,6 @@ mealtime. Each mealtime has a holiday-local time (YYYY-MM-DDTHH:mm) and the
 attendees eating then (default: everyone on the holiday at that time). Takes an
 optional id for safe retries. Returns the meal as get_meals shows it.
 
-### update_meal
-
-Change a meal: its name, slot or recipe. Leaves everything you don't pass as it
-is.
-
-- name: a new name or null to clear it so the meal goes by its auto-name.
-- slot: breakfast, lunch, dinner, snacks or other.
-- recipeId: a recipe from search_catalogue, or null to remove the recipe.
-
-Returns the meal as get_meals shows it. If someone else changed the meal,
-nothing is saved: call it again.
-
 ### delete_meal
 
 Remove a meal and all its mealtimes. Its ingredients stop counting towards
@@ -50,12 +37,6 @@ shopping lists and stock.
 Add a mealtime to an existing meal: a holiday-local time and the attendees
 eating (default: everyone on the holiday at that time). Takes an optional id for
 safe retries.
-
-### update_mealtime
-
-Change one mealtime: its time, or who's eating (attendee IDs to set, add or
-remove). Leaves the rest as it is. Servings, shopping lists and diet notes
-follow the new attendees.
 
 ### delete_mealtime
 
@@ -69,12 +50,6 @@ delete_meal instead.
 Add a shopping trip to a holiday: its name, holiday-local time
 (YYYY-MM-DDTHH:mm) and the shop sections it covers (default: all). Takes an
 optional id for safe retries. Returns the trip's ID.
-
-### update_trip
-
-Change a planned trip's name, time or shop sections. Leaves the rest as it is. A
-done trip can't be changed. Moving a trip changes which shopping list items fall
-on it. Purchases already recorded stay on it.
 
 ### delete_trip
 
@@ -95,11 +70,6 @@ mistake. Stock and shopping lists are recalculated. Alternatively, allow
 correcting its quantity.
 
 ## People
-
-### list_attendees
-
-A holiday's attendees: each one's ID, name, dietary needs, and the dates they're
-there. Members (who can plan) are flagged.
 
 ### update_attendee
 

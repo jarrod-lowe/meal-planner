@@ -13,8 +13,9 @@ mid-aisle, and later answered with "ok, mark the beans as bought".
   and edit recipes, and eventually more of what a member can do.
 - Cost sits near zero while idle, and a runaway client cannot run up a bill.
 
-Non-goals: deleting holidays or catalogue items, a second auth model,
-real-time anything.
+Non-goals: deleting holidays or catalogue items (a recipe or ingredient
+can be hidden and shown again, as the app does, but never deleted), a
+second auth model, real-time anything.
 
 ## Summary
 
@@ -135,7 +136,8 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
 
 ## Tools
 
-Phase 1 is read-only. Names use the domain terms exactly.
+Phase 1 is read-only; the last four tools below are phase 3's first, and
+phase 2's writes follow the table. Names use the domain terms exactly.
 
 | Tool                | Returns                                                              |
 | ------------------- | -------------------------------------------------------------------- |
@@ -147,6 +149,10 @@ Phase 1 is read-only. Names use the domain terms exactly.
 | `get_stock`         | Projected stock per ingredient, at a time (default: now)             |
 | `search_catalogue`  | Recipes and ingredients by fuzzy name match, as the UI pickers do    |
 | `get_recipe`        | One recipe: name, servings, notes, and its lines with their units    |
+| `list_attendees`    | A holiday's attendees: ID, name, dietary needs, away dates; members  |
+| `update_meal`       | A meal's new name, slot, recipe or time, as `get_meals` shows it     |
+| `update_mealtime`   | Who's eating at one mealtime, as `get_meals` shows the meal          |
+| `update_trip`       | A planned trip's new name, time or sections, as `get_trips` shows it |
 
 All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
@@ -295,11 +301,60 @@ API requires the whole `suitability` on every recipe `PUT`, so it always
 sends the merged one). An empty `suitability` alone is nothing to change.
 A retried `create_recipe` compares the stored suitability too.
 
-Phase 3 opens the rest of the member plane — meals and mealtimes, shopping
-trips, attendees, creating holidays, eventually membership — each tool again
-a thin skin over one API operation. Its exact scope is the open question
-below. The server still never offers **deleting a holiday**, the one
-unrecoverable action, unless the human later decides otherwise.
+Phase 3 opens the rest of the member plane, each tool again a thin skin
+over an API operation the app already uses, with no REST changes. Its
+scope, order and decisions are [MCP_TOOLS.md](../plans/MCP_TOOLS.md). The
+server still never offers **deleting a holiday**, the one unrecoverable
+action, unless the human later decides otherwise. Its first tools are the
+edits planning a real holiday found missing:
+
+- `list_attendees` — a holiday's ID, name and dates; its attendees in the
+  holiday's order, each with their ID, name, dietary needs and away dates
+  (the ranges, `from` and `to` inclusive, they aren't there); and its
+  members by name, from `GET /users`, separately, since members and
+  attendees aren't linked (PROJECT_BRIEF "Attendee"). A member with no user
+  record is named as the People page names them. It's where
+  `update_mealtime` finds attendee IDs, since `get_meals` names only the
+  attendees already eating
+- `update_meal` — a patch of a meal's `name` (trimmed; `null` or `""`
+  clears it, so the meal goes by its label), `slot`, `recipeId` (`null`
+  removes the recipe) and `time` (`HH:mm`)
+- `update_mealtime` — who's eating at one mealtime, as `attendeeIds` to set
+  (`[]` is no one, the app's *No one*) or `addAttendeeIds` and
+  `removeAttendeeIds` to change it, not both; and `at`, for a meal with one
+  mealtime only. The meal's other mealtimes are sent as they are
+- `update_trip` — a patch of a planned trip's `name`, `at` and `sections`
+  (at least one). It stays planned, and answers with the trip as
+  `get_trips` shows it, from the plan run again with the trip as saved, so
+  its item count is the new list's
+
+A meal's mealtimes keep the meal editor's shape: a meal over several days
+has one mealtime a day, every day from the first to the last, all at the
+same time, and saving any edit in the app rewrites a meal to that shape.
+So the tools only make meals the app keeps as they are: `update_meal`'s
+`time` moves every mealtime to that time on its own day, as the editor's
+one time field does, and `update_mealtime` refuses `at` on a meal with
+more than one mealtime, pointing at `update_meal`. Mealtimes are embedded
+in their meal (DESIGN §2.2), so `update_mealtime`, like `update_meal`, is
+a read of the holiday and a `PUT` of the whole meal, sent as the meal
+editor sends it (`mealFields`: attendees in the holiday's order, no
+repeats). Both answer with the meal as `get_meals` shows it, from the same
+renderer.
+
+The edits work as `update_ingredient` does: read the holiday (and the
+catalogue), check every argument and reference, merge the patch into what's
+stored, and `PUT` under the version read; what isn't passed stays as
+stored, and an edit with nothing to change is refused. The API doesn't
+check references (DESIGN §5.2), so the tools do before writing, naming the
+read that lists the right IDs: the meal, mealtime or trip must be the
+holiday's, and attendees must be its attendees (`list_attendees`). A new
+recipe must be in the catalogue and not hidden, as the pickers offer them,
+though a meal keeps the hidden recipe it has. A trip's sections go in the
+shop's order, as the trip sheet saves them (`tripFields`). A done trip is
+refused: the shopper edits it in the app, and moving it would move when its
+purchases happened (DESIGN §2.3). A `409 version-conflict` is the usual
+"someone else changed it, nothing was saved: call it again", with no
+silent retry.
 
 ## Authentication and authorisation
 
@@ -542,10 +597,10 @@ Lambda authorizer above replaced it.
 1. **Server:** HTTP API, Lambda, read tools, auth, CloudFront behaviours,
    cost controls; verified in test with Claude Code against the real pool.
 2. **Writes:** stock tools and recipe create/edit.
-3. **More:** the rest of the member plane, scoped with the human when
-   planning phase 3; ChatGPT joins whenever its apps UI reaches the
-   family's accounts (OpenAI documents predefined clients, so it should
-   need no design change).
+3. **More:** the rest of the member plane, planned in
+   [MCP_TOOLS.md](../plans/MCP_TOOLS.md); ChatGPT joins whenever its apps
+   UI reaches the family's accounts (OpenAI documents predefined clients,
+   so it should need no design change).
 
 ## Risks
 
@@ -555,12 +610,12 @@ Lambda authorizer above replaced it.
 | Consumer clients (claude.ai web, ChatGPT's UI) may insist on DCR | Predefined clients are what we build for; if a consumer client ever matters, DCR plus registration auditing is the documented fallback |
 | ChatGPT's apps UI hasn't reached the family's account            | Nothing blocks on it: Claude Code is the proven client, and OpenAI documents predefined clients                                        |
 | Node Lambda in a Go repo                                         | One package, one Make target, one zip; esbuild keeps it self-contained                                                                 |
-| A model makes a bad write                                        | Writes ride the API's version conditions; reads come first; every change is visible and undoable in the app                            |
+| A model makes a bad write                                        | Version conditions; reads first; edits can be undone in the app, deletes can't: they're marked destructive and answer with what went   |
 
 ## Open questions
 
-- What exactly lands in phase 3's "more" — meals and mealtimes, trips,
-  attendees, holiday creation, membership — and in what order?
+None. Phase 3's scope and order, and the questions it raised, are settled
+in [MCP_TOOLS.md](../plans/MCP_TOOLS.md).
 
 Decided along the way: reads first, then writes; `/mcp` on the app's own
 domain, not a dedicated subdomain; OAuth stays (a static-header shortcut
