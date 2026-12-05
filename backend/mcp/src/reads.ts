@@ -417,7 +417,7 @@ export function searchCatalogue(replay: Replay): Tool {
   return {
     name: 'search_catalogue',
     description:
-      'Search the shared catalogue’s recipes and ingredients by name, forgiving typos, best match first, as the app’s pickers do. Hidden items are left out. Recipes come with their servings; ingredients with their unit and shop section. An empty query lists everything, by name.',
+      'Search the shared catalogue’s recipes and ingredients by name, forgiving typos, best match first, as the app’s pickers do. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings; ingredients with their unit and shop section. An empty query lists everything, by name.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -427,6 +427,11 @@ export function searchCatalogue(replay: Replay): Tool {
           minimum: 1,
           maximum: maxLimit,
           description: `At most this many recipes, and as many ingredients. Defaults to ${defaultLimit}.`
+        },
+        includeHidden: {
+          type: 'boolean',
+          description:
+            'Optional: true to include hidden recipes and ingredients, flagged hidden: true.'
         }
       },
       required: ['query'],
@@ -435,7 +440,7 @@ export function searchCatalogue(replay: Replay): Tool {
     annotations: readOnly,
     run: (args, caller) =>
       guarded(async () => {
-        const { query, limit = defaultLimit } = args;
+        const { query, limit = defaultLimit, includeHidden = false } = args;
         if (typeof query !== 'string') throw new ToolFailure('query is required: some text.');
         if (
           typeof limit !== 'number' ||
@@ -445,19 +450,25 @@ export function searchCatalogue(replay: Replay): Tool {
         ) {
           throw new ToolFailure(`limit must be a whole number from 1 to ${maxLimit}.`);
         }
+        if (typeof includeHidden !== 'boolean') {
+          throw new ToolFailure('includeHidden must be true or false.');
+        }
+        const flag = (deleted: boolean) => (deleted ? { hidden: true } : {});
         const catalogue = await replay(caller.token).get('/catalogue');
         return jsonResult({
-          recipes: searchRecipes(catalogue.recipes, query, { limit }).map(
-            ({ id, name, servings }) => ({ id, name, servings })
+          recipes: searchRecipes(catalogue.recipes, query, { limit, includeHidden }).map(
+            ({ id, name, servings, deleted }) => ({ id, name, servings, ...flag(deleted) })
           ),
-          ingredients: searchIngredients(catalogue.ingredients, query, { limit }).map(
-            ({ id, name, unit, shopSection }) => ({
-              id,
-              name,
-              unit,
-              section: sectionName(shopSection)
-            })
-          )
+          ingredients: searchIngredients(catalogue.ingredients, query, {
+            limit,
+            includeHidden
+          }).map(({ id, name, unit, shopSection, deleted }) => ({
+            id,
+            name,
+            unit,
+            section: sectionName(shopSection),
+            ...flag(deleted)
+          }))
         });
       })
   };

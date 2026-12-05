@@ -338,7 +338,9 @@ already eating, so `update_mealtime` can't add anyone else without it.
     duplicate refusal; retry match and mismatch.
   - Files: `backend/mcp/src/ingredients.ts` and test; `tools.ts`.
 - [x] **25. `hidden` on `update_recipe` and `update_ingredient`.** `true`
-      hides, `false` shows again; alone it's a change.
+      hides, `false` shows again; alone it's a change. On the human's decision,
+      `search_catalogue` also gained `includeHidden`, to find a hidden
+      item's ID to show it again.
   - Tests first: each tool sends `deleted` as asked with the stored rest;
     `hidden` alone is accepted; other patches still keep the stored flag.
   - Files: `backend/mcp/src/{recipes,ingredients}.ts` and tests.

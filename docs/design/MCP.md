@@ -148,7 +148,7 @@ terms exactly.
 | `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
 | `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
-| `search_catalogue`     | Recipes and ingredients by fuzzy name match, as the UI pickers do      |
+| `search_catalogue`     | Recipes and ingredients by fuzzy name; hidden too with `includeHidden` |
 | `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
 | `list_attendees`       | A holiday's attendees: ID, name, dietary needs, away dates; members    |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
@@ -479,7 +479,10 @@ Last come the catalogue tidy-ups and a lighter read of the meals:
   hiding is how one is retired: it leaves `search_catalogue` and the
   pickers, and stays wherever it's already used. `get_recipe`, `where_used`
   and the ingredient answers flag it `hidden`, and a meal with a hidden
-  recipe has `recipeHidden: true`
+  recipe has `recipeHidden: true`. `search_catalogue` leaves hidden items
+  out unless given `includeHidden: true` (default `false`), which adds them
+  flagged `hidden: true` (visible ones are unchanged), so a client can find
+  a hidden item's ID to show it again
 - `where_used` — what uses a catalogue item, given an `ingredientId` or a
   `recipeId`, not both. For an ingredient: the catalogue's recipes using it,
   by name, each with its ID, servings, quantity of it for those servings,

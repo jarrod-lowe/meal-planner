@@ -924,11 +924,11 @@ describe('search_catalogue', () => {
     const b = factsBuilder();
     const tomato = b.ingredient('Tomato', 'each', 'produce');
     const tinned = b.ingredient('Tomatoes', 'can', 'pantry');
-    b.ingredient('Tomato paste', 'g', 'pantry', { deleted: true });
+    const paste = b.ingredient('Tomato paste', 'g', 'pantry', { deleted: true });
     b.ingredient('Mince', 'g', 'meat-fish');
     const soup = b.recipe('Tomato soup', 4, [[tinned, 2]]);
-    b.recipe('Tomato salad', 2, [[tomato, 3]], { deleted: true });
-    return { built: b.build(), tomato, tinned, soup };
+    const salad = b.recipe('Tomato salad', 2, [[tomato, 3]], { deleted: true });
+    return { built: b.build(), tomato, tinned, soup, paste, salad };
   }
 
   it('is read-only and takes a query and an optional limit', () => {
@@ -962,11 +962,64 @@ describe('search_catalogue', () => {
     expect(result.ingredients).toHaveLength(1);
   });
 
-  it.each([{}, { query: 3 }, { query: 'x', limit: 0 }, { query: 'x', limit: 'two' }])(
-    'refuses %j',
-    async (args) => {
-      const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
-      expect(result.isError).toBe(true);
-    }
-  );
+  it('takes an optional includeHidden', () => {
+    const tool = searchCatalogue(replaying(factsBuilder().build()));
+    expect(tool.inputSchema.properties.includeHidden).toMatchObject({ type: 'boolean' });
+    expect(tool.description).toMatch(/includeHidden/);
+  });
+
+  it('with includeHidden, includes hidden ones too, flagged hidden: true', async () => {
+    const { built, tomato, tinned, soup, paste, salad } = catalogue();
+    const result = await run(searchCatalogue(replaying(built)), {
+      query: 'tomato',
+      includeHidden: true
+    });
+    const { recipes, ingredients } = body(result) as {
+      recipes: unknown[];
+      ingredients: unknown[];
+    };
+    expect(recipes).toHaveLength(2);
+    expect(recipes).toContainEqual({ id: soup, name: 'Tomato soup', servings: 4 });
+    expect(recipes).toContainEqual({ id: salad, name: 'Tomato salad', servings: 2, hidden: true });
+    expect(ingredients).toHaveLength(3);
+    expect(ingredients).toContainEqual({
+      id: tomato,
+      name: 'Tomato',
+      unit: 'each',
+      section: 'Produce'
+    });
+    expect(ingredients).toContainEqual({
+      id: tinned,
+      name: 'Tomatoes',
+      unit: 'can',
+      section: 'Pantry'
+    });
+    expect(ingredients).toContainEqual({
+      id: paste,
+      name: 'Tomato paste',
+      unit: 'g',
+      section: 'Pantry',
+      hidden: true
+    });
+  });
+
+  it('with includeHidden false, answers as without it', async () => {
+    const { built } = catalogue();
+    const without = body(await run(searchCatalogue(replaying(built)), { query: 'tomato' }));
+    const withFalse = body(
+      await run(searchCatalogue(replaying(built)), { query: 'tomato', includeHidden: false })
+    );
+    expect(withFalse).toEqual(without);
+  });
+
+  it.each([
+    {},
+    { query: 3 },
+    { query: 'x', limit: 0 },
+    { query: 'x', limit: 'two' },
+    { query: 'x', includeHidden: 'yes' }
+  ])('refuses %j', async (args) => {
+    const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
+    expect(result.isError).toBe(true);
+  });
 });

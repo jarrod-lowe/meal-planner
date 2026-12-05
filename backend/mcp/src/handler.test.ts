@@ -225,6 +225,7 @@ describe('initialize', () => {
       /[Hh]iding a recipe or ingredient[^\n]*search[^\n]*where it’s used/
     );
     expect(instructions).toMatch(/hidden, never deleted/);
+    expect(instructions).toMatch(/search_catalogue[^\n]*includeHidden[^\n]*show[^\n]*again/);
     expect(instructions).toMatch(/get_meals[^\n]*from[^\n]*to[^\n]*slot[^\n]*compact/);
   });
 });
