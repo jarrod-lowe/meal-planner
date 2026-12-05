@@ -199,7 +199,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     user record by `people.members.unknown`, as the People page does;
     an unknown holiday is "no such holiday".
   - Files: `backend/mcp/src/attendees.ts` and test; `tools.ts`.
-- [ ] **3. `update_meal`.** A patch of `name` (string, or `null` to
+- [x] **3. `update_meal`.** A patch of `name` (string, or `null` to
       clear), `slot`, `recipeId` (or `null` to remove) and `time` (`HH:mm`,
       moving every mealtime, per question 1), by `holidayId` and `mealId`.
       Answers with the meal as `get_meals` shows it.
@@ -210,7 +210,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     any write; `version-conflict` gives the call-again message and no
     retry; a `400` passes its reason on.
   - Files: `backend/mcp/src/meals.ts` and test; `tools.ts`.
-- [ ] **4. `update_trip`.** A patch of `name`, `at` and `sections`, by
+- [x] **4. `update_trip`.** A patch of `name`, `at` and `sections`, by
       `holidayId` and `tripId`; status stays `planned`. Answers with the
       trip as `get_trips` shows it, including its new item count.
   - Tests first: each field alone; sections sent in `SHOP_SECTIONS` order;
@@ -220,7 +220,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
   - Files: `backend/mcp/src/trips.ts` and test; `tools.ts`;
     `terraform/module/meal-planner/openapi.yaml` (the stale `putTrip`
     description).
-- [ ] **5. `update_mealtime`.** By `holidayId`, `mealId` and
+- [x] **5. `update_mealtime`.** By `holidayId`, `mealId` and
       `mealtimeId`: `attendeeIds` to set, or `addAttendeeIds` /
       `removeAttendeeIds`; and `at`, only for a meal with one mealtime.
       Answers with the meal as `get_meals` shows it.

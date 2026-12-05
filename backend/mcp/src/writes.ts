@@ -18,7 +18,7 @@ import {
 type Args = Readonly<Record<string, unknown>>;
 
 /** The API's `Uuid` pattern: lower-case hex. */
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A create: not read-only, and it changes nothing already there. */
 export const creating = { readOnlyHint: false, destructiveHint: false } as const;
