@@ -355,6 +355,159 @@ describe('get_meals', () => {
   });
 });
 
+describe('get_meals filters', () => {
+  type Shown = {
+    meals: { id: string; mealtimes: { id: string; at: string; [key: string]: unknown }[] }[];
+  };
+
+  /** The sample holiday with the welcome dinner on Friday, Saturday and Sunday. */
+  function threeDayWelcome() {
+    const { b, ids, meals } = sampleHoliday();
+    const built = b.build();
+    built.facts.meals = built.facts.meals.map((meal) =>
+      meal.id === meals.welcome.id
+        ? {
+            ...meal,
+            mealtimes: ['2027-01-01', '2027-01-02', '2027-01-03'].map((date, index) => ({
+              id: `0193a000-0000-7000-8000-00000000c00${index}`,
+              at: `${date}T18:30`,
+              attendeeIds: [ids.ann, ids.bob, ids.cat]
+            }))
+          }
+        : meal
+    );
+    return { built, ids, meals };
+  }
+
+  const shown = async (built: ReturnType<typeof threeDayWelcome>['built'], args: object) =>
+    body(
+      await run(getMeals(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        ...args
+      })
+    ) as Shown;
+
+  it('takes from, to, slot and compact', () => {
+    const tool = getMeals(replaying(factsBuilder().build()), evening);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual([
+      'holidayId',
+      'from',
+      'to',
+      'slot',
+      'compact'
+    ]);
+    expect(tool.inputSchema.required).toEqual(['holidayId']);
+  });
+
+  it('keeps only the mealtimes from and to the dates given, inclusive, leaving out meals with none', async () => {
+    const { built, meals } = threeDayWelcome();
+    const { meals: listed } = await shown(built, { from: '2027-01-02', to: '2027-01-02' });
+    expect(listed.map((meal) => meal.id)).toEqual([
+      meals.brekkie.id,
+      meals.lunch.id,
+      meals.welcome.id,
+      meals.saturdayDinner.id
+    ]);
+    const welcome = listed.find((meal) => meal.id === meals.welcome.id);
+    expect(welcome?.mealtimes.map((each) => each.at)).toEqual(['2027-01-02T18:30']);
+  });
+
+  it.each([
+    [{ from: '2027-01-03' }, ['2027-01-03T18:30']],
+    [{ to: '2027-01-01' }, ['2027-01-01T18:30']],
+    [
+      { from: '2027-01-01', to: '2027-01-03' },
+      ['2027-01-01T18:30', '2027-01-02T18:30', '2027-01-03T18:30']
+    ]
+  ])('with %j keeps the welcome dinner’s mealtimes %j', async (range, ats) => {
+    const { built, meals } = threeDayWelcome();
+    const { meals: listed } = await shown(built, range);
+    const welcome = listed.find((meal) => meal.id === meals.welcome.id);
+    expect(welcome?.mealtimes.map((each) => each.at)).toEqual(ats);
+  });
+
+  it('leaves out every meal outside the range', async () => {
+    const { built } = threeDayWelcome();
+    const { meals: listed } = await shown(built, { from: '2027-01-04' });
+    expect(listed).toEqual([]);
+  });
+
+  it('keeps one slot', async () => {
+    const { built, meals } = threeDayWelcome();
+    const { meals: listed } = await shown(built, { slot: 'dinner', to: '2027-01-02' });
+    expect(listed.map((meal) => meal.id)).toEqual([meals.welcome.id, meals.saturdayDinner.id]);
+    expect(listed[0]?.mealtimes).toHaveLength(2);
+  });
+
+  it('compact drops each mealtime’s attendees, keeping eating, diet notes and who’s away', async () => {
+    const { b, ids, meals } = sampleHoliday();
+    const built = b.build();
+    built.facts.attendees = built.facts.attendees.map((attendee) =>
+      attendee.id === ids.bob
+        ? {
+            ...attendee,
+            dietaryNeeds: ['vegetarian'],
+            awayDates: [{ from: '2027-01-01', to: '2027-01-01' }]
+          }
+        : attendee
+    );
+    built.catalogue.recipes = built.catalogue.recipes.map((recipe) => ({
+      ...recipe,
+      suitability: { vegetarian: 'unsuitable' }
+    }));
+    const { meals: listed } = await shown(built, { compact: true });
+    const welcome = listed.find((meal) => meal.id === meals.welcome.id);
+    expect(welcome).toEqual({
+      id: meals.welcome.id,
+      label: 'Welcome dinner',
+      slot: 'dinner',
+      recipe: 'Bolognese',
+      mealtimes: [
+        {
+          id: meals.welcome.mealtimes[0]?.id,
+          at: '2027-01-01T18:30',
+          label: 'Welcome dinner · Dinner, Fri 1 Jan',
+          eating: 3,
+          away: ['Bob'],
+          dietNotes: [
+            { attendeeId: ids.bob, name: 'Bob', need: 'vegetarian', suitability: 'unsuitable' }
+          ]
+        }
+      ]
+    });
+    const lunch = listed.find((meal) => meal.id === meals.lunch.id);
+    expect(lunch?.mealtimes[0]).toEqual({
+      id: meals.lunch.mealtimes[0]?.id,
+      at: '2027-01-02T12:00',
+      label: 'Lunch, Sat 2 Jan',
+      eating: 1
+    });
+  });
+
+  it('compact: false is the full view', async () => {
+    const { built } = threeDayWelcome();
+    expect(await shown(built, { compact: false })).toEqual(await shown(built, {}));
+  });
+
+  it.each([
+    [{ from: '2 Jan' }, /from must be a date, YYYY-MM-DD/],
+    [{ to: '2027-02-30' }, /to must be a date, YYYY-MM-DD/],
+    [{ from: '2027-01-03', to: '2027-01-02' }, /to can’t be before from/],
+    [{ slot: 'brunch' }, /slot must be one of breakfast, /],
+    [{ compact: 'yes' }, /compact must be true or false/]
+  ])('refuses %j before reading', async (args, text) => {
+    const built = factsBuilder().build();
+    const replay = replaying(built);
+    const result = await run(getMeals(replay, evening), {
+      holidayId: built.facts.holiday.id,
+      ...args
+    });
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(text);
+    expect(replay.get).not.toHaveBeenCalled();
+  });
+});
+
 describe('get_trips', () => {
   it('lists trips by time with sections, status, item count and whether one is unfinished', async () => {
     const { b, trips } = sampleHoliday();

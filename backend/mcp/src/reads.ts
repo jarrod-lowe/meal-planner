@@ -19,14 +19,16 @@ import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
+import { isLocalDate } from '#lib/model/dates.js';
 import type { ShopSection } from '#lib/model/sections.js';
+import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 import { mealLabelOn } from '#lib/plan/meal-label.js';
 import { shoppingListGroups } from '#lib/plan/shopping-list.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
 import { guarded, jsonResult, ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
-import { compareByTime, mealView, tripView, unfinishedTrips } from './views.js';
+import { compactMealView, compareByTime, mealView, tripView, unfinishedTrips } from './views.js';
 
 type Schemas = components['schemas'];
 
@@ -45,6 +47,15 @@ function stringArg(args: Readonly<Record<string, unknown>>, name: string, what: 
   const value = args[name];
   if (typeof value !== 'string' || value.trim() === '') {
     throw new ToolFailure(`${name} is required: ${what}.`);
+  }
+  return value;
+}
+
+/** The argument as a `LocalDate`, `YYYY-MM-DD`, or a failure naming it. */
+export function dateArg(args: Readonly<Record<string, unknown>>, name: string): string {
+  const value = args[name];
+  if (typeof value !== 'string' || !isLocalDate(value)) {
+    throw new ToolFailure(`${name} must be a date, YYYY-MM-DD, such as 2027-01-03.`);
   }
   return value;
 }
@@ -147,19 +158,64 @@ function compareMeals(a: Meal, b: Meal): number {
   );
 }
 
+/** `get_meals`'s filters, checked before anything is fetched. */
+function mealFilters(args: Readonly<Record<string, unknown>>) {
+  const from = args.from === undefined ? undefined : dateArg(args, 'from');
+  const to = args.to === undefined ? undefined : dateArg(args, 'to');
+  if (from !== undefined && to !== undefined && to < from) {
+    throw new ToolFailure('to can’t be before from.');
+  }
+  const { slot, compact = false } = args;
+  if (slot !== undefined && !MEAL_SLOTS.includes(slot as MealSlot)) {
+    throw new ToolFailure(`slot must be one of ${MEAL_SLOTS.join(', ')}.`);
+  }
+  if (typeof compact !== 'boolean') throw new ToolFailure('compact must be true or false.');
+  return { from, to, slot: slot as MealSlot | undefined, compact };
+}
+
 /** `get_meals`: every meal and its mealtimes, labelled and ordered as the planner shows them. */
 export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_meals',
     description:
-      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with their dietaryNeeds if they have any, and away: true for anyone eating on a day they’re away (worth checking with the user). A mealtime whose recipe is unsuitable or adaptable for an eater’s dietary need has dietNotes: each such eater’s attendeeId and name, the need and the recipe’s suitability for it. They’re notes for the cook, not warnings.',
-    render: ({ facts, recipes }) => ({
-      holiday: { id: facts.holiday.id, name: facts.holiday.name },
-      meals: facts.meals
-        .map((meal) => ({ ...meal, mealtimes: [...meal.mealtimes].sort(compareByTime) }))
-        .sort(compareMeals)
-        .map((meal) => mealView(meal, facts.attendees, recipes))
-    })
+      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with their dietaryNeeds if they have any, and away: true for anyone eating on a day they’re away (worth checking with the user). A mealtime whose recipe is unsuitable or adaptable for an eater’s dietary need has dietNotes: each such eater’s attendeeId and name, the need and the recipe’s suitability for it. They’re notes for the cook, not warnings. from and to keep only the mealtimes on those days, and slot only that slot’s meals; compact leaves out who’s eating, keeping how many and the names of anyone away.',
+    properties: {
+      from: {
+        type: 'string',
+        description: 'Optional: the first day, YYYY-MM-DD; earlier mealtimes are left out.'
+      },
+      to: {
+        type: 'string',
+        description: 'Optional: the last day, YYYY-MM-DD; later mealtimes are left out.'
+      },
+      slot: { type: 'string', enum: MEAL_SLOTS, description: 'Optional: only this slot’s meals.' },
+      compact: {
+        type: 'boolean',
+        description:
+          'Optional: true leaves out each mealtime’s attendees, keeping eating, dietNotes, and away: the names of anyone eating on a day they’re away.'
+      }
+    },
+    check: mealFilters,
+    render: ({ facts, recipes }, args) => {
+      const { from, to, slot, compact } = mealFilters(args);
+      const inRange = (at: string) => {
+        const day = at.slice(0, 10);
+        return (from === undefined || day >= from) && (to === undefined || day <= to);
+      };
+      const view = compact ? compactMealView : mealView;
+      return {
+        holiday: { id: facts.holiday.id, name: facts.holiday.name },
+        meals: facts.meals
+          .filter((meal) => slot === undefined || meal.slot === slot)
+          .map((meal) => ({
+            ...meal,
+            mealtimes: meal.mealtimes.filter((each) => inRange(each.at)).sort(compareByTime)
+          }))
+          .filter((meal) => meal.mealtimes.length > 0 || (from === undefined && to === undefined))
+          .sort(compareMeals)
+          .map((meal) => view(meal, facts.attendees, recipes))
+      };
+    }
   });
 }
 

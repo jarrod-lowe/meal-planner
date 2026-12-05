@@ -30,6 +30,8 @@ import {
   idProperty,
   nameArg,
   derivedId,
+  hiddenArg,
+  hiddenProperty,
   near,
   noSuchIngredient,
   quantityArg,
@@ -459,7 +461,7 @@ const recipeIdArg = (args: Args) =>
   uuidArg(args, 'recipeId', 'a recipe’s ID from search_catalogue');
 
 /** The recipe with the ID, or a failure saying there is none. */
-function findRecipe(recipes: readonly Schemas['Recipe'][], recipeId: string) {
+export function findRecipe(recipes: readonly Schemas['Recipe'][], recipeId: string) {
   const recipe = recipes.find((each) => each.id === recipeId);
   if (!recipe) {
     throw new ToolFailure(`No recipe has the ID ${recipeId}; search_catalogue finds recipes.`);
@@ -486,7 +488,8 @@ function changesArg(args: Args) {
   const removals =
     args.removeIngredientIds === undefined ? [] : idsArg(args, 'removeIngredientIds');
   const suitability = suitabilityArg(args, true);
-  return { name, servings, notes, items, removals, suitability };
+  const hidden = hiddenArg(args);
+  return { name, servings, notes, items, removals, suitability, hidden };
 }
 
 /** `update_recipe`: changes to a recipe, read and written under its version. */
@@ -494,7 +497,7 @@ export function updateRecipe(replay: Replay): Tool {
   return {
     name: 'update_recipe',
     description:
-      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), remove ingredients, or set or clear its suitability for dietary needs. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
+      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), remove ingredients, set or clear its suitability for dietary needs, or hide it or show it again. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -511,7 +514,8 @@ export function updateRecipe(replay: Replay): Tool {
           items: { type: 'string' },
           description: 'IDs of ingredients to take out of the recipe.'
         },
-        suitability: suitabilityProperty(true)
+        suitability: suitabilityProperty(true),
+        hidden: hiddenProperty('recipe')
       },
       required: ['recipeId'],
       additionalProperties: false
@@ -528,10 +532,11 @@ export function updateRecipe(replay: Replay): Tool {
           changes.notes === undefined &&
           changes.items.length === 0 &&
           removals.length === 0 &&
-          Object.keys(changes.suitability ?? {}).length === 0
+          Object.keys(changes.suitability ?? {}).length === 0 &&
+          changes.hidden === undefined
         ) {
           throw new ToolFailure(
-            'Nothing to change: give a name, servings, notes, ingredients, removeIngredientIds or suitability.'
+            'Nothing to change: give a name, servings, notes, ingredients, removeIngredientIds, suitability or hidden.'
           );
         }
         const api = replay(caller.token);
@@ -573,7 +578,7 @@ export function updateRecipe(replay: Replay): Tool {
               lines: [...kept, ...added],
               notes: changes.notes ?? recipe.notes,
               suitability: patchSuitability(recipe.suitability, changes.suitability ?? {}),
-              deleted: recipe.deleted,
+              deleted: changes.hidden ?? recipe.deleted,
               version: recipe.version
             }
           )

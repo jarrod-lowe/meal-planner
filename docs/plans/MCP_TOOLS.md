@@ -331,24 +331,24 @@ already eating, so `update_mealtime` can't add anyone else without it.
 
 ## PR MCP.7: Catalogue and lighter reads
 
-- [ ] **24. `create_ingredient`.** `name`, `unit`, `shopSection`, optional
+- [x] **24. `create_ingredient`.** `name`, `unit`, `shopSection`, optional
       `id`; refused, naming it, when `findDuplicate` finds that name and
       unit (hidden or not).
   - Tests first: payload with `version` `0` and `deleted: false`; the
     duplicate refusal; retry match and mismatch.
   - Files: `backend/mcp/src/ingredients.ts` and test; `tools.ts`.
-- [ ] **25. `hidden` on `update_recipe` and `update_ingredient`.** `true`
+- [x] **25. `hidden` on `update_recipe` and `update_ingredient`.** `true`
       hides, `false` shows again; alone it's a change.
   - Tests first: each tool sends `deleted` as asked with the stored rest;
     `hidden` alone is accepted; other patches still keep the stored flag.
   - Files: `backend/mcp/src/{recipes,ingredients}.ts` and tests.
-- [ ] **26. `where_used`.** `ingredientId` or `recipeId`: the recipes
+- [x] **26. `where_used`.** `ingredientId` or `recipeId`: the recipes
       using an ingredient, with quantities; the meals using a recipe in
       each of the caller's holidays, by label and dates.
   - Tests first: both kinds; hidden recipes flagged; a holiday the API
     refuses is skipped; neither or both IDs refused.
   - Files: `backend/mcp/src/usage.ts` and test; `tools.ts`.
-- [ ] **27. `get_meals` filters.** `from`, `to`, `slot` and `compact`.
+- [x] **27. `get_meals` filters.** `from`, `to`, `slot` and `compact`.
   - Tests first: range edges inclusive, meals with no mealtime in range
     left out, slot filter, compact's fields, bad dates or slot refused.
   - Files: `backend/mcp/src/reads.ts` and test.

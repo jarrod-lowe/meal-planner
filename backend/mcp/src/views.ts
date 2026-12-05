@@ -71,6 +71,29 @@ export function mealView(
 }
 
 /**
+ * A meal as `get_meals` shows it with `compact`: each mealtime without its
+ * attendees, but with `away`, the names of anyone eating on a day they're away.
+ */
+export function compactMealView(
+  meal: Schemas['Meal'],
+  attendees: readonly Schemas['Attendee'][],
+  recipes: ReadonlyMap<string, Schemas['Recipe']>
+) {
+  const full = mealView(meal, attendees, recipes);
+  return {
+    ...full,
+    mealtimes: full.mealtimes.map(({ attendees: eating, dietNotes: notes, ...rest }) => {
+      const away = eating.filter((each) => each.away).map((each) => each.name);
+      return {
+        ...rest,
+        ...(away.length > 0 ? { away } : {}),
+        ...(notes ? { dietNotes: notes } : {})
+      };
+    })
+  };
+}
+
+/**
  * A shopping trip as `get_trips` shows it: its sections, status, whether its
  * time has passed while it's still planned, and how many items are on its list.
  */
