@@ -107,8 +107,11 @@ export function whereUsed(replay: Replay): Tool {
     annotations: { readOnlyHint: true },
     run: (args, caller) =>
       guarded(async () => {
-        if ((args.ingredientId === undefined) === (args.recipeId === undefined)) {
-          throw new ToolFailure('Give either ingredientId or recipeId.');
+        if (args.ingredientId === undefined && args.recipeId === undefined) {
+          throw new ToolFailure('Give an ingredientId or a recipeId.');
+        }
+        if (args.ingredientId !== undefined && args.recipeId !== undefined) {
+          throw new ToolFailure('Give ingredientId or recipeId, not both.');
         }
         const ingredientId =
           args.ingredientId === undefined

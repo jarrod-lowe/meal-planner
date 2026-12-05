@@ -399,6 +399,11 @@ describe('get_meals filters', () => {
     expect(tool.inputSchema.required).toEqual(['holidayId']);
   });
 
+  it('says a hidden recipe is flagged recipeHidden', () => {
+    const tool = getMeals(replaying(factsBuilder().build()), evening);
+    expect(tool.description).toMatch(/recipeHidden: true[^.]*hidden/);
+  });
+
   it('keeps only the mealtimes from and to the dates given, inclusive, leaving out meals with none', async () => {
     const { built, meals } = threeDayWelcome();
     const { meals: listed } = await shown(built, { from: '2027-01-02', to: '2027-01-02' });

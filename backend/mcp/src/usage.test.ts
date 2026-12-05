@@ -219,8 +219,8 @@ describe('where_used', () => {
   });
 
   it.each([
-    [{}, /Give either ingredientId or recipeId/],
-    [{ ingredientId: flour, recipeId: pancakesId }, /Give either ingredientId or recipeId/],
+    [{}, /^Give an ingredientId or a recipeId\.$/],
+    [{ ingredientId: flour, recipeId: pancakesId }, /^Give ingredientId or recipeId, not both\.$/],
     [{ ingredientId: 'nope' }, /ingredientId must be a UUID/],
     [{ recipeId: 'nope' }, /recipeId must be a UUID/],
     [{ ingredientId: '0193a000-0000-7000-8000-000000000999' }, /No ingredient has the ID/],

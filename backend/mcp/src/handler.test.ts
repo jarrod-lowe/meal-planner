@@ -210,6 +210,23 @@ describe('initialize', () => {
     expect(instructions).toMatch(/update_attendee[^\n]*doesn’t change existing mealtimes/);
     expect(instructions).toMatch(/get_meals flags[^\n]*away/);
   });
+
+  it('tells clients about create_ingredient, hiding, where_used and get_meals’ filters', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const tool of ['create_ingredient', 'where_used']) {
+      expect(instructions).toContain(tool);
+    }
+    const lines = instructions.split('\n');
+    const creates = lines.find((line) => line.startsWith('- Each create'));
+    expect(creates).toContain('create_ingredient');
+    expect(instructions).toMatch(
+      /[Hh]iding a recipe or ingredient[^\n]*search[^\n]*where it’s used/
+    );
+    expect(instructions).toMatch(/hidden, never deleted/);
+    expect(instructions).toMatch(/get_meals[^\n]*from[^\n]*to[^\n]*slot[^\n]*compact/);
+  });
 });
 
 describe('methods', () => {

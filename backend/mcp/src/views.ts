@@ -22,9 +22,10 @@ export const compareByTime = (a: Schemas['Mealtime'], b: Schemas['Mealtime']): n
 
 /**
  * A meal as `get_meals` shows it: its label, slot, recipe's name (null
- * without one) and its mealtimes by time, each with its label, who's eating
- * (in the holiday's attendee order, with their dietary needs and whether
- * they're away that day) and its diet notes.
+ * without one, with `recipeHidden` when the recipe is hidden) and its
+ * mealtimes by time, each with its label, who's eating (in the holiday's
+ * attendee order, with their dietary needs and whether they're away that day)
+ * and its diet notes.
  */
 export function mealView(
   meal: Schemas['Meal'],
@@ -38,6 +39,7 @@ export function mealView(
     label: mealLabel(meal, recipes),
     slot: meal.slot,
     recipe: recipe?.name ?? null,
+    ...(recipe?.deleted ? { recipeHidden: true } : {}),
     mealtimes: mealtimes.map((mealtime) => {
       const eating = eaters(mealtime, attendees);
       // DESIGN §2.3's diet notes, shared with the app: notes for the cook, never warnings.
