@@ -107,8 +107,8 @@ module "authorizer" {
 
 # The MCP server (MCP.md): a Node Lambda behind its own HTTP API, which
 # CloudFront serves at /mcp and /.well-known/ (cdn.tf). It replays the REST
-# API above with the caller's token, so it needs no table access of its own
-# beyond its quota counter.
+# API above with the caller's token, so its only table access is its quota
+# counter: the MCP_QUOTA items in the data table.
 locals {
   mcp_api_base_url = "https://${aws_api_gateway_rest_api.api.id}.execute-api.${data.aws_region.current.region}.amazonaws.com/api"
   user_pool_issuer = "https://cognito-idp.${data.aws_region.current.region}.amazonaws.com/${aws_cognito_user_pool.users.id}"
@@ -121,4 +121,6 @@ module "mcp" {
   api_base_url     = local.mcp_api_base_url
   user_pool_issuer = local.user_pool_issuer
   mcp_resource     = local.mcp_resource
+  data_table_name  = aws_dynamodb_table.data.name
+  data_table_arn   = aws_dynamodb_table.data.arn
 }

@@ -9,8 +9,8 @@ export interface Config {
   readonly resource: string;
   /** Signed-in calls allowed per UTC day (`DAILY_CALL_QUOTA`, default 2,000). */
   readonly dailyCallQuota: number;
-  /** The `meal-planner-<env>-mcp-quota` counter table's name (`QUOTA_TABLE_NAME`). */
-  readonly quotaTable: string;
+  /** The app's data table, which holds the quota counter (`DATA_TABLE_NAME`). */
+  readonly dataTable: string;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -37,6 +37,6 @@ export function readConfig(env: Env): Config {
     issuer: url(env, 'USER_POOL_ISSUER'),
     resource: url(env, 'MCP_RESOURCE'),
     dailyCallQuota: Number(quota),
-    quotaTable: required(env, 'QUOTA_TABLE_NAME')
+    dataTable: required(env, 'DATA_TABLE_NAME')
   };
 }

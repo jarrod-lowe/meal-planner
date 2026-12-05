@@ -7,12 +7,12 @@ function fakeClient(send: (command: UpdateItemCommand) => Promise<unknown>) {
 }
 
 describe('createQuota', () => {
-  it('increments the UTC day’s counter, conditional on it being under the limit', async () => {
+  it('increments the UTC day’s counter item in the data table, conditional on it being under the limit', async () => {
     const client = fakeClient(() => Promise.resolve({}));
     // 23:30 on the 1st in New Zealand is still the 1st in UTC (11:30).
     const quota = createQuota({
       client,
-      table: 'mcp-quota-test',
+      table: 'meal-planner-test-data',
       limit: 2000,
       now: () => new Date('2026-12-01T11:30:00Z')
     });
@@ -23,24 +23,35 @@ describe('createQuota', () => {
     const command = client.send.mock.calls[0]?.[0];
     expect(command).toBeInstanceOf(UpdateItemCommand);
     expect(command?.input).toEqual({
-      TableName: 'mcp-quota-test',
-      Key: { day: { S: '2026-12-01' } },
-      UpdateExpression: 'ADD calls :one',
+      TableName: 'meal-planner-test-data',
+      Key: { PK: { S: 'MCP_QUOTA' }, SK: { S: 'DAY#2026-12-01' } },
+      UpdateExpression:
+        'ADD calls :one SET expiresAt = if_not_exists(expiresAt, :expiresAt), #type = if_not_exists(#type, :type)',
       ConditionExpression: 'attribute_not_exists(calls) OR calls < :limit',
-      ExpressionAttributeValues: { ':one': { N: '1' }, ':limit': { N: '2000' } }
+      ExpressionAttributeNames: { '#type': 'type' },
+      ExpressionAttributeValues: {
+        ':one': { N: '1' },
+        ':limit': { N: '2000' },
+        // 2026-12-04T00:00:00Z: two days after the 1st ends.
+        ':expiresAt': { N: '1796342400' },
+        ':type': { S: 'mcpQuota' }
+      }
     });
   });
 
-  it('keys by the UTC date, not the local one', async () => {
+  it('keys and expires by the UTC date, not the local one', async () => {
     const client = fakeClient(() => Promise.resolve({}));
     const quota = createQuota({
       client,
       table: 't',
       limit: 1,
-      now: () => new Date('2026-12-01T23:59:59.999Z')
+      now: () => new Date('2026-12-31T23:59:59.999Z')
     });
     await quota.take();
-    expect(client.send.mock.calls[0]?.[0].input.Key).toEqual({ day: { S: '2026-12-01' } });
+    const input = client.send.mock.calls[0]?.[0].input;
+    expect(input?.Key).toEqual({ PK: { S: 'MCP_QUOTA' }, SK: { S: 'DAY#2026-12-31' } });
+    // 2027-01-03T00:00:00Z.
+    expect(input?.ExpressionAttributeValues?.[':expiresAt']).toEqual({ N: '1798934400' });
   });
 
   it('reports the quota spent when the condition fails', async () => {

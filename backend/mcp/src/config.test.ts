@@ -6,7 +6,7 @@ const env = {
   USER_POOL_ISSUER: 'https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_pool',
   MCP_RESOURCE: 'https://meal-planner.example/mcp',
   DAILY_CALL_QUOTA: '2000',
-  QUOTA_TABLE_NAME: 'meal-planner-test-mcp-quota'
+  DATA_TABLE_NAME: 'meal-planner-test-data'
 };
 
 describe('readConfig', () => {
@@ -16,7 +16,7 @@ describe('readConfig', () => {
       issuer: 'https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_pool',
       resource: 'https://meal-planner.example/mcp',
       dailyCallQuota: 2000,
-      quotaTable: 'meal-planner-test-mcp-quota'
+      dataTable: 'meal-planner-test-data'
     });
   });
 
@@ -30,7 +30,7 @@ describe('readConfig', () => {
     expect(readConfig({ ...env, DAILY_CALL_QUOTA: undefined }).dailyCallQuota).toBe(2000);
   });
 
-  it.each(['API_BASE_URL', 'USER_POOL_ISSUER', 'MCP_RESOURCE', 'QUOTA_TABLE_NAME'])(
+  it.each(['API_BASE_URL', 'USER_POOL_ISSUER', 'MCP_RESOURCE', 'DATA_TABLE_NAME'])(
     'fails without %s',
     (name) => {
       expect(() => readConfig({ ...env, [name]: '' })).toThrow(name);

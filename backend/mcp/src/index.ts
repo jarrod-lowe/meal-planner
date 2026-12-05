@@ -16,7 +16,7 @@ export const handler = createHandler({
   authenticate: createAuthenticator({ issuer: config.issuer, audience: config.resource }),
   quota: createQuota({
     client: new DynamoDBClient({}),
-    table: config.quotaTable,
+    table: config.dataTable,
     limit: config.dailyCallQuota,
     now: () => new Date()
   }),
