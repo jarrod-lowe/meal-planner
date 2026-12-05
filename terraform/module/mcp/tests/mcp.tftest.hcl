@@ -106,26 +106,26 @@ run "function_gets_the_api_issuer_resource_quota_and_data_table" {
 
   assert {
     condition = aws_lambda_function.this.environment[0].variables == tomap({
-      API_BASE_URL     = "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
-      USER_POOL_ISSUER = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
-      MCP_RESOURCE     = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
-      DAILY_CALL_QUOTA = "2000"
-      DATA_TABLE_NAME  = "meal-planner-test-data"
+      API_BASE_URL      = "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
+      USER_POOL_ISSUER  = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
+      MCP_RESOURCE      = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+      HOURLY_CALL_QUOTA = "500"
+      DATA_TABLE_NAME   = "meal-planner-test-data"
     })
     error_message = "The function must get exactly its five environment variables"
   }
 }
 
-run "daily_call_quota_can_be_changed" {
+run "hourly_call_quota_can_be_changed" {
   command = plan
 
   variables {
-    daily_call_quota = 500
+    hourly_call_quota = 300
   }
 
   assert {
-    condition     = aws_lambda_function.this.environment[0].variables.DAILY_CALL_QUOTA == "500"
-    error_message = "daily_call_quota must set DAILY_CALL_QUOTA"
+    condition     = aws_lambda_function.this.environment[0].variables.HOURLY_CALL_QUOTA == "300"
+    error_message = "hourly_call_quota must set HOURLY_CALL_QUOTA"
   }
 }
 
@@ -281,11 +281,16 @@ run "alarms_notify_one_topic" {
   }
 }
 
-run "alarm_on_a_day_of_invocations_above_the_quota" {
+run "alarm_on_an_hour_of_invocations_above_the_quota" {
   command = plan
 
   variables {
-    daily_call_quota = 1500
+    hourly_call_quota = 150
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.alarm_name == "meal-planner-test-mcp-hourly-invocations"
+    error_message = "The invocation alarm must be named <name>-hourly-invocations"
   }
 
   assert {
@@ -299,18 +304,18 @@ run "alarm_on_a_day_of_invocations_above_the_quota" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.invocations.statistic == "Sum" && aws_cloudwatch_metric_alarm.invocations.period == 86400 && aws_cloudwatch_metric_alarm.invocations.evaluation_periods == 1
-    error_message = "The invocation alarm must sum a day"
+    condition     = aws_cloudwatch_metric_alarm.invocations.statistic == "Sum" && aws_cloudwatch_metric_alarm.invocations.period == 3600 && aws_cloudwatch_metric_alarm.invocations.evaluation_periods == 1
+    error_message = "The invocation alarm must sum an hour"
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.invocations.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.invocations.threshold == 1500
-    error_message = "The invocation alarm must fire above the daily call quota"
+    condition     = aws_cloudwatch_metric_alarm.invocations.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.invocations.threshold == 150
+    error_message = "The invocation alarm must fire above the hourly call quota"
   }
 
   assert {
     condition     = aws_cloudwatch_metric_alarm.invocations.treat_missing_data == "notBreaching"
-    error_message = "A quiet day must not alarm"
+    error_message = "A quiet hour must not alarm"
   }
 }
 

@@ -1,4 +1,4 @@
-# Alarms (MCP.md, "Cost and abuse controls"): they watch; the daily quota
+# Alarms (MCP.md, "Cost and abuse controls"): they watch; the hourly quota
 # stops.
 
 # No subscriber yet, by choice: for now the alarms show only in the
@@ -10,19 +10,19 @@ resource "aws_sns_topic" "alarms" {
   name = "${var.name}-alarms"
 }
 
-# Signed-in calls stop at the daily quota, so a day above it means traffic
+# Signed-in calls stop at the hourly quota, so an hour above it means traffic
 # the quota doesn't count: unauthenticated requests, or a quota fault.
 resource "aws_cloudwatch_metric_alarm" "invocations" {
-  alarm_name          = "${var.name}-daily-invocations"
-  alarm_description   = "The MCP server was invoked more times in a day than its daily call quota"
+  alarm_name          = "${var.name}-hourly-invocations"
+  alarm_description   = "The MCP server was invoked more times in an hour than its hourly call quota"
   namespace           = "AWS/Lambda"
   metric_name         = "Invocations"
   dimensions          = { FunctionName = aws_lambda_function.this.function_name }
   statistic           = "Sum"
-  period              = 86400
+  period              = 3600
   evaluation_periods  = 1
   comparison_operator = "GreaterThanThreshold"
-  threshold           = var.daily_call_quota
+  threshold           = var.hourly_call_quota
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alarms.arn]
 }

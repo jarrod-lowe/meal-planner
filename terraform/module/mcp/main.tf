@@ -1,5 +1,5 @@
 # The MCP server (MCP.md): a Node Lambda behind an HTTP API, with its own role,
-# log group and alarms. Its daily-quota counter lives in the app's data table.
+# log group and alarms. Its hourly-quota counter lives in the app's data table.
 # Instantiated from the meal-planner module, which serves the API through
 # CloudFront at /mcp and /.well-known/.
 #
@@ -76,12 +76,12 @@ resource "aws_iam_role_policy" "logs" {
   })
 }
 
-# The daily call quota's counter is one item per UTC day in the app's data
-# table (MCP_QUOTA / DAY#<date>; MCP.md, "Cost and abuse controls"). The
-# conditional increment is one UpdateItem; a condition on an update needs no
-# ConditionCheckItem. LeadingKeys limits the role to the MCP_QUOTA partition,
-# so it can't touch holidays or the catalogue: everything else goes through
-# the REST API with the caller's token.
+# The hourly call quota's counter is one item per UTC hour in the app's data
+# table (MCP_QUOTA / HOUR#<YYYY-MM-DDTHH>; MCP.md, "Cost and abuse
+# controls"). The conditional increment is one UpdateItem; a condition on an
+# update needs no ConditionCheckItem. LeadingKeys limits the role to the
+# MCP_QUOTA partition, so it can't touch holidays or the catalogue: everything
+# else goes through the REST API with the caller's token.
 resource "aws_iam_role_policy" "quota" {
   name = "quota"
   role = aws_iam_role.this.id
@@ -109,7 +109,7 @@ resource "aws_lambda_function" "this" {
   memory_size   = 512
   timeout       = 10
 
-  # Caps simultaneous calls; the daily quota caps volume.
+  # Caps simultaneous calls; the hourly quota caps volume.
   reserved_concurrent_executions = 4
 
   filename         = data.archive_file.placeholder.output_path
@@ -117,11 +117,11 @@ resource "aws_lambda_function" "this" {
 
   environment {
     variables = {
-      API_BASE_URL     = var.api_base_url
-      USER_POOL_ISSUER = var.user_pool_issuer
-      MCP_RESOURCE     = var.mcp_resource
-      DAILY_CALL_QUOTA = tostring(var.daily_call_quota)
-      DATA_TABLE_NAME  = var.data_table_name
+      API_BASE_URL      = var.api_base_url
+      USER_POOL_ISSUER  = var.user_pool_issuer
+      MCP_RESOURCE      = var.mcp_resource
+      HOURLY_CALL_QUOTA = tostring(var.hourly_call_quota)
+      DATA_TABLE_NAME   = var.data_table_name
     }
   }
 

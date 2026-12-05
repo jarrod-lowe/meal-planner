@@ -84,7 +84,7 @@ run "table_has_point_in_time_recovery" {
   }
 }
 
-# Only the MCP quota's daily counters carry expiresAt (DESIGN §4).
+# Only the MCP quota's hourly counters carry expiresAt (DESIGN §4).
 run "items_expire_by_expires_at" {
   command = plan
 

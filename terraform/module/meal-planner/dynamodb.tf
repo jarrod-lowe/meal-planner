@@ -1,5 +1,5 @@
 # The app's single table (DESIGN §4): holidays and their items, the
-# catalogue, and the MCP server's daily quota counters. gsi1 lists a user's
+# catalogue, and the MCP server's hourly quota counters. gsi1 lists a user's
 # holidays from their member items.
 #
 # Encrypted with the AWS-owned key, DynamoDB's default (DESIGN §4): a
@@ -51,8 +51,8 @@ resource "aws_dynamodb_table" "data" {
     enabled = true
   }
 
-  # Only the MCP quota's daily counters (MCP_QUOTA / DAY#<date>) carry
-  # expiresAt; DynamoDB deletes each a couple of days after its day ends.
+  # Only the MCP quota's hourly counters (MCP_QUOTA / HOUR#<YYYY-MM-DDTHH>)
+  # carry expiresAt; DynamoDB deletes each a couple of days after its hour ends.
   ttl {
     attribute_name = "expiresAt"
     enabled        = true
