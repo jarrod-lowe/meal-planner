@@ -7,7 +7,7 @@
 // ID (and, for an update, its version) and the normalised name and unit, so
 // overlapping calls that both missed it create the same one. Everything is
 // checked before the first write.
-import { ApiError, type ApiClient } from '#lib/api/core.js';
+import type { ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { t } from '#lib/i18n/en.js';
 import {
@@ -34,6 +34,7 @@ import {
   noSuchIngredient,
   quantityArg,
   textArg,
+  updating,
   uuidArg,
   writing
 } from './writes.js';
@@ -562,9 +563,8 @@ export function updateRecipe(replay: Replay): Tool {
           (line) => !recipe.lines.some((each) => each.ingredientId === line.ingredientId)
         );
         const newIngredients = await createIngredients(api, created);
-        let saved: Schemas['Recipe'];
-        try {
-          saved = await api.put(
+        const saved = await updating('recipe', 'update_recipe', () =>
+          api.put(
             '/catalogue/recipes/{id}',
             { id: recipeId },
             {
@@ -576,15 +576,8 @@ export function updateRecipe(replay: Replay): Tool {
               deleted: recipe.deleted,
               version: recipe.version
             }
-          );
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'version-conflict') {
-            throw new ToolFailure(
-              'Someone else changed this recipe while it was being updated, so nothing was saved: re-read it and retry. Calling update_recipe again applies your changes to the latest version.'
-            );
-          }
-          throw error;
-        }
+          )
+        );
         for (const item of created) {
           names.set(item.id, { ...item, deleted: false });
         }

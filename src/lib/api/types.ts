@@ -157,7 +157,7 @@ export interface paths {
     get?: never;
     /**
      * Create (version 0) or update a shopping trip
-     * @description Only planned trips can be written this phase: the schema and the Lambda both reject done.
+     * @description Writes the trip as sent, its status included: planned, or done once the shopper finishes it. Editing a done trip keeps it done.
      */
     put: operations['putTrip'];
     post?: never;

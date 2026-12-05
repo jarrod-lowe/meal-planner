@@ -3,14 +3,13 @@
 // shop section, read and written under the ingredient's version, as the
 // ingredients page edits one. Where the app warns that the new name and unit
 // duplicate another ingredient's, the tool refuses, naming that ingredient.
-import { ApiError } from '#lib/api/core.js';
 import { findDuplicate } from '#lib/catalogue/search.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
 import type { Replay } from './api.js';
 import { jsonResult, ToolFailure } from './results.js';
 import type { Tool } from './tools.js';
-import { nameArg, noSuchIngredient, uuidArg, writing } from './writes.js';
+import { nameArg, noSuchIngredient, updating, uuidArg, writing } from './writes.js';
 
 type Args = Readonly<Record<string, unknown>>;
 
@@ -85,21 +84,13 @@ export function updateIngredient(replay: Replay): Tool {
             `There’s already an ingredient called ${duplicate.name}, measured in ${duplicate.unit}${duplicate.deleted ? ' (hidden)' : ''}: ${duplicate.id}. Nothing was saved. Use that ingredient instead, or choose a different name or unit.`
           );
         }
-        let saved;
-        try {
-          saved = await api.put(
+        const saved = await updating('ingredient', 'update_ingredient', () =>
+          api.put(
             '/catalogue/ingredients/{id}',
             { id: ingredientId },
             { name, unit, shopSection, deleted: current.deleted, version: current.version }
-          );
-        } catch (error) {
-          if (error instanceof ApiError && error.code === 'version-conflict') {
-            throw new ToolFailure(
-              'Someone else changed this ingredient while it was being updated, so nothing was saved: re-read it and retry. Calling update_ingredient again applies your changes to the latest version.'
-            );
-          }
-          throw error;
-        }
+          )
+        );
         return jsonResult({
           ingredient: {
             id: saved.id,

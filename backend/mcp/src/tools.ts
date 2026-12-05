@@ -3,6 +3,7 @@
 // compact JSON.
 import type { Replay } from './api.js';
 import type { Caller } from './auth.js';
+import { listAttendees } from './attendees.js';
 import {
   getMeals,
   getShoppingList,
@@ -14,8 +15,10 @@ import {
 } from './reads.js';
 import { jsonResult, replaying, type ToolResult } from './results.js';
 import { updateIngredient } from './ingredients.js';
+import { updateMeal, updateMealtime } from './meals.js';
 import { createRecipe, getRecipe, updateRecipe } from './recipes.js';
 import { addStock, consumeStock, recordPurchase } from './stock.js';
+import { updateTrip } from './trips.js';
 
 export { errorResult, replayErrorResult, textResult, type ToolResult } from './results.js';
 
@@ -65,6 +68,7 @@ export function listHolidays(replay: Replay): Tool {
 export function createTools(replay: Replay, now: Clock = () => new Date()): readonly Tool[] {
   return [
     listHolidays(replay),
+    listAttendees(replay),
     getMeals(replay, now),
     getTrips(replay, now),
     getShoppingList(replay, now),
@@ -77,6 +81,9 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     consumeStock(replay, now),
     createRecipe(replay),
     updateRecipe(replay),
-    updateIngredient(replay)
+    updateIngredient(replay),
+    updateMeal(replay),
+    updateMealtime(replay),
+    updateTrip(replay, now)
   ];
 }

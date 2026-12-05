@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { v7 as uuidv7 } from 'uuid';
 import { ApiError, isRetryable, NetworkError } from '#lib/api/core.js';
 import { EPSILON } from '#lib/engine/index.js';
+import { noSuchHoliday } from './reads.js';
 import {
   errorResult,
   jsonResult,
@@ -17,7 +18,7 @@ import {
 type Args = Readonly<Record<string, unknown>>;
 
 /** The API's `Uuid` pattern: lower-case hex. */
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** A create: not read-only, and it changes nothing already there. */
 export const creating = { readOnlyHint: false, destructiveHint: false } as const;
@@ -204,6 +205,45 @@ export async function writing(run: () => Promise<ToolResult>): Promise<ToolResul
   } catch (error) {
     if (error instanceof ApiError || error instanceof NetworkError) return writeErrorResult(error);
     if (error instanceof ToolFailure) return errorResult(error.message);
+    throw error;
+  }
+}
+
+/**
+ * Runs `run` against the holiday `holidayId`, saying a holiday the API won't
+ * show (missing, or not a member) is no such holiday. A 400 passes
+ * through: it's a write's validation failure, as the tools check the ID is
+ * a UUID first.
+ */
+export async function onHoliday<T>(holidayId: string, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      throw new ToolFailure(noSuchHoliday(holidayId));
+    }
+    throw error;
+  }
+}
+
+/**
+ * Runs an update's versioned write of a `record` (such as "meal"), saying a
+ * version conflict saved nothing and that calling `tool` again applies the
+ * changes to the latest version. The tools never retry it themselves.
+ */
+export async function updating<T>(
+  record: string,
+  tool: string,
+  write: () => Promise<T>
+): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === 'version-conflict') {
+      throw new ToolFailure(
+        `Someone else changed this ${record} while it was being updated, so nothing was saved: re-read it and retry. Calling ${tool} again applies your changes to the latest version.`
+      );
+    }
     throw error;
   }
 }
