@@ -108,7 +108,7 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   else `404`.
 - **Configuration:** environment variables `API_BASE_URL` (the REST API's
   `api` stage URL), `USER_POOL_ISSUER`, `MCP_RESOURCE` (the endpoint URL),
-  `DAILY_CALL_QUOTA` (default 2,000) and `QUOTA_TABLE_NAME`, all set by
+  `HOURLY_CALL_QUOTA` (default 500) and `DATA_TABLE_NAME`, all set by
   Terraform.
 - **Transport:** streamable HTTP, stateless JSON. `initialize` negotiates the
   protocol version: echo the client's if it's one we support (`2025-06-18`
@@ -126,7 +126,7 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
   inputs — then `plan(facts, catalogue, now)` in the holiday's time zone.
   Membership, validation and version conditions stay in the Go Lambdas, the
   single source of truth; the MCP Lambda's only AWS permission is a
-  conditional write on its own daily quota counter (below).
+  conditional write on its own hourly quota counter (below).
 - **Authorisation per call:** the Lambda validates the JWT (below) to
   identify the caller; membership and equal-rights rules are then whatever
   the REST API already enforces for that token. MCP adds no roles and no
@@ -612,10 +612,10 @@ lands on Cognito's own pages.
 | Lambda timeout       | 10 s (a plan of a 30-day holiday takes milliseconds)                     |
 | Lambda memory        | 512 MB, tuned down once measured                                         |
 | Reserved concurrency | 4 — caps simultaneous calls; excess gets `429` (a breaker, not a budget) |
-| Daily quota          | 2,000 signed-in calls/day, enforced by a counter table; `429` past it    |
+| Hourly quota         | 500 signed-in calls/hour, counted in the data table; `429` past it       |
 | Unauthenticated      | JWT-rejected before DynamoDB or any API replay; ~$1 per million          |
 | Request body cap     | 64 KB → `413`; JSON-RPC envelopes are tiny                               |
-| Alarms               | A day of invocations above the quota; any throttle; one SNS topic        |
+| Alarms               | An hour of invocations above the quota; any throttle; one SNS topic      |
 
 The throttle alarm stands for reserved-concurrency saturation. The alarms'
 SNS topic has no subscriber yet, by choice, so for now they show only in the
@@ -629,21 +629,25 @@ calls — cents in total. But reserved concurrency caps *simultaneity*, not
 volume: at ~100 ms a call, four slots still admit millions of calls a day,
 each carrying its replayed API charges — tens of dollars a day in the worst
 case, not a timeout-scaled figure. So the server enforces its own budget:
-one conditional increment per request against a per-day counter in a tiny
-DynamoDB table, returning `429` past the quota. The table is
-`meal-planner-<env>-mcp-quota` (on-demand, no point-in-time recovery: a lost
-day's count costs nothing). The Lambda reads its name from
-`QUOTA_TABLE_NAME` and the limit from `DAILY_CALL_QUOTA`; the item for each
-UTC day is keyed by its `YYYY-MM-DD` date in the string attribute `day`, and
-a single `UpdateItem` adds one to its `calls` on condition that they are
-under the limit: beside writing its own logs, the only permission the role
-grants. Every signed-in
-`POST /mcp` takes one, notifications included. Past the limit the answer is
-`429` with a JSON-RPC error (code `-32000`) saying the limit resets at
-midnight UTC, and a `Retry-After` header giving the seconds until then.
-At a 2,000/day quota the absolute ceiling is about a cent of Lambda and API
-traffic. Alarms watch; the quota stops. No component bills for time rather
-than requests.
+one global counter per UTC hour, incremented conditionally by each request,
+returning `429` past the quota. The counter is an item in the app's data
+table (single-table design; [DESIGN.md](DESIGN.md) §4): `PK = MCP_QUOTA`,
+`SK = HOUR#<YYYY-MM-DDTHH>` for the UTC hour, `type = mcpQuota`, with the
+count in `calls`. The Lambda reads the table's name from `DATA_TABLE_NAME`
+and the limit from `HOURLY_CALL_QUOTA` (default 500), and a single
+`UpdateItem` adds one to `calls` on condition that they are under the limit.
+The same update sets `expiresAt`, if it isn't set yet, to the end of the hour
+plus two days in epoch seconds; the table's TTL on `expiresAt` deletes old
+counters, and no other item carries it. Beside writing its own logs, that
+`UpdateItem` is the only permission the role grants: on the data table, with
+a `dynamodb:LeadingKeys` condition limiting it to the `MCP_QUOTA` partition,
+so it can't touch holidays or the catalogue. Every signed-in `POST /mcp`
+takes one, notifications included. Past the limit the answer is `429` with a
+JSON-RPC error (code `-32000`) saying the limit resets at the top of the next
+UTC hour, and a `Retry-After` header giving the seconds until then. At 500
+calls an hour, the ceiling is 12,000 calls a day: a few cents of Lambda and
+API traffic. Alarms watch; the quota stops. No component bills for time
+rather than requests.
 
 Unauthenticated traffic can't reach anything expensive: CloudFront and one
 short Lambda invocation that fails JWT validation — no DynamoDB, no API
@@ -651,7 +655,7 @@ replay, no Cognito — and validation runs **before** the quota increment, so
 a stranger can't spend the family's quota either. Rejections cost about $1
 per million, so a deliberate 24/7 flood, bounded by four concurrent
 invocations, lands in the tens of dollars a day at the very worst, and the
-invocation alarm fires that day. Large request bodies are the one
+invocation alarm fires within the hour. Large request bodies are the one
 nonlinear vector, closed by the 64 KB cap. If a flood ever materialises
 for real, a WAF rate-based rule on the behaviours (~$5/month) is the
 escalation, not built now.
@@ -664,7 +668,7 @@ escalation, not built now.
   HTTP API** in front of it (a `$default` route to a Lambda-proxy
   integration with payload format 2.0, on an auto-deployed `$default` stage,
   which has no path prefix, so `/mcp` reaches the function as `/mcp`), its
-  log group (JSON logs, 14-day retention) and the quota table; the
+  log group (JSON logs, 14-day retention) and alarms; the
   function joins the `lambda_function_names` output, so
   `deploy-lambda/mcp` finds it. The meal-planner module sets the function's
   environment from its own REST API stage, user pool and site URL.

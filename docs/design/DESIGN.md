@@ -465,30 +465,40 @@ outside them. The item still counts.
 ## 4. DynamoDB storage
 
 Table `meal-planner-<env>-data`: on-demand billing, point-in-time recovery on,
-deletion protection on in prod, server-side encryption with an AWS-owned key.
+deletion protection on in prod, server-side encryption with an AWS-owned key,
+TTL on `expiresAt`.
 
-| Attribute  | Type | Notes                                                                                  |
-| ---------- | ---- | -------------------------------------------------------------------------------------- |
-| `PK`       | S    | Partition key                                                                          |
-| `SK`       | S    | Sort key                                                                               |
-| `type`     | S    | `holiday`, `member`, `attendee`, `meal`, `trip`, `stockChange`, `recipe`, `ingredient` |
-| `GSI1PK`   | S    | Member items only: `USER#<sub>`                                                        |
-| `GSI1SK`   | S    | Member items only: `HOLIDAY#<holidayId>`                                               |
-| *(fields)* |      | The domain fields from [§2.2](#22-stored-facts), top-level, camelCase                  |
+| Attribute   | Type | Notes                                                                                              |
+| ----------- | ---- | -------------------------------------------------------------------------------------------------- |
+| `PK`        | S    | Partition key                                                                                      |
+| `SK`        | S    | Sort key                                                                                           |
+| `type`      | S    | `holiday`, `member`, `attendee`, `meal`, `trip`, `stockChange`, `recipe`, `ingredient`, `mcpQuota` |
+| `GSI1PK`    | S    | Member items only: `USER#<sub>`                                                                    |
+| `GSI1SK`    | S    | Member items only: `HOLIDAY#<holidayId>`                                                           |
+| `expiresAt` | N    | MCP quota items only: when TTL deletes the item, in epoch seconds                                  |
+| *(fields)*  |      | The domain fields from [§2.2](#22-stored-facts), top-level, camelCase                              |
 
-| Item          | PK             | SK                |
-| ------------- | -------------- | ----------------- |
-| Holiday       | `HOLIDAY#<id>` | `META`            |
-| Member        | `HOLIDAY#<id>` | `MEMBER#<sub>`    |
-| Attendee      | `HOLIDAY#<id>` | `ATTENDEE#<id>`   |
-| Meal          | `HOLIDAY#<id>` | `MEAL#<id>`       |
-| Shopping trip | `HOLIDAY#<id>` | `TRIP#<id>`       |
-| Stock change  | `HOLIDAY#<id>` | `STOCK#<id>`      |
-| Recipe        | `CATALOGUE`    | `RECIPE#<id>`     |
-| Ingredient    | `CATALOGUE`    | `INGREDIENT#<id>` |
+| Item          | PK             | SK                     |
+| ------------- | -------------- | ---------------------- |
+| Holiday       | `HOLIDAY#<id>` | `META`                 |
+| Member        | `HOLIDAY#<id>` | `MEMBER#<sub>`         |
+| Attendee      | `HOLIDAY#<id>` | `ATTENDEE#<id>`        |
+| Meal          | `HOLIDAY#<id>` | `MEAL#<id>`            |
+| Shopping trip | `HOLIDAY#<id>` | `TRIP#<id>`            |
+| Stock change  | `HOLIDAY#<id>` | `STOCK#<id>`           |
+| Recipe        | `CATALOGUE`    | `RECIPE#<id>`          |
+| Ingredient    | `CATALOGUE`    | `INGREDIENT#<id>`      |
+| MCP quota     | `MCP_QUOTA`    | `HOUR#<YYYY-MM-DDTHH>` |
 
 **GSI `gsi1`** (`GSI1PK`, `GSI1SK`, keys-only projection) lists a user's
 holidays.
+
+**MCP quota items** count the MCP server's signed-in calls in one UTC hour
+(`calls`, a number), against its hourly limit of 500 by default
+([MCP.md](MCP.md), "Cost and abuse controls"). They are the only items with
+`expiresAt`: the end of their hour plus two days, set when the item is first
+written. DynamoDB's TTL deletes them some time after that, so they never pile
+up. The MCP server's role may only `UpdateItem` items under `MCP_QUOTA`.
 
 ### Access patterns
 
@@ -504,6 +514,7 @@ holidays.
 | Delete item                       | `DeleteItem` (unconditional; idempotent)                              |
 | Delete a holiday                  | Query; `BatchWriteItem` in 25s, then `TransactWriteItems` (below)     |
 | Create a holiday                  | `TransactWriteItems`: `META` + the creator's `MEMBER`                 |
+| Take an MCP call                  | `UpdateItem PK = MCP_QUOTA, SK = HOUR#<hour>` if under the limit      |
 
 Deleting a holiday removes everything except `META` and the `MEMBER`s first,
 with `BatchWriteItem` in 25s. Then one `TransactWriteItems` deletes the
@@ -751,7 +762,8 @@ backend/
   - IAM: each policy checked against the list above; only the unused
     `ConditionCheckItem` was removed from `holidays`
 - **The MCP Lambda** (`backend/mcp/`) is Node.js, not Go, with its own
-  Terraform module, HTTP API and quota table; see [MCP.md](MCP.md).
+  Terraform module and HTTP API; its hourly quota counter lives in the data
+  table ([§4](#4-dynamodb-storage)). See [MCP.md](MCP.md).
 
 ---
 
