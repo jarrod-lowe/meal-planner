@@ -5,6 +5,7 @@ import type { Replay } from './api.js';
 import type { Caller } from './auth.js';
 import { listAttendees } from './attendees.js';
 import {
+  getHolidayShopping,
   getMeals,
   getShoppingList,
   getShortfalls,
@@ -25,7 +26,7 @@ import {
 } from './meals.js';
 import { createRecipe, getRecipe, updateRecipe } from './recipes.js';
 import { addStock, consumeStock, recordPurchase } from './stock.js';
-import { updateTrip } from './trips.js';
+import { createTrip, deleteTrip, updateTrip } from './trips.js';
 
 export { errorResult, replayErrorResult, textResult, type ToolResult } from './results.js';
 
@@ -79,6 +80,7 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     getMeals(replay, now),
     getTrips(replay, now),
     getShoppingList(replay, now),
+    getHolidayShopping(replay, now),
     getShortfalls(replay, now),
     getStock(replay, now),
     searchCatalogue(replay),
@@ -95,6 +97,8 @@ export function createTools(replay: Replay, now: Clock = () => new Date()): read
     createMeal(replay),
     deleteMeal(replay),
     createMealtime(replay),
-    deleteMealtime(replay)
+    deleteMealtime(replay),
+    createTrip(replay, now),
+    deleteTrip(replay)
   ];
 }

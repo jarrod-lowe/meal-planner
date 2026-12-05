@@ -4,6 +4,7 @@ import type { Catalogue, HolidayFacts } from '#lib/engine/index.js';
 import { factsBuilder } from '#lib/engine/test/facts-builder.js';
 import type { Replay } from './api.js';
 import {
+  getHolidayShopping,
   getMeals,
   getShoppingList,
   getShortfalls,
@@ -88,7 +89,8 @@ describe('read tools', () => {
     ['get_meals', getMeals],
     ['get_trips', getTrips],
     ['get_shortfalls', getShortfalls],
-    ['get_stock', getStock]
+    ['get_stock', getStock],
+    ['get_holiday_shopping', getHolidayShopping]
   ] as const)('%s is read-only and requires a holidayId', (name, make) => {
     const tool = make(replaying(factsBuilder().build()), evening);
     expect(tool.name).toBe(name);
@@ -102,7 +104,8 @@ describe('read tools', () => {
     ['get_trips', getTrips],
     ['get_shortfalls', getShortfalls],
     ['get_stock', getStock],
-    ['get_shopping_list', getShoppingList]
+    ['get_shopping_list', getShoppingList],
+    ['get_holiday_shopping', getHolidayShopping]
   ] as const)('%s says “no such holiday” for one the caller can’t see', async (_, make) => {
     const replay = replaying(factsBuilder().build());
     const result = await run(make(replay, evening), {
@@ -527,6 +530,58 @@ describe('get_shopping_list', () => {
     });
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/no such trip/i);
+  });
+});
+
+describe('get_holiday_shopping', () => {
+  /** The sample, with purchases on the Big shop and a done Bakery run first. */
+  function shopped() {
+    const { b, ids, trips } = sampleHoliday();
+    b.purchase(trips.bigShop.id, ids.mince, 625);
+    b.purchase(trips.bigShop.id, ids.milkL, 2);
+    const bakery = b.trip('Bakery run', '2027-01-01T09:00', ['bakery'], { status: 'done' });
+    return { built: b.build(), trips: { ...trips, bakery } };
+  }
+
+  it('gives every trip by time, as get_trips shows it, with get_shopping_list’s sections', async () => {
+    const { built, trips } = shopped();
+    const replay = replaying(built);
+    const holidayId = built.facts.holiday.id;
+    const result = body(await run(getHolidayShopping(replay, evening), { holidayId })) as {
+      trips: { trip: unknown; sections: unknown }[];
+    };
+    expect(replay.get).toHaveBeenCalledTimes(2);
+    const listed = body(await run(getTrips(replaying(built), evening), { holidayId })) as {
+      trips: unknown[];
+    };
+    expect(result.trips.map((each) => each.trip)).toEqual(listed.trips);
+    for (const [index, trip] of [trips.bakery, trips.bigShop, trips.dairy].entries()) {
+      const list = body(
+        await run(getShoppingList(replaying(built), evening), { holidayId, tripId: trip.id })
+      ) as { trip: object; sections: unknown };
+      expect(result.trips[index]?.trip).toMatchObject(list.trip);
+      expect(result.trips[index]?.sections).toEqual(list.sections);
+    }
+    expect(result.trips[1]?.sections).not.toEqual([]);
+  });
+
+  it('includes a trip with an empty list, with no sections', async () => {
+    const { built, trips } = shopped();
+    const result = body(
+      await run(getHolidayShopping(replaying(built), evening), {
+        holidayId: built.facts.holiday.id
+      })
+    ) as { trips: { trip: { id: string; items: number }; sections: unknown[] }[] };
+    expect(result.trips[2]?.trip).toMatchObject({ id: trips.dairy.id, items: 0 });
+    expect(result.trips[2]?.sections).toEqual([]);
+  });
+
+  it('gives no trips for a holiday without any', async () => {
+    const built = factsBuilder().build();
+    const result = await run(getHolidayShopping(replaying(built), evening), {
+      holidayId: built.facts.holiday.id
+    });
+    expect(body(result)).toEqual({ trips: [] });
   });
 });
 

@@ -186,45 +186,61 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
     },
     required: ['tripId'],
     check: (args) => stringArg(args, 'tripId', 'a trip’s ID from get_trips'),
-    render: ({ facts, catalogue, plan }, args) => {
+    render: (loaded, args) => {
       const tripId = args.tripId as string;
-      const trip = facts.trips.find((each) => each.id === tripId);
+      const trip = loaded.facts.trips.find((each) => each.id === tripId);
       if (!trip) {
         throw new ToolFailure(noSuchTrip(tripId));
       }
-      const groups = shoppingListGroups(
-        plan.shoppingLists.get(trip.id) ?? [],
-        catalogue.ingredients,
-        {
-          tripId: trip.id,
-          status: trip.status,
-          stockChanges: facts.stockChanges
-        }
-      );
       return {
         trip: {
           id: trip.id,
           name: trip.name,
           at: trip.at,
           status: trip.status,
-          notFinished: unfinishedTrips(plan).has(trip.id)
+          notFinished: unfinishedTrips(loaded.plan).has(trip.id)
         },
-        sections: groups.map((group) => ({
-          section: sectionName(group.section),
-          lines: group.lines.map((row) => ({
-            ingredientId: row.ingredient.id,
-            ingredient: row.ingredient.name,
-            listed: row.line.listQuantity > EPSILON ? row.quantity : null,
-            recorded:
-              row.line.recordedQuantity > EPSILON
-                ? amount(row.line.recordedQuantity, row.ingredient.unit)
-                : null,
-            state: row.state,
-            text: row.text
-          }))
-        }))
+        sections: listSections(trip, loaded)
       };
     }
+  });
+}
+
+/** A trip's list as get_shopping_list shows it: by shop section, with what's been recorded. */
+function listSections(trip: Schemas['ShoppingTrip'], { facts, catalogue, plan }: Loaded) {
+  const groups = shoppingListGroups(plan.shoppingLists.get(trip.id) ?? [], catalogue.ingredients, {
+    tripId: trip.id,
+    status: trip.status,
+    stockChanges: facts.stockChanges
+  });
+  return groups.map((group) => ({
+    section: sectionName(group.section),
+    lines: group.lines.map((row) => ({
+      ingredientId: row.ingredient.id,
+      ingredient: row.ingredient.name,
+      listed: row.line.listQuantity > EPSILON ? row.quantity : null,
+      recorded:
+        row.line.recordedQuantity > EPSILON
+          ? amount(row.line.recordedQuantity, row.ingredient.unit)
+          : null,
+      state: row.state,
+      text: row.text
+    }))
+  }));
+}
+
+/** `get_holiday_shopping`: every trip's list at once, by time. */
+export function getHolidayShopping(replay: Replay, clock: Clock): Tool {
+  return holidayTool(replay, clock, {
+    name: 'get_holiday_shopping',
+    description:
+      'Every shopping trip’s list on a holiday, in one call: the trips by time, each as get_trips shows it, with its list as get_shopping_list shows it, grouped by shop section in the shop’s order. A trip with nothing on its list has no sections.',
+    render: (loaded) => ({
+      trips: [...loaded.facts.trips].sort(compareTrips).map((trip) => ({
+        trip: tripView(trip, loaded.plan),
+        sections: listSections(trip, loaded)
+      }))
+    })
   });
 }
 

@@ -273,7 +273,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     `delete_meal`; a retried create with the same `id` is success; the
     version conflict.
   - Files: `backend/mcp/src/meals.ts` and test.
-- [ ] **12. `create_trip` and `delete_trip`.** Create: `name`, `at`,
+- [x] **12. `create_trip` and `delete_trip`.** Create: `name`, `at`,
       optional `sections` (default: all) and `id`, as a planned trip.
       Delete: refused for a done trip or one with recorded purchases;
       answers with the deleted trip's fields.
@@ -281,7 +281,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     delete refusals with nothing sent; a delete with no purchases sends
     `DELETE`.
   - Files: `backend/mcp/src/trips.ts` and test; `tools.ts`.
-- [ ] **13. `get_holiday_shopping`.** Every trip by time (`compareTrips`),
+- [x] **13. `get_holiday_shopping`.** Every trip by time (`compareTrips`),
       each with `get_trips`'s fields and `get_shopping_list`'s sections, from
       one load of the holiday and catalogue.
   - Tests first: two trips' lists match `get_shopping_list`'s for each; a
