@@ -3,7 +3,15 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { Replay } from './api.js';
 import type { ToolResult } from './results.js';
-import { addStock, consumeStock, recordPurchase } from './stock.js';
+import { factsBuilder } from '#lib/engine/test/facts-builder.js';
+import {
+  addStock,
+  consumeStock,
+  deleteStockChange,
+  getStockChanges,
+  recordPurchase,
+  updateStockChange
+} from './stock.js';
 
 const caller = { sub: 'user-1', token: 'the-token' };
 const holidayId = '0193a000-0000-7000-8000-000000000001';
@@ -411,5 +419,460 @@ describe.each([
     ).run({ ...args, at }, caller);
     expect(invalid).toMatchObject({ isError: true });
     expect(invalid.content[0]?.text).toContain('at is not a real time');
+  });
+});
+
+/**
+ * Flour and milk; the Big shop on the 2nd and the Corner dairy on the 4th.
+ * Milk bought on both trips, flour added on the 3rd with a note and removed on
+ * the 1st, and a purchase whose trip was deleted.
+ */
+function stockHoliday() {
+  const b = factsBuilder({ startDate: '2027-01-01', endDate: '2027-01-07' });
+  const flour = b.ingredient('Flour', 'g');
+  const milk = b.ingredient('Milk', 'ml', 'dairy');
+  const bigShop = b.trip('Big shop', '2027-01-02T10:00');
+  const corner = b.trip('Corner dairy', '2027-01-04T09:00', ['dairy']);
+  const cornerMilk = b.purchase(corner.id, milk, 500);
+  const added = b.add(flour, 1000, '2027-01-03T09:00', { note: 'Brought from home' });
+  const bigMilk = b.purchase(bigShop.id, milk, 2000);
+  const removed = b.remove(flour, 250, '2027-01-01T18:00');
+  const orphan = b.purchase(b.id(), flour, 100);
+  const built = b.build();
+  return {
+    ...built,
+    holidayId: built.facts.holiday.id,
+    flour,
+    milk,
+    bigShop,
+    corner,
+    changes: { cornerMilk, added, bigMilk, removed, orphan },
+    unknown: b.id()
+  };
+}
+
+type StockSample = ReturnType<typeof stockHoliday>;
+
+/** A replay serving the sample's holiday and catalogue, recording PUTs and DELETEs. */
+function serving(
+  sample: StockSample,
+  put: (path: string, params: { id: string }, body: unknown) => Promise<unknown> = (
+    _path,
+    params,
+    sent
+  ) =>
+    Promise.resolve({
+      id: params.id,
+      ...(sent as object),
+      version: (sent as { version: number }).version + 1,
+      updatedAt: '2027-01-05T00:00:00Z',
+      updatedBy: 'user-1'
+    })
+) {
+  const puts = vi.fn(put);
+  const dels = vi.fn(() => Promise.resolve());
+  const gets = vi.fn((path: string, params?: { holidayId?: string }) => {
+    if (path === '/catalogue') return Promise.resolve(sample.catalogue);
+    if (path === '/holidays/{holidayId}' && params?.holidayId === sample.holidayId) {
+      return Promise.resolve(sample.facts);
+    }
+    return Promise.reject(new ApiError(404, 'not-found', 'raw'));
+  });
+  const replay: Replay = () => ({ get: gets, put: puts, del: dels }) as never as ApiClient;
+  return Object.assign(replay, { puts, gets, dels });
+}
+
+const errorText = (result: ToolResult) => {
+  expect(result.isError).toBe(true);
+  return result.content[0]?.text ?? '';
+};
+
+describe('get_stock_changes', () => {
+  const tool = (sample: StockSample) => getStockChanges(serving(sample));
+
+  it('is read-only, taking the holiday and optional ingredient and trip filters', () => {
+    const t = tool(stockHoliday());
+    expect(t.name).toBe('get_stock_changes');
+    expect(t.annotations).toMatchObject({ readOnlyHint: true });
+    expect(Object.keys(t.inputSchema.properties)).toEqual(['holidayId', 'ingredientId', 'tripId']);
+    expect(t.inputSchema.required).toEqual(['holidayId']);
+  });
+
+  it('lists manual changes and purchases by time, a purchase at its trip’s, with both kinds’ fields', async () => {
+    const sample = stockHoliday();
+    const { added, removed, bigMilk, cornerMilk, orphan } = sample.changes;
+    const result = await tool(sample).run({ holidayId: sample.holidayId }, caller);
+    expect(body(result)).toEqual({
+      stockChanges: [
+        {
+          id: removed.id,
+          kind: 'remove',
+          ingredientId: sample.flour,
+          ingredient: 'Flour',
+          quantity: 250,
+          unit: 'g',
+          at: '2027-01-01T18:00'
+        },
+        {
+          id: bigMilk.id,
+          kind: 'purchase',
+          ingredientId: sample.milk,
+          ingredient: 'Milk',
+          quantity: 2000,
+          unit: 'ml',
+          tripId: sample.bigShop.id,
+          trip: 'Big shop',
+          at: '2027-01-02T10:00'
+        },
+        {
+          id: added.id,
+          kind: 'add',
+          ingredientId: sample.flour,
+          ingredient: 'Flour',
+          quantity: 1000,
+          unit: 'g',
+          at: '2027-01-03T09:00',
+          note: 'Brought from home'
+        },
+        {
+          id: cornerMilk.id,
+          kind: 'purchase',
+          ingredientId: sample.milk,
+          ingredient: 'Milk',
+          quantity: 500,
+          unit: 'ml',
+          tripId: sample.corner.id,
+          trip: 'Corner dairy',
+          at: '2027-01-04T09:00'
+        },
+        {
+          id: orphan.id,
+          kind: 'purchase',
+          ingredientId: sample.flour,
+          ingredient: 'Flour',
+          quantity: 100,
+          unit: 'g',
+          tripId: orphan.tripId,
+          trip: null,
+          at: null
+        }
+      ]
+    });
+  });
+
+  it('keeps only one ingredient’s changes', async () => {
+    const sample = stockHoliday();
+    const result = await tool(sample).run(
+      { holidayId: sample.holidayId, ingredientId: sample.milk },
+      caller
+    );
+    expect((body(result).stockChanges as { id: string }[]).map((change) => change.id)).toEqual([
+      sample.changes.bigMilk.id,
+      sample.changes.cornerMilk.id
+    ]);
+  });
+
+  it('keeps only one trip’s purchases', async () => {
+    const sample = stockHoliday();
+    const result = await tool(sample).run(
+      { holidayId: sample.holidayId, tripId: sample.corner.id },
+      caller
+    );
+    expect((body(result).stockChanges as { id: string }[]).map((change) => change.id)).toEqual([
+      sample.changes.cornerMilk.id
+    ]);
+  });
+
+  it('names an ingredient that’s gone from the catalogue as unknown', async () => {
+    const sample = stockHoliday();
+    sample.catalogue.ingredients = sample.catalogue.ingredients.filter(
+      (each) => each.id !== sample.milk
+    );
+    const result = await tool(sample).run(
+      { holidayId: sample.holidayId, tripId: sample.corner.id },
+      caller
+    );
+    expect(body(result).stockChanges).toMatchObject([
+      { ingredientId: sample.milk, ingredient: 'An ingredient', unit: '' }
+    ]);
+  });
+
+  it('asks for UUIDs before fetching anything, and says an unknown holiday is no such holiday', async () => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    for (const args of [
+      {},
+      { holidayId: 'nope' },
+      { holidayId: sample.holidayId, ingredientId: 'flour' },
+      { holidayId: sample.holidayId, tripId: 'shop' }
+    ]) {
+      expect(errorText(await getStockChanges(replay).run(args, caller))).toMatch(/UUID/);
+    }
+    expect(replay.gets).not.toHaveBeenCalled();
+    const result = await getStockChanges(replay).run({ holidayId: sample.unknown }, caller);
+    expect(errorText(result)).toMatch(/No such holiday/);
+  });
+});
+
+describe('update_stock_change', () => {
+  const run = (replay: Replay, args: Record<string, unknown>) =>
+    updateStockChange(replay).run(args, caller);
+
+  it('is a write taking the change and the fields to change', () => {
+    const t = updateStockChange(serving(stockHoliday()));
+    expect(t.name).toBe('update_stock_change');
+    expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(Object.keys(t.inputSchema.properties)).toEqual([
+      'holidayId',
+      'stockChangeId',
+      'quantity',
+      'at',
+      'note'
+    ]);
+    expect(t.inputSchema.required).toEqual(['holidayId', 'stockChangeId']);
+  });
+
+  it('changes a purchase’s quantity, keeping its kind, trip and ingredient, under its version', async () => {
+    const sample = stockHoliday();
+    const { bigMilk } = sample.changes;
+    bigMilk.version = 4;
+    const replay = serving(sample);
+    const result = await run(replay, {
+      holidayId: sample.holidayId,
+      stockChangeId: bigMilk.id,
+      quantity: 1500
+    });
+    expect(replay.puts).toHaveBeenCalledWith(
+      '/holidays/{holidayId}/stock-changes/{id}',
+      { holidayId: sample.holidayId, id: bigMilk.id },
+      {
+        kind: 'purchase',
+        tripId: sample.bigShop.id,
+        ingredientId: sample.milk,
+        quantity: 1500,
+        version: 4
+      }
+    );
+    expect(body(result)).toEqual({
+      stockChange: {
+        id: bigMilk.id,
+        kind: 'purchase',
+        ingredientId: sample.milk,
+        ingredient: 'Milk',
+        quantity: 1500,
+        unit: 'ml',
+        tripId: sample.bigShop.id,
+        trip: 'Big shop',
+        at: '2027-01-02T10:00'
+      }
+    });
+  });
+
+  it('changes a manual change’s quantity, keeping its time and note', async () => {
+    const sample = stockHoliday();
+    const { added } = sample.changes;
+    const replay = serving(sample);
+    await run(replay, { holidayId: sample.holidayId, stockChangeId: added.id, quantity: 750 });
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      kind: 'add',
+      ingredientId: sample.flour,
+      quantity: 750,
+      at: '2027-01-03T09:00',
+      note: 'Brought from home',
+      version: 1
+    });
+  });
+
+  it('changes a manual change’s time and note, keeping its quantity', async () => {
+    const sample = stockHoliday();
+    const { removed } = sample.changes;
+    const replay = serving(sample);
+    const result = await run(replay, {
+      holidayId: sample.holidayId,
+      stockChangeId: removed.id,
+      at: '2027-01-02T07:30',
+      note: '  Spilt  '
+    });
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      kind: 'remove',
+      ingredientId: sample.flour,
+      quantity: 250,
+      at: '2027-01-02T07:30',
+      note: 'Spilt',
+      version: 1
+    });
+    expect(body(result).stockChange).toMatchObject({ at: '2027-01-02T07:30', note: 'Spilt' });
+  });
+
+  it('clears a note given as ""', async () => {
+    const sample = stockHoliday();
+    const { added } = sample.changes;
+    const replay = serving(sample);
+    const result = await run(replay, {
+      holidayId: sample.holidayId,
+      stockChangeId: added.id,
+      note: ''
+    });
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ note: '' });
+    expect(body(result).stockChange).not.toHaveProperty('note');
+  });
+
+  it.each([
+    ['at', { at: '2027-01-03T10:00' }],
+    ['note', { note: 'Fresh' }]
+  ])('refuses %s on a purchase with nothing sent', async (_name, extra) => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    const text = errorText(
+      await run(replay, {
+        holidayId: sample.holidayId,
+        stockChangeId: sample.changes.bigMilk.id,
+        ...extra
+      })
+    );
+    expect(text).toMatch(/purchase/);
+    expect(text).toMatch(/trip’s time/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unknown stock change with nothing sent, naming get_stock_changes', async () => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    const text = errorText(
+      await run(replay, { holidayId: sample.holidayId, stockChangeId: sample.unknown, quantity: 1 })
+    );
+    expect(text).toContain(sample.unknown);
+    expect(text).toMatch(/get_stock_changes/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['nothing to change', {}, /Nothing to change/],
+    ['a quantity of 0', { quantity: 0 }, /quantity must be a number over 0/],
+    ['a bad time', { at: '3 Jan' }, /at must be a holiday-local time/],
+    ['a note that isn’t text', { note: 3 }, /note must be text/]
+  ])('refuses %s before reading anything', async (_name, extra, message) => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    const text = errorText(
+      await run(replay, {
+        holidayId: sample.holidayId,
+        stockChangeId: sample.changes.added.id,
+        ...extra
+      })
+    );
+    expect(text).toMatch(message);
+    expect(replay.gets).not.toHaveBeenCalled();
+  });
+
+  it('says an unknown holiday is no such holiday', async () => {
+    const sample = stockHoliday();
+    const text = errorText(
+      await run(serving(sample), {
+        holidayId: sample.unknown,
+        stockChangeId: sample.changes.added.id,
+        quantity: 1
+      })
+    );
+    expect(text).toMatch(/No such holiday/);
+  });
+
+  it('on a version conflict says nothing was saved and to call it again, without retrying', async () => {
+    const sample = stockHoliday();
+    const replay = serving(sample, () =>
+      Promise.reject(new ApiError(409, 'version-conflict', 'stale'))
+    );
+    const text = errorText(
+      await run(replay, {
+        holidayId: sample.holidayId,
+        stockChangeId: sample.changes.added.id,
+        quantity: 2
+      })
+    );
+    expect(text).toMatch(/someone else changed this stock change/i);
+    expect(text).toMatch(/nothing was saved/);
+    expect(text).toMatch(/update_stock_change again/);
+    expect(replay.puts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('delete_stock_change', () => {
+  const run = (replay: Replay, args: Record<string, unknown>) =>
+    deleteStockChange(replay).run(args, caller);
+
+  it('is destructive, taking the change', () => {
+    const t = deleteStockChange(serving(stockHoliday()));
+    expect(t.name).toBe('delete_stock_change');
+    expect(t.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(Object.keys(t.inputSchema.properties)).toEqual(['holidayId', 'stockChangeId']);
+    expect(t.inputSchema.required).toEqual(['holidayId', 'stockChangeId']);
+  });
+
+  it('deletes a purchase, answering with what record_purchase needs to make it again', async () => {
+    const sample = stockHoliday();
+    const { bigMilk } = sample.changes;
+    const replay = serving(sample);
+    const result = await run(replay, { holidayId: sample.holidayId, stockChangeId: bigMilk.id });
+    expect(replay.dels).toHaveBeenCalledWith('/holidays/{holidayId}/stock-changes/{id}', {
+      holidayId: sample.holidayId,
+      id: bigMilk.id
+    });
+    expect(body(result)).toEqual({
+      deleted: {
+        id: bigMilk.id,
+        kind: 'purchase',
+        ingredientId: sample.milk,
+        ingredient: 'Milk',
+        quantity: 2000,
+        unit: 'ml',
+        tripId: sample.bigShop.id,
+        trip: 'Big shop',
+        at: '2027-01-02T10:00'
+      }
+    });
+  });
+
+  it('deletes a manual change, answering with its time and note', async () => {
+    const sample = stockHoliday();
+    const { added } = sample.changes;
+    const replay = serving(sample);
+    const result = await run(replay, { holidayId: sample.holidayId, stockChangeId: added.id });
+    expect(replay.dels).toHaveBeenCalledTimes(1);
+    expect(body(result).deleted).toEqual({
+      id: added.id,
+      kind: 'add',
+      ingredientId: sample.flour,
+      ingredient: 'Flour',
+      quantity: 1000,
+      unit: 'g',
+      at: '2027-01-03T09:00',
+      note: 'Brought from home'
+    });
+  });
+
+  it('refuses an unknown stock change with nothing sent, naming get_stock_changes', async () => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    const text = errorText(
+      await run(replay, { holidayId: sample.holidayId, stockChangeId: sample.unknown })
+    );
+    expect(text).toContain(sample.unknown);
+    expect(text).toMatch(/get_stock_changes/);
+    expect(replay.dels).not.toHaveBeenCalled();
+  });
+
+  it('asks for UUIDs before reading, and says an unknown holiday is no such holiday', async () => {
+    const sample = stockHoliday();
+    const replay = serving(sample);
+    expect(
+      errorText(await run(replay, { holidayId: sample.holidayId, stockChangeId: 'x' }))
+    ).toMatch(/stockChangeId must be a UUID/);
+    expect(replay.gets).not.toHaveBeenCalled();
+    expect(
+      errorText(
+        await run(replay, { holidayId: sample.unknown, stockChangeId: sample.changes.added.id })
+      )
+    ).toMatch(/No such holiday/);
+    expect(replay.dels).not.toHaveBeenCalled();
   });
 });

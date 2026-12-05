@@ -3,7 +3,7 @@ import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { factsBuilder } from '#lib/engine/test/facts-builder.js';
 import type { Replay } from './api.js';
-import { listAttendees } from './attendees.js';
+import { listAttendees, updateAttendee } from './attendees.js';
 import type { ToolResult } from './tools.js';
 
 type HolidayFacts = components['schemas']['HolidayFacts'];
@@ -155,5 +155,246 @@ describe('list_attendees', () => {
       expect(result.content[0]?.text).toMatch(/holidayId/);
     }
     expect(replay.get).not.toHaveBeenCalled();
+  });
+});
+
+describe('update_attendee', () => {
+  /** The sample holiday, whose attendee PUTs answer with `put`. */
+  function writable(
+    put: (path: string, params: { id: string }, sent: unknown) => Promise<unknown> = (
+      _path,
+      params,
+      sent
+    ) =>
+      Promise.resolve({
+        id: params.id,
+        ...(sent as object),
+        version: (sent as { version: number }).version + 1,
+        updatedAt: '2027-01-05T00:00:00Z',
+        updatedBy: 'user-1'
+      })
+  ) {
+    const sample = sampleHoliday();
+    const base = replaying(sample.facts);
+    const puts = vi.fn(put);
+    const replay: Replay = (token) => ({ ...base(token), put: puts }) as never as ApiClient;
+    return { ...sample, holidayId: sample.facts.holiday.id, replay, puts, get: base.get };
+  }
+
+  const errorText = (result: ToolResult) => {
+    expect(result.isError).toBe(true);
+    return result.content[0]?.text ?? '';
+  };
+
+  const annAway = [
+    { from: '2027-01-03', to: '2027-01-03' },
+    { from: '2027-01-05', to: '2027-01-06' }
+  ];
+
+  it('is a write taking the attendee and the fields to change', () => {
+    const tool = updateAttendee(writable().replay);
+    expect(tool.name).toBe('update_attendee');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(Object.keys(tool.inputSchema.properties)).toEqual([
+      'holidayId',
+      'attendeeId',
+      'name',
+      'dietaryNeeds',
+      'awayDates',
+      'addAwayDates',
+      'removeAwayDates'
+    ]);
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'attendeeId']);
+  });
+
+  it('renames an attendee, sending the stored rest under its version', async () => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, name: '  Annie ' },
+      caller
+    );
+    expect(w.puts).toHaveBeenCalledWith(
+      '/holidays/{holidayId}/attendees/{id}',
+      { holidayId: w.holidayId, id: w.ids.ann },
+      { name: 'Annie', awayDates: annAway, dietaryNeeds: ['vegetarian'], version: 1 }
+    );
+    expect(body(result)).toEqual({
+      attendee: { id: w.ids.ann, name: 'Annie', dietaryNeeds: ['vegetarian'], awayDates: annAway }
+    });
+  });
+
+  it('sets dietary needs, in the app’s order with none repeated', async () => {
+    const w = writable();
+    await updateAttendee(w.replay).run(
+      {
+        holidayId: w.holidayId,
+        attendeeId: w.ids.ann,
+        dietaryNeeds: ['lactose-intolerant', 'vegetarian', 'lactose-intolerant']
+      },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Ann',
+      awayDates: annAway,
+      dietaryNeeds: ['vegetarian', 'lactose-intolerant'],
+      version: 1
+    });
+  });
+
+  it('clears dietary needs given as []', async () => {
+    const w = writable();
+    await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, dietaryNeeds: [] },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ dietaryNeeds: [] });
+  });
+
+  it('sets away dates, and says existing mealtimes are unchanged', async () => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      {
+        holidayId: w.holidayId,
+        attendeeId: w.ids.bob,
+        awayDates: [
+          { from: '2027-01-06', to: '2027-01-07' },
+          { from: '2027-01-02', to: '2027-01-02' }
+        ]
+      },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Bob',
+      awayDates: [
+        { from: '2027-01-02', to: '2027-01-02' },
+        { from: '2027-01-06', to: '2027-01-07' }
+      ],
+      dietaryNeeds: [],
+      version: 1
+    });
+    const answer = body(result) as { note: string };
+    expect(answer.note).toMatch(/mealtimes/);
+    expect(answer.note).toMatch(/get_meals/);
+    expect(answer.note).toMatch(/update_mealtime/);
+  });
+
+  it('adds and removes away date ranges, as the People page does', async () => {
+    const w = writable();
+    await updateAttendee(w.replay).run(
+      {
+        holidayId: w.holidayId,
+        attendeeId: w.ids.ann,
+        addAwayDates: [
+          { from: '2027-01-01', to: '2027-01-02' },
+          { from: '2027-01-03', to: '2027-01-03' }
+        ],
+        removeAwayDates: [{ from: '2027-01-05', to: '2027-01-06' }]
+      },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({
+      awayDates: [
+        { from: '2027-01-01', to: '2027-01-02' },
+        { from: '2027-01-03', to: '2027-01-03' }
+      ]
+    });
+  });
+
+  it.each([
+    ['nothing to change', {}, /Nothing to change/],
+    ['an empty name', { name: ' ' }, /name must be a name/],
+    ['an unknown need', { dietaryNeeds: ['vegan'] }, /dietaryNeeds must be a list of.*vegetarian/],
+    [
+      'a range with to before from',
+      { awayDates: [{ from: '2027-01-04', to: '2027-01-03' }] },
+      /to.*on or after.*from/
+    ],
+    [
+      'a range that isn’t dates',
+      { addAwayDates: [{ from: 'Jan 3', to: '2027-01-03' }] },
+      /addAwayDates.*YYYY-MM-DD/
+    ],
+    [
+      'awayDates with addAwayDates',
+      {
+        awayDates: [],
+        addAwayDates: [{ from: '2027-01-03', to: '2027-01-03' }]
+      },
+      /awayDates.*or/
+    ]
+  ])('refuses %s before reading anything', async (_name, extra, message) => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, ...extra },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(w.get).not.toHaveBeenCalled();
+    expect(w.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses more than 50 away date ranges with nothing sent', async () => {
+    const w = writable();
+    const ranges = Array.from({ length: 49 }, (_, i) => {
+      const day = `2027-02-${String((i % 28) + 1).padStart(2, '0')}`;
+      return { from: day, to: i < 28 ? day : '2027-03-01' };
+    });
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, addAwayDates: ranges },
+      caller
+    );
+    expect(errorText(result)).toMatch(/50/);
+    expect(w.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses removing a range the attendee doesn’t have, naming list_attendees', async () => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      {
+        holidayId: w.holidayId,
+        attendeeId: w.ids.ann,
+        removeAwayDates: [{ from: '2027-01-05', to: '2027-01-05' }]
+      },
+      caller
+    );
+    const text = errorText(result);
+    expect(text).toMatch(/Ann isn’t away from 2027-01-05 to 2027-01-05/);
+    expect(text).toMatch(/list_attendees/);
+    expect(w.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unknown attendee with nothing sent, naming list_attendees', async () => {
+    const w = writable();
+    const attendeeId = '0193a000-0000-7000-8000-00000000beef';
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId, name: 'Zed' },
+      caller
+    );
+    const text = errorText(result);
+    expect(text).toContain(attendeeId);
+    expect(text).toMatch(/list_attendees/);
+    expect(w.puts).not.toHaveBeenCalled();
+  });
+
+  it('says an unknown holiday is no such holiday', async () => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: '0193a000-0000-7000-8000-00000000dead', attendeeId: w.ids.ann, name: 'A' },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such holiday/);
+  });
+
+  it('on a version conflict says nothing was saved and to call it again, without retrying', async () => {
+    const w = writable(() => Promise.reject(new ApiError(409, 'version-conflict', 'stale')));
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, name: 'Annie' },
+      caller
+    );
+    const text = errorText(result);
+    expect(text).toMatch(/someone else changed this attendee/i);
+    expect(text).toMatch(/nothing was saved/);
+    expect(text).toMatch(/update_attendee again/);
+    expect(w.puts).toHaveBeenCalledTimes(1);
   });
 });

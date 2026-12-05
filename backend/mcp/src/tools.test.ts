@@ -149,7 +149,11 @@ describe('createTools', () => {
       'create_mealtime',
       'delete_mealtime',
       'create_trip',
-      'delete_trip'
+      'delete_trip',
+      'get_stock_changes',
+      'update_stock_change',
+      'delete_stock_change',
+      'update_attendee'
     ]);
   });
 

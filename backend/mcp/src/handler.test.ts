@@ -185,6 +185,31 @@ describe('initialize', () => {
     expect(instructions).toMatch(/done trip[^\n]*purchases[^\n]*can’t be deleted/);
     expect(instructions).toMatch(/get_holiday_shopping[^\n]*every trip/);
   });
+
+  it('tells clients about the stock change corrections and update_attendee', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const tool of [
+      'get_stock_changes',
+      'update_stock_change',
+      'delete_stock_change',
+      'update_attendee'
+    ]) {
+      expect(instructions).toContain(tool);
+    }
+    const lines = instructions.split('\n');
+    const updates = lines.find((line) => line.startsWith('- Each update'));
+    for (const tool of ['update_stock_change', 'update_attendee']) {
+      expect(updates).toContain(tool);
+    }
+    const deletes = lines.find((line) => line.includes('can’t be undone'));
+    expect(deletes).toContain('delete_stock_change');
+    expect(instructions).toMatch(/get_stock_changes[^\n]*IDs/);
+    expect(instructions).toMatch(/purchase[^\n]*its trip’s time/);
+    expect(instructions).toMatch(/update_attendee[^\n]*doesn’t change existing mealtimes/);
+    expect(instructions).toMatch(/get_meals flags[^\n]*away/);
+  });
 });
 
 describe('methods', () => {
