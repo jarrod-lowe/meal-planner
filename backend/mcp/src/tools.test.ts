@@ -130,6 +130,7 @@ describe('createTools', () => {
       'get_meals',
       'get_trips',
       'get_shopping_list',
+      'get_holiday_shopping',
       'get_shortfalls',
       'get_stock',
       'search_catalogue',
@@ -142,7 +143,13 @@ describe('createTools', () => {
       'update_ingredient',
       'update_meal',
       'update_mealtime',
-      'update_trip'
+      'update_trip',
+      'create_meal',
+      'delete_meal',
+      'create_mealtime',
+      'delete_mealtime',
+      'create_trip',
+      'delete_trip'
     ]);
   });
 

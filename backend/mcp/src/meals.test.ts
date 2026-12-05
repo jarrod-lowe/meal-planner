@@ -1,9 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, type ApiClient } from '#lib/api/core.js';
+import { ApiError, NetworkError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { factsBuilder } from '#lib/engine/test/facts-builder.js';
 import type { Replay } from './api.js';
-import { updateMeal, updateMealtime } from './meals.js';
+import {
+  createMeal,
+  createMealtime,
+  deleteMeal,
+  deleteMealtime,
+  updateMeal,
+  updateMealtime
+} from './meals.js';
+import { derivedId } from './writes.js';
 import type { ToolResult } from './results.js';
 
 type Schemas = components['schemas'];
@@ -38,6 +46,11 @@ function sampleHoliday() {
     eaters: [cat, ann, bob]
   });
   const built = b.build();
+  // Bob is away on the 1st, the day before the dinner; Ann on the 5th, the day after.
+  for (const attendee of built.facts.attendees) {
+    if (attendee.id === bob) attendee.awayDates = [{ from: '2027-01-01', to: '2027-01-01' }];
+    if (attendee.id === ann) attendee.awayDates = [{ from: '2027-01-05', to: '2027-01-05' }];
+  }
   return {
     ...built,
     holidayId: built.facts.holiday.id,
@@ -68,9 +81,11 @@ function replaying(
     _path,
     params,
     body
-  ) => saved(params, body)
+  ) => saved(params, body),
+  del: (path: string, params: { id: string }) => Promise<void> = () => Promise.resolve()
 ) {
   const puts = vi.fn(put);
+  const dels = vi.fn(del);
   const gets = vi.fn((path: string, params?: { holidayId?: string }) => {
     if (path === '/catalogue') return Promise.resolve(sample.catalogue);
     if (path === '/holidays/{holidayId}' && params?.holidayId === sample.holidayId) {
@@ -78,9 +93,8 @@ function replaying(
     }
     return Promise.reject(new ApiError(404, 'not-found', 'raw'));
   });
-  const replay: Replay = () =>
-    ({ get: gets, put: puts, del: () => Promise.reject(new Error('no')) }) as never as ApiClient;
-  return Object.assign(replay, { puts, gets });
+  const replay: Replay = () => ({ get: gets, put: puts, del: dels }) as never as ApiClient;
+  return Object.assign(replay, { puts, gets, dels });
 }
 
 const body = (result: ToolResult) => {
@@ -505,5 +519,618 @@ describe('update_mealtime', () => {
     expect(text).toMatch(/someone else changed this meal/i);
     expect(text).toMatch(/update_mealtime again/);
     expect(replay.puts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('create_meal', () => {
+  const mealId = '0193b000-0000-7000-8000-000000000001';
+
+  it('is a create taking the editor’s fields', () => {
+    const tool = createMeal(replaying(sampleHoliday()));
+    expect(tool.name).toBe('create_meal');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'slot', 'date']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual([
+      'holidayId',
+      'slot',
+      'name',
+      'recipeId',
+      'date',
+      'to',
+      'time',
+      'attendeeIds',
+      'id'
+    ]);
+  });
+
+  it('creates a one-day meal at the slot’s time with everyone, as a new meal', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const { cat, ann, bob } = sample.ids;
+    const result = await createMeal(replay).run(
+      { holidayId: sample.holidayId, slot: 'lunch', date: '2027-01-03', id: mealId },
+      caller
+    );
+    expect(replay.puts).toHaveBeenCalledTimes(1);
+    expect(replay.puts).toHaveBeenCalledWith(
+      '/holidays/{holidayId}/meals/{id}',
+      { holidayId: sample.holidayId, id: mealId },
+      {
+        name: '',
+        slot: 'lunch',
+        recipeId: null,
+        mealtimes: [
+          {
+            id: derivedId(mealId, '2027-01-03'),
+            at: '2027-01-03T12:30',
+            attendeeIds: [cat, ann, bob]
+          }
+        ],
+        version: 0
+      }
+    );
+    expect(body(result)).toEqual({
+      id: mealId,
+      created: true,
+      meal: {
+        id: mealId,
+        label: 'Lunch',
+        slot: 'lunch',
+        recipe: null,
+        mealtimes: [
+          {
+            id: derivedId(mealId, '2027-01-03'),
+            at: '2027-01-03T12:30',
+            label: 'Lunch, Sun 3 Jan',
+            eating: 3,
+            attendees: [
+              { id: cat, name: 'Cat' },
+              { id: ann, name: 'Ann' },
+              { id: bob, name: 'Bob' }
+            ]
+          }
+        ]
+      }
+    });
+  });
+
+  it('creates a series, one mealtime a day at the time given, leaving out who’s away each day', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const { ann, bob, pancakes } = sample.ids;
+    const result = await createMeal(replay).run(
+      {
+        holidayId: sample.holidayId,
+        slot: 'dinner',
+        name: '  Roast ',
+        recipeId: pancakes,
+        date: '2027-01-04',
+        to: '2027-01-06',
+        time: '19:00',
+        attendeeIds: [bob, ann],
+        id: mealId
+      },
+      caller
+    );
+    body(result);
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Roast',
+      slot: 'dinner',
+      recipeId: pancakes,
+      mealtimes: [
+        { id: derivedId(mealId, '2027-01-04'), at: '2027-01-04T19:00', attendeeIds: [ann, bob] },
+        { id: derivedId(mealId, '2027-01-05'), at: '2027-01-05T19:00', attendeeIds: [bob] },
+        { id: derivedId(mealId, '2027-01-06'), at: '2027-01-06T19:00', attendeeIds: [ann, bob] }
+      ],
+      version: 0
+    });
+  });
+
+  it('makes a new ID when none is given', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMeal(replay).run(
+      { holidayId: sample.holidayId, slot: 'snacks', date: '2027-01-02' },
+      caller
+    );
+    const { id } = body(result);
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(replay.puts.mock.calls[0]?.[1]).toEqual({ holidayId: sample.holidayId, id });
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({
+      mealtimes: [{ at: '2027-01-02T15:00' }]
+    });
+  });
+
+  it.each([
+    ['an unknown slot', { slot: 'brunch' }, /slot must be one of/],
+    ['a missing date', { date: undefined }, /date must be a date/],
+    ['a bad date', { date: '2027-02-30' }, /date must be a date/],
+    ['a bad to', { to: 'Friday' }, /to must be a date/],
+    ['to before date', { to: '2027-01-02' }, /to can’t be before date/],
+    ['over 100 days', { to: '2027-04-13' }, /at most 100 days/],
+    ['a bad time', { time: '6pm' }, /time must be HH:mm/],
+    ['a whitespace name', { name: '  ' }, /name must be/],
+    ['attendeeIds that aren’t a list', { attendeeIds: 'all' }, /attendeeIds must be a list/],
+    ['a bad id', { id: 'meal-1' }, /id must be a UUID/]
+  ])('refuses %s before reading anything', async (_, change, message) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMeal(replay).run(
+      { holidayId: sample.holidayId, slot: 'dinner', date: '2027-01-03', ...change },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(replay.gets).not.toHaveBeenCalled();
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('takes a series of exactly 100 days', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMeal(replay).run(
+      { holidayId: sample.holidayId, slot: 'dinner', date: '2027-01-03', to: '2027-04-12' },
+      caller
+    );
+    body(result);
+    expect((replay.puts.mock.calls[0]?.[2] as Schemas['MealInput']).mealtimes).toHaveLength(100);
+  });
+
+  it.each([
+    ['an unknown recipe', { recipe: 'unknown' }, /No recipe has the ID .*search_catalogue/],
+    ['a hidden recipe', { recipe: 'retired' }, /Retired is hidden/],
+    [
+      'an unknown attendee',
+      { attendee: true },
+      /No such attendee on this holiday: .*list_attendees/
+    ]
+  ] as const)('refuses %s before writing', async (_, which, message) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const recipeId =
+      'recipe' in which
+        ? which.recipe === 'unknown'
+          ? sample.unknown
+          : sample.ids.retired
+        : undefined;
+    const result = await createMeal(replay).run(
+      {
+        holidayId: sample.holidayId,
+        slot: 'dinner',
+        date: '2027-01-03',
+        ...(recipeId ? { recipeId } : {}),
+        ...('attendee' in which ? { attendeeIds: [sample.ids.cat, sample.unknown] } : {})
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('says an unknown holiday is no such holiday', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMeal(replay).run(
+      { holidayId: sample.unknown, slot: 'dinner', date: '2027-01-03' },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such holiday/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  /** Stores the meal a first create_meal call sends, then retries it with `retry`'s arguments. */
+  async function retried(retry: Readonly<Record<string, unknown>>) {
+    const sample = sampleHoliday();
+    const args = {
+      holidayId: sample.holidayId,
+      slot: 'dinner',
+      date: '2027-01-04',
+      to: '2027-01-05',
+      id: mealId
+    };
+    const first = replaying(sample);
+    await createMeal(first).run(args, caller);
+    const sent = first.puts.mock.calls[0]?.[2] as Schemas['MealInput'];
+    const stored = await saved({ id: mealId }, sent);
+    sample.facts.meals.push(stored);
+    const replay = replaying(sample, () =>
+      Promise.reject(new ApiError(409, 'already-exists', 'taken'))
+    );
+    const result = await createMeal(replay).run({ ...args, ...retry }, caller);
+    return { sample, replay, result };
+  }
+
+  it('reports success when a retry with the same id finds the meal it sent', async () => {
+    const { result } = await retried({});
+    const answer = body(result);
+    expect(answer).toMatchObject({ id: mealId, created: false, meal: { id: mealId } });
+    expect(answer.note).toMatch(/already saved/);
+  });
+
+  it('refuses a different meal under the same id', async () => {
+    const { result } = await retried({ slot: 'lunch' });
+    expect(errorText(result)).toMatch(/already holds a different record.*Leave id out/);
+  });
+
+  it('names the id to retry with when the write goes unanswered', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample, () => Promise.reject(new NetworkError('timeout')));
+    const result = await createMeal(replay).run(
+      { holidayId: sample.holidayId, slot: 'dinner', date: '2027-01-03', id: mealId },
+      caller
+    );
+    expect(errorText(result)).toMatch(new RegExp(`Retry with id ${mealId}`));
+  });
+});
+
+describe('delete_meal', () => {
+  it('is destructive, taking the meal', () => {
+    const tool = deleteMeal(replaying(sampleHoliday()));
+    expect(tool.name).toBe('delete_meal');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'mealId']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(['holidayId', 'mealId']);
+  });
+
+  it('deletes the meal once found, answering with what create_meal needs to make it again', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMeal(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id },
+      caller
+    );
+    expect(replay.dels).toHaveBeenCalledTimes(1);
+    expect(replay.dels).toHaveBeenCalledWith('/holidays/{holidayId}/meals/{id}', {
+      holidayId: sample.holidayId,
+      id: sample.dinner.id
+    });
+    const { cat, bob, stew } = sample.ids;
+    expect(body(result)).toEqual({
+      deleted: {
+        id: sample.dinner.id,
+        label: 'Family dinner',
+        name: 'Family dinner',
+        slot: 'dinner',
+        recipeId: stew,
+        recipe: 'Old stew',
+        mealtimes: sample.dinner.mealtimes.map(({ id, at }) => ({
+          id,
+          at,
+          attendeeIds: [cat, bob]
+        }))
+      }
+    });
+  });
+
+  it('refuses an unknown meal with nothing sent', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMeal(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.unknown },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such meal on this holiday.*get_meals/);
+    expect(replay.dels).not.toHaveBeenCalled();
+  });
+
+  it('says an unknown holiday is no such holiday', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMeal(replay).run(
+      { holidayId: sample.unknown, mealId: sample.dinner.id },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such holiday/);
+    expect(replay.dels).not.toHaveBeenCalled();
+  });
+});
+
+describe('create_mealtime', () => {
+  const mealtimeId = '0193b000-0000-7000-8000-000000000002';
+
+  it('is a create taking the meal and the date', () => {
+    const tool = createMealtime(replaying(sampleHoliday()));
+    expect(tool.name).toBe('create_mealtime');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'mealId', 'date']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual([
+      'holidayId',
+      'mealId',
+      'date',
+      'attendeeIds',
+      'id'
+    ]);
+  });
+
+  it.each([
+    ['before the first', '2027-01-01', ['cat']],
+    ['after the last', '2027-01-05', ['cat', 'bob']]
+  ] as const)(
+    'adds the day %s, at the meal’s time, with the nearest day’s eaters less who’s away',
+    async (_, date, eating) => {
+      const sample = sampleHoliday();
+      const replay = replaying(sample);
+      const result = await createMealtime(replay).run(
+        { holidayId: sample.holidayId, mealId: sample.dinner.id, date, id: mealtimeId },
+        caller
+      );
+      const stored = [sample.ids.cat, sample.ids.bob];
+      const added = {
+        id: mealtimeId,
+        at: `${date}T18:30`,
+        attendeeIds: eating.map((name) => sample.ids[name])
+      };
+      const kept = sample.dinner.mealtimes.map(({ id, at }) => ({ id, at, attendeeIds: stored }));
+      expect(replay.puts).toHaveBeenCalledTimes(1);
+      expect(replay.puts).toHaveBeenCalledWith(
+        '/holidays/{holidayId}/meals/{id}',
+        { holidayId: sample.holidayId, id: sample.dinner.id },
+        {
+          name: 'Family dinner',
+          slot: 'dinner',
+          recipeId: sample.ids.stew,
+          mealtimes: date < '2027-01-02' ? [added, ...kept] : [...kept, added],
+          version: 1
+        }
+      );
+      const answer = body(result);
+      expect(answer).toMatchObject({ id: mealtimeId, created: true });
+      expect((answer.meal as { mealtimes: unknown[] }).mealtimes).toHaveLength(4);
+    }
+  );
+
+  it('takes who’s eating as given, in the holiday’s order', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.breakfast.id,
+        date: '2027-01-03',
+        attendeeIds: [sample.ids.bob, sample.ids.ann]
+      },
+      caller
+    );
+    const { id } = body(result);
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({
+      mealtimes: [
+        sample.breakfast.mealtimes[0],
+        { id, at: '2027-01-03T08:00', attendeeIds: [sample.ids.ann, sample.ids.bob] }
+      ]
+    });
+  });
+
+  it.each([
+    ['a date the meal already has', '2027-01-03', /already has a mealtime on 2027-01-03/],
+    [
+      'a date not next to the meal',
+      '2027-01-07',
+      /2027-01-02 to 2027-01-04.*2027-01-01.*2027-01-05.*create_meal/
+    ]
+  ])('refuses %s before writing', async (_, date, message) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, date },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a bad date', { date: 'tomorrow' }, /date must be a date/],
+    ['attendeeIds that aren’t a list', { attendeeIds: 'all' }, /attendeeIds must be a list/],
+    ['a bad id', { id: 'day-1' }, /id must be a UUID/]
+  ])('refuses %s before reading anything', async (_, change, message) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, date: '2027-01-05', ...change },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(replay.gets).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['attendee', /No such attendee on this holiday: .*list_attendees/],
+    ['meal', /No such meal on this holiday: .*get_meals/]
+  ] as const)('refuses an unknown %s', async (which, message) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: which === 'meal' ? sample.unknown : sample.dinner.id,
+        date: '2027-01-05',
+        ...(which === 'attendee' ? { attendeeIds: [sample.unknown] } : {})
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(message);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  /** The sample with the dinner's day after already added as `mealtimeId`, as a first call would. */
+  function alreadyAdded() {
+    const sample = sampleHoliday();
+    sample.dinner.mealtimes.push({
+      id: mealtimeId,
+      at: '2027-01-05T18:30',
+      attendeeIds: [sample.ids.bob, sample.ids.cat]
+    });
+    return sample;
+  }
+
+  it.each([
+    ['the same eaters by default', {}],
+    ['the same eaters given', { attendeeIds: ['cat', 'bob'] }],
+    ['the same eaters given with a repeat', { attendeeIds: ['bob', 'cat', 'bob'] }]
+  ] as const)(
+    'reports success, writing nothing, when a retry with the same id finds the same day and %s',
+    async (_, change) => {
+      const sample = alreadyAdded();
+      const replay = replaying(sample);
+      const result = await createMealtime(replay).run(
+        {
+          holidayId: sample.holidayId,
+          mealId: sample.dinner.id,
+          date: '2027-01-05',
+          id: mealtimeId,
+          ...('attendeeIds' in change
+            ? { attendeeIds: change.attendeeIds.map((name) => sample.ids[name]) }
+            : {})
+        },
+        caller
+      );
+      const answer = body(result);
+      expect(answer).toMatchObject({ id: mealtimeId, created: false });
+      expect(answer.note).toMatch(/already saved/);
+      expect(replay.puts).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ['another day', { date: '2027-01-01' }],
+    ['other eaters', { attendeeIds: ['ann'] }],
+    ['fewer eaters, repeated', { attendeeIds: ['bob', 'bob'] }]
+  ] as const)('refuses a retry with the same id but %s', async (_, change) => {
+    const sample = alreadyAdded();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        date: '2027-01-05',
+        id: mealtimeId,
+        ...change,
+        ...('attendeeIds' in change
+          ? { attendeeIds: change.attendeeIds.map((name) => sample.ids[name]) }
+          : {})
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(/already holds a different mealtime.*Leave id out/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('on a version conflict says nothing was saved and to call it again', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample, () =>
+      Promise.reject(new ApiError(409, 'version-conflict', 'stale'))
+    );
+    const result = await createMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, date: '2027-01-05' },
+      caller
+    );
+    const text = errorText(result);
+    expect(text).toMatch(/someone else changed this meal/i);
+    expect(text).toMatch(/create_mealtime again/);
+    expect(replay.puts).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the id to retry with when the write goes unanswered', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample, () => Promise.reject(new NetworkError('timeout')));
+    const result = await createMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, date: '2027-01-05', id: mealtimeId },
+      caller
+    );
+    expect(errorText(result)).toMatch(new RegExp(`Retry with id ${mealtimeId}`));
+  });
+});
+
+describe('delete_mealtime', () => {
+  it('is destructive, taking the mealtime', () => {
+    const tool = deleteMealtime(replaying(sampleHoliday()));
+    expect(tool.name).toBe('delete_mealtime');
+    expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    expect(tool.inputSchema.required).toEqual(['holidayId', 'mealId', 'mealtimeId']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual(['holidayId', 'mealId', 'mealtimeId']);
+  });
+
+  it.each([
+    ['first', 0],
+    ['last', 2]
+  ] as const)('removes the %s day, answering with it and the meal', async (_, index) => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const removed = sample.dinner.mealtimes[index];
+    const result = await deleteMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, mealtimeId: removed?.id },
+      caller
+    );
+    const stored = [sample.ids.cat, sample.ids.bob];
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Family dinner',
+      slot: 'dinner',
+      recipeId: sample.ids.stew,
+      mealtimes: sample.dinner.mealtimes
+        .filter((mealtime) => mealtime !== removed)
+        .map(({ id, at }) => ({ id, at, attendeeIds: stored })),
+      version: 1
+    });
+    const answer = body(result);
+    expect(answer.deleted).toEqual({ id: removed?.id, at: removed?.at, attendeeIds: stored });
+    expect((answer.meal as { mealtimes: unknown[] }).mealtimes).toHaveLength(2);
+  });
+
+  it('refuses a middle day, saying it would split the meal, with nothing sent', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        mealtimeId: sample.dinner.mealtimes[1]?.id
+      },
+      caller
+    );
+    const text = errorText(result);
+    expect(text).toMatch(/two meals/);
+    expect(text).toMatch(/create_meal/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses a meal’s only mealtime, pointing at delete_meal', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.breakfast.id,
+        mealtimeId: sample.breakfast.mealtimes[0]?.id
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(/delete_meal/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unknown mealtime, naming get_meals', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await deleteMealtime(replay).run(
+      { holidayId: sample.holidayId, mealId: sample.dinner.id, mealtimeId: sample.unknown },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such mealtime on this meal: .*get_meals/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('on a version conflict says nothing was saved and to call it again', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample, () =>
+      Promise.reject(new ApiError(409, 'version-conflict', 'stale'))
+    );
+    const result = await deleteMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        mealtimeId: sample.dinner.mealtimes[0]?.id
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(/delete_mealtime again/);
   });
 });

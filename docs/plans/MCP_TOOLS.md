@@ -246,7 +246,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
 
 ## PR MCP.5: Creating and deleting meals, mealtimes and trips
 
-- [ ] **9. `create_meal`.** `slot`, optional `name` and `recipeId`, `date`,
+- [x] **9. `create_meal`.** `slot`, optional `name` and `recipeId`, `date`,
       optional `to` (a series, at most 100 days) and `time` (default: the
       slot's), and optional `attendeeIds` (default: everyone), less who's
       away each day; optional `id`. Answers with the meal as `get_meals`
@@ -258,12 +258,12 @@ already eating, so `update_mealtime` can't add anyone else without it.
     reports success, a different meal under that `id` is refused; an
     unanswered write names the `id`.
   - Files: `backend/mcp/src/meals.ts` and test; `tools.ts`.
-- [ ] **10. `delete_meal`.** By `holidayId` and `mealId`; answers with the
+- [x] **10. `delete_meal`.** By `holidayId` and `mealId`; answers with the
       deleted meal's fields.
   - Tests first: `DELETE` sent after the meal is found; an unknown meal is
     refused with nothing sent; annotations mark it destructive.
   - Files: `backend/mcp/src/meals.ts` and test.
-- [ ] **11. `create_mealtime` and `delete_mealtime`.** Add the day before
+- [x] **11. `create_mealtime` and `delete_mealtime`.** Add the day before
       the first or after the last mealtime, at the meal's time, with
       attendees as `regenerate` gives a new day (or `attendeeIds`); remove
       the first or last day. Each a versioned meal `PUT`.
@@ -273,7 +273,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     `delete_meal`; a retried create with the same `id` is success; the
     version conflict.
   - Files: `backend/mcp/src/meals.ts` and test.
-- [ ] **12. `create_trip` and `delete_trip`.** Create: `name`, `at`,
+- [x] **12. `create_trip` and `delete_trip`.** Create: `name`, `at`,
       optional `sections` (default: all) and `id`, as a planned trip.
       Delete: refused for a done trip or one with recorded purchases;
       answers with the deleted trip's fields.
@@ -281,17 +281,17 @@ already eating, so `update_mealtime` can't add anyone else without it.
     delete refusals with nothing sent; a delete with no purchases sends
     `DELETE`.
   - Files: `backend/mcp/src/trips.ts` and test; `tools.ts`.
-- [ ] **13. `get_holiday_shopping`.** Every trip by time (`compareTrips`),
+- [x] **13. `get_holiday_shopping`.** Every trip by time (`compareTrips`),
       each with `get_trips`'s fields and `get_shopping_list`'s sections, from
       one load of the holiday and catalogue.
   - Tests first: two trips' lists match `get_shopping_list`'s for each; a
     trip with an empty list is included with no sections.
   - Files: `backend/mcp/src/reads.ts` and test; `tools.ts`.
-- [ ] **14. Verify in test.** Create a series and a one-day meal, extend
+- [x] **14. Verify in test.** Create a series and a one-day meal, extend
       and shorten the series, delete a meal; create, move and delete a
       trip; read the whole holiday's shopping; refusals for a done trip and
       a middle day.
-- [ ] **15. Docs.** MCP.md, `instructions.ts`, TODOs.md (the meal and trip
+- [x] **15. Docs.** MCP.md, `instructions.ts`, TODOs.md (the meal and trip
       items, `get_holiday_shopping`).
 - [ ] **16. PR and review.** Open the PR; Codex loop.
 

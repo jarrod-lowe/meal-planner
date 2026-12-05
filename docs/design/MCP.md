@@ -136,23 +136,31 @@ future option that [ARCHITECTURE.md](ARCHITECTURE.md) already keeps open.
 
 ## Tools
 
-Phase 1 is read-only; the last four tools below are phase 3's first, and
-phase 2's writes follow the table. Names use the domain terms exactly.
+Phase 1 is read-only: the tools down to `get_recipe` below. The rest are
+phase 3's, and phase 2's writes follow the table. Names use the domain
+terms exactly.
 
-| Tool                | Returns                                                              |
-| ------------------- | -------------------------------------------------------------------- |
-| `list_holidays`     | The caller's holidays: ID, name, dates, time zone                    |
-| `get_meals`         | A holiday's meals and mealtimes, labelled, with who eats at each     |
-| `get_trips`         | A holiday's shopping trips: time, shop sections, planned or done     |
-| `get_shopping_list` | One trip's list by shop section: listed, and recorded so far         |
-| `get_shortfalls`    | The holiday's shortfalls, each linked to its mealtime and ingredient |
-| `get_stock`         | Projected stock per ingredient, at a time (default: now)             |
-| `search_catalogue`  | Recipes and ingredients by fuzzy name match, as the UI pickers do    |
-| `get_recipe`        | One recipe: name, servings, notes, and its lines with their units    |
-| `list_attendees`    | A holiday's attendees: ID, name, dietary needs, away dates; members  |
-| `update_meal`       | A meal's new name, slot, recipe or time, as `get_meals` shows it     |
-| `update_mealtime`   | Who's eating at one mealtime, as `get_meals` shows the meal          |
-| `update_trip`       | A planned trip's new name, time or sections, as `get_trips` shows it |
+| Tool                   | Returns                                                                |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `list_holidays`        | The caller's holidays: ID, name, dates, time zone                      |
+| `get_meals`            | A holiday's meals and mealtimes, labelled, with who eats at each       |
+| `get_trips`            | A holiday's shopping trips: time, shop sections, planned or done       |
+| `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
+| `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
+| `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
+| `search_catalogue`     | Recipes and ingredients by fuzzy name match, as the UI pickers do      |
+| `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
+| `list_attendees`       | A holiday's attendees: ID, name, dietary needs, away dates; members    |
+| `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
+| `update_mealtime`      | Who's eating at one mealtime, as `get_meals` shows the meal            |
+| `update_trip`          | A planned trip's new name, time or sections, as `get_trips` shows it   |
+| `create_meal`          | A new meal on one day or a run of days, as `get_meals` shows it        |
+| `delete_meal`          | Deletes a meal and its mealtimes; answers with what it deleted         |
+| `create_mealtime`      | A day added at a meal's start or end, as `get_meals` shows the meal    |
+| `delete_mealtime`      | A meal's first or last day removed; answers with what it removed       |
+| `create_trip`          | A new planned trip, as `get_trips` shows it                            |
+| `delete_trip`          | Deletes a planned trip with no purchases; answers with what it deleted |
+| `get_holiday_shopping` | Every trip's list, by time, as `get_shopping_list` shows each          |
 
 All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
@@ -258,10 +266,12 @@ engine's `EPSILON`: a purchase's kind, trip, ingredient and quantity; a
 manual change's kind, ingredient, quantity, `at` and note (an empty note
 and no note alike, as the API stores them); a recipe's name, servings,
 notes and lines, in any order (not whether it's hidden, since hiding it
-doesn't make it another recipe); and a new ingredient's name, unit and
-shop section. A manual change retried without `at` resolves a new now, which
-may have moved on, so its match ignores `at`: the stored time is the
-original call's, and the tool answers with it. A retried `create_recipe`
+doesn't make it another recipe); a new ingredient's name, unit and shop
+section; a meal's name, slot, recipe and mealtimes by ID, each with its
+time and attendees, in any order; and a trip's name, time, status and
+sections, in any order. A manual change retried without `at` resolves a
+new now, which may have moved on, so its match ignores `at`: the stored
+time is the original call's, and the tool answers with it. A retried `create_recipe`
 finds the ingredients it created by name, so it doesn't create them again.
 A retry can also overlap the call it retries, both reading the catalogue
 before either creates a missing ingredient, so a new ingredient's ID isn't
@@ -355,6 +365,56 @@ refused: the shopper edits it in the app, and moving it would move when its
 purchases happened (DESIGN §2.3). A `409 version-conflict` is the usual
 "someone else changed it, nothing was saved: call it again", with no
 silent retry.
+
+Then come the creates and deletes, and one read that saves a call per trip:
+
+- `create_meal` — the meal editor's fields: `slot`, an optional `name` and
+  `recipeId`, a `date`, an optional `to` for one mealtime a day from `date`
+  to `to` (at most 100 days, the editor's limit), and an optional `time`
+  (`HH:mm`, default the slot's, `SLOT_DEFAULT_TIMES`) for every mealtime.
+  Who's eating is `attendeeIds`, or everyone, less who's away each day
+  (`leaveOutAway`). Its mealtime IDs are derived from the meal's, so a
+  retry sends the same meal. It answers with the meal as `get_meals` shows
+  it
+- `create_mealtime` — a day added to a meal, on the day before its first or
+  after its last, at the meal's time. Who's eating is `attendeeIds`, or as
+  the editor fills a new day (`regenerate`: the nearest day's eaters, less
+  who's away). A date the meal already has, or one not next to it, is
+  refused, pointing at `update_mealtime` or `create_meal`. It answers with
+  the meal as `get_meals` shows it
+- `delete_mealtime` — a meal's first or last mealtime removed. A day in the
+  middle is refused, saying to make it two meals; a meal's only mealtime is
+  refused, pointing at `delete_meal`. It answers with the removed
+  mealtime's time and attendees, and the meal as `get_meals` shows it
+- `delete_meal` — a meal and all its mealtimes. It answers with the deleted
+  meal's label, name, slot, recipe and each mealtime's time and attendees,
+  enough to make it again with `create_meal`
+- `create_trip` — a planned trip: `name`, `at` and optional `sections`
+  (default: all), saved as the trip sheet saves it (`tripFields`). It
+  answers with the trip as `get_trips` shows it, from the plan run again
+  with the new trip, so its item count is its new list's
+- `delete_trip` — a planned trip with no purchases recorded on it. A done
+  trip is refused, as `update_trip` refuses it, and so is a trip with
+  purchases, which would stop counting: the shopper deletes either in the
+  app. It answers with the deleted trip's name, time and sections, enough
+  to make it again with `create_trip`. Its list moves to the other trips,
+  as the plan decides
+- `get_holiday_shopping` — every trip by time (`compareTrips`), each as
+  `get_trips` shows it with its list as `get_shopping_list` shows it, from
+  one read of the holiday and catalogue. A trip with nothing on its list
+  has no sections
+
+The meal tools keep the editor's shape, as the edits do. A mealtime is part
+of its meal, so `create_mealtime` and `delete_mealtime` are a `PUT` of the
+whole meal under the version read, and answer a `409 version-conflict` as
+the edits do. `create_meal` and `create_trip` are creates with `version`
+`0`. Every create takes an optional `id` and is safe to retry, as
+above; a retried `create_mealtime` finds its mealtime on the meal by that
+ID, with the same time and attendees. The deletes
+send a `DELETE` only after the read that finds the record, so nothing is
+sent for an unknown meal or a refused trip. The API's delete has no version
+and holiday items are deleted for good, so each delete is marked
+`destructiveHint` and its description says it can't be undone.
 
 ## Authentication and authorisation
 
