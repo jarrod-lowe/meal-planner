@@ -126,6 +126,7 @@ describe('createTools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
     expect(tools.map((tool) => tool.name)).toEqual([
       'list_holidays',
+      'list_attendees',
       'get_meals',
       'get_trips',
       'get_shopping_list',
@@ -146,7 +147,7 @@ describe('createTools', () => {
     const tools = createTools(replaying(() => Promise.resolve({ holidays: [] })));
     for (const tool of tools) {
       expect(tool.description.length).toBeGreaterThan(40);
-      const reads = tool.name === 'list_holidays' || /^(get|search)_/.test(tool.name);
+      const reads = /^(list|get|search)_/.test(tool.name);
       expect(tool.annotations).toMatchObject({ readOnlyHint: reads });
     }
   });

@@ -3,6 +3,7 @@
 // compact JSON.
 import type { Replay } from './api.js';
 import type { Caller } from './auth.js';
+import { listAttendees } from './attendees.js';
 import {
   getMeals,
   getShoppingList,
@@ -65,6 +66,7 @@ export function listHolidays(replay: Replay): Tool {
 export function createTools(replay: Replay, now: Clock = () => new Date()): readonly Tool[] {
   return [
     listHolidays(replay),
+    listAttendees(replay),
     getMeals(replay, now),
     getTrips(replay, now),
     getShoppingList(replay, now),

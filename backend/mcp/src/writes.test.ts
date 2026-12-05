@@ -12,7 +12,9 @@ import {
   near,
   newId,
   noteArg,
+  onHoliday,
   quantityArg,
+  updating,
   uuidArg,
   writeErrorResult,
   writing
@@ -284,5 +286,51 @@ describe('writing', () => {
 
   it('lets anything else propagate', async () => {
     await expect(writing(() => Promise.reject(new TypeError('a bug')))).rejects.toThrow('a bug');
+  });
+});
+
+describe('onHoliday', () => {
+  it('passes on what the run returns', async () => {
+    await expect(onHoliday(anId, () => Promise.resolve('facts'))).resolves.toBe('facts');
+  });
+
+  it.each([403, 404])('turns a %i into “no such holiday”, naming it', async (status) => {
+    const run = onHoliday(anId, () => Promise.reject(new ApiError(status, 'not-found', 'raw')));
+    await expect(run).rejects.toThrow(ToolFailure);
+    await expect(run).rejects.toThrow(/No such holiday: 0193a000-0000-7000-8000-0000000000aa/);
+  });
+
+  it('lets other failures through', async () => {
+    const conflict = new ApiError(409, 'version-conflict', 'raw');
+    await expect(onHoliday(anId, () => Promise.reject(conflict))).rejects.toBe(conflict);
+    const invalid = new ApiError(400, 'validation', 'raw');
+    await expect(onHoliday(anId, () => Promise.reject(invalid))).rejects.toBe(invalid);
+  });
+});
+
+describe('updating', () => {
+  it('passes on what the write returns', async () => {
+    await expect(updating('meal', 'update_meal', () => Promise.resolve('saved'))).resolves.toBe(
+      'saved'
+    );
+  });
+
+  it('says a version conflict saved nothing, and to call the tool again', async () => {
+    const run = updating('meal', 'update_meal', () =>
+      Promise.reject(new ApiError(409, 'version-conflict', 'raw'))
+    );
+    await expect(run).rejects.toThrow(ToolFailure);
+    await expect(run).rejects.toThrow(
+      'Someone else changed this meal while it was being updated, so nothing was saved: re-read it and retry. Calling update_meal again applies your changes to the latest version.'
+    );
+  });
+
+  it.each([
+    new ApiError(409, 'already-exists', 'raw'),
+    new ApiError(400, 'validation', 'raw'),
+    new NetworkError(new Error('raw')),
+    new TypeError('a bug')
+  ])('lets other failures through: %o', async (error) => {
+    await expect(updating('meal', 'update_meal', () => Promise.reject(error))).rejects.toBe(error);
   });
 });

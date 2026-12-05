@@ -19,16 +19,14 @@ import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
-import { isAwayOn } from '#lib/model/away.js';
-import { DIETARY_NEEDS, dietNotes } from '#lib/model/diet.js';
-import { eaters, servings } from '#lib/model/meals.js';
 import type { ShopSection } from '#lib/model/sections.js';
-import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
-import { shoppingListGroups, tripSectionsText } from '#lib/plan/shopping-list.js';
+import { mealLabelOn } from '#lib/plan/meal-label.js';
+import { shoppingListGroups } from '#lib/plan/shopping-list.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
 import { guarded, jsonResult, ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
+import { compareByTime, mealView, tripView, unfinishedTrips } from './views.js';
 
 type Schemas = components['schemas'];
 
@@ -137,10 +135,6 @@ export const amount = (quantity: number, unit: string) =>
 
 const sectionName = (section: ShopSection) => t(`shopSections.${section}`);
 
-/** The trips the engine flags as past and still planned. */
-const unfinishedTrips = (plan: Plan) =>
-  new Set(plan.warnings.flatMap((w) => (w.code === 'trip-not-finished' ? [w.tripId] : [])));
-
 /** Mealtimes by time, then by the planner's tie-break (slot, meal, mealtime). */
 function compareMeals(a: Meal, b: Meal): number {
   const x = a.mealtimes[0];
@@ -162,52 +156,9 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
     render: ({ facts, recipes }) => ({
       holiday: { id: facts.holiday.id, name: facts.holiday.name },
       meals: facts.meals
-        .map((meal) => ({
-          ...meal,
-          mealtimes: [...meal.mealtimes].sort(
-            (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0) || compareIds(a.id, b.id)
-          )
-        }))
+        .map((meal) => ({ ...meal, mealtimes: [...meal.mealtimes].sort(compareByTime) }))
         .sort(compareMeals)
-        .map((meal) => ({
-          id: meal.id,
-          label: mealLabel(meal, recipes),
-          slot: meal.slot,
-          recipe: (meal.recipeId === null ? undefined : recipes.get(meal.recipeId))?.name ?? null,
-          mealtimes: meal.mealtimes.map((mealtime) => {
-            const eating = eaters(mealtime, facts.attendees);
-            // DESIGN §2.3's diet notes, shared with the app: notes for the cook, never warnings.
-            const notes = dietNotes(
-              mealtime,
-              facts.attendees,
-              meal.recipeId === null ? undefined : recipes.get(meal.recipeId)
-            ).map(({ attendee, need, suitability }) => ({
-              attendeeId: attendee.id,
-              name: attendee.name,
-              need,
-              suitability
-            }));
-            return {
-              id: mealtime.id,
-              at: mealtime.at,
-              label: mealLabelOn(meal, mealtime, recipes),
-              eating: servings(mealtime, facts.attendees),
-              attendees: eating.map((attendee) => ({
-                id: attendee.id,
-                name: attendee.name,
-                ...(attendee.dietaryNeeds.length > 0
-                  ? {
-                      dietaryNeeds: DIETARY_NEEDS.filter((need) =>
-                        attendee.dietaryNeeds.includes(need)
-                      )
-                    }
-                  : {}),
-                ...(isAwayOn(attendee, mealtime.at.slice(0, 10)) ? { away: true } : {})
-              })),
-              ...(notes.length > 0 ? { dietNotes: notes } : {})
-            };
-          })
-        }))
+        .map((meal) => mealView(meal, facts.attendees, recipes))
     })
   });
 }
@@ -218,20 +169,9 @@ export function getTrips(replay: Replay, clock: Clock): Tool {
     name: 'get_trips',
     description:
       'List a holiday’s shopping trips by time: each one’s ID, name, holiday-local time, the shop sections it covers, its status (planned until the shopper finishes it in the app, then done), whether its time has passed while it’s still planned (notFinished), and how many items are on its list.',
-    render: ({ facts, plan }) => {
-      const unfinished = unfinishedTrips(plan);
-      return {
-        trips: [...facts.trips].sort(compareTrips).map((trip) => ({
-          id: trip.id,
-          name: trip.name,
-          at: trip.at,
-          sections: tripSectionsText(trip.sections),
-          status: trip.status,
-          notFinished: unfinished.has(trip.id),
-          items: plan.shoppingLists.get(trip.id)?.length ?? 0
-        }))
-      };
-    }
+    render: ({ facts, plan }) => ({
+      trips: [...facts.trips].sort(compareTrips).map((trip) => tripView(trip, plan))
+    })
   });
 }
 

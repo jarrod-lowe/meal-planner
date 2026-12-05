@@ -2,11 +2,11 @@
 // create, `PUT /holidays/{holidayId}/stock-changes/{id}` with version 0 and a
 // client-made ID, so a retry passing the returned `id` never writes twice.
 // None of them finishes a trip; the shopper does that in the app.
-import { ApiError, type ApiClient } from '#lib/api/core.js';
+import type { ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
-import { atArg, holidayIdProperty, noSuchHoliday, noSuchTrip, type Clock } from './reads.js';
+import { atArg, holidayIdProperty, noSuchTrip, type Clock } from './reads.js';
 import { ToolFailure } from './results.js';
 import type { InputSchema, Tool } from './tools.js';
 import {
@@ -18,6 +18,7 @@ import {
   near,
   noSuchIngredient,
   noteArg,
+  onHoliday,
   quantityArg,
   uuidArg,
   writing
@@ -40,18 +41,6 @@ const quantityProperty = {
 
 const holidayIdArg = (args: Args) =>
   uuidArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
-
-/** Runs `run` against the holiday, saying an unknown holiday (or one you're not in) is no such holiday. */
-async function onHoliday<T>(holidayId: string, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof ApiError && [403, 404].includes(error.status)) {
-      throw new ToolFailure(noSuchHoliday(holidayId));
-    }
-    throw error;
-  }
-}
 
 /**
  * Fails with `noSuchIngredient` unless the catalogue's `ingredients` have

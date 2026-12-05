@@ -179,7 +179,7 @@ Settled by the investigation; none needs backend work.
 `list_attendees` moves up from MCP.6: `get_meals` only names the attendees
 already eating, so `update_mealtime` can't add anyone else without it.
 
-- [ ] **1. Shared views and the holiday loader.** Move `get_meals`'s
+- [x] **1. Shared views and the holiday loader.** Move `get_meals`'s
       per-meal rendering and `get_trips`'s per-trip rendering out of
       `reads.ts` into `backend/mcp/src/views.ts` (`mealView`, `tripView`),
       and `stock.ts`'s `onHoliday` (400/403/404 → "no such holiday") into
@@ -191,7 +191,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     `writes.test.ts` covers `updating`'s message and that other errors
     pass through.
   - Files: `backend/mcp/src/{views,reads,stock,writes}.ts` and tests.
-- [ ] **2. `list_attendees`.** Each attendee's ID, name, dietary needs and
+- [x] **2. `list_attendees`.** Each attendee's ID, name, dietary needs and
       away dates, in the holiday's order, and the holiday's dates; the
       members by name, separately (`GET /users`, matched by `sub`).
   - Tests first: order and fields; an attendee stored without away dates
