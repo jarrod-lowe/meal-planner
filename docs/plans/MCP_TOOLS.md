@@ -323,7 +323,7 @@ already eating, so `update_mealtime` can't add anyone else without it.
     range with `to` before `from`, more than 50 ranges, an unknown attendee
     or an empty patch refused before writing; the version conflict.
   - Files: `backend/mcp/src/attendees.ts` and test; `tools.ts`.
-- [ ] **21. Verify in test.** Record, correct and delete a purchase and a
+- [x] **21. Verify in test.** Record, correct and delete a purchase and a
       manual change, checking `get_stock` and the shopping list; give an
       attendee away dates and see `get_meals` flag them.
 - [ ] **22. Docs.** MCP.md, `instructions.ts`, TODOs.md (stock and people).
