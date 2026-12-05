@@ -29,8 +29,9 @@ function when(meal: Pick<Meal, 'mealtimes'>, mealtime: Mealtime | null): string 
 
 /**
  * The label with the slot and day: "Pancakes · Breakfast, Sat 2 Jan", or
- * "Dinner, Sat 2 Jan" when the label already is the slot. With no `mealtime`,
- * the whole meal: its one day, or its range ("Pancakes · Breakfast, 2–5 Jan").
+ * "Dinner, Sat 2 Jan" when the label already is the slot, named or not
+ * (ignoring case and spaces: a meal named "dinner"). With no `mealtime`, the
+ * whole meal: its one day, or its range ("Pancakes · Breakfast, 2–5 Jan").
  */
 export function mealLabelOn(
   meal: LabelledMeal & Pick<Meal, 'mealtimes'>,
@@ -41,7 +42,7 @@ export function mealLabelOn(
   const day = when(meal, mealtime);
   if (!day) return label;
   const slot = t(`slots.${meal.slot}`);
-  return !meal.name && label === slot
+  return label.trim().toLowerCase() === slot.toLowerCase()
     ? t('mealLabel.slotOnly', { slot, when: day })
     : t('mealLabel.withSlot', { label, slot, when: day });
 }

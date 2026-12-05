@@ -79,6 +79,16 @@ describe('mealLabelOn', () => {
     expect(mealLabelOn(named, null, recipes)).toBe('Dinner · Breakfast, Sat 2 Jan');
   });
 
+  it('leaves out the slot for a named meal called after its own slot', () => {
+    const named = meal({ name: 'Dinner', slot: 'dinner' });
+    expect(mealLabelOn(named, null, recipes)).toBe('Dinner, Sat 2 Jan');
+  });
+
+  it("matches the slot ignoring case and spaces, using the slot's text", () => {
+    const named = meal({ name: '  dinner ', slot: 'dinner' });
+    expect(mealLabelOn(named, null, recipes)).toBe('Dinner, Sat 2 Jan');
+  });
+
   it('gives a whole meal with no mealtimes just its label', () => {
     expect(mealLabelOn(meal({ mealtimes: [] }), null, recipes)).toBe('Pancakes');
   });

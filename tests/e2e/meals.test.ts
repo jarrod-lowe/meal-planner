@@ -35,6 +35,9 @@ const picnic = {
 const fill = (text: string, params: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
 
+// Warnings give a meal its slot and day.
+const picnicLabel = 'Picnic · Lunch, Sat 26 Dec';
+
 const recipeField = (page: Page) => page.getByRole('combobox', { name: en.meal.findRecipe });
 const preview = (page: Page) => page.getByRole('region', { name: en.meal.preview.heading });
 
@@ -140,12 +143,14 @@ test('the Overview lists a meal without a recipe, with a link to fix it', async 
   await expect(heading(page, 'Summer')).toBeVisible();
   const warnings = page.getByRole('region', { name: en.overview.warnings.heading });
   await expect(
-    warnings.getByText(fill(en.overview.warnings.mealWithoutRecipe, { meal: 'Picnic' }))
+    warnings.getByText(fill(en.overview.warnings.mealWithoutRecipe, { meal: picnicLabel }))
   ).toBeVisible();
   await expectNoAxeViolations(page);
 
   await warnings
-    .getByRole('link', { name: fill(en.overview.warnings.chooseRecipeLabel, { meal: 'Picnic' }) })
+    .getByRole('link', {
+      name: fill(en.overview.warnings.chooseRecipeLabel, { meal: picnicLabel })
+    })
     .click();
 
   await expect(heading(page, 'Picnic')).toBeVisible();

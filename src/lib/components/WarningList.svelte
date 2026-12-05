@@ -25,7 +25,7 @@
     ingredients: readonly Schemas['Ingredient'][];
     stockChanges: readonly Schemas['StockChange'][];
     trips: readonly Schemas['ShoppingTrip'][];
-    /** Holiday-local now, for which mealtime names a nameless meal; with none, its first. */
+    /** Holiday-local now, for which mealtime names a meal; with none, its first. */
     now: LocalDateTime | null;
   } = $props();
 
@@ -43,13 +43,13 @@
   const tripsById = $derived(new Map(trips.map((trip) => [trip.id, trip])));
 
   /**
-   * A named meal's name; a nameless meal's label with its slot and its first
-   * mealtime at or after now (or its last, once all have passed).
+   * The meal's label with its slot and its first mealtime at or after now (or
+   * its last, once all have passed), named or not, so meals that share a name
+   * (several called "Dinner") read apart.
    */
   function mealText(mealId: string): string {
     const meal = mealsById.get(mealId);
     if (!meal) return t('overview.warnings.unknownMeal');
-    if (meal.name) return meal.name;
     const sorted = meal.mealtimes.toSorted((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     const next = now === null ? sorted[0] : sorted.find((mealtime) => mealtime.at >= now);
     return mealLabelOn(meal, next ?? sorted.at(-1) ?? null, recipesById);
@@ -96,18 +96,12 @@
       case 'mealtime-without-attendees': {
         const found = mealsById.get(warning.mealId);
         const mealtime = found?.mealtimes.find((each) => each.id === warning.mealtimeId);
-        // A nameless meal's label already gives the mealtime's day.
-        const nameless = found !== undefined && !found.name && mealtime !== undefined;
-        const meal = nameless
-          ? mealLabelOn(found, mealtime, recipesById)
-          : (found?.name ?? t('overview.warnings.unknownMeal'));
+        // The label gives the mealtime's day, so the text doesn't repeat it.
+        const meal = found
+          ? mealLabelOn(found, mealtime ?? null, recipesById)
+          : t('overview.warnings.unknownMeal');
         return {
-          text: nameless
-            ? t('overview.warnings.mealtimeWithoutAttendeesOn', { meal })
-            : t('overview.warnings.mealtimeWithoutAttendees', {
-                meal,
-                day: mealtime ? formatDay(mealtime.at.slice(0, 10)) : ''
-              }),
+          text: t('overview.warnings.mealtimeWithoutAttendees', { meal }),
           href: mealEditor(warning.mealId),
           link: t('overview.warnings.chooseEaters'),
           label: t('overview.warnings.chooseEatersLabel', { meal })
