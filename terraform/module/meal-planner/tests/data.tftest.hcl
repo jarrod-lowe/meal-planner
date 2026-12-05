@@ -84,6 +84,16 @@ run "table_has_point_in_time_recovery" {
   }
 }
 
+# Only the MCP quota's hourly counters carry expiresAt (DESIGN §4).
+run "items_expire_by_expires_at" {
+  command = plan
+
+  assert {
+    condition     = aws_dynamodb_table.data.ttl[0].enabled == true && aws_dynamodb_table.data.ttl[0].attribute_name == "expiresAt"
+    error_message = "The table must have TTL enabled on expiresAt"
+  }
+}
+
 run "test_table_can_be_deleted" {
   command = plan
 

@@ -5,8 +5,8 @@ const env = {
   API_BASE_URL: 'https://abc123.execute-api.ap-southeast-2.amazonaws.com/api',
   USER_POOL_ISSUER: 'https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_pool',
   MCP_RESOURCE: 'https://meal-planner.example/mcp',
-  DAILY_CALL_QUOTA: '2000',
-  QUOTA_TABLE_NAME: 'meal-planner-test-mcp-quota'
+  HOURLY_CALL_QUOTA: '500',
+  DATA_TABLE_NAME: 'meal-planner-test-data'
 };
 
 describe('readConfig', () => {
@@ -15,8 +15,8 @@ describe('readConfig', () => {
       apiBaseUrl: 'https://abc123.execute-api.ap-southeast-2.amazonaws.com/api',
       issuer: 'https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_pool',
       resource: 'https://meal-planner.example/mcp',
-      dailyCallQuota: 2000,
-      quotaTable: 'meal-planner-test-mcp-quota'
+      hourlyCallQuota: 500,
+      dataTable: 'meal-planner-test-data'
     });
   });
 
@@ -26,19 +26,19 @@ describe('readConfig', () => {
     );
   });
 
-  it('defaults the daily quota to 2,000', () => {
-    expect(readConfig({ ...env, DAILY_CALL_QUOTA: undefined }).dailyCallQuota).toBe(2000);
+  it('defaults the hourly quota to 500', () => {
+    expect(readConfig({ ...env, HOURLY_CALL_QUOTA: undefined }).hourlyCallQuota).toBe(500);
   });
 
-  it.each(['API_BASE_URL', 'USER_POOL_ISSUER', 'MCP_RESOURCE', 'QUOTA_TABLE_NAME'])(
+  it.each(['API_BASE_URL', 'USER_POOL_ISSUER', 'MCP_RESOURCE', 'DATA_TABLE_NAME'])(
     'fails without %s',
     (name) => {
       expect(() => readConfig({ ...env, [name]: '' })).toThrow(name);
     }
   );
 
-  it.each(['0', '-1', '1.5', 'lots'])('fails on a DAILY_CALL_QUOTA of %s', (quota) => {
-    expect(() => readConfig({ ...env, DAILY_CALL_QUOTA: quota })).toThrow('DAILY_CALL_QUOTA');
+  it.each(['0', '-1', '1.5', 'lots'])('fails on an HOURLY_CALL_QUOTA of %s', (quota) => {
+    expect(() => readConfig({ ...env, HOURLY_CALL_QUOTA: quota })).toThrow('HOURLY_CALL_QUOTA');
   });
 
   it('fails on a resource that is not a URL', () => {

@@ -1,5 +1,5 @@
 variable "name" {
-  description = "Function name, also used for its role, log group, API and quota table"
+  description = "Function name, also used for its role, log group, API and alarms"
   type        = string
 }
 
@@ -18,8 +18,18 @@ variable "mcp_resource" {
   type        = string
 }
 
-variable "daily_call_quota" {
-  description = "Signed-in calls allowed per UTC day (DAILY_CALL_QUOTA)"
+variable "hourly_call_quota" {
+  description = "Signed-in calls allowed per UTC hour (HOURLY_CALL_QUOTA)"
   type        = number
-  default     = 2000
+  default     = 500
+}
+
+variable "data_table_name" {
+  description = "The app's data table, which holds the hourly-quota counter (DATA_TABLE_NAME)"
+  type        = string
+}
+
+variable "data_table_arn" {
+  description = "The data table's ARN; the role may update only its MCP_QUOTA items"
+  type        = string
 }

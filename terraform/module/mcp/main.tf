@@ -1,6 +1,7 @@
 # The MCP server (MCP.md): a Node Lambda behind an HTTP API, with its own role,
-# log group and daily-quota table. Instantiated from the meal-planner module,
-# which serves the API through CloudFront at /mcp and /.well-known/.
+# log group and alarms. Its hourly-quota counter lives in the app's data table.
+# Instantiated from the meal-planner module, which serves the API through
+# CloudFront at /mcp and /.well-known/.
 #
 # An HTTP API rather than a function URL: in this account function URLs 403
 # every unsigned request, even with AuthType NONE.
@@ -41,21 +42,6 @@ data "archive_file" "placeholder" {
   }
 }
 
-# The daily call quota's counter: one item per UTC day, incremented
-# conditionally by each signed-in call (MCP.md, "Cost and abuse controls").
-# Encrypted with the AWS-owned key, like the data table, and without
-# point-in-time recovery: losing a day's count costs nothing.
-resource "aws_dynamodb_table" "quota" {
-  name         = "${var.name}-quota"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "day"
-
-  attribute {
-    name = "day"
-    type = "S"
-  }
-}
-
 resource "aws_iam_role" "this" {
   name = var.name
 
@@ -90,8 +76,12 @@ resource "aws_iam_role_policy" "logs" {
   })
 }
 
-# The conditional increment is one UpdateItem; a condition on an update needs
-# no ConditionCheckItem.
+# The hourly call quota's counter is one item per UTC hour in the app's data
+# table (MCP_QUOTA / HOUR#<YYYY-MM-DDTHH>; MCP.md, "Cost and abuse
+# controls"). The conditional increment is one UpdateItem; a condition on an
+# update needs no ConditionCheckItem. LeadingKeys limits the role to the
+# MCP_QUOTA partition, so it can't touch holidays or the catalogue: everything
+# else goes through the REST API with the caller's token.
 resource "aws_iam_role_policy" "quota" {
   name = "quota"
   role = aws_iam_role.this.id
@@ -102,7 +92,10 @@ resource "aws_iam_role_policy" "quota" {
       Sid      = "Quota"
       Effect   = "Allow"
       Action   = ["dynamodb:UpdateItem"]
-      Resource = aws_dynamodb_table.quota.arn
+      Resource = var.data_table_arn
+      Condition = {
+        "ForAllValues:StringEquals" = { "dynamodb:LeadingKeys" = ["MCP_QUOTA"] }
+      }
     }]
   })
 }
@@ -116,7 +109,7 @@ resource "aws_lambda_function" "this" {
   memory_size   = 512
   timeout       = 10
 
-  # Caps simultaneous calls; the daily quota caps volume.
+  # Caps simultaneous calls; the hourly quota caps volume.
   reserved_concurrent_executions = 4
 
   filename         = data.archive_file.placeholder.output_path
@@ -124,11 +117,11 @@ resource "aws_lambda_function" "this" {
 
   environment {
     variables = {
-      API_BASE_URL     = var.api_base_url
-      USER_POOL_ISSUER = var.user_pool_issuer
-      MCP_RESOURCE     = var.mcp_resource
-      DAILY_CALL_QUOTA = tostring(var.daily_call_quota)
-      QUOTA_TABLE_NAME = aws_dynamodb_table.quota.name
+      API_BASE_URL      = var.api_base_url
+      USER_POOL_ISSUER  = var.user_pool_issuer
+      MCP_RESOURCE      = var.mcp_resource
+      HOURLY_CALL_QUOTA = tostring(var.hourly_call_quota)
+      DATA_TABLE_NAME   = var.data_table_name
     }
   }
 

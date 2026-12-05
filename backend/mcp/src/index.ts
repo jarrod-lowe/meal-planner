@@ -16,8 +16,8 @@ export const handler = createHandler({
   authenticate: createAuthenticator({ issuer: config.issuer, audience: config.resource }),
   quota: createQuota({
     client: new DynamoDBClient({}),
-    table: config.quotaTable,
-    limit: config.dailyCallQuota,
+    table: config.dataTable,
+    limit: config.hourlyCallQuota,
     now: () => new Date()
   }),
   tools: createTools(createReplay({ baseUrl: config.apiBaseUrl }))

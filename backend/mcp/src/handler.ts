@@ -11,7 +11,7 @@ import {
   parseMessage,
   type JsonRpcResponse
 } from './protocol.js';
-import { secondsUntilUtcMidnight, type Quota } from './quota.js';
+import { secondsUntilNextUtcHour, type Quota } from './quota.js';
 import type { Tool } from './tools.js';
 
 /** The parts of an HTTP API payload 2.0 event the handler reads. */
@@ -106,8 +106,8 @@ export function createHandler(options: HandlerOptions): (event: HttpEvent) => Pr
       return rpcError(
         429,
         ErrorCode.quota,
-        'The meal planner’s daily limit of MCP calls has been reached. Try again after midnight UTC.',
-        { 'retry-after': String(secondsUntilUtcMidnight(now())) }
+        'The meal planner’s hourly limit of MCP calls has been reached. Try again at the top of the next hour (UTC).',
+        { 'retry-after': String(secondsUntilNextUtcHour(now())) }
       );
     }
 

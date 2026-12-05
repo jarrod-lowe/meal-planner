@@ -19,6 +19,7 @@ function setup(
   options: {
     authenticate?: Authenticate;
     quota?: Quota;
+    now?: () => Date;
   } = {}
 ) {
   const authenticate =
@@ -32,7 +33,8 @@ function setup(
     issuer: 'https://cognito-idp.ap-southeast-2.amazonaws.com/pool',
     authenticate,
     quota,
-    tools: [echoTool]
+    tools: [echoTool],
+    now: options.now
   });
   return { handler, authenticate, quota };
 }
@@ -462,14 +464,17 @@ describe('quota', () => {
     expect(quota.take).toHaveBeenCalledTimes(1);
   });
 
-  it('answers a call past the quota with 429 and a clear message', async () => {
-    const { handler } = setup({ quota: { take: () => Promise.resolve(false) } });
+  it('answers a call past the quota with 429, a clear message and the seconds to the next UTC hour', async () => {
+    const { handler } = setup({
+      quota: { take: () => Promise.resolve(false) },
+      now: () => new Date('2026-12-05T13:59:00Z')
+    });
     const result = await handler(post(rpc('tools/call', { name: 'echo' })));
     expect(result.statusCode).toBe(429);
-    expect(result.headers?.['retry-after']).toMatch(/^\d+$/);
+    expect(result.headers?.['retry-after']).toBe('60');
     expect(json(result)).toMatchObject({
       jsonrpc: '2.0',
-      error: { message: expect.stringMatching(/daily limit/) as unknown }
+      error: { message: expect.stringMatching(/hourly limit.*next hour \(UTC\)/) as unknown }
     });
     noSessionHeader(result);
   });

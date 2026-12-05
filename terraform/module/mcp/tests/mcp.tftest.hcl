@@ -1,7 +1,7 @@
-# Plan-only checks of the MCP server's function, HTTP API, quota table and
-# role (MCP.md, "Infrastructure and deployment"). The AWS provider is mocked,
-# so no AWS calls are made. The archive provider is real: it writes the
-# placeholder zip during plan.
+# Plan-only checks of the MCP server's function, HTTP API and role (MCP.md,
+# "Infrastructure and deployment"). The AWS provider is mocked, so no AWS
+# calls are made. The archive provider is real: it writes the placeholder zip
+# during plan.
 
 mock_provider "aws" {
   override_during = plan
@@ -9,12 +9,6 @@ mock_provider "aws" {
   mock_resource "aws_cloudwatch_log_group" {
     defaults = {
       arn = "arn:aws:logs:ap-southeast-2:123456789012:log-group:/aws/lambda/meal-planner-test-mcp"
-    }
-  }
-
-  mock_resource "aws_dynamodb_table" {
-    defaults = {
-      arn = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-mcp-quota"
     }
   }
 
@@ -49,6 +43,8 @@ variables {
   api_base_url     = "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
   user_pool_issuer = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
   mcp_resource     = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+  data_table_name  = "meal-planner-test-data"
+  data_table_arn   = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-data"
 }
 
 run "function_is_node_arm64_512mb_10s" {
@@ -105,31 +101,31 @@ run "function_is_node_arm64_512mb_10s" {
   }
 }
 
-run "function_gets_the_api_issuer_resource_quota_and_table" {
+run "function_gets_the_api_issuer_resource_quota_and_data_table" {
   command = plan
 
   assert {
     condition = aws_lambda_function.this.environment[0].variables == tomap({
-      API_BASE_URL     = "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
-      USER_POOL_ISSUER = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
-      MCP_RESOURCE     = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
-      DAILY_CALL_QUOTA = "2000"
-      QUOTA_TABLE_NAME = "meal-planner-test-mcp-quota"
+      API_BASE_URL      = "https://restapi456.execute-api.ap-southeast-2.amazonaws.com/api"
+      USER_POOL_ISSUER  = "https://cognito-idp.ap-southeast-2.amazonaws.com/ap-southeast-2_example"
+      MCP_RESOURCE      = "https://meal-planner-test.wildsea.lowe.kiwi/mcp"
+      HOURLY_CALL_QUOTA = "500"
+      DATA_TABLE_NAME   = "meal-planner-test-data"
     })
     error_message = "The function must get exactly its five environment variables"
   }
 }
 
-run "daily_call_quota_can_be_changed" {
+run "hourly_call_quota_can_be_changed" {
   command = plan
 
   variables {
-    daily_call_quota = 500
+    hourly_call_quota = 300
   }
 
   assert {
-    condition     = aws_lambda_function.this.environment[0].variables.DAILY_CALL_QUOTA == "500"
-    error_message = "daily_call_quota must set DAILY_CALL_QUOTA"
+    condition     = aws_lambda_function.this.environment[0].variables.HOURLY_CALL_QUOTA == "300"
+    error_message = "hourly_call_quota must set HOURLY_CALL_QUOTA"
   }
 }
 
@@ -161,30 +157,6 @@ run "logs_are_kept_14_days" {
   }
 }
 
-run "quota_table_is_on_demand_keyed_by_day" {
-  command = plan
-
-  assert {
-    condition     = aws_dynamodb_table.quota.name == "meal-planner-test-mcp-quota"
-    error_message = "The quota table must be named <name>-quota"
-  }
-
-  assert {
-    condition     = aws_dynamodb_table.quota.billing_mode == "PAY_PER_REQUEST"
-    error_message = "The quota table must be on-demand"
-  }
-
-  assert {
-    condition     = aws_dynamodb_table.quota.hash_key == "day" && aws_dynamodb_table.quota.range_key == null
-    error_message = "The quota table must have one item per day, keyed by `day`"
-  }
-
-  assert {
-    condition     = [for a in aws_dynamodb_table.quota.attribute : { name = a.name, type = a.type }] == [{ name = "day", type = "S" }]
-    error_message = "`day` must be the only attribute, a string"
-  }
-}
-
 run "role_is_assumable_only_by_lambda" {
   command = plan
 
@@ -211,7 +183,7 @@ run "role_may_write_only_to_its_own_log_group" {
   }
 }
 
-run "role_may_only_update_items_in_the_quota_table" {
+run "role_may_only_update_the_quota_items_in_the_data_table" {
   command = plan
 
   assert {
@@ -219,9 +191,12 @@ run "role_may_only_update_items_in_the_quota_table" {
       Sid      = "Quota"
       Effect   = "Allow"
       Action   = ["dynamodb:UpdateItem"]
-      Resource = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-mcp-quota"
+      Resource = "arn:aws:dynamodb:ap-southeast-2:123456789012:table/meal-planner-test-data"
+      Condition = {
+        "ForAllValues:StringEquals" = { "dynamodb:LeadingKeys" = ["MCP_QUOTA"] }
+      }
     }]
-    error_message = "The function may only call dynamodb:UpdateItem, on the quota table only"
+    error_message = "The function may only call dynamodb:UpdateItem on the data table's MCP_QUOTA items"
   }
 }
 
@@ -306,11 +281,16 @@ run "alarms_notify_one_topic" {
   }
 }
 
-run "alarm_on_a_day_of_invocations_above_the_quota" {
+run "alarm_on_an_hour_of_invocations_above_the_quota" {
   command = plan
 
   variables {
-    daily_call_quota = 1500
+    hourly_call_quota = 150
+  }
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.invocations.alarm_name == "meal-planner-test-mcp-hourly-invocations"
+    error_message = "The invocation alarm must be named <name>-hourly-invocations"
   }
 
   assert {
@@ -324,18 +304,18 @@ run "alarm_on_a_day_of_invocations_above_the_quota" {
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.invocations.statistic == "Sum" && aws_cloudwatch_metric_alarm.invocations.period == 86400 && aws_cloudwatch_metric_alarm.invocations.evaluation_periods == 1
-    error_message = "The invocation alarm must sum a day"
+    condition     = aws_cloudwatch_metric_alarm.invocations.statistic == "Sum" && aws_cloudwatch_metric_alarm.invocations.period == 3600 && aws_cloudwatch_metric_alarm.invocations.evaluation_periods == 1
+    error_message = "The invocation alarm must sum an hour"
   }
 
   assert {
-    condition     = aws_cloudwatch_metric_alarm.invocations.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.invocations.threshold == 1500
-    error_message = "The invocation alarm must fire above the daily call quota"
+    condition     = aws_cloudwatch_metric_alarm.invocations.comparison_operator == "GreaterThanThreshold" && aws_cloudwatch_metric_alarm.invocations.threshold == 150
+    error_message = "The invocation alarm must fire above the hourly call quota"
   }
 
   assert {
     condition     = aws_cloudwatch_metric_alarm.invocations.treat_missing_data == "notBreaching"
-    error_message = "A quiet day must not alarm"
+    error_message = "A quiet hour must not alarm"
   }
 }
 

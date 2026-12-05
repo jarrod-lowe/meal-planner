@@ -13,7 +13,7 @@ export const ErrorCode = {
   methodNotFound: -32601,
   invalidParams: -32602,
   internal: -32603,
-  /** Server-defined: the daily quota is spent. */
+  /** Server-defined: the hourly quota is spent. */
   quota: -32000
 } as const;
 

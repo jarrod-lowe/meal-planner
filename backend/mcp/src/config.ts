@@ -7,10 +7,10 @@ export interface Config {
   readonly issuer: string;
   /** The MCP endpoint URL: the tokens' audience and the discovery document's `resource`. */
   readonly resource: string;
-  /** Signed-in calls allowed per UTC day (`DAILY_CALL_QUOTA`, default 2,000). */
-  readonly dailyCallQuota: number;
-  /** The `meal-planner-<env>-mcp-quota` counter table's name (`QUOTA_TABLE_NAME`). */
-  readonly quotaTable: string;
+  /** Signed-in calls allowed per UTC hour (`HOURLY_CALL_QUOTA`, default 500). */
+  readonly hourlyCallQuota: number;
+  /** The app's data table, which holds the quota counter (`DATA_TABLE_NAME`). */
+  readonly dataTable: string;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -28,15 +28,15 @@ function url(env: Env, name: string): string {
 }
 
 export function readConfig(env: Env): Config {
-  const quota = env.DAILY_CALL_QUOTA || '2000';
+  const quota = env.HOURLY_CALL_QUOTA || '500';
   if (!/^[1-9]\d*$/.test(quota)) {
-    throw new Error(`DAILY_CALL_QUOTA must be a positive whole number: ${quota}`);
+    throw new Error(`HOURLY_CALL_QUOTA must be a positive whole number: ${quota}`);
   }
   return {
     apiBaseUrl: url(env, 'API_BASE_URL').replace(/\/+$/, ''),
     issuer: url(env, 'USER_POOL_ISSUER'),
     resource: url(env, 'MCP_RESOURCE'),
-    dailyCallQuota: Number(quota),
-    quotaTable: required(env, 'QUOTA_TABLE_NAME')
+    hourlyCallQuota: Number(quota),
+    dataTable: required(env, 'DATA_TABLE_NAME')
   };
 }
