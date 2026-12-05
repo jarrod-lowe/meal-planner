@@ -293,6 +293,10 @@ describe('create_ingredient', () => {
       caller
     );
     expect(result.isError).toBeUndefined();
+    expect(body(result)).toMatchObject({
+      created: false,
+      ingredient: { id: newId, hidden: true }
+    });
   });
 
   it.each([

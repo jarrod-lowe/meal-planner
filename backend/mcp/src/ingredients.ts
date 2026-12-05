@@ -112,6 +112,8 @@ export function createIngredient(replay: Replay): Tool {
         const { ingredients } = await api.get('/catalogue');
         // The ID itself isn't a duplicate: a retry finds what it saved there.
         refuseDuplicate(ingredients, name, unit, id);
+        // Hidden since, a retry answers with it as stored: retrying doesn't show it again.
+        let deleted = false;
         const done = await createOnce(
           id,
           () =>
@@ -124,6 +126,7 @@ export function createIngredient(replay: Replay): Tool {
           async () => {
             const { ingredients: now } = await api.get('/catalogue');
             const stored = now.find((each) => each.id === id);
+            deleted = stored?.deleted ?? false;
             return (
               stored !== undefined &&
               stored.name === name &&
@@ -133,7 +136,7 @@ export function createIngredient(replay: Replay): Tool {
           }
         );
         return createdResult(done, {
-          ingredient: ingredientView({ id, name, unit, shopSection, deleted: false })
+          ingredient: ingredientView({ id, name, unit, shopSection, deleted })
         });
       })
   };
