@@ -684,6 +684,33 @@ describe('AttendeeList, initials', () => {
     expect(requests[0]?.body).not.toHaveProperty('initials');
   });
 
+  it('keeps cleared initials cleared when a dietary need changes before the save finishes', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, name: 'Ann Lee', initials: 'an' }]);
+    let answer: (response: Response) => void = () => undefined;
+    reply(
+      `PUT ${path(annId)}`,
+      new Promise<Response>((resolve) => (answer = resolve)),
+      json(200, { ...ann, name: 'Ann Lee', dietaryNeeds: ['vegetarian'], version: 4 })
+    );
+
+    await user.click(renameButton('Ann Lee'));
+    await user.clear(initialsField());
+    await user.type(initialsField(), '{Enter}');
+    await user.click(screen.getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') }));
+    answer(json(200, { ...ann, name: 'Ann Lee', version: 3 }));
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]?.body).toEqual({
+      name: 'Ann Lee',
+      awayDates: [],
+      dietaryNeeds: ['vegetarian'],
+      version: 3
+    });
+    await vi.waitFor(() =>
+      expect(within(list()).getByRole('img', { name: 'Ann Lee' }).textContent?.trim()).toBe('AL')
+    );
+  });
+
   it('won’t save invalid initials, and says why', async () => {
     const { user, requests } = await setup();
 

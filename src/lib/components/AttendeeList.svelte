@@ -88,16 +88,19 @@
   /**
    * What `attendee` saves as with `changes`, keeping their other fields,
    * custom initials included (PERSON_INITIALS.md, Preserving initials).
+   * No initials stay an explicit `undefined`: the store spreads the fields
+   * over the shown attendee, so leaving the key out would keep old ones
+   * there, and the request's JSON drops it.
    */
   function fieldsOf(attendee: Attendee, changes: Partial<Schemas['AttendeeInput']> = {}) {
-    const { initials, ...rest } = {
+    const fields = {
       name: attendee.name,
       initials: attendee.initials,
       awayDates: attendee.awayDates,
       dietaryNeeds: attendee.dietaryNeeds,
       ...changes
     };
-    return initials ? { ...rest, initials } : rest;
+    return { ...fields, initials: fields.initials || undefined };
   }
 
   function startRename(attendee: Attendee) {
