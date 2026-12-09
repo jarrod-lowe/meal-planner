@@ -988,8 +988,10 @@ exception, below); only a nameless meal gets the fallbacks below.
       pressing the selected one clears the selection; one at a time. The
       selected button has `aria-pressed="true"` and its icon is ringed.
       Hovering one of its icons with a mouse previews that attendee, as in
-      chips. While someone is selected, "Highlighting Alice Smith", in a
-      polite live region, and a "Clear" button show beside the row. The row
+      chips; clicking a button ends its own hover, so the change shows at
+      once. While someone is selected, "Highlighting Alice Smith", in a
+      polite live region, and a "Clear" button show beside the row; "Clear"
+      moves focus to the cleared attendee's button as it goes. The row
       wraps on a phone, and its buttons are at least 44px. It's hidden when
       the holiday has fewer than two attendees. The selection is page state,
       reset on leaving the planner, and clears when that attendee leaves the

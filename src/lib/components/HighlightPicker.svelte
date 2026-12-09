@@ -6,7 +6,10 @@
   selected one again clears it. The selected button is pressed
   (`aria-pressed`), and while someone is selected, "Highlighting {name}" and a
   "Clear" button show beside the row. Hovering an icon with a mouse previews
-  its attendee over the selection, without pressing its button.
+  its attendee over the selection, without pressing its button. Clicking a
+  button ends its own icon's hover, so the change shows at once; the next
+  pointerenter hovers again. Clear moves focus to the cleared attendee's
+  button, as Clear itself goes away.
 
   Renders nothing with fewer than two attendees, or outside a highlight
   (there's nothing for it to set).
@@ -33,6 +36,23 @@
       ? undefined
       : attendees.find((attendee) => attendee.id === highlight.selected)
   );
+
+  /** Each attendee's button, by attendee ID, to move focus to. */
+  const buttons: Record<string, HTMLButtonElement> = $state({});
+
+  /** Selects or deselects an attendee, ending their icon's hover so the change shows. */
+  function press(id: string) {
+    if (!highlight) return;
+    if (highlight.hovered === id) highlight.unhover();
+    highlight.toggle(id);
+  }
+
+  /** Clears the selection, moving focus to the cleared attendee's button before Clear goes. */
+  function clearSelection() {
+    if (!highlight || !selected) return;
+    buttons[selected.id]?.focus();
+    highlight.clearSelection();
+  }
 </script>
 
 {#if highlight && attendees.length >= 2}
@@ -41,12 +61,13 @@
     <div class="people" role="group" aria-labelledby={labelId}>
       {#each attendees as attendee, index (attendee.id)}
         <button
+          bind:this={buttons[attendee.id]}
           type="button"
           class="person"
           aria-label={attendee.name}
           title={attendee.name}
           aria-pressed={highlight.selected === attendee.id ? 'true' : 'false'}
-          onclick={() => highlight.toggle(attendee.id)}
+          onclick={() => press(attendee.id)}
         >
           <PersonIcon {attendee} {index} decorative />
         </button>
@@ -57,7 +78,7 @@
       {#if selected}{t('plan.highlight.status', { name: selected.name })}{/if}
     </p>
     {#if selected}
-      <button type="button" class="clear" onclick={() => highlight.clearSelection()}>
+      <button type="button" class="clear" onclick={clearSelection}>
         {t('plan.highlight.clear')}
       </button>
     {/if}

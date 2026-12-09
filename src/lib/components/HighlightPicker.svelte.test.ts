@@ -129,6 +129,57 @@ describe('HighlightPicker', () => {
     expect(highlight.selected).toBeNull();
   });
 
+  it('moves focus to the cleared attendee’s button, as Clear goes away', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setup();
+
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(button('Bob Jones'));
+    await user.keyboard('{Enter}');
+    expect(highlight.selected).toBe(bob.id);
+
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(clear());
+    await user.keyboard('{Enter}');
+
+    expect(highlight.selected).toBeNull();
+    expect(clear()).toBeNull();
+    expect(document.activeElement).toBe(button('Bob Jones'));
+  });
+
+  it('ends the hover of a clicked icon, so deselecting shows at once', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setup();
+
+    await user.click(button('Alice Smith'));
+    const aliceIcon = button('Alice Smith').querySelector<HTMLElement>('.icon');
+    if (!aliceIcon) throw new Error('no icon');
+    await fireEvent.pointerEnter(aliceIcon, { pointerType: 'mouse' });
+    expect(highlight.id).toBe(alice.id);
+
+    await fireEvent.click(button('Alice Smith'));
+    expect(highlight.selected).toBeNull();
+    expect(highlight.id).toBeNull();
+    expect(button('Alice Smith').getAttribute('aria-pressed')).toBe('false');
+
+    // A later leave is harmless, and the next enter hovers again.
+    await fireEvent.pointerLeave(aliceIcon, { pointerType: 'mouse' });
+    expect(highlight.id).toBeNull();
+    await fireEvent.pointerEnter(aliceIcon, { pointerType: 'mouse' });
+    expect(highlight.id).toBe(alice.id);
+  });
+
+  it('keeps another attendee’s hover when a button is clicked', async () => {
+    const { highlight } = setup();
+
+    highlight.hover(bob.id);
+    await fireEvent.click(button('Alice Smith'));
+    expect(highlight.selected).toBe(alice.id);
+    expect(highlight.hovered).toBe(bob.id);
+  });
+
   it('keeps the pressed button when another attendee’s icon is hovered', async () => {
     const user = userEvent.setup();
     const { highlight } = setup();

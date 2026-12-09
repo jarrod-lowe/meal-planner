@@ -36,9 +36,12 @@ This is not a numbered phase in
     the selection. One person at a time. The selected button has
     `aria-pressed="true"` (others `"false"`) and its icon is ringed.
   - Hovering a picker icon with a mouse previews that attendee, as in chips.
+    Clicking a button ends its own hover, so the change shows at once; the
+    next pointer entry previews again.
   - Icons only; the row wraps on a phone.
   - While someone is selected, "Highlighting Alice Smith" and a "Clear" button
-    show beside the row. "Clear" clears the selection.
+    show beside the row. "Clear" clears the selection and moves focus to the
+    cleared attendee's button, as "Clear" itself goes away.
   - Hidden when the holiday has fewer than two attendees.
 - **Keyboard:** native buttons in the tab order, with Enter and Space. No
   other shortcuts.
@@ -91,7 +94,7 @@ This is not a numbered phase in
   - PERSON_ICON_HIGHLIGHT.md: note the follow-up is done, linking this plan.
   - TODOs.md: remove the "Highlight person" item.
   - Check markdownlint and cSpell.
-- [ ] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment, on desktop and a
   phone-sized viewport, in light and dark mode. Use the test environment's MCP
   tools to set up the data each check needs.
