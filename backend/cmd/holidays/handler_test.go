@@ -428,6 +428,38 @@ func TestSuccessPaths(t *testing.T) {
 			},
 		},
 		{
+			name: "set an attendee's initials, trimmed",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+				body:   `{"name":"Sam","initials":" sj ","version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if a := decode[model.Attendee](t, body); a.Initials != "sj" {
+					t.Errorf("attendee = %+v, want initials sj", a)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: attSK}, &stored) || stored.Initials != "sj" {
+					t.Errorf("stored = %+v, want initials sj", stored)
+				}
+			},
+		},
+		{
+			name: "blank initials are automatic",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+				body:   `{"name":"Sam","initials":"  ","version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if strings.Contains(body, "initials") {
+					t.Errorf("body = %s, want no initials", body)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: attSK}, &stored) || stored.Initials != "" {
+					t.Errorf("stored = %+v, want no initials", stored)
+				}
+			},
+		},
+		{
 			name: "rename an attendee",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: friend, body: `{"name":"Samantha","version":2}`,
 				params: map[string]string{"holidayId": hol, "id": att}},
@@ -984,6 +1016,8 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: away date not real", req: putAttendee(newAtt, `{"name":"A","awayDates":[{"from":"2026-02-30","to":"2026-03-01"}],"version":0}`)},
 		{name: "attendee: unknown dietary need", req: putAttendee(newAtt, `{"name":"A","dietaryNeeds":["vegan"],"version":0}`)},
 		{name: "attendee: repeated dietary need", req: putAttendee(newAtt, `{"name":"A","dietaryNeeds":["vegetarian","vegetarian"],"version":0}`)},
+		{name: "attendee: three initials", req: putAttendee(newAtt, `{"name":"A","initials":"ABC","version":0}`)},
+		{name: "attendee: punctuation in initials", req: putAttendee(newAtt, `{"name":"A","initials":"J.","version":0}`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,

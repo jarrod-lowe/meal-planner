@@ -706,3 +706,22 @@ func TestRecipeInputSuitabilityMessages(t *testing.T) {
 		t.Errorf("unknown suitability: error = %v", err)
 	}
 }
+
+func TestAttendeeInputInitials(t *testing.T) {
+	with := func(initials string) model.AttendeeInput {
+		return model.AttendeeInput{Name: "Sam", Initials: initials, Version: 1}
+	}
+	for _, ok := range []string{"J", "jl", "É", "李", "7", "", "  ", " JL "} {
+		t.Run(fmt.Sprintf("accepts %q", ok), func(t *testing.T) { check(t, AttendeeInput(with(ok)), false) })
+	}
+	for _, bad := range []string{"ABC", "J.", "😀", "J L", "\xff"} {
+		t.Run(fmt.Sprintf("rejects %q", bad), func(t *testing.T) { check(t, AttendeeInput(with(bad)), true) })
+	}
+}
+
+func TestAttendeeInputInitialsMessage(t *testing.T) {
+	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Initials: "ABC", Version: 1})
+	if err == nil || err.Error() != "initials must be 1 or 2 letters or digits" {
+		t.Errorf("error = %v", err)
+	}
+}

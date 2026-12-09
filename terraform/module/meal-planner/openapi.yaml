@@ -178,6 +178,16 @@ components:
       items:
         $ref: '#/components/schemas/DietaryNeed'
 
+    Initials:
+      description: >-
+        An attendee's custom initials (DESIGN §2.2): 1 or 2 letters or digits,
+        in any script, shown in upper case. Clients send them trimmed, and
+        leave the field out for automatic initials. The Lambda also trims them
+        and stores blank as absent.
+      type: string
+      maxLength: 2
+      pattern: '^[\p{L}\p{N}]{1,2}$'
+
     Attendee:
       type: object
       required: [id, name, awayDates, dietaryNeeds, version, updatedAt, updatedBy]
@@ -186,6 +196,8 @@ components:
           $ref: '#/components/schemas/Uuid'
         name:
           $ref: '#/components/schemas/Name'
+        initials:
+          $ref: '#/components/schemas/Initials'
         awayDates:
           $ref: '#/components/schemas/AwayDates'
         dietaryNeeds:
@@ -203,6 +215,8 @@ components:
       properties:
         name:
           $ref: '#/components/schemas/Name'
+        initials:
+          $ref: '#/components/schemas/Initials'
         awayDates:
           $ref: '#/components/schemas/AwayDates'
         dietaryNeeds:

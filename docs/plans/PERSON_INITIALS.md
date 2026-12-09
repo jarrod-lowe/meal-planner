@@ -68,7 +68,7 @@ This is not a numbered phase in
 
 ### PR: Person initials icons
 
-- [ ] **1. API field.** Add optional `initials` to `Attendee` and
+- [x] **1. API field.** Add optional `initials` to `Attendee` and
   `AttendeeInput` in `openapi.yaml` (pattern and max length 2), then run
   `make api-types`. In Go, add `Initials` to `model.Attendee` and
   `model.AttendeeInput` (`omitempty` in DynamoDB), and validate it in
@@ -84,7 +84,7 @@ This is not a numbered phase in
   - Tests first: "Jarrod Lowe" → "JL"; "Mum" → "M"; "Bob (kid)" → "B";
     "& Co" → "C"; "" and "!!" → "?"; custom "jl" → "JL"; validation matches
     the Go cases; index 0 → 1, 7 → 8, 8 → 1.
-- [ ] **3. Palette.** Add the approved `--color-person-*` variables, light
+- [x] **3. Palette.** Add the approved `--color-person-*` variables, light
   and dark, to `theme.css`, with their contrast ratios in its header
   comment. Fill / letter colour:
 

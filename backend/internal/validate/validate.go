@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	_ "time/tzdata" // provided.al2023 has no zoneinfo
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jarrod-lowe/meal-planner/backend/internal/model"
@@ -140,7 +141,25 @@ func AttendeeInput(in model.AttendeeInput) error {
 	if err := first(Name("name", in.Name), Version(in.Version)); err != nil {
 		return err
 	}
-	return first(awayDates(in.AwayDates), dietaryNeeds(in.DietaryNeeds))
+	return first(Initials(in.Initials), awayDates(in.AwayDates), dietaryNeeds(in.DietaryNeeds))
+}
+
+// Initials checks an attendee's custom initials (DESIGN §2.2): after trimming,
+// blank (automatic initials), or 1 or 2 letters or digits in any script.
+func Initials(s string) error {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil
+	}
+	if !utf8.ValidString(s) || utf8.RuneCountInString(s) > 2 {
+		return errorf("initials must be 1 or 2 letters or digits")
+	}
+	for _, r := range s {
+		if !unicode.IsLetter(r) && !unicode.IsNumber(r) {
+			return errorf("initials must be 1 or 2 letters or digits")
+		}
+	}
+	return nil
 }
 
 // DietaryNeed checks n is one of the fixed dietary needs (DESIGN §2.1).
