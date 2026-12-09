@@ -961,20 +961,42 @@ exception, below); only a nameless meal gets the fallbacks below.
     so the icons' names are part of the link's name ("Ann, Bob"). The
     desktop table and the phone cards look the same. Next 48 hours uses the
     same row; the cooking view shows it uncapped (`cap={null}`).
-  - Hovering a person icon with a mouse highlights that attendee: every chip
-    whose eaters don't include them fades to opacity 0.4 (still a link), and
-    their icon is ringed in every chip (a 2px `--color-text` outline, 1px
-    offset, so nothing moves). A chip whose "+N" hides them counts as theirs:
-    it doesn't fade, and its "+N" is ringed. Each chip of a joined bar fades
-    on its own, so the bar shows gaps on the days they aren't eating.
-    Leaving the icon clears it, and so does removing the hovered icon (a
-    re-render or a deleted chip sends no pointerleave). Opacity and outline
-    change over 120ms, with no transition under
-    `prefers-reduced-motion: reduce`. Hovering the "+N", or touch, pen and
-    keyboard, highlight no one yet. The state is a Svelte
-    context `PlannerGrid` provides (`highlight.svelte.ts`), in both the table
-    and the phone cards; `PersonIcon` only sets it where it exists, so other
-    screens are unchanged.
+  - Highlighting an attendee: every chip whose eaters don't include them
+    fades to opacity 0.4 (still a link), and their icon is ringed in every
+    chip (a 2px `--color-text` outline, 1px offset, so nothing moves). A chip
+    whose "+N" hides them counts as theirs: it doesn't fade, and its "+N" is
+    ringed. Each chip of a joined bar fades on its own, so the bar shows gaps
+    on the days they aren't eating. Opacity and outline change over 120ms,
+    with no transition under `prefers-reduced-motion: reduce`. The state is a
+    Svelte context `PlannerGrid` provides (`Highlight`, in
+    `highlight.svelte.ts`), in both the table and the phone cards; `PersonIcon`
+    only sets it where it exists, so other screens are unchanged. It holds
+    two values: `selected`, set by the "Highlight person" control and kept
+    until changed, and `hovered`, set by a mouse over a person icon. The
+    shown highlight is `hovered ?? selected`.
+    - **Hover:** hovering a person icon with a mouse highlights that attendee.
+      Leaving the icon ends the hover, and so does removing the hovered icon
+      (a re-render or a deleted chip sends no pointerleave); the planner then
+      returns to the selected attendee, if any. Hovering the "+N", or touch
+      and pen, set no hover.
+    - **"Highlight person" control** (`HighlightPicker`): at the top of the
+      planner, above both the table and the phone cards, a group labelled by
+      its visible text "Highlight person". It holds a native button per
+      attendee, in holiday order, showing their decorative `PersonIcon`; the
+      button's accessible name and `title` are the attendee's name. Pressing
+      a button (tap, click, Enter or Space) selects that attendee, and
+      pressing the selected one clears the selection; one at a time. The
+      selected button has `aria-pressed="true"` and its icon is ringed.
+      Hovering one of its icons with a mouse previews that attendee, as in
+      chips; clicking a button ends its own hover, so the change shows at
+      once. While someone is selected, "Highlighting Alice Smith", in a
+      polite live region, and a "Clear" button show beside the row; "Clear"
+      moves focus to the cleared attendee's button as it goes. The row
+      wraps on a phone, and its buttons are at least 44px. It's hidden when
+      the holiday has fewer than two attendees. The selection is page state,
+      reset on leaving the planner, and clears when that attendee leaves the
+      holiday. Icons in chips stay inside the chip's link, so tapping one
+      still opens the meal.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1465,9 +1487,11 @@ to change the headcount or the recipe, change the meal.
     colour.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
-  cells. Highlighting an attendee's mealtimes is a mouse-only visual aid for
-  now: it changes nothing screen readers hear, and each chip's eaters are
-  already in its link's name.
+  cells. Highlighting an attendee's mealtimes works by mouse hover or with the
+  "Highlight person" control, whose native toggle buttons (`aria-pressed`)
+  work by touch and keyboard. The fade and ring are visual only: screen
+  readers hear the selection through the control's "Highlighting Alice Smith"
+  live region, and each chip's eaters are already in its link's name.
 - **Checks:** every E2E flow runs `expectNoAxeViolations` on each view and on
   each sheet or dialog it opens, at every Playwright project.
 - **Keyboard:** each view was worked through with the keyboard alone at both

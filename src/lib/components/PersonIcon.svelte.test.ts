@@ -130,6 +130,19 @@ describe('PersonIcon highlight', () => {
     expect(highlight.id).toBeNull();
   });
 
+  it('shows its attendee over a selection on mouse enter, and the selection again on mouse leave', async () => {
+    const highlight = new Highlight();
+    highlight.select(OTHER);
+    const icon = setup(highlight);
+
+    await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+    expect(highlight.id).toBe(ID);
+    expect(highlight.selected).toBe(OTHER);
+
+    await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
+    expect(highlight.id).toBe(OTHER);
+  });
+
   it.each(['touch', 'pen'])('does nothing for a %s pointer', async (pointerType) => {
     const highlight = new Highlight();
     const icon = setup(highlight);
@@ -137,7 +150,9 @@ describe('PersonIcon highlight', () => {
     await fireEvent.pointerEnter(icon, { pointerType });
     expect(highlight.id).toBeNull();
 
-    highlight.set(OTHER);
+    highlight.select(OTHER);
+    await fireEvent.pointerEnter(icon, { pointerType });
+    expect(highlight.id).toBe(OTHER);
     await fireEvent.pointerLeave(icon, { pointerType });
     expect(highlight.id).toBe(OTHER);
   });
@@ -157,15 +172,15 @@ describe('PersonIcon highlight', () => {
       const icon = setup(highlight, decorative);
       expect(icon.classList).not.toContain('highlighted');
 
-      highlight.set(OTHER);
+      highlight.select(OTHER);
       flushSync();
       expect(icon.classList).not.toContain('highlighted');
 
-      highlight.set(ID);
+      highlight.select(ID);
       flushSync();
       expect(icon.classList).toContain('highlighted');
 
-      highlight.clear();
+      highlight.clearSelection();
       flushSync();
       expect(icon.classList).not.toContain('highlighted');
     }
@@ -193,6 +208,19 @@ describe('PersonIcon highlight', () => {
       expect(highlight.id).toBeNull();
     });
 
+    it('keeps the selection if it was hovered', async () => {
+      const highlight = new Highlight();
+      highlight.select(OTHER);
+      const { icon, unmount } = mount(highlight);
+
+      await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+      expect(highlight.id).toBe(ID);
+
+      unmount();
+      expect(highlight.hovered).toBeNull();
+      expect(highlight.id).toBe(OTHER);
+    });
+
     it('keeps the highlight when another icon of the same attendee is removed', async () => {
       const highlight = new Highlight();
       const hovered = mount(highlight);
@@ -205,7 +233,7 @@ describe('PersonIcon highlight', () => {
 
     it('changes nothing if it was never hovered', () => {
       const highlight = new Highlight();
-      highlight.set(OTHER);
+      highlight.select(OTHER);
       const { unmount } = mount(highlight);
 
       unmount();
@@ -218,7 +246,7 @@ describe('PersonIcon highlight', () => {
 
       await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
       await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
-      highlight.set(OTHER);
+      highlight.select(OTHER);
       unmount();
       expect(highlight.id).toBe(OTHER);
     });
@@ -244,11 +272,11 @@ describe('PersonIconOverflow highlight', () => {
     const overflow = setup(highlight);
     expect(overflow.classList).not.toContain('highlighted');
 
-    highlight.set(OTHER);
+    highlight.select(OTHER);
     flushSync();
     expect(overflow.classList).not.toContain('highlighted');
 
-    highlight.set(ID);
+    highlight.select(ID);
     flushSync();
     expect(overflow.classList).toContain('highlighted');
   });

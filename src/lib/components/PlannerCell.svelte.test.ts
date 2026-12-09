@@ -160,11 +160,11 @@ describe('PlannerCell highlight', () => {
   it('fades the chips the highlighted attendee isn’t eating at, and not theirs', () => {
     const highlight = setupHighlight([chipOf('d1', [0, 1]), chipOf('d2', [2]), chipOf('d3', [])]);
 
-    highlight.set(people[1]?.id ?? '');
+    highlight.select(people[1]?.id ?? '');
     flushSync();
     expect(faded()).toEqual(['d2', 'd3']);
 
-    highlight.clear();
+    highlight.clearSelection();
     flushSync();
     expect(faded()).toEqual([]);
   });
@@ -175,7 +175,7 @@ describe('PlannerCell highlight', () => {
       chipOf('d2', [0])
     ]);
 
-    highlight.set(people[8]?.id ?? '');
+    highlight.select(people[8]?.id ?? '');
     flushSync();
     expect(faded()).toEqual(['d2']);
   });

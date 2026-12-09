@@ -61,16 +61,17 @@ function setup(
   meals: Schemas['Meal'][] = [dinnerB, dinnerA],
   shortfalls: Shortfall[] = [],
   endDate = '2027-01-02',
-  trips: Schemas['ShoppingTrip'][] = []
+  trips: Schemas['ShoppingTrip'][] = [],
+  attendees: Schemas['Attendee'][] = [ann, bob]
 ) {
   const input = facts({
     holiday: { ...facts().holiday, startDate: '2026-12-31', endDate },
-    attendees: [ann, bob],
+    attendees,
     meals,
     trips
   });
-  render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese], shortfalls });
-  return { user: userEvent.setup() };
+  const view = render(PlannerGrid, { holidayId, facts: input, recipes: [bolognese], shortfalls });
+  return { user: userEvent.setup(), input, rerender: view.rerender };
 }
 
 const table = () => screen.getByRole('table', { name: t('plan.caption') });
@@ -649,7 +650,9 @@ describe('highlighting an attendee', () => {
     within(scope)
       .queryAllByRole('link')
       .filter((link) => link.classList.contains('faded'));
-  const ringed = () => document.querySelectorAll('.highlighted');
+  // Icons in the chips, not the Highlight person control.
+  const ringed = () =>
+    [table(), phone()].flatMap((scope) => [...scope.querySelectorAll('.highlighted')]);
 
   it('fades the chips, in every cell and both layouts, that the hovered attendee isn’t eating at', async () => {
     setup();
@@ -716,5 +719,107 @@ describe('highlighting an attendee', () => {
 
     expect(fadedIn(table())).toEqual([second]);
     expect(third.classList.contains('faded')).toBe(false);
+  });
+});
+
+describe('the Highlight person control', () => {
+  const mouse = { pointerType: 'mouse' };
+  const fadedIn = (scope: HTMLElement) =>
+    within(scope)
+      .queryAllByRole('link')
+      .filter((link) => link.classList.contains('faded'));
+  const picker = () => screen.getByRole('group', { name: t('plan.highlight.label') });
+  const pressed = () =>
+    within(picker())
+      .getAllByRole('button')
+      .filter((button) => button.getAttribute('aria-pressed') === 'true');
+  const carol = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Carol' };
+
+  it('shows the control once, above both layouts, with the attendees in holiday order', () => {
+    setup();
+
+    expect(screen.getAllByRole('group', { name: t('plan.highlight.label') })).toHaveLength(1);
+    const buttons = within(picker()).getAllByRole('button');
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual(['Ann', 'Bob']);
+    // Before the table and the phone cards.
+    for (const layout of [table(), phone()]) {
+      expect(
+        picker().compareDocumentPosition(layout) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
+  it('colours each attendee as the chips do', () => {
+    setup();
+
+    const chip = within(table()).getByRole('link', { name: /Dinner A/ });
+    for (const name of ['Ann', 'Bob']) {
+      const colour = (icon: Element | null) =>
+        [...(icon?.classList ?? [])].find((name) => name.startsWith('person-'));
+      const inPicker = within(picker()).getByRole('button', { name }).querySelector('.icon');
+      expect(colour(inPicker)).toBeDefined();
+      expect(colour(inPicker)).toBe(colour(within(chip).getByRole('img', { name })));
+    }
+  });
+
+  it('fades, in both layouts, the chips the selected attendee isn’t eating at', async () => {
+    const { user } = setup();
+
+    await user.click(within(picker()).getByRole('button', { name: 'Bob' }));
+
+    for (const scope of [table(), phone()]) {
+      expect(fadedIn(scope)).toEqual([within(scope).getByRole('link', { name: /Dinner B/ })]);
+    }
+  });
+
+  it('clears every fade when the selected attendee is pressed again', async () => {
+    const { user } = setup();
+
+    const bob = within(picker()).getByRole('button', { name: 'Bob' });
+    await user.click(bob);
+    await user.click(bob);
+
+    expect(fadedIn(table())).toEqual([]);
+    expect(fadedIn(phone())).toEqual([]);
+  });
+
+  it('shows a hovered icon over the selection, and the selection again after', async () => {
+    const { user } = setup();
+    await user.click(within(picker()).getByRole('button', { name: 'Bob' }));
+
+    const dinnerBChip = within(table()).getByRole('link', { name: /Dinner B/ });
+    const ann = within(dinnerBChip).getByRole('img', { name: 'Ann' });
+    await fireEvent.pointerEnter(ann, mouse);
+    expect(fadedIn(table())).toEqual([]);
+
+    await fireEvent.pointerLeave(ann, mouse);
+    expect(fadedIn(table())).toEqual([dinnerBChip]);
+  });
+
+  it('clears the selection when its attendee leaves the holiday', async () => {
+    const { user, input, rerender } = setup(undefined, undefined, undefined, undefined, [
+      ann,
+      bob,
+      carol
+    ]);
+    await user.click(within(picker()).getByRole('button', { name: 'Bob' }));
+    expect(fadedIn(table())).not.toEqual([]);
+
+    await rerender({ facts: { ...input, attendees: [ann, carol] } });
+    expect(fadedIn(table())).toEqual([]);
+    expect(fadedIn(phone())).toEqual([]);
+    expect(pressed()).toEqual([]);
+
+    // Still cleared if they come back.
+    await rerender({ facts: input });
+    expect(pressed()).toEqual([]);
+    expect(fadedIn(table())).toEqual([]);
+  });
+
+  it('isn’t shown with one attendee', () => {
+    setup(undefined, undefined, undefined, undefined, [ann]);
+
+    expect(screen.queryByRole('group', { name: t('plan.highlight.label') })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ann' })).toBeNull();
   });
 });

@@ -23,7 +23,8 @@ This is not a numbered phase in
   (`pointerenter` and `pointerleave` with `pointerType === 'mouse'`). Hovering
   the "+N" circle, or any other part of a chip, does nothing. Touch and
   keyboard users have no highlight yet: a "Highlight person" control on the
-  Plan page is a follow-up, added to TODOs.md.
+  Plan page is a follow-up, added to TODOs.md. Done in
+  [PERSON_HIGHLIGHT_CONTROL.md](PERSON_HIGHLIGHT_CONTROL.md).
 - **Where:** the planner only, in the desktop table and the phone cards
   (where a mouse is used). Next 48 hours, the cooking view and the meal
   editor are unchanged.

@@ -390,6 +390,11 @@ export const en = {
     tripLabel: 'Shopping trip, {time} {name}',
     tripGlyph: '🧺',
     trips: 'Shopping trips',
+    highlight: {
+      label: 'Highlight person',
+      status: 'Highlighting {name}',
+      clear: 'Clear'
+    },
     outside: {
       heading: 'Outside the holiday dates',
       intro: 'These meals and trips are before or after the holiday. Open one to move it.',

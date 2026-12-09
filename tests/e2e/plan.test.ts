@@ -1,4 +1,5 @@
 import { expect, test } from './fixtures.js';
+import type { MockApi } from './mock-api.js';
 import {
   en,
   expectNoAxeViolations,
@@ -51,29 +52,27 @@ test('the planner shows the days, and a + opens a prefilled meal editor', async 
   await expectNoAxeViolations(page);
 });
 
-test('hovering a person icon fades the chips they aren’t eating at, without moving anything', async ({
-  page,
-  api
-}, testInfo) => {
-  test.skip(!!testInfo.project.use.isMobile, 'a mouse hovers in the desktop table');
-  const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann' };
-  const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob' };
-  const meal = (n: number, name: string, at: string, eaters: (typeof ann)[]) => ({
-    id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
-    name,
-    slot: 'dinner' as const,
-    recipeId: null,
-    mealtimes: [
-      {
-        id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
-        at,
-        attendeeIds: eaters.map((eater) => eater.id)
-      }
-    ]
-  });
-  const together = meal(1, 'Barbecue', '2026-12-26T18:30', [ann, bob]);
-  const bobOnly = meal(2, 'Takeaway', '2026-12-27T18:30', [bob]);
-  const annOnly = meal(3, 'Picnic', '2026-12-28T18:30', [ann]);
+// Two attendees and three dinners, for the highlight tests: one each eats
+// alone, and one they share.
+const ann = { id: '0190a0b0-0000-7000-8000-0000000000a1', name: 'Ann' };
+const bob = { id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob' };
+const meal = (n: number, name: string, at: string, eaters: (typeof ann)[]) => ({
+  id: `0190a0b0-0000-7000-8000-0000000000c${n}`,
+  name,
+  slot: 'dinner' as const,
+  recipeId: null,
+  mealtimes: [
+    {
+      id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
+      at,
+      attendeeIds: eaters.map((eater) => eater.id)
+    }
+  ]
+});
+const together = meal(1, 'Barbecue', '2026-12-26T18:30', [ann, bob]);
+const bobOnly = meal(2, 'Takeaway', '2026-12-27T18:30', [bob]);
+const annOnly = meal(3, 'Picnic', '2026-12-28T18:30', [ann]);
+const seedHighlightPlan = (api: MockApi) =>
   api.seed({
     holiday: {
       id: holidayId,
@@ -86,6 +85,58 @@ test('hovering a person icon fades the chips they aren’t eating at, without mo
     meals: [together, bobOnly, annOnly],
     members: [normal.sub]
   });
+
+test('tapping a person in the Highlight person picker fades the chips they aren’t eating at, until Clear', async ({
+  page,
+  api
+}, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, 'taps on the phone list of days');
+  seedHighlightPlan(api);
+  await page.goto(`/holidays/${holidayId}/plan`);
+  await expect(heading(page, en.plan.heading)).toBeVisible();
+
+  const days = page.getByTestId('planner-days');
+  const chip = (id: string) => days.locator(`a.chip[href*="${id}"]`);
+  const chips = [chip(together.id), chip(bobOnly.id), chip(annOnly.id)];
+  for (const each of chips) await expect(each).toHaveCSS('opacity', '1');
+
+  const picker = page.getByRole('group', { name: en.plan.highlight.label });
+  const person = (name: string) => picker.getByRole('button', { name, exact: true });
+  await expect(person(ann.name)).toHaveAttribute('aria-pressed', 'false');
+  await expect(person(bob.name)).toHaveAttribute('aria-pressed', 'false');
+  const clear = page.getByRole('button', { name: en.plan.highlight.clear, exact: true });
+  await expect(clear).toHaveCount(0);
+
+  // Tap Ann: her button is pressed, and the takeaway, without her, fades.
+  await person(ann.name).tap();
+  await expect(person(ann.name)).toHaveAttribute('aria-pressed', 'true');
+  await expect(person(bob.name)).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByText(fill(en.plan.highlight.status, { name: ann.name }))).toBeVisible();
+  await expect(chip(bobOnly.id)).toHaveClass(/\bfaded\b/);
+  await expect(chip(bobOnly.id)).toHaveCSS('opacity', '0.4');
+  for (const each of [chip(together.id), chip(annOnly.id)]) {
+    await expect(each).not.toHaveClass(/\bfaded\b/);
+    await expect(each).toHaveCSS('opacity', '1');
+  }
+
+  // Tap Clear: nothing is faded, and no one is pressed.
+  await clear.tap();
+  for (const each of chips) {
+    await expect(each).not.toHaveClass(/\bfaded\b/);
+    await expect(each).toHaveCSS('opacity', '1');
+  }
+  await expect(person(ann.name)).toHaveAttribute('aria-pressed', 'false');
+  await expect(person(bob.name)).toHaveAttribute('aria-pressed', 'false');
+  await expect(clear).toHaveCount(0);
+  await expect(page.getByText(fill(en.plan.highlight.status, { name: ann.name }))).toHaveCount(0);
+});
+
+test('hovering a person icon fades the chips they aren’t eating at, without moving anything', async ({
+  page,
+  api
+}, testInfo) => {
+  test.skip(!!testInfo.project.use.isMobile, 'a mouse hovers in the desktop table');
+  seedHighlightPlan(api);
   await page.goto(`/holidays/${holidayId}/plan`);
   await expect(heading(page, en.plan.heading)).toBeVisible();
 

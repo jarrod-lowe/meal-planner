@@ -118,11 +118,11 @@ describe('EaterIcons highlight', () => {
   it('rings the +N when it hides the highlighted attendee, and only it', () => {
     const highlight = setup(9);
 
-    highlight.set(people[7]?.id ?? '');
+    highlight.select(people[7]?.id ?? '');
     flushSync();
     expect(ringed()).toEqual([t('people.icon.overflow', { names: 'Fay, Gus, Hal, Ivy' })]);
 
-    highlight.set(people[2]?.id ?? '');
+    highlight.select(people[2]?.id ?? '');
     flushSync();
     expect(ringed()).toEqual(['Cat']);
   });
