@@ -12,9 +12,11 @@
 
   Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md), hovering the icon
   with a mouse highlights its attendee, and the icon is ringed while they're
-  highlighted. Elsewhere there's no highlight, so it does neither.
+  highlighted. Removing the hovered icon clears the highlight. Elsewhere
+  there's no highlight, so it does neither.
 -->
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import type { Schemas } from '#lib/api/client.js';
   import { readHighlight } from './highlight.svelte.js';
   import { initialsOf, personColour } from './initials.js';
@@ -34,14 +36,27 @@
   const colour = $derived(personColour(index));
   const highlighted = $derived(highlight?.id === attendee.id);
 
+  // Whether this icon set the highlight and the mouse is still over it.
+  let hovered = false;
+
   // A mouse only: touch and pen have no hover that ends.
   function onpointerenter(event: PointerEvent) {
-    if (event.pointerType === 'mouse') highlight?.set(attendee.id);
+    if (event.pointerType !== 'mouse') return;
+    hovered = true;
+    highlight?.set(attendee.id);
   }
 
   function onpointerleave(event: PointerEvent) {
-    if (event.pointerType === 'mouse') highlight?.clear();
+    if (event.pointerType !== 'mouse') return;
+    hovered = false;
+    highlight?.clear();
   }
+
+  // Removed while hovered (a re-render, a deleted chip), the icon gets no
+  // pointerleave, so it clears the highlight itself. Other icons leave it be.
+  onDestroy(() => {
+    if (hovered) highlight?.clear();
+  });
 </script>
 
 {#if decorative}

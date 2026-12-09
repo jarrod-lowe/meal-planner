@@ -967,9 +967,11 @@ exception, below); only a nameless meal gets the fallbacks below.
     offset, so nothing moves). A chip whose "+N" hides them counts as theirs:
     it doesn't fade, and its "+N" is ringed. Each chip of a joined bar fades
     on its own, so the bar shows gaps on the days they aren't eating.
-    Leaving the icon clears it. Opacity and outline change over 120ms, with
-    no transition under `prefers-reduced-motion: reduce`. Hovering the "+N",
-    or touch, pen and keyboard, highlight no one yet. The state is a Svelte
+    Leaving the icon clears it, and so does removing the hovered icon (a
+    re-render or a deleted chip sends no pointerleave). Opacity and outline
+    change over 120ms, with no transition under
+    `prefers-reduced-motion: reduce`. Hovering the "+N", or touch, pen and
+    keyboard, highlight no one yet. The state is a Svelte
     context `PlannerGrid` provides (`highlight.svelte.ts`), in both the table
     and the phone cards; `PersonIcon` only sets it where it exists, so other
     screens are unchanged.
