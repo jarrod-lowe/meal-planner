@@ -102,7 +102,7 @@ option 1b.
 - [x] **5. End-to-end.** Update any Playwright test that reads the old text,
   and in `tests/e2e/plan.test.ts` check, on a phone-sized viewport, that a
   chip with a note shows a badged icon whose name has the note.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md: the planner chip's diet mark (Planner grid), Overview's
     "Next 48 hours" diet list, and the person icon's description gain the
     badge, the overflow rule and the accessible name.
