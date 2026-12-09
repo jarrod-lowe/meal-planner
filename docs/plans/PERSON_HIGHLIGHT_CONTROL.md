@@ -82,7 +82,7 @@ This is not a numbered phase in
     pressing again clears the fades; hovering another icon then leaving
     returns to the selection; removing the selected attendee from the facts
     clears it.
-- [ ] **4. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
+- [x] **4. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
   viewport, tap an attendee in the picker and check a chip without them fades
   and one with them doesn't, then tap "Clear" and check nothing is faded.
 - [x] **5. Docs.**
