@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n/en.js';
-import { dietMarkText, dietNoteText } from './diet-notes.js';
+import {
+  dietMarkText,
+  dietNoteText,
+  iconNotesByAttendee,
+  iconNotesLabel,
+  worstSuitability
+} from './diet-notes.js';
 
 const ann = { id: 'ann', name: 'Ann' };
 const bob = { id: 'bob', name: 'Bob' };
@@ -48,5 +54,70 @@ describe('dietMarkText', () => {
 
   it('is empty with no notes', () => {
     expect(dietMarkText([])).toBe('');
+  });
+});
+
+describe('worstSuitability', () => {
+  it('is doesn’t suit if any note doesn’t suit', () => {
+    expect(
+      worstSuitability([
+        { suitability: 'adaptable' },
+        { suitability: 'unsuitable' },
+        { suitability: 'adaptable' }
+      ])
+    ).toBe('unsuitable');
+  });
+
+  it('is adaptable if every note is adaptable', () => {
+    expect(worstSuitability([{ suitability: 'adaptable' }, { suitability: 'adaptable' }])).toBe(
+      'adaptable'
+    );
+  });
+
+  it('is undefined with no notes', () => {
+    expect(worstSuitability([])).toBeUndefined();
+  });
+});
+
+describe('iconNotesByAttendee', () => {
+  it('gives each attendee their notes’ suitability and text, in note order', () => {
+    const notes = iconNotesByAttendee(
+      [
+        { attendee: ann, need: 'vegetarian', suitability: 'adaptable' },
+        { attendee: bob, need: 'vegetarian', suitability: 'unsuitable' },
+        { attendee: ann, need: 'lactose-intolerant', suitability: 'unsuitable' }
+      ],
+      'Lasagne'
+    );
+
+    expect(notes.get('ann')).toEqual([
+      { suitability: 'adaptable', text: 'Ann (vegetarian): Lasagne is adaptable, see notes' },
+      { suitability: 'unsuitable', text: 'Ann (lactose intolerant): Lasagne doesn’t suit' }
+    ]);
+    expect(notes.get('bob')).toEqual([
+      { suitability: 'unsuitable', text: 'Bob (vegetarian): Lasagne doesn’t suit' }
+    ]);
+    expect(notes.get('cy')).toBeUndefined();
+  });
+
+  it('is empty with no notes', () => {
+    expect(iconNotesByAttendee([], 'Lasagne').size).toBe(0);
+  });
+});
+
+describe('iconNotesLabel', () => {
+  it('joins the notes’ text with the separator', () => {
+    expect(
+      iconNotesLabel([
+        { suitability: 'unsuitable', text: 'Ann (vegetarian): Lasagne doesn’t suit' },
+        {
+          suitability: 'adaptable',
+          text: 'Ann (lactose intolerant): Lasagne is adaptable, see notes'
+        }
+      ])
+    ).toBe(
+      'Ann (vegetarian): Lasagne doesn’t suit; Ann (lactose intolerant): Lasagne is adaptable, see notes'
+    );
+    expect(t('dietNotes.separator')).toBe('; ');
   });
 });

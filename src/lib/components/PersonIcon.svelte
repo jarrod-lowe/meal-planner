@@ -5,10 +5,16 @@
   initials. Its accessible name and `title` are the full name; the letters are
   hidden from assistive technology.
 
+  Given `notes`, the attendee's diet notes at a mealtime (DIET_NOTE_BADGES.md),
+  it draws a `DietBadge` over its top-right corner for the worst of them, and
+  its accessible name and `title` are the notes' text instead of the name
+  ("Ann (vegetarian): Lasagne doesn’t suit; …"). A badged icon takes some end
+  margin, so the badge doesn't cover the next icon in a row.
+
   Set `decorative` where the attendee's name is already shown beside the icon,
   so screen readers don't hear it twice: the whole icon is then hidden from
   assistive technology, with no role, accessible name or `title`, but keeps its
-  initials and colour.
+  initials, colour and badge.
 
   Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md,
   PERSON_HIGHLIGHT_CONTROL.md), hovering the icon with a mouse highlights its
@@ -20,23 +26,30 @@
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { Schemas } from '#lib/api/client.js';
+  import DietBadge from './DietBadge.svelte';
+  import { iconNotesLabel, worstSuitability, type IconNote } from './diet-notes.js';
   import { readHighlight } from './highlight.svelte.js';
   import { initialsOf, personColour } from './initials.js';
 
   let {
     attendee,
     index,
-    decorative = false
+    decorative = false,
+    notes = []
   }: {
     attendee: Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>;
     index: number;
     decorative?: boolean;
+    /** The attendee's diet notes at this mealtime, with their text. */
+    notes?: readonly IconNote[];
   } = $props();
 
   const highlight = readHighlight();
   const initials = $derived(initialsOf(attendee));
   const colour = $derived(personColour(index));
   const highlighted = $derived(highlight?.id === attendee.id);
+  const badge = $derived(worstSuitability(notes));
+  const label = $derived(notes.length > 0 ? iconNotesLabel(notes) : attendee.name);
 
   // Whether this icon set the hover and the mouse is still over it.
   let hovered = false;
@@ -64,28 +77,32 @@
 
 {#if decorative}
   <span
-    class={['icon', `person-${colour}`, highlighted && 'highlighted']}
+    class={['icon', `person-${colour}`, highlighted && 'highlighted', badge && 'badged']}
     aria-hidden="true"
     {onpointerenter}
     {onpointerleave}
   >
     {initials}
+    {#if badge}<DietBadge suitability={badge} />{/if}
   </span>
 {:else}
   <span
-    class={['icon', `person-${colour}`, highlighted && 'highlighted']}
+    class={['icon', `person-${colour}`, highlighted && 'highlighted', badge && 'badged']}
     role="img"
-    aria-label={attendee.name}
-    title={attendee.name}
+    aria-label={label}
+    title={label}
     {onpointerenter}
     {onpointerleave}
   >
     <span aria-hidden="true">{initials}</span>
+    {#if badge}<DietBadge suitability={badge} />{/if}
   </span>
 {/if}
 
 <style>
   .icon {
+    /* Holds the diet badge. */
+    position: relative;
     display: inline-flex;
     flex: none;
     align-items: center;
@@ -104,6 +121,11 @@
     outline: 2px solid transparent;
     outline-offset: 1px;
     transition: outline-color 120ms;
+  }
+
+  /* Room for the badge's overhang, so it doesn't cover the next icon in a row. */
+  .badged {
+    margin-inline-end: var(--space-1);
   }
 
   /* The planner's highlighted attendee: an outline, so nothing moves. */

@@ -236,6 +236,7 @@ export const en = {
     label: 'Diet notes',
     unsuitable: '{name} ({need}): {recipe} doesn’t suit',
     adaptable: '{name} ({need}): {recipe} is adaptable, see notes',
+    separator: '; ',
     needs: {
       vegetarian: 'vegetarian',
       'lactose-intolerant': 'lactose intolerant'
