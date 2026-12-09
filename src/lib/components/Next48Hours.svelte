@@ -5,7 +5,6 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import { next48Hours } from './next-48-hours.js';
-  import { dietNoteText } from './diet-notes.js';
   import { listSizeText } from '#lib/plan/shopping-list.js';
   import EaterIcons from './EaterIcons.svelte';
 
@@ -87,21 +86,18 @@
                 {recipeText(item.meal.recipeId)}
               </span>
             {/if}
-            <EaterIcons eaters={item.eaters} />
+            <!-- Eaters with diet notes are badged and named by them (DIET_NOTE_BADGES.md). -->
+            <EaterIcons
+              eaters={item.eaters}
+              notes={item.diet}
+              recipeName={recipeText(item.meal.recipeId)}
+            />
             <span class="servings">{t('overview.next48.servings', { count: item.servings })}</span>
             {#if item.shortCount > 0}
               <span class="visually-hidden">{shortText(item.shortCount)}</span>
               <span class="mark" aria-hidden="true">{t('overview.next48.shortMark')}</span>
             {/if}
           </span>
-          {#if item.diet.length > 0}
-            <!-- Notes, not warnings (DESIGN §7.4): plain and muted. -->
-            <ul class="diet" aria-label={t('dietNotes.label')}>
-              {#each item.diet as note (`${note.attendee.id} ${note.need}`)}
-                <li>{dietNoteText(note, recipeText(item.meal.recipeId))}</li>
-              {/each}
-            </ul>
-          {/if}
         {/if}
       </li>
     {/each}
@@ -131,20 +127,6 @@
     flex-direction: column;
     padding: var(--space-2) 0;
     border-block-end: 1px solid var(--color-border);
-  }
-
-  ul.diet {
-    margin: 0;
-    padding: 0;
-    border: 0;
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
-  }
-
-  ul.diet li {
-    padding: 0;
-    border: 0;
-    overflow-wrap: anywhere;
   }
 
   .at {

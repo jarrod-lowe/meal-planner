@@ -3,9 +3,9 @@ import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
+import { recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import PlannerCell from './PlannerCell.svelte';
-import { dietMarkText } from './diet-notes.js';
 import { Highlight, highlightContext } from './highlight.svelte.js';
 import type { Chip } from './planner-grid.js';
 
@@ -47,13 +47,17 @@ function chip(count: number, overrides: Partial<Chip> = {}): Chip {
   };
 }
 
-function setup(chipData: Chip, joined = false) {
+function setup(
+  chipData: Chip,
+  joined = false,
+  recipes: ReadonlyMap<string, Schemas['Recipe']> = new Map()
+) {
   render(PlannerCell, {
     holidayId,
     date: '2027-01-01',
     slot: 'dinner',
     chips: [chipData],
-    recipes: new Map(),
+    recipes,
     joined
   });
 }
@@ -104,16 +108,79 @@ describe('PlannerCell eaters', () => {
     expect(screen.getByText(t('plan.servings', { count: 0 }))).toBeTruthy();
   });
 
-  it('keeps the away and diet marks as text', () => {
-    const [ann, bob] = people;
-    if (!ann || !bob) throw new Error('no people');
-    const diet = [
-      { attendee: ann, need: 'vegetarian' as const, suitability: 'unsuitable' as const }
-    ];
-    setup(chip(2, { away: [bob], diet }));
+  it('keeps the away mark as text', () => {
+    const [, bob] = people;
+    if (!bob) throw new Error('no people');
+    setup(chip(2, { away: [bob] }));
 
     expect(screen.getByText(t('plan.away', { names: 'Bob' }))).toBeTruthy();
-    expect(screen.getByText(dietMarkText(diet))).toBeTruthy();
+  });
+});
+
+describe('PlannerCell diet badges', () => {
+  const lasagne = recipe('Lasagne');
+  const recipes = new Map([[lasagne.id, lasagne]]);
+  const [ann, bob, cat] = people;
+  if (!ann || !bob || !cat) throw new Error('no people');
+  const unsuitable = 'Ann (vegetarian): Lasagne doesn’t suit';
+  const adaptable = 'Bob (lactose intolerant): Lasagne is adaptable, see notes';
+  const diet = [
+    { attendee: ann, need: 'vegetarian' as const, suitability: 'unsuitable' as const },
+    { attendee: bob, need: 'lactose-intolerant' as const, suitability: 'adaptable' as const }
+  ];
+  /** A chip for Lasagne, eaten by Ann, Bob and Cat. */
+  const lasagneChip = (overrides: Partial<Chip> = {}) => {
+    const base = chip(3);
+    return chip(3, { meal: { ...base.meal, recipeId: lasagne.id }, ...overrides });
+  };
+  const badge = (name: string) =>
+    screen
+      .getByRole('img', { name })
+      .querySelector('.diet-badge')
+      ?.getAttribute('data-suitability');
+
+  it('badges the icons of eaters with notes, named by the notes, with no diet text', () => {
+    setup(lasagneChip({ diet }), false, recipes);
+
+    expect(badge(unsuitable)).toBe('unsuitable');
+    expect(badge(adaptable)).toBe('adaptable');
+    expect(screen.getByRole('img', { name: 'Cat' }).querySelector('.diet-badge')).toBeNull();
+    expect(screen.queryByText(/doesn’t suit|adaptable/u)).toBeNull();
+  });
+
+  it('keeps each note’s text in the chip link’s name', () => {
+    setup(lasagneChip({ diet }), false, recipes);
+
+    expect(
+      screen.getByRole('link', {
+        name: `Dinner, Lasagne, ${unsuitable}, ${adaptable}, Cat, ${t('plan.servings', { count: 3 })}`
+      })
+    ).toBeTruthy();
+  });
+
+  it('badges a nameless chip’s icons with its recipe’s name', () => {
+    const base = lasagneChip({ diet });
+    setup({ ...base, meal: { ...base.meal, name: '' } }, false, recipes);
+
+    expect(badge(unsuitable)).toBe('unsuitable');
+  });
+
+  it('badges a continued chip’s icons with its recipe’s name', () => {
+    const base = lasagneChip({ diet });
+    setup({ ...base, meal: { ...base.meal, name: '' }, join: 'end' }, true, recipes);
+
+    expect(badge(unsuitable)).toBe('unsuitable');
+  });
+
+  it('leaves a chip without notes unchanged', () => {
+    setup(lasagneChip(), false, recipes);
+
+    expect(document.querySelector('.diet-badge')).toBeNull();
+    expect(
+      screen.getByRole('link', {
+        name: `Dinner, Lasagne, Ann, Bob, Cat, ${t('plan.servings', { count: 3 })}`
+      })
+    ).toBeTruthy();
   });
 });
 

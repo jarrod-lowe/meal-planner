@@ -172,3 +172,54 @@ test('hovering a person icon fades the chips they aren’t eating at, without mo
   }
   expect(await Promise.all(chips.map((each) => each.boundingBox()))).toEqual(boxes);
 });
+
+test('on a phone, a chip badges the icon of an eater its recipe doesn’t suit, named by the note', async ({
+  page,
+  api
+}, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, 'checks the phone list of days');
+  const lasagneId = '0190a0b0-0000-7000-8000-0000000000b1';
+  api.seedCatalogue({
+    recipes: [
+      {
+        id: lasagneId,
+        name: 'Lasagne',
+        servings: 4,
+        lines: [],
+        notes: '',
+        deleted: false,
+        suitability: { vegetarian: 'unsuitable' }
+      }
+    ]
+  });
+  api.seed({
+    holiday: {
+      id: holidayId,
+      name: 'Summer',
+      timeZone: 'Pacific/Auckland',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28'
+    },
+    attendees: [{ ...ann, dietaryNeeds: ['vegetarian'] }, bob],
+    meals: [{ ...together, recipeId: lasagneId }],
+    members: [normal.sub]
+  });
+  await page.goto(`/holidays/${holidayId}/plan`);
+  await expect(heading(page, en.plan.heading)).toBeVisible();
+
+  const chip = page.getByTestId('planner-days').locator(`a.chip[href*="${together.id}"]`);
+  const note = 'Ann (vegetarian): Lasagne doesn’t suit';
+  const annIcon = chip.getByRole('img', { name: note, exact: true });
+  await expect(annIcon).toBeVisible();
+  await expect(annIcon).toHaveAttribute('title', note);
+  await expect(annIcon.locator('.diet-badge')).toBeVisible();
+  await expect(annIcon.locator('.diet-badge')).toHaveAttribute('data-suitability', 'unsuitable');
+  // Bob has no note: his icon keeps his name and has no badge.
+  const bobIcon = chip.getByRole('img', { name: bob.name, exact: true });
+  await expect(bobIcon).toBeVisible();
+  await expect(bobIcon.locator('.diet-badge')).toHaveCount(0);
+  // No diet text on the chip; the link's name still has the note.
+  await expect(chip.getByText(/doesn’t suit/u)).toHaveCount(0);
+  await expect(chip).toHaveAccessibleName(/Ann \(vegetarian\): Lasagne doesn’t suit\s*, Bob/u);
+  await expectNoAxeViolations(page);
+});

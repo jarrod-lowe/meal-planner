@@ -91,14 +91,13 @@ test('a need ticked on People and a recipe that doesn’t suit give a diet note'
   await expectNoAxeViolations(page);
 
   await page.goto(`/holidays/${holidayId}/plan`);
-  const chip = page.getByRole('link', { name: /^Dinner.*Ann: doesn’t suit/u });
+  // Ann's icon on the chip is badged, and named by her note (DIET_NOTE_BADGES.md).
+  const note = 'Ann (vegetarian): Lasagne doesn’t suit';
+  const chip = page.getByRole('link', { name: /^Dinner.*Lasagne doesn’t suit/u });
   await expect(chip.first()).toBeVisible();
+  await expect(chip.first().getByRole('img', { name: note })).toBeVisible();
 
   await chip.first().click();
-  await expect(
-    page
-      .getByRole('list', { name: en.dietNotes.label })
-      .getByText('Ann (vegetarian): Lasagne doesn’t suit')
-  ).toBeVisible();
+  await expect(page.getByRole('list', { name: en.dietNotes.label }).getByText(note)).toBeVisible();
   await expectNoAxeViolations(page);
 });

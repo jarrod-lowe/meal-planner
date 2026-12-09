@@ -289,3 +289,94 @@ describe('PersonIconOverflow highlight', () => {
     expect(highlight.id).toBeNull();
   });
 });
+
+describe('PersonIcon diet notes', () => {
+  const adaptable = {
+    suitability: 'adaptable',
+    text: 'Ann (lactose intolerant): Lasagne is adaptable, see notes'
+  } as const;
+  const unsuitable = {
+    suitability: 'unsuitable',
+    text: 'Ann (vegetarian): Lasagne doesn’t suit'
+  } as const;
+
+  function setup(notes?: readonly (typeof adaptable | typeof unsuitable)[], decorative = false) {
+    const highlight = new Highlight();
+    const { container } = render(PersonIcon, {
+      props: { attendee: { id: ID, name: 'Ann' }, index: 0, decorative, notes },
+      context: highlightContext(highlight)
+    });
+    const icon = container.querySelector<HTMLElement>('.icon');
+    if (!icon) throw new Error('no icon');
+    return { icon, highlight, badge: icon.querySelector('.diet-badge') };
+  }
+
+  it.each([undefined, []])('draws no badge and keeps the name with no notes (%j)', (notes) => {
+    const { icon, badge } = setup(notes);
+
+    expect(badge).toBeNull();
+    expect(screen.getByRole('img', { name: 'Ann' })).toBe(icon);
+    expect(icon.title).toBe('Ann');
+  });
+
+  it('draws the outlined badge for an adaptable note', () => {
+    const { badge } = setup([adaptable]);
+
+    expect(badge?.getAttribute('data-suitability')).toBe('adaptable');
+  });
+
+  it('draws the filled badge for an unsuitable note', () => {
+    const { badge } = setup([unsuitable]);
+
+    expect(badge?.getAttribute('data-suitability')).toBe('unsuitable');
+  });
+
+  it('draws the filled badge for mixed notes', () => {
+    const { icon, badge } = setup([adaptable, unsuitable]);
+
+    expect(badge?.getAttribute('data-suitability')).toBe('unsuitable');
+    expect(icon.querySelectorAll('.diet-badge')).toHaveLength(1);
+  });
+
+  it('is named by its notes’ text, joined', () => {
+    const { icon } = setup([unsuitable, adaptable]);
+
+    const label = [unsuitable.text, adaptable.text].join(t('dietNotes.separator'));
+    expect(screen.getByRole('img', { name: label })).toBe(icon);
+    expect(icon.getAttribute('aria-label')).toBe(label);
+    expect(icon.title).toBe(label);
+  });
+
+  it('hides the badge from assistive technology', () => {
+    const { badge } = setup([adaptable]);
+
+    expect(badge?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(badge?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('draws the badge on a decorative icon, with no name or title', () => {
+    const { icon, badge } = setup([unsuitable], true);
+
+    expect(badge?.getAttribute('data-suitability')).toBe('unsuitable');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(icon.hasAttribute('title')).toBe(false);
+    expect(icon.hasAttribute('aria-label')).toBe(false);
+  });
+
+  it('is still ringed while its attendee is highlighted', () => {
+    const { icon, highlight, badge } = setup([adaptable]);
+
+    highlight.select(ID);
+    flushSync();
+    expect(icon.classList).toContain('highlighted');
+    expect(badge?.isConnected).toBe(true);
+  });
+
+  it('marks a badged icon, for its end margin', () => {
+    expect(setup([adaptable]).icon.classList).toContain('badged');
+  });
+
+  it('doesn’t mark an icon without notes', () => {
+    expect(setup().icon.classList).not.toContain('badged');
+  });
+});

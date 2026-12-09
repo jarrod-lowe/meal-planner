@@ -209,6 +209,8 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   eater whose recipe is `unsuitable` or `adaptable` for one of their needs;
   they're derived, not stored. A need the recipe hasn't set gives no note.
   Diet notes are never warnings and never count toward the alerts badge. The
+  planner and Overview show them as badges on the eaters' person icons; the
+  meal editor and cooking view list them in full (§7.4). The
   engine ignores dietary needs: they don't change servings, shopping lists or
   shortfalls, and the recipe picker doesn't filter by them.
 - **Initials and person colour identify attendees.** An attendee's icon
@@ -1001,10 +1003,37 @@ exception, below); only a nameless meal gets the fallbacks below.
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
     joined bar shows its own day's.
-  - A chip whose mealtime has diet notes (`dietNotes`, §2.3) shows a small
-    mark, like the away text but in `--color-text-muted`, not a warning
-    colour: "Ann: doesn't suit", "Bob: adaptable". It's part of the link's
-    name, after any away text.
+  - A chip whose mealtime has diet notes (`dietNotes`, §2.3) shows them as
+    badges on its eaters' icons, not as text: `EaterIcons` takes the notes
+    and the recipe name, and passes each eater theirs.
+    - **Badge** (`DietBadge`): a 13px circle in inline SVG, `aria-hidden`,
+      overhanging the icon's top-right corner without moving anything. A
+      badged icon gets a little end margin so the badge doesn't cover the
+      next icon, and the badge sits above the highlight ring.
+      - *Adaptable:* a `--color-surface-raised` circle with a 1px
+        `--color-text` border, holding a six-armed `*` in `--color-text`.
+      - *Doesn't suit:* a solid `--color-text` circle holding a
+        `--color-surface-raised` bar, like a no-entry sign.
+      - Filled against outlined tells them apart. There's no `!`, which is
+        the shortfall mark, and no warning colour: diet notes are notes, not
+        warnings.
+    - **One per person:** an eater with several notes gets the worst one;
+      doesn't suit beats adaptable (`worstSuitability` in
+      `src/lib/components/diet-notes.ts`).
+    - **Name:** a badged icon's accessible name and `title` are its notes,
+      worded as in the meal editor and joined with "; ": "Ann (vegetarian):
+      Lasagne doesn't suit; Ann (lactose intolerant): Lasagne is adaptable,
+      see notes" (§7.6). As the icons are inside the chip's link, the link's
+      name includes every note.
+    - **"+N":** only when the row overflows, eaters with notes move to the
+      front, doesn't suit first, keeping attendee order otherwise; a row
+      that fits keeps attendee order. If eaters with notes are still hidden,
+      the "+N" gets the worst of their badges, and its accessible name and
+      `title` add their notes after the names ("Also: Cy, Di; Cy
+      (vegetarian): Lasagne doesn't suit").
+    - **Touch:** there's no popover; tapping still opens the meal, whose
+      editor lists the notes in full. The meal editor and cooking view keep
+      their "Diet notes" lists.
 - **Generic meals:** a meal's mealtimes in consecutive rows of one column are
   joined into one vertical bar, so a five-day lunch reads as one thing. Each
   chip says which day of the run it is ("day 3 of 5"); the bar's first chip
@@ -1429,9 +1458,11 @@ to change the headcount or the recipe, change the meal.
     named "short of 2 ingredients" for screen readers. A nameless meal's row
     links its recipe text (or *No recipe yet*) to the editor instead, without
     repeating it; the row already gives the time.
-  - A mealtime row with diet notes lists them below, as the meal editor
-    words them ("Ann (vegetarian): Lasagne doesn't suit"). They're never
-    warnings, and don't count toward the alerts badge.
+  - A mealtime row with diet notes badges its eaters' icons, as planner
+    chips do (*Planner grid*): the same badges, accessible names and "+N"
+    rule. There's no list under the row; the meal editor and cooking view
+    keep the full "Diet notes" lists. They're never warnings, and don't
+    count toward the alerts badge.
   - A trip row shows the day and time, the name (linking to the trip page)
     and the list size.
   - With none, it says "Nothing in the next 48 hours". *Upcoming trips* stays
@@ -1485,6 +1516,12 @@ to change the headcount or the recipe, change the meal.
     whole icon (`aria-hidden`), with no role, accessible name or `title`, so
     screen readers don't hear the name twice. It keeps its initials and
     colour.
+  - **Diet notes:** given an attendee's diet notes, `PersonIcon` draws the
+    `aria-hidden` diet badge (§7.4, *Planner grid*) for the worst of them,
+    and its accessible name and `title` become the notes' text joined with
+    "; " instead of the plain name; the notes already start with the name.
+    A decorative icon draws the badge too. The badge's fill, not colour,
+    tells adaptable from doesn't suit.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
   cells. Highlighting an attendee's mealtimes works by mouse hover or with the

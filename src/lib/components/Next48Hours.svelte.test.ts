@@ -225,7 +225,7 @@ describe('Next48Hours, nameless meals', () => {
 });
 
 describe('Next48Hours diet notes', () => {
-  it('lists a mealtime’s diet notes below it, as the meal editor words them', () => {
+  it('badges a mealtime’s eaters’ icons, named with the notes, with no diet notes list', () => {
     const lasagne = recipe('Lasagne', {
       suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
     });
@@ -243,17 +243,17 @@ describe('Next48Hours diet notes', () => {
       now: '2026-12-30T12:00'
     });
 
-    const notes = screen.getAllByRole('list', { name: t('dietNotes.label') });
-    expect(notes).toHaveLength(1);
-    expect(
-      within(notes[0] as HTMLElement)
-        .getAllByRole('listitem')
-        .map(text)
-    ).toEqual([
-      'Ann (vegetarian): Lasagne doesn’t suit',
-      'Bob (lactose intolerant): Lasagne is adaptable, see notes'
-    ]);
-    const feastRow = notes[0]?.parentElement as HTMLElement;
-    expect(within(feastRow).getAllByRole('link')[0]?.textContent.trim()).toBe('Feast');
+    expect(screen.queryByRole('list', { name: t('dietNotes.label') })).toBeNull();
+    expect(screen.queryByText(/doesn’t suit|adaptable/u)).toBeNull();
+    const badge = (name: string) =>
+      screen
+        .getByRole('img', { name })
+        .querySelector('.diet-badge')
+        ?.getAttribute('data-suitability');
+    expect(badge('Ann (vegetarian): Lasagne doesn’t suit')).toBe('unsuitable');
+    expect(badge('Bob (lactose intolerant): Lasagne is adaptable, see notes')).toBe('adaptable');
+    // The picnic, with no recipe, has no notes: its icons keep their names.
+    expect(screen.getAllByRole('img', { name: 'Ann' })).toHaveLength(1);
+    expect(document.querySelectorAll('.diet-badge')).toHaveLength(2);
   });
 });
