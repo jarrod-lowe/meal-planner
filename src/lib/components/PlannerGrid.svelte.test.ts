@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
@@ -640,5 +640,81 @@ describe('diet marks', () => {
     expect(
       within(table()).getByRole('link', { name: 'Dinner A, Lasagne, Ann, Bob, 2 eating' })
     ).toBeTruthy();
+  });
+});
+
+describe('highlighting an attendee', () => {
+  const mouse = { pointerType: 'mouse' };
+  const fadedIn = (scope: HTMLElement) =>
+    within(scope)
+      .queryAllByRole('link')
+      .filter((link) => link.classList.contains('faded'));
+  const ringed = () => document.querySelectorAll('.highlighted');
+
+  it('fades the chips, in every cell and both layouts, that the hovered attendee isn’t eating at', async () => {
+    setup();
+
+    const dinnerAChip = within(table()).getByRole('link', { name: /Dinner A/ });
+    await fireEvent.pointerEnter(within(dinnerAChip).getByRole('img', { name: 'Bob' }), mouse);
+
+    for (const scope of [table(), phone()]) {
+      expect(fadedIn(scope)).toEqual([within(scope).getByRole('link', { name: /Dinner B/ })]);
+    }
+    // Bob's icon in Dinner A, in the table and on the phone card.
+    expect([...ringed()].map((icon) => icon.getAttribute('aria-label'))).toEqual(['Bob', 'Bob']);
+  });
+
+  it('fades nothing for an attendee eating at every chip', async () => {
+    setup();
+
+    const dinnerBChip = within(table()).getByRole('link', { name: /Dinner B/ });
+    await fireEvent.pointerEnter(within(dinnerBChip).getByRole('img', { name: 'Ann' }), mouse);
+
+    expect(fadedIn(table())).toEqual([]);
+    expect(ringed()).toHaveLength(4);
+  });
+
+  it('clears every fade and ring when the mouse leaves the icon', async () => {
+    setup();
+
+    const icon = within(within(table()).getByRole('link', { name: /Dinner A/ })).getByRole('img', {
+      name: 'Bob'
+    });
+    await fireEvent.pointerEnter(icon, mouse);
+    await fireEvent.pointerLeave(icon, mouse);
+
+    expect(fadedIn(table())).toEqual([]);
+    expect(fadedIn(phone())).toEqual([]);
+    expect(ringed()).toHaveLength(0);
+  });
+
+  it('does nothing for a touch', async () => {
+    setup();
+
+    const icon = within(within(table()).getByRole('link', { name: /Dinner A/ })).getByRole('img', {
+      name: 'Bob'
+    });
+    await fireEvent.pointerEnter(icon, { pointerType: 'touch' });
+
+    expect(fadedIn(table())).toEqual([]);
+    expect(ringed()).toHaveLength(0);
+  });
+
+  it('fades each chip of a joined bar on its own', async () => {
+    const series = meal('c4', 'Run', 'lunch', '2026-12-31T12:30', {
+      mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
+        id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
+        at: `${date}T12:30`,
+        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+      }))
+    });
+    setup([series]);
+
+    const [first, second, third] = within(table()).getAllByRole('link', { name: /^Run/ });
+    if (!first || !second || !third) throw new Error('no bar');
+    await fireEvent.pointerEnter(within(first).getByRole('img', { name: 'Bob' }), mouse);
+
+    expect(fadedIn(table())).toEqual([second]);
+    expect(third.classList.contains('faded')).toBe(false);
   });
 });

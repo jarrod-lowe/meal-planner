@@ -49,12 +49,12 @@ This is not a numbered phase in
 
 ### PR: Highlight a person in the planner
 
-- [ ] **1. Highlight context.** Add `src/lib/components/highlight.svelte.ts`:
+- [x] **1. Highlight context.** Add `src/lib/components/highlight.svelte.ts`:
   a context holding the highlighted attendee ID (or null), with functions to
   provide it, read it (undefined when not provided), set it and clear it.
   - Tests first (`highlight.svelte.test.ts`): without a provider, reading it
     gives undefined; with one, setting and clearing an ID is seen by readers.
-- [ ] **2. Icons set and show it.** `PersonIcon.svelte`: with the context, a
+- [x] **2. Icons set and show it.** `PersonIcon.svelte`: with the context, a
   mouse `pointerenter` sets its attendee's ID, and `pointerleave` clears it;
   touch and pen do nothing. The icon has a `highlighted` class (the ring)
   when the ID is its attendee's. `PersonIconOverflow.svelte` gets the ring
@@ -64,7 +64,7 @@ This is not a numbered phase in
     mouse enter and leave set and clear the ID; a touch pointer doesn't;
     without the context nothing happens and nothing throws; the matching icon
     and the "+N" hiding the attendee have the ring class, others don't.
-- [ ] **3. Chips fade.** `PlannerGrid.svelte` provides the context.
+- [x] **3. Chips fade.** `PlannerGrid.svelte` provides the context.
   `PlannerCell.svelte` gives a chip a `faded` class when an ID is highlighted
   and it isn't one of the chip's eaters (all of them, including those in the
   "+N"). The CSS: opacity 0.4, the ring outline, the 120ms transition, and

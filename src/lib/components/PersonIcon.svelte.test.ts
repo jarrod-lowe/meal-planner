@@ -1,12 +1,17 @@
-import { render, screen } from '@testing-library/svelte';
+import { fireEvent, render, screen } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n/en.js';
+import { Highlight, highlightContext } from './highlight.svelte.js';
 import PersonIcon from './PersonIcon.svelte';
 import PersonIconOverflow from './PersonIconOverflow.svelte';
 
+const ID = '0190a0b0-0000-7000-8000-0000000000a1';
+const OTHER = '0190a0b0-0000-7000-8000-0000000000a2';
+
 describe('PersonIcon', () => {
   it('shows the initials, hidden from assistive technology', () => {
-    render(PersonIcon, { attendee: { name: 'Jarrod Lowe' }, index: 0 });
+    render(PersonIcon, { attendee: { id: ID, name: 'Jarrod Lowe' }, index: 0 });
 
     const icon = screen.getByRole('img', { name: 'Jarrod Lowe' });
     expect(icon.textContent?.trim()).toBe('JL');
@@ -15,13 +20,13 @@ describe('PersonIcon', () => {
   });
 
   it('shows custom initials in upper case', () => {
-    render(PersonIcon, { attendee: { name: 'Jarrod Lowe', initials: 'jo' }, index: 0 });
+    render(PersonIcon, { attendee: { id: ID, name: 'Jarrod Lowe', initials: 'jo' }, index: 0 });
 
     expect(screen.getByRole('img', { name: 'Jarrod Lowe' }).textContent?.trim()).toBe('JO');
   });
 
   it('has the full name as its accessible name and title', () => {
-    render(PersonIcon, { attendee: { name: 'Anne Marie Smith' }, index: 2 });
+    render(PersonIcon, { attendee: { id: ID, name: 'Anne Marie Smith' }, index: 2 });
 
     const icon = screen.getByRole('img', { name: 'Anne Marie Smith' });
     expect(icon.getAttribute('aria-label')).toBe('Anne Marie Smith');
@@ -34,7 +39,7 @@ describe('PersonIcon', () => {
     [8, 'person-1'],
     [10, 'person-3']
   ])('takes its colour from index %i (%s)', (index, colourClass) => {
-    render(PersonIcon, { attendee: { name: 'Mum' }, index });
+    render(PersonIcon, { attendee: { id: ID, name: 'Mum' }, index });
 
     const icon = screen.getByRole('img', { name: 'Mum' });
     expect(icon.classList).toContain(colourClass);
@@ -44,7 +49,7 @@ describe('PersonIcon', () => {
   describe('decorative', () => {
     it('is hidden from assistive technology, with no role, accessible name or title', () => {
       const { container } = render(PersonIcon, {
-        attendee: { name: 'Jarrod Lowe' },
+        attendee: { id: ID, name: 'Jarrod Lowe' },
         index: 0,
         decorative: true
       });
@@ -62,7 +67,7 @@ describe('PersonIcon', () => {
 
     it('still shows the initials and the colour', () => {
       const { container } = render(PersonIcon, {
-        attendee: { name: 'Jarrod Lowe', initials: 'jo' },
+        attendee: { id: ID, name: 'Jarrod Lowe', initials: 'jo' },
         index: 10,
         decorative: true
       });
@@ -77,7 +82,10 @@ describe('PersonIcon', () => {
 });
 
 describe('PersonIconOverflow', () => {
-  const remaining = [{ name: 'Ann' }, { name: 'Bob' }, { name: 'Cy' }, { name: 'Di' }];
+  const remaining = ['Ann', 'Bob', 'Cy', 'Di'].map((name, n) => ({
+    id: `0190a0b0-0000-7000-8000-0000000000b${n}`,
+    name
+  }));
 
   it('shows +N for the remaining attendees, hidden from assistive technology', () => {
     render(PersonIconOverflow, { attendees: remaining });
@@ -97,5 +105,106 @@ describe('PersonIconOverflow', () => {
     const icon = screen.getByRole('img', { name: label });
     expect(icon.title).toBe(label);
     expect([...icon.classList].some((c) => c.startsWith('person-'))).toBe(false);
+  });
+});
+
+describe('PersonIcon highlight', () => {
+  function setup(highlight?: Highlight, decorative = false) {
+    const { container } = render(PersonIcon, {
+      props: { attendee: { id: ID, name: 'Ann' }, index: 0, decorative },
+      ...(highlight ? { context: highlightContext(highlight) } : {})
+    });
+    const icon = container.querySelector<HTMLElement>('.icon');
+    if (!icon) throw new Error('no icon');
+    return icon;
+  }
+
+  it('sets its attendee on mouse enter, and clears it on mouse leave', async () => {
+    const highlight = new Highlight();
+    const icon = setup(highlight);
+
+    await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+    expect(highlight.id).toBe(ID);
+
+    await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
+    expect(highlight.id).toBeNull();
+  });
+
+  it.each(['touch', 'pen'])('does nothing for a %s pointer', async (pointerType) => {
+    const highlight = new Highlight();
+    const icon = setup(highlight);
+
+    await fireEvent.pointerEnter(icon, { pointerType });
+    expect(highlight.id).toBeNull();
+
+    highlight.set(OTHER);
+    await fireEvent.pointerLeave(icon, { pointerType });
+    expect(highlight.id).toBe(OTHER);
+  });
+
+  it('does nothing, and doesn’t throw, outside a highlight', async () => {
+    const icon = setup();
+
+    await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+    await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
+    expect(icon.classList).not.toContain('highlighted');
+  });
+
+  it.each([false, true])(
+    'is ringed while its attendee is highlighted, and not otherwise (decorative %s)',
+    (decorative) => {
+      const highlight = new Highlight();
+      const icon = setup(highlight, decorative);
+      expect(icon.classList).not.toContain('highlighted');
+
+      highlight.set(OTHER);
+      flushSync();
+      expect(icon.classList).not.toContain('highlighted');
+
+      highlight.set(ID);
+      flushSync();
+      expect(icon.classList).toContain('highlighted');
+
+      highlight.clear();
+      flushSync();
+      expect(icon.classList).not.toContain('highlighted');
+    }
+  );
+});
+
+describe('PersonIconOverflow highlight', () => {
+  const hidden = [
+    { id: ID, name: 'Ann' },
+    { id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Cy' }
+  ];
+
+  function setup(highlight: Highlight) {
+    render(PersonIconOverflow, {
+      props: { attendees: hidden },
+      context: highlightContext(highlight)
+    });
+    return screen.getByRole('img');
+  }
+
+  it('is ringed while one of its attendees is highlighted, and not otherwise', () => {
+    const highlight = new Highlight();
+    const overflow = setup(highlight);
+    expect(overflow.classList).not.toContain('highlighted');
+
+    highlight.set(OTHER);
+    flushSync();
+    expect(overflow.classList).not.toContain('highlighted');
+
+    highlight.set(ID);
+    flushSync();
+    expect(overflow.classList).toContain('highlighted');
+  });
+
+  it('doesn’t set the highlight when hovered', async () => {
+    const highlight = new Highlight();
+    const overflow = setup(highlight);
+
+    await fireEvent.pointerEnter(overflow, { pointerType: 'mouse' });
+    expect(highlight.id).toBeNull();
   });
 });
