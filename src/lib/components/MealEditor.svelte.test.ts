@@ -1581,97 +1581,132 @@ describe('MealEditor, diet notes', () => {
         ? { ...person, dietaryNeeds: ['vegetarian' as const, 'lactose-intolerant' as const] }
         : person
   );
+  const bobId = everyone[1] ?? '';
   const lasagne = recipe('Lasagne', {
     servings: 4,
     lines: [{ ingredientId: mince.id, quantity: 500 }],
     suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
   });
+  const salad = recipe('Salad', {
+    servings: 4,
+    suitability: { vegetarian: 'suits', 'lactose-intolerant': 'suits' }
+  });
+  /** One mealtime with only Bob ticked: Ann has a note but isn't eating. */
+  const bobOnly = (recipeId: string) =>
+    saved({
+      recipeId,
+      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: [bobId] }]
+    });
   const notesList = () => screen.queryByRole('list', { name: t('dietNotes.label') });
-  const notes = () => {
-    const list = notesList();
-    return list
-      ? within(list)
-          .getAllByRole('listitem')
-          .map((item) => item.textContent.replace(/\s+/g, ' ').trim())
-      : [];
-  };
+  const eating = () => screen.getByRole('group', { name: t('meal.eating') });
+  const badge = (element: Element) =>
+    element.querySelector('.diet-badge')?.getAttribute('data-suitability');
+  const hidden = (element: Element) =>
+    element.querySelector('.visually-hidden')?.textContent?.trim();
+  const annNote = 'Ann (vegetarian): Lasagne doesn’t suit';
+  const bobNotes =
+    'Bob (vegetarian): Lasagne doesn’t suit; Bob (lactose intolerant): Lasagne is adaptable, see notes';
 
-  it('lists the draft’s eaters the recipe doesn’t suit or needs adapting for', async () => {
+  it('badges each attendee with a note, ticked or not, and names their checkbox with it', async () => {
     await setup({
       mealId,
-      meals: [saved({ recipeId: lasagne.id })],
+      meals: [bobOnly(lasagne.id)],
       attendees: withNeeds,
-      recipes: [lasagne, curry]
+      recipes: [lasagne, salad]
     });
 
-    expect(notes()).toEqual([
-      'Ann (vegetarian): Lasagne doesn’t suit',
-      'Bob (vegetarian): Lasagne doesn’t suit',
-      'Bob (lactose intolerant): Lasagne is adaptable, see notes'
-    ]);
+    const ann = screen.getByRole('checkbox', { name: `Ann. ${annNote}` });
+    expect((ann as HTMLInputElement).checked).toBe(false);
+    const bob = screen.getByRole('checkbox', { name: `Bob. ${bobNotes}` });
+    expect((bob as HTMLInputElement).checked).toBe(true);
+
+    const annLabel = ann.closest('li')?.querySelector('label') as HTMLElement;
+    const bobLabel = bob.closest('li')?.querySelector('label') as HTMLElement;
+    expect(badge(annLabel)).toBe('unsuitable');
+    expect(badge(bobLabel)).toBe('unsuitable');
+    // The badge is inside the decorative icon; the notes are hidden text after the name.
+    expect(annLabel.querySelector('[aria-hidden="true"] .diet-badge')).not.toBeNull();
+    expect(hidden(annLabel)).toBe(t('dietNotes.afterName', { notes: annNote }).trim());
+
+    // Cat has no needs: no badge, no hidden text, and her name alone.
+    const cat = screen.getByRole('checkbox', { name: 'Cat' });
+    const catLabel = cat.closest('li')?.querySelector('label') as HTMLElement;
+    expect(badge(catLabel)).toBeUndefined();
+    expect(hidden(catLabel)).toBeUndefined();
   });
 
-  it('follows the draft’s eaters and recipe, and doesn’t stop a save', async () => {
-    const { user, reply, writes } = await setup({
+  it('has no "Diet notes" list', async () => {
+    await setup({
       mealId,
-      meals: [saved({ recipeId: lasagne.id })],
+      meals: [bobOnly(lasagne.id)],
       attendees: withNeeds,
-      recipes: [lasagne, curry]
+      recipes: [lasagne, salad]
     });
 
-    await user.click(screen.getByRole('checkbox', { name: 'Bob' }));
-    expect(notes()).toEqual(['Ann (vegetarian): Lasagne doesn’t suit']);
+    expect(notesList()).toBeNull();
+  });
+
+  it('follows the draft’s recipe: one that suits everyone takes the badges off, and doesn’t stop a save', async () => {
+    const { user, reply, writes } = await setup({
+      mealId,
+      meals: [bobOnly(lasagne.id)],
+      attendees: withNeeds,
+      recipes: [lasagne, salad]
+    });
+    expect(eating().querySelectorAll('.diet-badge')).toHaveLength(2);
+
+    await user.click(button(t('meal.changeLabel')));
+    await chooseRecipe(user, 'Sala');
+
+    expect(eating().querySelectorAll('.diet-badge')).toHaveLength(0);
+    expect(eating().querySelectorAll('.visually-hidden')).toHaveLength(0);
+    expect(screen.getByRole('checkbox', { name: 'Ann' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Bob' })).toBeTruthy();
 
     reply('PUT', stored);
     await user.click(button(t('meal.save')));
     expect(writes()).toHaveLength(1);
   });
 
-  it('has none when the recipe hasn’t set the needs, or there’s no recipe', async () => {
-    await setup({ mealId, meals: [saved()], attendees: withNeeds });
-    expect(notesList()).toBeNull();
+  it('has no badges when there’s no recipe', async () => {
+    await setup({ mealId, meals: [saved({ recipeId: null })], attendees: withNeeds });
+    expect(eating().querySelectorAll('.diet-badge')).toHaveLength(0);
+    expect(screen.getByRole('checkbox', { name: 'Ann' })).toBeTruthy();
   });
 
-  it('groups a series’ notes by day', async () => {
+  it('badges a series’ grid headers once per attendee, with no per-day list', async () => {
     await setup({
       mealId,
       meals: [
         saved({
           recipeId: lasagne.id,
           mealtimes: [
-            ...series(['2026-12-26'], [everyone[0] ?? '']),
+            ...series(['2026-12-26'], [everyone[2] ?? '']),
             ...series(['2026-12-27'], [everyone[2] ?? '']).map((m) => ({
               ...m,
               id: '0190a0b0-0000-7000-8000-000000000201'
-            })),
-            ...series(['2026-12-28'], [everyone[1] ?? '']).map((m) => ({
-              ...m,
-              id: '0190a0b0-0000-7000-8000-000000000202'
             }))
           ]
         })
       ],
       attendees: withNeeds,
-      recipes: [lasagne, curry]
+      recipes: [lasagne, salad]
     });
 
-    const list = notesList() as HTMLElement;
-    const days = Array.from(list.children).map((day) => ({
-      day: day.firstElementChild?.textContent.trim(),
-      notes: within(day as HTMLElement)
-        .getAllByRole('listitem')
-        .map((item) => item.textContent.trim())
-    }));
-    expect(days).toEqual([
-      { day: 'Sat 26 Dec', notes: ['Ann (vegetarian): Lasagne doesn’t suit'] },
-      {
-        day: 'Mon 28 Dec',
-        notes: [
-          'Bob (vegetarian): Lasagne doesn’t suit',
-          'Bob (lactose intolerant): Lasagne is adaptable, see notes'
-        ]
-      }
-    ]);
+    const header = (name: string) => {
+      const th = screen
+        .getAllByRole('columnheader')
+        .find((cell) => cell.querySelector('.name')?.firstChild?.textContent === name);
+      if (!th) throw new Error(`no header for ${name}`);
+      return th;
+    };
+    // Neither Ann nor Bob is eating on any day, but both are badged.
+    expect(badge(header('Ann'))).toBe('unsuitable');
+    expect(badge(header('Bob'))).toBe('unsuitable');
+    expect(hidden(header('Ann'))).toBe(t('dietNotes.afterName', { notes: annNote }).trim());
+    expect(badge(header('Cat'))).toBeUndefined();
+    expect(notesList()).toBeNull();
+    expect(eating().querySelectorAll('ul ul')).toHaveLength(0);
   });
 });
 

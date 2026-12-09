@@ -72,7 +72,7 @@ This is not a numbered phase in
   - Tests first (`WhoIsEating.svelte.test.ts`): a header for an attendee with
     notes has a badge and their note text, worded and joined as above; one
     without has neither; day rows and toggles don't change.
-- [ ] **4. Meal editor.** `MealEditor.svelte` works out
+- [x] **4. Meal editor.** `MealEditor.svelte` works out
   `attendeeDietNotes(attendees, recipe)`, badges the checkbox icons with the
   hidden note text, passes the notes to `WhoIsEating`, and drops the "Diet
   notes" list and `dietDays`.
