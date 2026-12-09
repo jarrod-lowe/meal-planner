@@ -1,6 +1,8 @@
 <script lang="ts">
   // The cooking view (DESIGN §7.4, Cooking): one mealtime's recipe, scaled by
   // the plan, with its shortfalls, diet notes and the recipe's notes. Read-only.
+  // The eaters' icons are badged with their diet notes, and the notes are
+  // listed too, as a phone has no hover to show an icon's name.
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
   import type { Plan } from '#lib/engine/index.js';
@@ -54,9 +56,11 @@
       ? t('cook.at', { day: formatDay(mealtime.at.slice(0, 10)), time: mealtime.at.slice(11, 16) })
       : ''
   );
+  /** The mealtime's diet notes, for the eaters' badges and the list below them. */
+  const diet = $derived(mealtime && recipe ? dietNotes(mealtime, attendees, recipe) : []);
   const notes = $derived(
-    mealtime && recipe
-      ? dietNotes(mealtime, attendees, recipe).map((note) => ({
+    recipe
+      ? diet.map((note) => ({
           key: `${note.attendee.id} ${note.need}`,
           text: dietNoteText(note, recipe.name)
         }))
@@ -85,8 +89,11 @@
       <p class="servings">
         {t('cook.servings', { servings: view.servings, recipeServes: view.recipeServes })}
       </p>
-      <!-- Everyone eating, all shown: the cook needs to see exactly who. -->
-      <EaterIcons eaters={view.eaters} cap={null} />
+      <!--
+        Everyone eating, all shown: the cook needs to see exactly who. An eater
+        with diet notes is badged and named by them (DIET_NOTE_BADGES.md).
+      -->
+      <EaterIcons eaters={view.eaters} cap={null} notes={diet} recipeName={recipe?.name} />
       {#if recipe && hasSuitability}
         <p class="suitability"><DietSymbols suitability={recipe.suitability} /></p>
       {/if}
