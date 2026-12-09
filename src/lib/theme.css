@@ -5,6 +5,10 @@
  *          danger 7.1, warning 5.7, success 6.4 (on surface)
  *   dark:  text/surface 14.5, muted/surface 7.0, primary-text/primary 8.3,
  *          danger 7.7, warning 9.2, success 8.3+ (on surface)
+ * Person colours (initials icons) are Okabe–Ito-based and checked for
+ * colour-vision-deficiency distinctness. Letter/fill contrast:
+ *   light: 1:7.05 2:13.7 3:10.0 4:5.00 5:5.10 6:4.58 7:11.8 8:8.11
+ *   dark:  1:7.05 2:12.5 3:10.0 4:5.00 5:5.10 6:5.74 7:13.8 8:5.51
  */
 :root {
   color-scheme: light dark;
@@ -21,6 +25,24 @@
   --color-danger: #a3261c;
   --color-warning: #8a5a00;
   --color-success: #2f6b3a;
+
+  /* Person colours: fill and letter, per attendee index */
+  --color-person-1: #085d90;
+  --color-person-1-text: #ffffff;
+  --color-person-2: #fee73f;
+  --color-person-2-text: #1c1b19;
+  --color-person-3: #7ad0fb;
+  --color-person-3-text: #1c1b19;
+  --color-person-4: #3f9a76;
+  --color-person-4-text: #1c1b19;
+  --color-person-5: #a97ea6;
+  --color-person-5-text: #1c1b19;
+  --color-person-6: #e8501a;
+  --color-person-6-text: #1c1b19;
+  --color-person-7: #1f3d33;
+  --color-person-7-text: #ffffff;
+  --color-person-8: #eba351;
+  --color-person-8-text: #1c1b19;
 
   /* Spacing */
   --space-1: 0.25rem;
@@ -69,5 +91,23 @@
     --color-danger: #ff8a7a;
     --color-warning: #e8b25a;
     --color-success: #7fc58b;
+
+    /* Person colours: fill and letter, per attendee index */
+    --color-person-1: #085d90;
+    --color-person-1-text: #ffffff;
+    --color-person-2: #f4dd30;
+    --color-person-2-text: #1c1b19;
+    --color-person-3: #7ad0fb;
+    --color-person-3-text: #1c1b19;
+    --color-person-4: #3f9a76;
+    --color-person-4-text: #1c1b19;
+    --color-person-5: #a97ea6;
+    --color-person-5-text: #1c1b19;
+    --color-person-6: #fb660f;
+    --color-person-6-text: #1c1b19;
+    --color-person-7: #d0eed5;
+    --color-person-7-text: #1c1b19;
+    --color-person-8: #a5520c;
+    --color-person-8-text: #ffffff;
   }
 }

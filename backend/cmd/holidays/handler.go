@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -321,7 +322,7 @@ func (h *handler) putAttendee(ctx context.Context, c call) (httpx.Response, erro
 	if dietaryNeeds == nil {
 		dietaryNeeds = []model.DietaryNeed{} // stored as an empty list, not NULL
 	}
-	attendee := &model.Attendee{ID: id, Name: in.Name, AwayDates: awayDates, DietaryNeeds: dietaryNeeds,
+	attendee := &model.Attendee{ID: id, Name: in.Name, Initials: strings.TrimSpace(in.Initials), AwayDates: awayDates, DietaryNeeds: dietaryNeeds,
 		Versioned: model.Versioned{Version: in.Version}}
 	attendee.SetKeys(holidayID)
 	if err := h.store.Put(ctx, attendee, c.caller.Sub); err != nil {

@@ -362,9 +362,12 @@ export interface components {
     DietaryNeed: 'vegetarian' | 'lactose-intolerant';
     /** @description An attendee's dietary needs, none repeated (DESIGN §2.2). Only notes for the cook. */
     DietaryNeeds: components['schemas']['DietaryNeed'][];
+    /** @description An attendee's custom initials (DESIGN §2.2): 1 or 2 letters or digits, in any script, shown in upper case. Clients send them trimmed, and leave the field out for automatic initials. The schema checks only the length: the Lambda checks they're letters or digits (API Gateway's validator doesn't support Unicode property escapes like \p{L}), trims them and stores blank as absent. */
+    Initials: string;
     Attendee: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
+      initials?: components['schemas']['Initials'];
       awayDates: components['schemas']['AwayDates'];
       dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['Version'];
@@ -373,6 +376,7 @@ export interface components {
     };
     AttendeeInput: {
       name: components['schemas']['Name'];
+      initials?: components['schemas']['Initials'];
       awayDates: components['schemas']['AwayDates'];
       dietaryNeeds: components['schemas']['DietaryNeeds'];
       version: components['schemas']['InputVersion'];

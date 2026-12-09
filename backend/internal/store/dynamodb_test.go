@@ -261,6 +261,28 @@ func TestGetAndDelete(t *testing.T) {
 	}
 }
 
+// Put keeps an attendee's custom initials, and an attendee without them
+// stores none.
+func TestPutAttendeeInitials(t *testing.T) {
+	ctx := context.Background()
+	s := newTestStore(t)
+	holidayID := newID()
+	with := newAttendee(holidayID, "Sam", 0)
+	with.Initials = "sj"
+	without := newAttendee(holidayID, "Alex", 0)
+	mustPut(t, s, with, "c")
+	mustPut(t, s, without, "c")
+
+	var got model.Attendee
+	if err := s.Get(ctx, model.Key{PK: with.PK, SK: with.SK}, &got); err != nil || got.Initials != "sj" {
+		t.Errorf("Get() = %+v, %v, want initials sj", got, err)
+	}
+	got = model.Attendee{}
+	if err := s.Get(ctx, model.Key{PK: without.PK, SK: without.SK}, &got); err != nil || got.Initials != "" {
+		t.Errorf("Get() = %+v, %v, want no initials", got, err)
+	}
+}
+
 func TestCreateHoliday(t *testing.T) {
 	ctx := context.Background()
 	s := newTestStore(t)

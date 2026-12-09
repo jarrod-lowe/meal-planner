@@ -118,11 +118,13 @@ test('plans a dinner for 6 from a recipe for 4, then Dinner B beside it', async 
   await expect(heading(page, 'Dinner B')).toBeVisible();
   await page.getByRole('link', { name: en.meal.back }).click();
 
-  // No stock yet: Bolognese is short of its mince and onions.
+  // No stock yet: Bolognese is short of its mince and onions. Each eater's icon
+  // is named, so the chip's link names them before the count.
+  const eaters = people.map(({ name }) => name).join('\\s*, ');
   const first = page.getByRole('link', {
-    name: /^Bolognese\s*, 6 eating\s*, short of 2 ingredients$/
+    name: new RegExp(`^Bolognese\\s*, ${eaters}\\s*, 6 eating\\s*, short of 2 ingredients$`)
   });
-  const secondName = /^Dinner B\s*, No recipe yet\s*, 6 eating$/;
+  const secondName = new RegExp(`^Dinner B\\s*, No recipe yet\\s*, ${eaters}\\s*, 6 eating$`);
   const second = page.getByRole('link', { name: secondName });
   await expect(first).toBeVisible();
   await expect(second).toBeVisible();

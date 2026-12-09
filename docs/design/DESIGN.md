@@ -94,6 +94,7 @@ interface Member extends Versioned {
 interface Attendee extends Versioned {
   id: string;
   name: string;
+  initials?: string;      // custom initials, 1–2 letters or digits, trimmed; absent for automatic (§2.3)
   awayDates: DateRange[]; // when they aren't there; [] for none, and for attendees stored before
   dietaryNeeds: DietaryNeed[]; // none repeated; [] for none, and for attendees stored before
 }
@@ -210,6 +211,21 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   Diet notes are never warnings and never count toward the alerts badge. The
   engine ignores dietary needs: they don't change servings, shopping lists or
   shortfalls, and the recipe picker doesn't filter by them.
+- **Initials and person colour identify attendees.** An attendee's icon
+  (§7.4, *People*) shows their initials (`initialsOf` in
+  `src/lib/components/initials.ts`): their custom `initials` in upper case if
+  set, else automatic ones.
+  - **Automatic:** ignore text in round or square brackets ("Bob (kid)" →
+    "B"), then take the words with a letter or digit. The first letter or
+    digit of the first and last words, in upper case ("Jarrod Lowe" → "JL").
+    One word gives one character ("Mum" → "M"); none gives "?".
+  - **Custom:** 1–2 letters or digits in any script (Unicode `L`/`N`),
+    stored as typed after trimming; blank is absent.
+  - **Colour** is the attendee's index in the holiday's attendee order,
+    cycling through the 8 person colours (§7.1); it isn't stored. Deleting
+    an attendee shifts the colours of those added after them.
+  - Two attendees can share initials; nothing fixes that. Colour and custom
+    initials tell them apart. Members get no icon.
 - **Duplicate ingredients** (same name *and* unit) are allowed by the server.
   The UI warns before creating one. Same name with a different unit is normal
   ("Cereal, box" vs "Cereal, kg").
@@ -476,6 +492,7 @@ TTL on `expiresAt`.
 | `GSI1PK`    | S    | Member items only: `USER#<sub>`                                                                    |
 | `GSI1SK`    | S    | Member items only: `HOLIDAY#<holidayId>`                                                           |
 | `expiresAt` | N    | MCP quota items only: when TTL deletes the item, in epoch seconds                                  |
+| `initials`  | S    | Attendee items only, and optional: custom initials, trimmed; absent for automatic ones             |
 | *(fields)*  |      | The domain fields from [§2.2](#22-stored-facts), top-level, camelCase                              |
 
 | Item          | PK             | SK                     |
@@ -651,6 +668,13 @@ would have pushed the SPA onto the OAuth code flow.
   the schema too). `AttendeeInput` requires `dietaryNeeds`, like
   `awayDates`, so every attendee `PUT` sends them back; the Lambda stores a
   missing list as `[]`, and an attendee stored before has none.
+- **Initials:** optional; after trimming, blank or 1–2 letters or digits in
+  any script. The schema's `Initials` checks only their length (1–2): API
+  Gateway's validator doesn't support Unicode property escapes like `\p{L}`,
+  so the letters-or-digits check is the Lambda's. The Lambda stores them
+  trimmed, and blank as absent (`omitempty`), so automatic initials have no
+  attribute. Every attendee `PUT` sends the current initials back, so
+  renames, diet and away-date changes keep them.
 - **Suitability:** each key is a known need and each value a known
   suitability. `RecipeInput` requires `suitability`, so every recipe `PUT`
   sends it back; the Lambda stores a missing one as `{}`, and a recipe stored
@@ -783,6 +807,17 @@ backend/
 - **Theme:** all colours, spacing and type are CSS custom properties in
   `src/lib/theme.css`, in light and dark variants. Components use only these
   variables.
+- **Person colours:** `--color-person-1` to `--color-person-8`, each with a
+  letter colour `--color-person-<n>-text`, light and dark, fill attendee
+  icons (§2.3, *Initials*).
+  - They start from Okabe–Ito, stay distinct under protanopia, deuteranopia
+    and tritanopia, and are kept apart from the danger and warning colours.
+  - Each letter colour has at least 4.5:1 contrast on its fill; the ratios
+    are in `theme.css`'s header comment.
+  - Some fills are close to the surface, so every icon has a 1px
+    `--color-border` edge.
+  - An attendee's colour is their index in the attendee order, cycling 1–8
+    (`personColour`).
 - **Icons:** `static/favicon.svg` (a plate between a fork and knife) is linked
   from `src/app.html`. An SVG file can't read the CSS variables, so it copies
   the literal `--color-primary` and `--color-surface` values from `theme.css`,
@@ -909,7 +944,7 @@ exception, below); only a nameless meal gets the fallbacks below.
   meal slots. Holiday pages sit in a 64rem frame; the planner's spreads to
   84rem on viewports of 90rem and up, so its columns get the width.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
-  (or *No recipe yet*), servings, and a red dot if it has a shortfall.
+  (or *No recipe yet*), who's eating, servings, and a red dot if it has a shortfall.
   - A nameless meal's chip has no name line: the recipe line (or *No recipe
     yet*) leads, so the chip stays short, and the row and column headers give
     the day and slot. The phone list's cards do the same.
@@ -917,6 +952,12 @@ exception, below); only a nameless meal gets the fallbacks below.
     an `aria-hidden` "!" glyph.
   - The chip link's name gains visually hidden text, ", short of 2
     ingredients" ("1 ingredient").
+  - Before the servings ("6 eating"), a row of the eaters' person icons
+    (`PersonIcon`), in attendee order, wrapping in a narrow cell. With more
+    than 6 eaters it shows the first 5 and a neutral "+4" circle
+    (`PersonIconOverflow`), whose accessible name and `title` list the rest
+    ("Also: Dan, Eve, …"). The icons' names are part of the link's name. The
+    desktop table and the phone cards look the same.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1351,6 +1392,11 @@ to change the headcount or the recipe, change the meal.
 #### People (`/people`)
 
 - **Attendees:** add, rename and delete.
+  - Each attendee row starts with their person icon, before the name.
+  - **Rename** opens a form with the name and a second field, "Initials
+    (optional)", whose placeholder shows the automatic initials for the name
+    typed. Blank sends no initials (automatic); an invalid value shows "Use 1
+    or 2 letters or digits, or leave it blank." and doesn't save.
   - Each attendee lists their away dates ("Away 28–30 Dec"), each with
     **Remove**. **Add away dates** opens a From and To date form (a
     fieldset named "Away dates for Ann"); the To date follows the From date
@@ -1383,6 +1429,9 @@ to change the headcount or the recipe, change the meal.
   pattern.
 - **Not colour alone:** shortfall and warning states use an icon and text as
   well as colour.
+- **Person icons:** `role="img"`, with the attendee's full name as the
+  accessible name and `title`; the letters are `aria-hidden`. Colour is
+  never the only thing that tells attendees apart.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
   cells.

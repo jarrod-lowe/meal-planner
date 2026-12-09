@@ -628,3 +628,206 @@ describe('AttendeeList, dietary needs', () => {
     ).toHaveLength(1);
   });
 });
+
+describe('AttendeeList, initials', () => {
+  const renameButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+  const initialsField = () =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
+
+  it('shows each attendee’s icon, named with their full name', async () => {
+    await setup([{ ...ann, name: 'Ann Lee' }]);
+
+    const icon = within(list()).getByRole('img', { name: 'Ann Lee' });
+    expect(icon.textContent?.trim()).toBe('AL');
+  });
+
+  it('shows the automatic initials as the placeholder, and custom ones as the value', async () => {
+    const { user } = await setup([{ ...ann, name: 'Ann Lee', initials: 'an' }]);
+
+    await user.click(renameButton('Ann Lee'));
+
+    expect(initialsField().placeholder).toBe('AL');
+    expect(initialsField().value).toBe('an');
+    const name = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann Lee' }));
+    await user.clear(name);
+    await user.type(name, 'Bea Ng');
+    expect(initialsField().placeholder).toBe('BN');
+  });
+
+  it('saves the initials typed', async () => {
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, initials: 'jl', version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.type(initialsField(), ' jl {Enter}');
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: { name: 'Ann', initials: 'jl', awayDates: [], dietaryNeeds: [], version: 2 }
+      }
+    ]);
+    expect(within(list()).getByRole('img', { name: 'Ann' }).textContent?.trim()).toBe('JL');
+  });
+
+  it('sends no initials when the field is blank', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an' }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.clear(initialsField());
+    await user.type(initialsField(), '{Enter}');
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).not.toHaveProperty('initials');
+  });
+
+  it('keeps cleared initials cleared when a dietary need changes before the save finishes', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, name: 'Ann Lee', initials: 'an' }]);
+    let answer: (response: Response) => void = () => undefined;
+    reply(
+      `PUT ${path(annId)}`,
+      new Promise<Response>((resolve) => (answer = resolve)),
+      json(200, { ...ann, name: 'Ann Lee', dietaryNeeds: ['vegetarian'], version: 4 })
+    );
+
+    await user.click(renameButton('Ann Lee'));
+    await user.clear(initialsField());
+    await user.type(initialsField(), '{Enter}');
+    await user.click(screen.getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') }));
+    answer(json(200, { ...ann, name: 'Ann Lee', version: 3 }));
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]?.body).toEqual({
+      name: 'Ann Lee',
+      awayDates: [],
+      dietaryNeeds: ['vegetarian'],
+      version: 3
+    });
+    await vi.waitFor(() =>
+      expect(within(list()).getByRole('img', { name: 'Ann Lee' }).textContent?.trim()).toBe('AL')
+    );
+  });
+
+  it('won’t save invalid initials, and says why', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(renameButton('Ann'));
+    await user.type(initialsField(), 'J.{Enter}');
+
+    const field = initialsField();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      t('people.initialsInvalid')
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  it('keeps the initials when renaming', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an' }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, initials: 'an', name: 'Annie', version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
+    await user.clear(field);
+    await user.type(field, 'Annie{Enter}');
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Annie',
+      initials: 'an',
+      awayDates: [],
+      dietaryNeeds: [],
+      version: 2
+    });
+  });
+
+  it('keeps the initials when a dietary need changes', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an' }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, initials: 'an', dietaryNeeds: ['vegetarian'], version: 3 })
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') }));
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      initials: 'an',
+      awayDates: [],
+      dietaryNeeds: ['vegetarian'],
+      version: 2
+    });
+  });
+
+  it('keeps the initials when away dates change', async () => {
+    const awayDates = [{ from: '2026-12-28', to: '2026-12-28' }];
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an', awayDates }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, initials: 'an', version: 3 }));
+
+    await user.click(
+      screen.getByRole('button', {
+        name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
+      })
+    );
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      initials: 'an',
+      awayDates: [],
+      dietaryNeeds: [],
+      version: 2
+    });
+  });
+});
+
+describe('AttendeeList, a save the server rejects', () => {
+  const renameButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+  const nameField = (name: string) =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.renameField', { name }));
+  const initialsField = () =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
+
+  it('shows the error, keeps the form open with what was typed, and not the new initials', async () => {
+    const { user, reply, toasts } = await setup();
+    // API Gateway's request validator answers like this.
+    reply(`PUT ${path(annId)}`, json(400, { message: 'Invalid request body' }));
+
+    await user.click(renameButton('Ann'));
+    await user.clear(nameField('Ann'));
+    await user.type(nameField('Ann'), 'Annie');
+    await user.type(initialsField(), 'jl{Enter}');
+
+    expect(toasts.items).toHaveLength(1);
+    expect(toasts.items[0]?.kind).toBe('error');
+    expect(toasts.items[0]?.message).toContain('Invalid request body');
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      t('people.attendees.saveFailed', { name: 'Ann' })
+    );
+    expect(nameField('Ann').value).toBe('Annie');
+    expect(initialsField().value).toBe('jl');
+    expect(within(list()).queryByText('JL')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: t('people.attendees.cancel') }));
+    expect(within(list()).getByRole('img', { name: 'Ann' }).textContent?.trim()).toBe('A');
+    expect(within(list()).queryByText('JL')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes the form after a conflict, showing the other person’s version', async () => {
+    const { user, reply } = await setup();
+    reply(
+      `PUT ${path(annId)}`,
+      apiError(409, 'version-conflict', 'conflict', { ...ann, name: 'Anna', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    await user.type(initialsField(), 'jl{Enter}');
+
+    expect(within(list()).getByText('Anna')).toBeTruthy();
+    expect(screen.queryByLabelText(t('people.attendees.initialsField'))).toBeNull();
+  });
+});

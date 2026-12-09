@@ -150,7 +150,7 @@ terms exactly.
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
 | `search_catalogue`     | Recipes and ingredients by fuzzy name; hidden too with `includeHidden` |
 | `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
-| `list_attendees`       | A holiday's attendees: ID, name, dietary needs, away dates; members    |
+| `list_attendees`       | A holiday's attendees: ID, name, initials, diet, away dates; members   |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
 | `update_mealtime`      | Who's eating at one mealtime, as `get_meals` shows the meal            |
 | `update_trip`          | A planned trip's new name, time or sections, as `get_trips` shows it   |
@@ -164,7 +164,7 @@ terms exactly.
 | `get_stock_changes`    | A holiday's manual stock changes and purchases by time, with IDs       |
 | `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
 | `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
-| `update_attendee`      | An attendee's new name, dietary needs or away dates                    |
+| `update_attendee`      | An attendee's new name, initials, dietary needs or away dates          |
 | `create_ingredient`    | A new ingredient in the shared catalogue: name, unit and shop section  |
 | `where_used`           | The recipes using an ingredient, or the meals using a recipe           |
 
@@ -326,9 +326,10 @@ action, unless the human later decides otherwise. Its first tools are the
 edits planning a real holiday found missing:
 
 - `list_attendees` — a holiday's ID, name and dates; its attendees in the
-  holiday's order, each with their ID, name, dietary needs and away dates
-  (the ranges, `from` and `to` inclusive, they aren't there); and its
-  members by name, from `GET /users`, separately, since members and
+  holiday's order, each with their ID, name, dietary needs, away dates
+  (the ranges, `from` and `to` inclusive, they aren't there) and custom
+  `initials`, left out when the app shows automatic ones (DESIGN §2.3);
+  and its members by name, from `GET /users`, separately, since members and
   attendees aren't linked (PROJECT_BRIEF "Attendee"). A member with no user
   record is named as the People page names them. It's where
   `update_mealtime` finds attendee IDs, since `get_meals` names only the
@@ -445,18 +446,22 @@ attendee edits the People page makes:
   a planned one. It answers with the deleted change as `get_stock_changes`
   shows it, enough to make it again with `add_stock`, `consume_stock` or
   `record_purchase`
-- `update_attendee` — a patch of an attendee's `name`, `dietaryNeeds`
-  (replacing theirs; `[]` for none) and away dates: `awayDates` to replace
-  them all, or `addAwayDates` and `removeAwayDates` to change some, not
-  both, merged as the People page merges them (`addAwayDates` /
-  `removeAwayDates` from `src/lib/model/away.ts`). A range to remove must
-  be one they have, as `list_attendees` shows it, and at most 50 ranges
-  are kept. An unknown need, a range with `to` before `from`, an unknown
-  attendee or an empty patch is refused before writing. It's a `PUT` under
-  the version read, and answers with the attendee as `list_attendees` shows
-  them. Existing mealtimes are unchanged, as in the app: an answer that
-  changed away dates says so, since `get_meals` flags anyone eating on a
-  day they're away and `update_mealtime` changes who's eating
+- `update_attendee` — a patch of an attendee's `name`, `initials`,
+  `dietaryNeeds` (replacing theirs; `[]` for none) and away dates.
+  `initials` is a string, trimmed; `null` or `""` clears it, back to
+  automatic initials, and leaving it out keeps theirs. Invalid initials are
+  refused with the API's validation message, and nothing is saved. For away
+  dates, give `awayDates` to replace them all, or `addAwayDates` and
+  `removeAwayDates` to change some, not both, merged as the People page
+  merges them (`addAwayDates` / `removeAwayDates` from
+  `src/lib/model/away.ts`). A range to remove must be one they have, as
+  `list_attendees` shows it, and at most 50 ranges are kept. An unknown
+  need, a range with `to` before `from`, an unknown attendee or an empty
+  patch is refused before writing. It's a `PUT` under the version read, and
+  answers with the attendee as `list_attendees` shows them. Existing
+  mealtimes are unchanged, as in the app: an answer that changed away dates
+  says so, since `get_meals` flags anyone eating on a day they're away and
+  `update_mealtime` changes who's eating
 
 Each checks its ID against the holiday it reads first, naming the read
 that lists the right IDs, so nothing is sent for an unknown stock change

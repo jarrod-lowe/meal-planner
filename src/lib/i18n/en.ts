@@ -53,6 +53,11 @@ export const en = {
     heading: 'People',
     nameRequired: 'Enter a name.',
     nameTooLong: 'Use 100 characters or fewer.',
+    initialsInvalid: 'Use 1 or 2 letters or digits, or leave it blank.',
+    icon: {
+      overflow: 'Also: {names}',
+      overflowCount: '+{count}'
+    },
     attendees: {
       heading: 'Attendees',
       intro: 'Everyone eating on the holiday, with or without a login.',
@@ -62,8 +67,10 @@ export const en = {
       rename: 'Rename',
       renameLabel: 'Rename {name}',
       renameField: 'New name for {name}',
+      initialsField: 'Initials (optional)',
       save: 'Save',
       cancel: 'Cancel',
+      saveFailed: 'Couldn’t save the changes to {name}. They’re still here: try again, or cancel.',
       delete: 'Delete',
       deleteLabel: 'Delete {name}',
       deleteHeading: 'Delete {name}?',

@@ -62,6 +62,8 @@ An attendee can have _away dates_: date ranges, holiday-local and inclusive, whe
 
 An attendee can have _dietary needs_, from a fixed list: vegetarian and lactose intolerant. They are only notes: a mealtime whose recipe doesn't suit one of its attendees' needs, or needs adapting for it, says so, so the cook can plan around it. They never change servings, shopping lists or shortfalls, and are never warnings. Lactose intolerance is never a hard limit (there are pills for it).
 
+An attendee has _initials_: one or two letters or digits that, in a coloured circle, identify them at a glance. They are the attendee's custom initials if set, else automatic ones: the first letter of the first and last words of their name, ignoring anything in brackets ("Jarrod Lowe" is "JL", "Bob (kid)" is "B"). Two attendees can share initials; their colours and custom initials tell them apart.
+
 ### Ingredient
 
 An _ingredient_ is a thing we eat or cook with, and the unit we count it in. It consists of:
