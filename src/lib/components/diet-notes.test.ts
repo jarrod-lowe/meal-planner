@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import {
-  dietMarkText,
   dietNoteText,
   iconNotesByAttendee,
   iconNotesLabel,
@@ -25,35 +24,6 @@ describe('dietNoteText', () => {
         'Lasagne'
       )
     ).toBe('Ann (lactose intolerant): Lasagne is adaptable, see notes');
-  });
-});
-
-describe('dietMarkText', () => {
-  it('gives each eater once, doesn’t suit over adaptable, in note order', () => {
-    expect(
-      dietMarkText([
-        { attendee: ann, need: 'vegetarian', suitability: 'adaptable' },
-        { attendee: bob, need: 'vegetarian', suitability: 'adaptable' },
-        { attendee: ann, need: 'lactose-intolerant', suitability: 'unsuitable' }
-      ])
-    ).toBe(
-      [t('plan.diet.unsuitable', { name: 'Ann' }), t('plan.diet.adaptable', { name: 'Bob' })].join(
-        t('plan.diet.separator')
-      )
-    );
-  });
-
-  it('reads like DESIGN’s examples', () => {
-    expect(
-      dietMarkText([
-        { attendee: ann, need: 'vegetarian', suitability: 'unsuitable' },
-        { attendee: bob, need: 'vegetarian', suitability: 'adaptable' }
-      ])
-    ).toBe('Ann: doesn’t suit, Bob: adaptable');
-  });
-
-  it('is empty with no notes', () => {
-    expect(dietMarkText([])).toBe('');
   });
 });
 

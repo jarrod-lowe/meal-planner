@@ -89,17 +89,17 @@ option 1b.
     a row that fits keeps holiday order; an overflowing row puts unsuitable,
     then adaptable, eaters first; the "+N" is badged and named with notes only
     when a hidden eater has them.
-- [ ] **3. Planner chips.** `PlannerCell.svelte` passes the chip's `diet` and
+- [x] **3. Planner chips.** `PlannerCell.svelte` passes the chip's `diet` and
   recipe name to `EaterIcons` and drops the `.diet` text and its hidden
   separator. Remove `dietMarkText` and the `plan.diet` strings.
   - Tests first (`PlannerCell.svelte.test.ts`): a chip with notes has badged
     icons and no "doesn't suit" text; the chip link's accessible name still
     includes each note; a chip without notes is unchanged.
-- [ ] **4. Overview.** `Next48Hours.svelte` passes each mealtime's notes to
+- [x] **4. Overview.** `Next48Hours.svelte` passes each mealtime's notes to
   `EaterIcons` and drops the "Diet notes" list.
   - Tests first (`Next48Hours.svelte.test.ts`): a mealtime with notes has
     badged icons named with the notes, and no "Diet notes" list.
-- [ ] **5. End-to-end.** Update any Playwright test that reads the old text,
+- [x] **5. End-to-end.** Update any Playwright test that reads the old text,
   and in `tests/e2e/plan.test.ts` check, on a phone-sized viewport, that a
   chip with a note shows a badged icon whose name has the note.
 - [ ] **6. Docs.**

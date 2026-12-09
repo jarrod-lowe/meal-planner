@@ -7,7 +7,6 @@
   import EaterIcons from './EaterIcons.svelte';
   import { readHighlight } from './highlight.svelte.js';
   import type { Chip } from './planner-grid.js';
-  import { dietMarkText } from './diet-notes.js';
 
   let {
     holidayId,
@@ -71,6 +70,8 @@
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
+        <!-- Named or not, continued or not, its notes need the recipe name. -->
+        {@const recipeName = recipeText(meal.recipeId)}
         <li>
           <!--
             A bar's chips after its first continue it, and don't repeat the name
@@ -105,20 +106,18 @@
             {/if}
             <!--
               Who's eating: each icon is named, so the link says who, then how
-              many. EaterIcons puts the hidden commas between the icons.
+              many. EaterIcons puts the hidden commas between the icons. An eater
+              with diet notes is badged and named by them (DIET_NOTE_BADGES.md).
             -->
             {#if eaters.length > 0}
-              <EaterIcons {eaters} /><span class="visually-hidden">, </span>
+              <EaterIcons {eaters} notes={diet} {recipeName} /><span class="visually-hidden">
+                ,
+              </span>
             {/if}
             <span class="servings">
               {t('plan.servings', { count: servings })}
             </span>{#if away.length > 0}<span class="visually-hidden">, </span>
-              <span class="away">{awayText(away)}</span>{/if}{#if diet.length > 0}<span
-                class="visually-hidden"
-              >
-                ,
-              </span>
-              <span class="diet">{dietMarkText(diet)}</span>{/if}{#if shortCount > 0}<span
+              <span class="away">{awayText(away)}</span>{/if}{#if shortCount > 0}<span
                 class="visually-hidden"
               >
                 , {shortText(shortCount)}
@@ -301,12 +300,6 @@
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-bold);
     color: var(--color-warning);
-  }
-
-  /* Diet notes (DESIGN §7.4): notes, not warnings, so muted. */
-  .diet {
-    font-size: var(--font-size-sm);
-    color: var(--color-text-muted);
   }
 
   .add,

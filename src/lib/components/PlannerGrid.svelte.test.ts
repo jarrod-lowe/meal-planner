@@ -586,7 +586,7 @@ describe('away flags', () => {
   });
 });
 
-describe('diet marks', () => {
+describe('diet badges', () => {
   const lasagne = recipe('Lasagne', {
     suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
   });
@@ -601,7 +601,7 @@ describe('diet marks', () => {
     ]
   });
 
-  it('says on a chip whose recipe doesn’t suit or needs adapting, after the away text', () => {
+  it('badges the eaters’ icons on a chip whose recipe doesn’t suit or needs adapting', () => {
     const input = facts({
       holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
       attendees: [
@@ -616,17 +616,30 @@ describe('diet marks', () => {
     });
     render(PlannerGrid, { holidayId, facts: input, recipes: [lasagne] });
 
-    const mark = 'Ann: doesn’t suit, Bob: adaptable';
+    const annNote = 'Ann (vegetarian): Lasagne doesn’t suit';
+    const bobNote = 'Bob (lactose intolerant): Lasagne is adaptable, see notes';
     const away = t('plan.away', { names: 'Bob' });
-    expect(within(table()).getByText(mark)).toBeTruthy();
+    expect(within(table()).queryByText(/doesn’t suit/u)).toBeNull();
+    expect(
+      within(table())
+        .getByRole('img', { name: annNote })
+        .querySelector('.diet-badge')
+        ?.getAttribute('data-suitability')
+    ).toBe('unsuitable');
+    expect(
+      within(table())
+        .getByRole('img', { name: bobNote })
+        .querySelector('.diet-badge')
+        ?.getAttribute('data-suitability')
+    ).toBe('adaptable');
     expect(
       within(table()).getByRole('link', {
-        name: `Dinner A, Lasagne, Ann, Bob, 2 eating, ${away}, ${mark}`
+        name: `Dinner A, Lasagne, ${annNote}, ${bobNote}, 2 eating, ${away}`
       })
     ).toBeTruthy();
   });
 
-  it('has no mark when the recipe suits everyone', () => {
+  it('has no badge when the recipe suits everyone', () => {
     const input = facts({
       holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
       attendees: [{ ...ann, dietaryNeeds: ['vegetarian'] }, bob],
@@ -638,6 +651,7 @@ describe('diet marks', () => {
       recipes: [{ ...lasagne, suitability: { vegetarian: 'suits' } }]
     });
 
+    expect(table().querySelector('.diet-badge')).toBeNull();
     expect(
       within(table()).getByRole('link', { name: 'Dinner A, Lasagne, Ann, Bob, 2 eating' })
     ).toBeTruthy();

@@ -367,11 +367,6 @@ export const en = {
     slotOnly: '{slot}, {when}'
   },
   plan: {
-    diet: {
-      unsuitable: '{name}: doesn’t suit',
-      adaptable: '{name}: adaptable',
-      separator: ', '
-    },
     title: 'Plan · {name}',
     heading: 'Plan',
     caption: 'Meals by day and meal slot',

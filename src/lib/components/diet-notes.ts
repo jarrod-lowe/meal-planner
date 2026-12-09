@@ -1,6 +1,6 @@
 // How diet notes (DESIGN §2.3, `dietNotes`) read: in full in the meal editor
-// and on Overview, as a short mark on the planner's chips, and as a badge on
-// a person icon, named by the notes' text (DIET_NOTE_BADGES.md). Notes only,
+// and the cooking view, and, in the planner and on Overview, as a badge on a
+// person icon, named by the notes' text (DIET_NOTE_BADGES.md). Notes only,
 // never warnings.
 import { t } from '#lib/i18n/en.js';
 import type { DietNote } from '#lib/model/diet.js';
@@ -14,23 +14,6 @@ export function dietNoteText(note: Named, recipeName: string): string {
     need: t(`dietNotes.needs.${note.need}`),
     recipe: recipeName
   });
-}
-
-/**
- * A chip's mark: "Ann: doesn’t suit, Bob: adaptable". Each eater once, in the
- * notes' order, saying doesn’t suit if any of their needs doesn’t.
- */
-export function dietMarkText(notes: readonly Named[]): string {
-  const worst = new Map<string, Named>();
-  for (const note of notes) {
-    const seen = worst.get(note.attendee.id);
-    if (!seen) worst.set(note.attendee.id, note);
-    else if (note.suitability === 'unsuitable')
-      worst.set(note.attendee.id, { ...seen, suitability: 'unsuitable' });
-  }
-  return [...worst.values()]
-    .map((note) => t(`plan.diet.${note.suitability}`, { name: note.attendee.name }))
-    .join(t('plan.diet.separator'));
 }
 
 /** A diet note as a person icon shows it (DIET_NOTE_BADGES.md): its badge and its text. */
