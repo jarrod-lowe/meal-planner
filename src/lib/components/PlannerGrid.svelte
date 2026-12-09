@@ -6,6 +6,7 @@
   import { t } from '#lib/i18n/en.js';
   import { MEAL_SLOTS } from '#lib/model/slots.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
+  import HighlightPicker from './HighlightPicker.svelte';
   import { provideHighlight } from './highlight.svelte.js';
   import PlannerCell from './PlannerCell.svelte';
   import { plannerGrid } from './planner-grid.js';
@@ -24,8 +25,19 @@
   } = $props();
 
   const uid = $props.id();
-  // Hovering a person icon highlights that attendee's mealtimes, in both layouts (PERSON_ICON_HIGHLIGHT.md).
-  provideHighlight();
+  // The highlighted attendee's mealtimes stand out in both layouts: the one selected in
+  // the "Highlight person" control, or one whose icon the mouse is over
+  // (PERSON_HIGHLIGHT_CONTROL.md, PERSON_ICON_HIGHLIGHT.md).
+  const highlight = provideHighlight();
+
+  // A selected attendee who has left the holiday stays unselected, even if they come back.
+  $effect(() => {
+    const selected = highlight.selected;
+    if (selected !== null && !facts.attendees.some((attendee) => attendee.id === selected)) {
+      highlight.clearSelection();
+    }
+  });
+
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
 
@@ -86,6 +98,9 @@
 {/snippet}
 
 <div class="planner">
+  <!-- Above both layouts; its colours follow the holiday's attendee order, as the chips' do. -->
+  <HighlightPicker attendees={facts.attendees} />
+
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">
     <table {@attach arrowKeys}>

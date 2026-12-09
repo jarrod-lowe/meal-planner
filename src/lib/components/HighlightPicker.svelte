@@ -71,7 +71,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1) var(--space-2);
-    margin-block: var(--space-2);
     color: var(--color-text);
     font-size: var(--font-size-sm);
   }
