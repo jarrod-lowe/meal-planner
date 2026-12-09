@@ -81,11 +81,11 @@ This is not a numbered phase in
     "Diet notes" list; choosing a recipe that suits everyone removes the
     badges. For several days, the grid's headers are badged and there's no
     per-day list.
-- [ ] **5. End-to-end.** Update `tests/e2e/diet.test.ts` and
+- [x] **5. End-to-end.** Update `tests/e2e/diet.test.ts` and
   `tests/e2e/cooking.test.ts` where they read the old meal editor list, and
   check, on a phone-sized viewport, that the cooking view's icon is badged and
   the meal editor's attendee label has the note.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md: the meal editor's "Who's eating" (badges in place of the
     "Diet notes" list, every attendee with a note), the cooking view's eaters
     row (badged) and the person icon's description where it lists where
