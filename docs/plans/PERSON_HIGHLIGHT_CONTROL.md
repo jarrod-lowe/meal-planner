@@ -74,7 +74,7 @@ This is not a numbered phase in
     "Highlighting Alice Smith" and "Clear" show only while selected, and "Clear"
     clears; keyboard Enter and Space work; nothing renders with fewer than
     two attendees.
-- [ ] **3. In the planner.** `PlannerGrid.svelte` renders the picker above
+- [x] **3. In the planner.** `PlannerGrid.svelte` renders the picker above
   both layouts, and clears the selection when its attendee is no longer in
   the holiday's attendees.
   - Tests first (`PlannerGrid.svelte.test.ts`): pressing an attendee's button
@@ -85,7 +85,7 @@ This is not a numbered phase in
 - [ ] **4. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
   viewport, tap an attendee in the picker and check a chip without them fades
   and one with them doesn't, then tap "Clear" and check nothing is faded.
-- [ ] **5. Docs.**
+- [x] **5. Docs.**
   - DESIGN.md, Planner grid: describe the control and the selection and hover
     rules, replacing the line that touch and keyboard users highlight no one.
   - PERSON_ICON_HIGHLIGHT.md: note the follow-up is done, linking this plan.
