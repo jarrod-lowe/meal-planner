@@ -1,21 +1,50 @@
-// The planner's highlighted attendee (PERSON_ICON_HIGHLIGHT.md): hovering a
-// person icon with a mouse highlights that attendee, fading the chips they
-// aren't eating at and ringing their icons. PlannerGrid provides it; outside
-// the planner there's no provider, so icons leave it alone.
+// The planner's highlighted attendee: the chips they aren't eating at fade and
+// their icons are ringed. It holds two values (PERSON_HIGHLIGHT_CONTROL.md):
+// the selection, chosen in the planner's "Highlight person" control and kept
+// until changed, and the hover, set while a mouse is over a person icon
+// (PERSON_ICON_HIGHLIGHT.md). A hover shows over the selection; once it ends,
+// the selection shows again. PlannerGrid provides it; outside the planner
+// there's no provider, so icons leave it alone.
 import { getContext, setContext } from 'svelte';
 
 const KEY = Symbol('highlight');
 
-/** Whose mealtimes the planner highlights: an attendee ID, or null for no one. */
+/** Whose mealtimes the planner highlights: a selected attendee, and a hovered one shown over it. */
 export class Highlight {
-  id = $state<string | null>(null);
+  /** The attendee chosen in the planner's control, or null for no one. Kept until changed. */
+  selected = $state<string | null>(null);
 
-  set(id: string) {
-    this.id = id;
+  /** The attendee whose icon the mouse is over, or null. */
+  hovered = $state<string | null>(null);
+
+  /** The attendee shown as highlighted: the hovered one, else the selected one, else null. */
+  get id(): string | null {
+    return this.hovered ?? this.selected;
   }
 
-  clear() {
-    this.id = null;
+  /** Selects an attendee. */
+  select(id: string) {
+    this.selected = id;
+  }
+
+  /** Selects an attendee, or clears the selection if they're already selected. */
+  toggle(id: string) {
+    this.selected = this.selected === id ? null : id;
+  }
+
+  /** Clears the selection. */
+  clearSelection() {
+    this.selected = null;
+  }
+
+  /** Shows an attendee over the selection while the mouse is over their icon. */
+  hover(id: string) {
+    this.hovered = id;
+  }
+
+  /** Ends the hover, showing the selection again. */
+  unhover() {
+    this.hovered = null;
   }
 }
 

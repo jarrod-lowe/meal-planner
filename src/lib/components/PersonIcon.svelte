@@ -10,10 +10,12 @@
   assistive technology, with no role, accessible name or `title`, but keeps its
   initials and colour.
 
-  Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md), hovering the icon
-  with a mouse highlights its attendee, and the icon is ringed while they're
-  highlighted. Removing the hovered icon clears the highlight. Elsewhere
-  there's no highlight, so it does neither.
+  Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md,
+  PERSON_HIGHLIGHT_CONTROL.md), hovering the icon with a mouse highlights its
+  attendee over any selection, and the icon is ringed while they're
+  highlighted. Leaving or removing the hovered icon ends the hover, so the
+  selection shows again. Touch and pen do nothing. Elsewhere there's no
+  highlight, so it does neither.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
@@ -36,26 +38,27 @@
   const colour = $derived(personColour(index));
   const highlighted = $derived(highlight?.id === attendee.id);
 
-  // Whether this icon set the highlight and the mouse is still over it.
+  // Whether this icon set the hover and the mouse is still over it.
   let hovered = false;
 
   // A mouse only: touch and pen have no hover that ends.
   function onpointerenter(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     hovered = true;
-    highlight?.set(attendee.id);
+    highlight?.hover(attendee.id);
   }
 
   function onpointerleave(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     hovered = false;
-    highlight?.clear();
+    highlight?.unhover();
   }
 
   // Removed while hovered (a re-render, a deleted chip), the icon gets no
-  // pointerleave, so it clears the highlight itself. Other icons leave it be.
+  // pointerleave, so it ends the hover itself, leaving the selection. Other
+  // icons leave it be.
   onDestroy(() => {
-    if (hovered) highlight?.clear();
+    if (hovered) highlight?.unhover();
   });
 </script>
 

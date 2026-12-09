@@ -55,7 +55,7 @@ This is not a numbered phase in
 
 ### PR: "Highlight person" control
 
-- [ ] **1. Selection and hover in the highlight.**
+- [x] **1. Selection and hover in the highlight.**
   `src/lib/components/highlight.svelte.ts`: `Highlight` gets `selected` and
   `hovered`, with methods to select, toggle and clear the selection and to
   set and clear the hover; `id` becomes `hovered ?? selected` (read-only).
