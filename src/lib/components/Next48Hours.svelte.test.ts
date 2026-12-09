@@ -106,6 +106,69 @@ describe('Next48Hours', () => {
     );
   });
 
+  it('shows a mealtime’s eaters as named icons, before its servings', () => {
+    show();
+
+    const row = screen.getAllByRole('listitem')[0] as HTMLElement;
+    const icons = within(row).getAllByRole('img');
+    expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual(['Ann', 'Bob']);
+    const servings = within(row).getByText('2 eating');
+    for (const icon of icons) {
+      expect(
+        icon.compareDocumentPosition(servings) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+  });
+
+  it('shows 5 icons and a +N for more than 6 eaters', () => {
+    const names = ['Cat', 'Dan', 'Eve', 'Fay', 'Gus'];
+    const more = names.map((name, n) => ({
+      ...ann,
+      id: `0190a0b0-0000-7000-8000-0000000000e${n}`,
+      name
+    }));
+    const attendees = [ann, bob, ...more];
+    const crowd: Schemas['Meal'] = {
+      ...feast,
+      mealtimes: feast.mealtimes.map((mealtime) => ({
+        ...mealtime,
+        attendeeIds: attendees.map(({ id }) => id)
+      }))
+    };
+    render(Next48Hours, {
+      holidayId,
+      meals: [crowd],
+      trips: [],
+      attendees,
+      recipes: [pie],
+      shortfalls: [],
+      shoppingLists: new Map(),
+      now: '2026-12-30T12:00'
+    });
+
+    const row = screen.getAllByRole('listitem')[0] as HTMLElement;
+    expect(
+      within(row)
+        .getAllByRole('img')
+        .map((icon) => icon.getAttribute('aria-label'))
+    ).toEqual([
+      'Ann',
+      'Bob',
+      'Cat',
+      'Dan',
+      'Eve',
+      t('people.icon.overflow', { names: 'Fay, Gus' })
+    ]);
+    expect(text(row)).toContain(t('people.icon.overflowCount', { count: 2 }));
+  });
+
+  it('shows no icons for a trip', () => {
+    show();
+
+    const row = screen.getAllByRole('listitem')[1] as HTMLElement;
+    expect(within(row).queryAllByRole('img')).toEqual([]);
+  });
+
   it('says when a mealtime has no recipe yet, and gives no mark when nothing is short', () => {
     show();
 

@@ -11,6 +11,7 @@
   import { cookingView } from '#lib/plan/cooking.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
   import DietSymbols from './DietSymbols.svelte';
+  import EaterIcons from './EaterIcons.svelte';
   import { dietNoteText } from './diet-notes.js';
 
   let {
@@ -84,6 +85,8 @@
       <p class="servings">
         {t('cook.servings', { servings: view.servings, recipeServes: view.recipeServes })}
       </p>
+      <!-- Everyone eating, all shown: the cook needs to see exactly who. -->
+      <EaterIcons eaters={view.eaters} cap={null} />
       {#if recipe && hasSuitability}
         <p class="suitability"><DietSymbols suitability={recipe.suitability} /></p>
       {/if}

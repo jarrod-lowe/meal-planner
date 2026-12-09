@@ -85,12 +85,13 @@ function show(
     meal?: Meal | undefined;
     recipe?: Recipe;
     stock?: Schemas['StockChange'][];
+    attendees?: Attendee[];
   } = {}
 ) {
-  const { mealtimeId = dinnerId, recipe = bolognese, stock = plenty } = options;
+  const { mealtimeId = dinnerId, recipe = bolognese, stock = plenty, attendees = people } = options;
   // An explicit `meal: undefined` is an unknown meal, not the default.
   const meal = Object.hasOwn(options, 'meal') ? options.meal : dinner();
-  const holiday = facts({ attendees: people, meals: meal ? [meal] : [], stockChanges: stock });
+  const holiday = facts({ attendees, meals: meal ? [meal] : [], stockChanges: stock });
   const ingredients = [sauce, pasta, cheese];
   const plan = planOf(holiday, { recipes: [recipe], ingredients }, '2026-12-26T09:00');
   return render(CookingView, {
@@ -101,11 +102,16 @@ function show(
     meal,
     recipes: [recipe],
     ingredients,
-    attendees: people,
+    attendees,
     plan
   });
 }
 
+const header = (): HTMLElement => {
+  const found = screen.getByRole('heading', { level: 1 }).closest('header');
+  if (!found) throw new Error('No header');
+  return found;
+};
 const ingredientList = () => screen.getByRole('list', { name: t('cook.ingredients') });
 const lines = () =>
   within(ingredientList())
@@ -130,6 +136,37 @@ describe('CookingView', () => {
 
     expect(screen.getByText('For 7 · recipe serves 4')).toBeTruthy();
     expect(screen.getByText('Sun 27 Dec 18:30')).toBeTruthy();
+  });
+
+  it('shows a named icon for each eater in the header, in attendee order', () => {
+    show({ mealtimeId: lunchId });
+
+    const icons = within(header()).getAllByRole('img');
+    expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual([
+      'Bob',
+      'Cat',
+      'Dan',
+      'Eve'
+    ]);
+    expect(icons.map((icon) => icon.getAttribute('title'))).toEqual(['Bob', 'Cat', 'Dan', 'Eve']);
+    expect(icons.map((icon) => icon.textContent?.trim())).toEqual(['B', 'C', 'D', 'E']);
+  });
+
+  it('shows every eater’s icon with no “+N”, however many there are', () => {
+    const nine = [...people, person(8, { name: 'Hal' }), person(9, { name: 'Ivy' })];
+    const meal = dinner({
+      mealtimes: [
+        { id: dinnerId, at: '2026-12-27T18:30', attendeeIds: nine.map((each) => each.id) }
+      ]
+    });
+
+    show({ meal, attendees: nine });
+
+    const icons = within(header()).getAllByRole('img');
+    expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual(
+      nine.map((each) => each.name)
+    );
+    expect(screen.queryByText(/^\+\d+$/u)).toBeNull();
   });
 
   it('lists each ingredient scaled, with its unit, in the recipe’s order', () => {

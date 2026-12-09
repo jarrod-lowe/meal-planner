@@ -55,18 +55,18 @@ This is not a numbered phase in
     5 icons and "+4", whose accessible name lists the other 4; with no cap, 9
     show 9 icons; the hidden commas between icons are kept. The existing
     `PlannerCell.svelte.test.ts` tests pass unchanged.
-- [ ] **3. Next 48 hours.** `next-48-hours.ts` adds the eaters (attendee and
+- [x] **3. Next 48 hours.** `next-48-hours.ts` adds the eaters (attendee and
   index, in attendee order) to each mealtime item. `Next48Hours.svelte`
   shows `EaterIcons` before the servings.
   - Tests first: `next-48-hours.test.ts` lists eaters in attendee order with
     their indexes; `Next48Hours` shows the icons for a mealtime, "+N" above
     6, and none for trips.
-- [ ] **4. Cooking view.** `cooking.ts` adds the eaters to the view.
+- [x] **4. Cooking view.** `cooking.ts` adds the eaters to the view.
   `CookingView.svelte` shows `EaterIcons` with no cap, under the servings
   line.
   - Tests first: `cooking.test.ts` lists eaters in attendee order with their
     indexes; `CookingView` shows one icon per eater, 9 for 9, with no "+N".
-- [ ] **5. Meal editor.** `MealEditor.svelte` (one day) and
+- [x] **5. Meal editor.** `MealEditor.svelte` (one day) and
   `WhoIsEating.svelte` (several days) show a decorative icon beside each
   attendee's name, with the index from the holiday's attendee order.
   - Tests first: each attendee's checkbox (one day) and column header

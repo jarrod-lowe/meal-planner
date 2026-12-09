@@ -144,11 +144,20 @@ const slotField = () => screen.getByLabelText<HTMLSelectElement>(t('meal.slot'))
 const dateField = () => field(t('meal.date'));
 const timeField = () => field(t('meal.time'));
 const button = (name: string) => screen.getByRole('button', { name });
+/** One day's checkbox for an attendee, by its accessible name: exactly their name. */
+const attendeeBox = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+/** A checkbox's label text, leaving out the decorative initials icon. */
+const labelText = (box: HTMLInputElement) => {
+  const label = box.labels?.[0]?.cloneNode(true);
+  if (!(label instanceof HTMLElement)) return undefined;
+  for (const hidden of label.querySelectorAll('[aria-hidden="true"]')) hidden.remove();
+  return label.textContent.trim();
+};
 const checked = () =>
   within(screen.getByRole('group', { name: t('meal.eating') }))
     .getAllByRole<HTMLInputElement>('checkbox')
     .filter((box) => box.checked)
-    .map((box) => box.labels?.[0]?.textContent?.trim());
+    .map(labelText);
 const preview = () => screen.getByRole('region', { name: t('meal.preview.heading') });
 const setDate = (value: string) => fireEvent.input(dateField(), { target: { value } });
 const body = (write: { body?: unknown } | undefined) => write?.body as Schemas['MealInput'];
@@ -216,10 +225,35 @@ describe('MealEditor', () => {
 
     await user.click(button(t('meal.noOne')));
     expect(checked()).toEqual([]);
-    await user.click(screen.getByLabelText('Cat'));
+    await user.click(attendeeBox('Cat'));
     expect(checked()).toEqual(['Cat']);
     await user.click(button(t('meal.everyone')));
     expect(checked()).toEqual(['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay']);
+  });
+
+  it('shows each attendee’s initials icon before their name, hidden from screen readers', async () => {
+    await setup({
+      attendees: people.map((person) =>
+        person.name === 'Bob' ? { ...person, initials: 'bz' } : person
+      )
+    });
+
+    const icons = people.map((person) => {
+      const box = attendeeBox(person.name);
+      expect(box.labels?.[0]?.textContent).toContain(person.name);
+      const icon = box.labels?.[0]?.querySelector('[aria-hidden="true"]');
+      expect(icon?.hasAttribute('role')).toBe(false);
+      expect(icon?.hasAttribute('title')).toBe(false);
+      return [icon?.textContent?.trim(), icon?.className.match(/person-\d/u)?.[0]];
+    });
+    expect(icons).toEqual([
+      ['A', 'person-1'],
+      ['BZ', 'person-2'],
+      ['C', 'person-3'],
+      ['D', 'person-4'],
+      ['E', 'person-5'],
+      ['F', 'person-6']
+    ]);
   });
 
   it('previews the recipe scaled to the people eating, as they’re ticked', async () => {
@@ -243,12 +277,12 @@ describe('MealEditor', () => {
       ['Onion', '1.5', 'each']
     ]);
 
-    await user.click(screen.getByLabelText('Fay'));
-    await user.click(screen.getByLabelText('Eve'));
+    await user.click(attendeeBox('Fay'));
+    await user.click(attendeeBox('Eve'));
     expect(within(preview()).getByText('Serves 4 (recipe for 4, ×1)')).toBeTruthy();
     expect(rows()[0]).toEqual(['Mince', '500', 'g']);
 
-    await user.click(screen.getByLabelText('Dan'));
+    await user.click(attendeeBox('Dan'));
     expect(within(preview()).getByText('Serves 3 (recipe for 4, ×0.75)')).toBeTruthy();
     expect(rows()[1]).toEqual(['Onion', '0.75', 'each']);
 
@@ -260,7 +294,7 @@ describe('MealEditor', () => {
     const { user, reply, writes, oncreated } = await setup({ date: '2027-01-01', slot: 'dinner' });
     reply('PUT', stored);
     await chooseRecipe(user, 'bolog');
-    await user.click(screen.getByLabelText('Bob'));
+    await user.click(attendeeBox('Bob'));
 
     await user.click(button(t('meal.save')));
 
@@ -661,7 +695,7 @@ describe('MealEditor, creating a recipe on the way', () => {
     await user.clear(nameField());
     await user.type(nameField(), 'Party');
     await fireEvent.input(timeField(), { target: { value: '19:15' } });
-    await user.click(screen.getByLabelText('Bob'));
+    await user.click(attendeeBox('Bob'));
 
     await createRecipe(user, 'Lasagne');
 
@@ -729,7 +763,7 @@ describe('MealEditor, creating a recipe on the way', () => {
   it('comes back with the draft intact when no recipe was made', async () => {
     const env = await setup({ date: '2027-01-01', slot: 'dinner', oncreaterecipe: vi.fn() });
     const { user } = env;
-    await user.click(screen.getByLabelText('Ann'));
+    await user.click(attendeeBox('Ann'));
     await createRecipe(user, 'Stew');
 
     env.remount();
@@ -741,7 +775,7 @@ describe('MealEditor, creating a recipe on the way', () => {
   it('starts afresh after coming back once', async () => {
     const env = await setup({ date: '2027-01-01', slot: 'dinner', oncreaterecipe: vi.fn() });
     const { user } = env;
-    await user.click(screen.getByLabelText('Ann'));
+    await user.click(attendeeBox('Ann'));
     await createRecipe(user, 'Stew');
     env.remount();
 
@@ -987,7 +1021,7 @@ describe('MealEditor, unfinished dates', () => {
     const { user, reply, writes } = await setup({ date: '2027-01-01', slot: 'lunch' });
     reply('PUT', stored);
     await chooseRecipe(user, 'Bolog');
-    await user.click(screen.getByLabelText('Cat'));
+    await user.click(attendeeBox('Cat'));
     await setDate('');
 
     await user.click(severalDays());
@@ -1219,7 +1253,7 @@ describe('MealEditor, shortfalls and links in the preview', () => {
     });
     expect(dot(lineRow('Mince'))).toBeNull();
 
-    await user.click(screen.getByLabelText('Cat'));
+    await user.click(attendeeBox('Cat'));
 
     expect(
       within(preview()).getByRole('link', { name: `Mince${shortText('75', 'g')}` })

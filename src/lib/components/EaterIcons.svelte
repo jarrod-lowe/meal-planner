@@ -9,7 +9,7 @@
 <script lang="ts">
   import PersonIcon from './PersonIcon.svelte';
   import PersonIconOverflow from './PersonIconOverflow.svelte';
-  import type { Eater } from './planner-grid.js';
+  import type { Eater } from '#lib/model/eaters.js';
 
   let { eaters, cap = 6 }: { eaters: readonly Eater[]; cap?: number | null } = $props();
 
