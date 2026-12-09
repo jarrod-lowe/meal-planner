@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { en } from '#lib/i18n/en.js';
 import {
+  attendeeDietNotes,
   DIETARY_NEEDS,
   dietNotes,
   orderedSuitability,
@@ -140,5 +141,47 @@ describe('dietNotes', () => {
 
   it('treats an attendee stored before dietary needs as having none', () => {
     expect(dietNotes({ attendeeIds: ['old'] }, [old], lasagne)).toEqual([]);
+  });
+});
+
+describe('attendeeDietNotes', () => {
+  const ann = { id: 'ann', name: 'Ann', dietaryNeeds: ['vegetarian'] as const };
+  const bob = {
+    id: 'bob',
+    name: 'Bob',
+    dietaryNeeds: ['lactose-intolerant', 'vegetarian'] as const
+  };
+  const cat = { id: 'cat', name: 'Cat', dietaryNeeds: [] as const };
+  /** Stored before dietary needs existed. */
+  const old = { id: 'old', name: 'Old' };
+  const lasagne = {
+    suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' } as const
+  };
+
+  it('lists every attendee with a need the recipe doesn’t suit or needs adapting for, by attendee then need', () => {
+    expect(attendeeDietNotes([cat, bob, ann], lasagne)).toEqual([
+      { attendee: bob, need: 'vegetarian', suitability: 'unsuitable' },
+      { attendee: bob, need: 'lactose-intolerant', suitability: 'adaptable' },
+      { attendee: ann, need: 'vegetarian', suitability: 'unsuitable' }
+    ]);
+  });
+
+  it('gives a note for an adaptable need on its own', () => {
+    expect(attendeeDietNotes([ann], { suitability: { vegetarian: 'adaptable' } })).toEqual([
+      { attendee: ann, need: 'vegetarian', suitability: 'adaptable' }
+    ]);
+  });
+
+  it('gives no note for a need the recipe suits or hasn’t set', () => {
+    expect(attendeeDietNotes([ann, bob], { suitability: { vegetarian: 'suits' } })).toEqual([]);
+  });
+
+  it('gives none without a recipe, or for a recipe stored before suitability', () => {
+    expect(attendeeDietNotes([ann, bob], undefined)).toEqual([]);
+    expect(attendeeDietNotes([ann, bob], {})).toEqual([]);
+  });
+
+  it('treats an attendee stored before dietary needs as having none', () => {
+    expect(attendeeDietNotes([old, cat], lasagne)).toEqual([]);
   });
 });
