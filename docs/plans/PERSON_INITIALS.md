@@ -70,7 +70,8 @@ This is not a numbered phase in
 ### PR: Person initials icons
 
 - [x] **1. API field.** Add optional `initials` to `Attendee` and
-  `AttendeeInput` in `openapi.yaml` (pattern and max length 2), then run
+  `AttendeeInput` in `openapi.yaml` (length 1–2 only: API Gateway rejects
+  `\p{…}` patterns, so the Lambda checks the letters), then run
   `make api-types`. In Go, add `Initials` to `model.Attendee` and
   `model.AttendeeInput` (`omitempty` in DynamoDB), and validate it in
   `validate.AttendeeInput` after trimming.

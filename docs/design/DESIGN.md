@@ -669,7 +669,9 @@ would have pushed the SPA onto the OAuth code flow.
   `awayDates`, so every attendee `PUT` sends them back; the Lambda stores a
   missing list as `[]`, and an attendee stored before has none.
 - **Initials:** optional; after trimming, blank or 1–2 letters or digits in
-  any script (the schema's `Initials` pattern too). The Lambda stores them
+  any script. The schema's `Initials` checks only their length (1–2): API
+  Gateway's validator doesn't support Unicode property escapes like `\p{L}`,
+  so the letters-or-digits check is the Lambda's. The Lambda stores them
   trimmed, and blank as absent (`omitempty`), so automatic initials have no
   attribute. Every attendee `PUT` sends the current initials back, so
   renames, diet and away-date changes keep them.

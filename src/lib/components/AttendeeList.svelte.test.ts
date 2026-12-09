@@ -754,3 +754,53 @@ describe('AttendeeList, initials', () => {
     });
   });
 });
+
+describe('AttendeeList, a save the server rejects', () => {
+  const renameButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+  const nameField = (name: string) =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.renameField', { name }));
+  const initialsField = () =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
+
+  it('shows the error, keeps the form open with what was typed, and not the new initials', async () => {
+    const { user, reply, toasts } = await setup();
+    // API Gateway's request validator answers like this.
+    reply(`PUT ${path(annId)}`, json(400, { message: 'Invalid request body' }));
+
+    await user.click(renameButton('Ann'));
+    await user.clear(nameField('Ann'));
+    await user.type(nameField('Ann'), 'Annie');
+    await user.type(initialsField(), 'jl{Enter}');
+
+    expect(toasts.items).toHaveLength(1);
+    expect(toasts.items[0]?.kind).toBe('error');
+    expect(toasts.items[0]?.message).toContain('Invalid request body');
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      t('people.attendees.saveFailed', { name: 'Ann' })
+    );
+    expect(nameField('Ann').value).toBe('Annie');
+    expect(initialsField().value).toBe('jl');
+    expect(within(list()).queryByText('JL')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: t('people.attendees.cancel') }));
+    expect(within(list()).getByRole('img', { name: 'Ann' }).textContent?.trim()).toBe('A');
+    expect(within(list()).queryByText('JL')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('closes the form after a conflict, showing the other person’s version', async () => {
+    const { user, reply } = await setup();
+    reply(
+      `PUT ${path(annId)}`,
+      apiError(409, 'version-conflict', 'conflict', { ...ann, name: 'Anna', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    await user.type(initialsField(), 'jl{Enter}');
+
+    expect(within(list()).getByText('Anna')).toBeTruthy();
+    expect(screen.queryByLabelText(t('people.attendees.initialsField'))).toBeNull();
+  });
+});

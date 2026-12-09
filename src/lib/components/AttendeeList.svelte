@@ -4,7 +4,11 @@
   import type { Schemas } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
-  import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
+  import {
+    CancelledError,
+    holiday as appHoliday,
+    type HolidayStore
+  } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
   import PersonIcon from './PersonIcon.svelte';
   import AwayDates from './AwayDates.svelte';
@@ -36,6 +40,8 @@
   let editError = $state<NameError | null>(null);
   let editInitials = $state('');
   let editInitialsError = $state<InitialsError | null>(null);
+  /** The last save didn't go through: the form is open again with what was typed. */
+  let editFailed = $state(false);
 
   let deleting = $state<Attendee | null>(null);
   let confirmOpen = $state(false);
@@ -100,12 +106,14 @@
     editInitials = attendee.initials ?? '';
     editError = null;
     editInitialsError = null;
+    editFailed = false;
   }
 
   async function finishRename(id: string) {
     editingId = null;
     editError = null;
     editInitialsError = null;
+    editFailed = false;
     await tick();
     document.getElementById(renameButtonId(id))?.focus();
   }
@@ -120,12 +128,24 @@
     const initials = typed.value;
     const changed = name !== attendee.name || initials !== (attendee.initials || undefined);
     await finishRename(attendee.id);
-    if (changed) {
-      await store.mutate({
-        kind: 'attendees',
-        id: attendee.id,
-        fields: fieldsOf(attendee, { name, initials })
-      });
+    if (!changed) return;
+    const result = await store.mutate({
+      kind: 'attendees',
+      id: attendee.id,
+      fields: fieldsOf(attendee, { name, initials })
+    });
+    // The store rolled back with a toast. Unless it was a conflict (the other
+    // version is shown) or sign-out, reopen the form with what was typed, if
+    // nothing else is being edited by now.
+    if (
+      result.outcome === 'failed' &&
+      !(result.error instanceof CancelledError) &&
+      editingId === null
+    ) {
+      editingId = attendee.id;
+      editName = name;
+      editInitials = initials ?? '';
+      editFailed = true;
     }
   }
 
@@ -255,6 +275,11 @@
               {#if editError}
                 <p id="attendee-edit-error-{attendee.id}" class="error">
                   {t(`people.${editError}`)}
+                </p>
+              {/if}
+              {#if editFailed}
+                <p role="alert" class="error">
+                  {t('people.attendees.saveFailed', { name: attendee.name })}
                 </p>
               {/if}
               {#if editInitialsError}

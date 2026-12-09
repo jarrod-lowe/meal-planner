@@ -182,11 +182,13 @@ components:
       description: >-
         An attendee's custom initials (DESIGN §2.2): 1 or 2 letters or digits,
         in any script, shown in upper case. Clients send them trimmed, and
-        leave the field out for automatic initials. The Lambda also trims them
-        and stores blank as absent.
+        leave the field out for automatic initials. The schema checks only the
+        length: the Lambda checks they're letters or digits (API Gateway's
+        validator doesn't support Unicode property escapes like \p{L}), trims
+        them and stores blank as absent.
       type: string
+      minLength: 1
       maxLength: 2
-      pattern: '^[\p{L}\p{N}]{1,2}$'
 
     Attendee:
       type: object

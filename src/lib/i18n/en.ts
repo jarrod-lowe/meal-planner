@@ -70,6 +70,7 @@ export const en = {
       initialsField: 'Initials (optional)',
       save: 'Save',
       cancel: 'Cancel',
+      saveFailed: 'Couldn’t save the changes to {name}. They’re still here: try again, or cancel.',
       delete: 'Delete',
       deleteLabel: 'Delete {name}',
       deleteHeading: 'Delete {name}?',
