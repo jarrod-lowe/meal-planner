@@ -84,7 +84,7 @@ This is not a numbered phase in
   - TODOs.md: remove this item, and add the follow-up "Highlight person"
     control for touch and keyboard.
   - Check markdownlint and cSpell.
-- [ ] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment, on desktop, in light
   and dark mode, including a chip with more than 6 eaters and a joined bar.
   Use the test environment's MCP tools to set up the data each check needs.
