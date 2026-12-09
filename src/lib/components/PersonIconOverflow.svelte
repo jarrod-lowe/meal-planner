@@ -3,20 +3,31 @@
   The neutral "+N" circle after a row of `PersonIcon`s (PERSON_INITIALS.md,
   Planner): N is how many attendees aren't shown. Its accessible name and
   `title` list their names; the "+N" is hidden from assistive technology.
+
+  Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md), it's ringed while
+  one of its attendees is highlighted. Hovering it highlights no one.
 -->
 <script lang="ts">
   import type { Schemas } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
+  import { readHighlight } from './highlight.svelte.js';
 
-  let { attendees }: { attendees: readonly Pick<Schemas['Attendee'], 'name'>[] } = $props();
+  let { attendees }: { attendees: readonly Pick<Schemas['Attendee'], 'id' | 'name'>[] } = $props();
 
+  const highlight = readHighlight();
   const names = new Intl.ListFormat('en', { style: 'short', type: 'unit' });
   const label = $derived(
     t('people.icon.overflow', { names: names.format(attendees.map((a) => a.name)) })
   );
+  const highlighted = $derived(attendees.some((a) => a.id === highlight?.id));
 </script>
 
-<span class="overflow" role="img" aria-label={label} title={label}>
+<span
+  class={['overflow', highlighted && 'highlighted']}
+  role="img"
+  aria-label={label}
+  title={label}
+>
   <span aria-hidden="true">{t('people.icon.overflowCount', { count: attendees.length })}</span>
 </span>
 
@@ -38,5 +49,19 @@
     font-weight: var(--font-weight-bold);
     line-height: 1;
     white-space: nowrap;
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+    transition: outline-color 120ms;
+  }
+
+  /* One of its attendees is the planner's highlighted one: an outline, so nothing moves. */
+  .highlighted {
+    outline-color: var(--color-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .overflow {
+      transition: none;
+    }
   }
 </style>

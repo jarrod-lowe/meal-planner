@@ -961,6 +961,18 @@ exception, below); only a nameless meal gets the fallbacks below.
     so the icons' names are part of the link's name ("Ann, Bob"). The
     desktop table and the phone cards look the same. Next 48 hours uses the
     same row; the cooking view shows it uncapped (`cap={null}`).
+  - Hovering a person icon with a mouse highlights that attendee: every chip
+    whose eaters don't include them fades to opacity 0.4 (still a link), and
+    their icon is ringed in every chip (a 2px `--color-text` outline, 1px
+    offset, so nothing moves). A chip whose "+N" hides them counts as theirs:
+    it doesn't fade, and its "+N" is ringed. Each chip of a joined bar fades
+    on its own, so the bar shows gaps on the days they aren't eating.
+    Leaving the icon clears it. Opacity and outline change over 120ms, with
+    no transition under `prefers-reduced-motion: reduce`. Hovering the "+N",
+    or touch, pen and keyboard, highlight no one yet. The state is a Svelte
+    context `PlannerGrid` provides (`highlight.svelte.ts`), in both the table
+    and the phone cards; `PersonIcon` only sets it where it exists, so other
+    screens are unchanged.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1451,7 +1463,9 @@ to change the headcount or the recipe, change the meal.
     colour.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
-  cells.
+  cells. Highlighting an attendee's mealtimes is a mouse-only visual aid for
+  now: it changes nothing screen readers hear, and each chip's eaters are
+  already in its link's name.
 - **Checks:** every E2E flow runs `expectNoAxeViolations` on each view and on
   each sheet or dialog it opens, at every Playwright project.
 - **Keyboard:** each view was worked through with the keyboard alone at both

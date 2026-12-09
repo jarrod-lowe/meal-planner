@@ -1,10 +1,12 @@
 import { render, screen } from '@testing-library/svelte';
+import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import PlannerCell from './PlannerCell.svelte';
 import { dietMarkText } from './diet-notes.js';
+import { Highlight, highlightContext } from './highlight.svelte.js';
 import type { Chip } from './planner-grid.js';
 
 const NAMES = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy'];
@@ -112,5 +114,69 @@ describe('PlannerCell eaters', () => {
 
     expect(screen.getByText(t('plan.away', { names: 'Bob' }))).toBeTruthy();
     expect(screen.getByText(dietMarkText(diet))).toBeTruthy();
+  });
+});
+
+describe('PlannerCell highlight', () => {
+  /** A chip eaten by the people at these indexes. */
+  function chipOf(id: string, who: readonly number[]): Chip {
+    const eaters = who.flatMap((index) => {
+      const attendee = people[index];
+      return attendee ? [{ attendee, index }] : [];
+    });
+    return chip(0, {
+      meal: { ...chip(0).meal, id: `0190a0b0-0000-7000-8000-0000000000${id}`, name: id },
+      mealtime: {
+        id: `0190a0b0-0000-7000-8000-0000000001${id}`,
+        at: '2027-01-01T18:30',
+        attendeeIds: eaters.map(({ attendee }) => attendee.id)
+      },
+      servings: eaters.length,
+      eaters
+    });
+  }
+
+  function setupHighlight(chips: Chip[]) {
+    const highlight = new Highlight();
+    render(PlannerCell, {
+      props: { holidayId, date: '2027-01-01', slot: 'dinner', chips, recipes: new Map() },
+      context: highlightContext(highlight)
+    });
+    return highlight;
+  }
+
+  const faded = () =>
+    screen
+      .getAllByRole('link')
+      .filter((link) => link.classList.contains('faded'))
+      .map((link) => link.querySelector('.name')?.textContent?.trim());
+
+  it('fades no chip while no one is highlighted', () => {
+    setupHighlight([chipOf('d1', [0, 1]), chipOf('d2', [2])]);
+
+    expect(faded()).toEqual([]);
+  });
+
+  it('fades the chips the highlighted attendee isn’t eating at, and not theirs', () => {
+    const highlight = setupHighlight([chipOf('d1', [0, 1]), chipOf('d2', [2]), chipOf('d3', [])]);
+
+    highlight.set(people[1]?.id ?? '');
+    flushSync();
+    expect(faded()).toEqual(['d2', 'd3']);
+
+    highlight.clear();
+    flushSync();
+    expect(faded()).toEqual([]);
+  });
+
+  it('doesn’t fade a chip with the highlighted attendee in its +N', () => {
+    const highlight = setupHighlight([
+      chipOf('d1', [0, 1, 2, 3, 4, 5, 6, 7, 8]),
+      chipOf('d2', [0])
+    ]);
+
+    highlight.set(people[8]?.id ?? '');
+    flushSync();
+    expect(faded()).toEqual(['d2']);
   });
 });

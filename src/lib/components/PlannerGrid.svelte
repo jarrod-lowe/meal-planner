@@ -6,6 +6,7 @@
   import { t } from '#lib/i18n/en.js';
   import { MEAL_SLOTS } from '#lib/model/slots.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
+  import { provideHighlight } from './highlight.svelte.js';
   import PlannerCell from './PlannerCell.svelte';
   import { plannerGrid } from './planner-grid.js';
 
@@ -23,6 +24,8 @@
   } = $props();
 
   const uid = $props.id();
+  // Hovering a person icon highlights that attendee's mealtimes, in both layouts (PERSON_ICON_HIGHLIGHT.md).
+  provideHighlight();
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
 

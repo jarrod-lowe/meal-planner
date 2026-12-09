@@ -9,9 +9,14 @@
   so screen readers don't hear it twice: the whole icon is then hidden from
   assistive technology, with no role, accessible name or `title`, but keeps its
   initials and colour.
+
+  Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md), hovering the icon
+  with a mouse highlights its attendee, and the icon is ringed while they're
+  highlighted. Elsewhere there's no highlight, so it does neither.
 -->
 <script lang="ts">
   import type { Schemas } from '#lib/api/client.js';
+  import { readHighlight } from './highlight.svelte.js';
   import { initialsOf, personColour } from './initials.js';
 
   let {
@@ -19,19 +24,44 @@
     index,
     decorative = false
   }: {
-    attendee: Pick<Schemas['Attendee'], 'name' | 'initials'>;
+    attendee: Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>;
     index: number;
     decorative?: boolean;
   } = $props();
 
+  const highlight = readHighlight();
   const initials = $derived(initialsOf(attendee));
   const colour = $derived(personColour(index));
+  const highlighted = $derived(highlight?.id === attendee.id);
+
+  // A mouse only: touch and pen have no hover that ends.
+  function onpointerenter(event: PointerEvent) {
+    if (event.pointerType === 'mouse') highlight?.set(attendee.id);
+  }
+
+  function onpointerleave(event: PointerEvent) {
+    if (event.pointerType === 'mouse') highlight?.clear();
+  }
 </script>
 
 {#if decorative}
-  <span class="icon person-{colour}" aria-hidden="true">{initials}</span>
+  <span
+    class={['icon', `person-${colour}`, highlighted && 'highlighted']}
+    aria-hidden="true"
+    {onpointerenter}
+    {onpointerleave}
+  >
+    {initials}
+  </span>
 {:else}
-  <span class="icon person-{colour}" role="img" aria-label={attendee.name} title={attendee.name}>
+  <span
+    class={['icon', `person-${colour}`, highlighted && 'highlighted']}
+    role="img"
+    aria-label={attendee.name}
+    title={attendee.name}
+    {onpointerenter}
+    {onpointerleave}
+  >
     <span aria-hidden="true">{initials}</span>
   </span>
 {/if}
@@ -53,6 +83,20 @@
     font-weight: var(--font-weight-bold);
     line-height: 1;
     white-space: nowrap;
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+    transition: outline-color 120ms;
+  }
+
+  /* The planner's highlighted attendee: an outline, so nothing moves. */
+  .highlighted {
+    outline-color: var(--color-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon {
+      transition: none;
+    }
   }
 
   .person-1 {

@@ -5,6 +5,8 @@
   then a "+N" `PersonIconOverflow` naming the rest. `cap={null}` shows them
   all. Each icon is named, with hidden commas between them so a link or
   heading holding the row reads "Ann, Bob". Renders nothing with no eaters.
+  In the planner, the icons set and show its highlight (PERSON_ICON_HIGHLIGHT.md),
+  and the "+N" is ringed when it hides the highlighted attendee.
 -->
 <script lang="ts">
   import PersonIcon from './PersonIcon.svelte';
