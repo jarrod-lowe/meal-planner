@@ -139,6 +139,10 @@ test.describe('on a phone', () => {
     await expect(
       page.getByText(fill(en.cook.servings, { servings: 6, recipeServes: 4 }))
     ).toBeVisible();
+    // Everyone eating, each named by an icon.
+    for (const person of people) {
+      await expect(page.getByRole('img', { name: person.name, exact: true })).toBeVisible();
+    }
 
     // In the recipe's order, each with its unit; only the short lines say so.
     const lines = ingredients(page);
@@ -203,6 +207,10 @@ test('each day of a series links to its own mealtime', async ({ page }) => {
   await expect(
     page.getByText(fill(en.cook.servings, { servings: 2, recipeServes: 4 }))
   ).toBeVisible();
+  // Only Monday's two eaters have icons.
+  await expect(page.getByRole('img', { name: 'Ann', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Bob', exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Cat', exact: true })).toHaveCount(0);
   const lines = ingredients(page);
   await expect(lines.nth(0)).toContainText('0.5 can');
   await expect(lines.nth(1)).toContainText('250 g');

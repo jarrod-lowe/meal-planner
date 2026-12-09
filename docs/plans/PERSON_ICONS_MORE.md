@@ -73,18 +73,18 @@ This is not a numbered phase in
     (several days) contains an icon with their initials; the checkbox's
     accessible name is still exactly the attendee's name; the grid cells'
     accessible names are unchanged.
-- [ ] **6. End-to-end.** Add Playwright checks: the overview's Next 48 hours
+- [x] **6. End-to-end.** Add Playwright checks: the overview's Next 48 hours
   and the cooking view show the eaters' icons, named for each eater
   (`home.test.ts` or the overview's spec, and `cooking.test.ts`). Adjust
   any existing assertions that the new icons break.
-- [ ] **7. Docs.**
+- [x] **7. Docs.**
   - DESIGN.md: Who's eating in the meal editor (§ around line 1030), the
     cooking view (around line 1093), Next 48 hours (around line 1370) and
     the planner chips, to describe the shared eaters row and decorative
     icons.
   - TODOs.md: remove this item.
   - Check markdownlint and cSpell.
-- [ ] **8. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **8. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment, on desktop and
   phone widths, in light and dark mode. Use the test environment's MCP tools
   (or `claude -p` with them, if this session can't reach them) to set up the
