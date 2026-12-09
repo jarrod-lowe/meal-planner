@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import type { Mealtime } from '#lib/model/mealtimes.js';
+import type { IconNote } from './diet-notes.js';
 import WhoIsEating from './WhoIsEating.svelte';
 
 const [ann, bob, cat] = ['Ann', 'Bob', 'Cat'].map((name, n) => ({ id: `p${String(n)}`, name }));
@@ -148,5 +149,77 @@ describe('WhoIsEating', () => {
     toggle(t('meal.grid.everyDayLabel', { name: 'Cat' })).focus();
     await user.keyboard('{Enter}');
     expect(eating()).toEqual([['Ann'], ['Ann', 'Bob']]);
+  });
+
+  describe('diet notes', () => {
+    const annNotes: IconNote[] = [
+      { suitability: 'adaptable', text: 'Ann (vegetarian): Lasagne is adaptable, see notes' },
+      { suitability: 'unsuitable', text: 'Ann (lactose intolerant): Lasagne doesn’t suit' }
+    ];
+    const catNotes: IconNote[] = [
+      { suitability: 'adaptable', text: 'Cat (vegetarian): Lasagne is adaptable, see notes' }
+    ];
+    const notes = new Map([
+      [ann?.id ?? '', annNotes],
+      [cat?.id ?? '', catNotes]
+    ]);
+    const header = (name: string) => {
+      const th = screen
+        .getAllByRole('columnheader')
+        .find((cell) => cell.querySelector('.name')?.firstChild?.textContent === name);
+      if (!th) throw new Error(`no header for ${name}`);
+      return th;
+    };
+    const badge = (th: HTMLElement) =>
+      th.querySelector('.diet-badge')?.getAttribute('data-suitability');
+    const hidden = (th: HTMLElement) => th.querySelector('.visually-hidden')?.textContent?.trim();
+
+    it('badges the header icon of an attendee with notes and adds their notes after the name', () => {
+      render(WhoIsEating, { attendees, mealtimes: days(everyone, everyone), notes });
+
+      expect(badge(header('Ann'))).toBe('unsuitable');
+      expect(badge(header('Cat'))).toBe('adaptable');
+      // The badge is inside the decorative icon, hidden from screen readers.
+      expect(header('Ann').querySelector('[aria-hidden="true"] .diet-badge')).not.toBeNull();
+      expect(hidden(header('Ann'))).toBe(
+        t('dietNotes.afterName', {
+          notes:
+            'Ann (vegetarian): Lasagne is adaptable, see notes; Ann (lactose intolerant): Lasagne doesn’t suit'
+        }).trim()
+      );
+      // A screen reader hears the name, then the notes, then the toggle.
+      expect(header('Cat').textContent?.replace(/\s+/gu, ' ').trim()).toBe(
+        'C Cat. Cat (vegetarian): Lasagne is adaptable, see notes Every day'
+      );
+      // The visible name doesn't change.
+      expect(header('Ann').querySelector('.name')?.firstChild?.textContent).toBe('Ann');
+    });
+
+    it('gives an attendee without notes no badge and no hidden text', () => {
+      render(WhoIsEating, { attendees, mealtimes: days(everyone, everyone), notes });
+
+      expect(badge(header('Bob'))).toBeUndefined();
+      expect(hidden(header('Bob'))).toBeUndefined();
+      expect(header('Bob').textContent?.replace(/\s+/gu, ' ').trim()).toBe('B Bob Every day');
+    });
+
+    it('keeps the day rows, cells and toggles as they were', async () => {
+      const onchange = vi.fn<(next: Mealtime[]) => void>();
+      render(WhoIsEating, { attendees, mealtimes: days(everyone, everyone), notes, onchange });
+      const user = userEvent.setup();
+
+      for (const row of screen.getAllByRole('rowheader')) {
+        expect(row.querySelector('.diet-badge, .visually-hidden')).toBeNull();
+      }
+      expect(document.querySelectorAll('td .diet-badge')).toHaveLength(0);
+      expect(box('Ann, Fri 1 Jan').checked).toBe(true);
+      const column = toggle(t('meal.grid.everyDayLabel', { name: 'Ann' }));
+      await user.click(column);
+      expect(column.getAttribute('aria-pressed')).toBe('false');
+      expect(onchange.mock.lastCall?.[0].map((m) => m.attendeeIds)).toEqual([
+        [bob?.id, cat?.id],
+        [bob?.id, cat?.id]
+      ]);
+    });
   });
 });
