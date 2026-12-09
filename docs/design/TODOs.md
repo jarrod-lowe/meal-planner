@@ -2,15 +2,13 @@
 
 Things that have come up, but not yet passed to the AI to resolve.
 
-## Highlight specified person icon in Plan
+## "Highlight person" control in Plan
 
-We should, when a person icon is hovered over, do something to indicate which
-mealtimes that person is in more easily.
-
-For example, maybe all the other person icon get made a bit transparent, or we
-change the background of that mealtime, or change the person icon border, or
-something else (make some suggestions). The highlight method shouldn't cause
-things to move around on the screen when hovering on or off.
+Hovering a person icon in the planner with a mouse highlights that attendee's
+mealtimes, but touch and keyboard users can't do that. Add a "Highlight
+person" control to the Plan page, for example a row of the attendees' icons as
+toggle buttons, that sets the same highlight (`highlight.svelte.ts`), so
+anyone can see at a glance which mealtimes an attendee eats at.
 
 ## Change "Person: doesn't suit" and "Person: adaptable"
 

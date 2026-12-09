@@ -74,11 +74,11 @@ This is not a numbered phase in
     too, and not the chips with them; a chip with them in its "+N" doesn't
     fade; leaving clears every fade and ring; each chip of a joined bar fades
     on its own.
-- [ ] **4. End-to-end.** In `tests/e2e/plan.test.ts`, hover an attendee's icon
+- [x] **4. End-to-end.** In `tests/e2e/plan.test.ts`, hover an attendee's icon
   in the planner and check that a chip without them fades and one with them
   doesn't, and that leaving clears it, and that hovering doesn't move the
   chips (their bounding boxes are unchanged).
-- [ ] **5. Docs.**
+- [x] **5. Docs.**
   - DESIGN.md, Planner grid: a bullet describing the highlight, its trigger,
     fade, ring, "+N" and reduced motion.
   - TODOs.md: remove this item, and add the follow-up "Highlight person"
