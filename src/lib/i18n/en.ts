@@ -67,6 +67,7 @@ export const en = {
       rename: 'Rename',
       renameLabel: 'Rename {name}',
       renameField: 'New name for {name}',
+      initialsField: 'Initials (optional)',
       save: 'Save',
       cancel: 'Cancel',
       delete: 'Delete',

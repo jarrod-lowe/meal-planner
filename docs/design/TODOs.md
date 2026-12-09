@@ -2,10 +2,8 @@
 
 Things that have come up, but not yet passed to the AI to resolve.
 
-## Per-person icons
+## Person icons in more places
 
-Each person should be identifiable by a circle with one or two letters in it -
-the standard "initials icon" used in many places.
-
-This should show up on the people page, and on the plan to show what meals each
-person is eating.
+Attendees' initials icons show on the People page and the planner. They should
+also show where else a view lists who's eating: Who's eating in the meal
+editor, the cooking view, and Next 48 hours on the overview.

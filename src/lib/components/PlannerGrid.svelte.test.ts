@@ -228,9 +228,9 @@ describe('PlannerGrid', () => {
       const day = (index: number) => t('plan.runDay', { index, length: 3 });
       const eating = (count: number) => t('plan.servings', { count });
       const names = [
-        `31 Dec–2 Jan Lunch, ${day(1)}, Bolognese, ${eating(2)}`,
-        `31 Dec–2 Jan Lunch, ${day(2)}, ${eating(1)}`,
-        `31 Dec–2 Jan Lunch, ${day(3)}, ${eating(2)}`
+        `31 Dec–2 Jan Lunch, ${day(1)}, Bolognese, Ann, Bob, ${eating(2)}`,
+        `31 Dec–2 Jan Lunch, ${day(2)}, Ann, ${eating(1)}`,
+        `31 Dec–2 Jan Lunch, ${day(3)}, Ann, Bob, ${eating(2)}`
       ];
       expect(chips(table())).toEqual(
         names.map((name) => within(table()).getByRole('link', { name }))
@@ -349,7 +349,7 @@ describe('shortfall dots', () => {
     const chip = within(table()).getByRole('link', { name: /Dinner A/ });
     expect(
       within(chip.parentElement as HTMLElement).getByRole('link', {
-        name: `Dinner A, Bolognese, 2 eating, ${shortOf(2)}`
+        name: `Dinner A, Bolognese, Ann, Bob, 2 eating, ${shortOf(2)}`
       })
     ).toBe(chip);
     expect(shortOf(2)).toBe('short of 2 ingredients');
@@ -364,7 +364,7 @@ describe('shortfall dots', () => {
     const chip = within(table()).getByRole('link', { name: /Dinner A/ });
     expect(
       within(chip.parentElement as HTMLElement).getByRole('link', {
-        name: `Dinner A, Bolognese, 2 eating, ${shortOf(1)}`
+        name: `Dinner A, Bolognese, Ann, Bob, 2 eating, ${shortOf(1)}`
       })
     ).toBe(chip);
     expect(shortOf(1)).toBe('short of 1 ingredient');
@@ -377,7 +377,7 @@ describe('shortfall dots', () => {
     const chip = within(table()).getByRole('link', { name: /Dinner B/ });
     expect(
       within(chip.parentElement as HTMLElement).getByRole('link', {
-        name: `Dinner B, ${t('plan.noRecipe')}, 1 eating`
+        name: `Dinner B, ${t('plan.noRecipe')}, Ann, 1 eating`
       })
     ).toBe(chip);
     expect(dot(chip)).toBeNull();
@@ -389,7 +389,7 @@ describe('shortfall dots', () => {
     const chip = within(phone()).getByRole('link', { name: /Dinner A/ });
     expect(
       within(chip.parentElement as HTMLElement).getByRole('link', {
-        name: `Dinner A, Bolognese, 2 eating, ${shortOf(2)}`
+        name: `Dinner A, Bolognese, Ann, Bob, 2 eating, ${shortOf(2)}`
       })
     ).toBe(chip);
     expect(dot(chip)).not.toBeNull();
@@ -412,7 +412,7 @@ describe('shortfall dots', () => {
     const chip = within(table()).getByRole('link', { name: new RegExp(day(2)) });
     expect(
       within(chip.parentElement as HTMLElement).getByRole('link', {
-        name: `Lunches, ${day(2)}, 1 eating, ${shortOf(1)}`
+        name: `Lunches, ${day(2)}, Ann, 1 eating, ${shortOf(1)}`
       })
     ).toBe(chip);
     expect(chip.dataset.run).toBe('continued');
@@ -503,7 +503,7 @@ describe('nameless meals', () => {
   it('has no name line: the recipe leads the chip and its link name', () => {
     setup([pancakes, bare]);
 
-    const chip = within(table()).getByRole('link', { name: `Bolognese, ${eating(1)}` });
+    const chip = within(table()).getByRole('link', { name: `Bolognese, Ann, ${eating(1)}` });
     expect(chip.getAttribute('href')).toBe(editor(pancakes.id));
     expect(chip.querySelector('.name')).toBeNull();
     expect(chip.textContent?.trim().startsWith('Bolognese')).toBe(true);
@@ -515,7 +515,7 @@ describe('nameless meals', () => {
     setup([pancakes, bare]);
 
     const chip = within(table()).getByRole('link', {
-      name: `${t('plan.noRecipe')}, ${eating(1)}`
+      name: `${t('plan.noRecipe')}, Ann, ${eating(1)}`
     });
     expect(chip.getAttribute('href')).toBe(editor(bare.id));
     expect(chip.querySelector('.name')).toBeNull();
@@ -525,9 +525,9 @@ describe('nameless meals', () => {
     setup([series]);
 
     const names = [
-      `Bolognese, ${day(1)}, ${eating(2)}`,
-      `Bolognese, ${day(2)}, ${eating(1)}`,
-      `Bolognese, ${day(3)}, ${eating(2)}`
+      `Bolognese, ${day(1)}, Ann, Bob, ${eating(2)}`,
+      `Bolognese, ${day(2)}, Ann, ${eating(1)}`,
+      `Bolognese, ${day(3)}, Ann, Bob, ${eating(2)}`
     ];
     const [first, second, third] = names.map((name) => within(table()).getByRole('link', { name }));
     expect(first?.dataset.run).toBe('start');
@@ -578,7 +578,9 @@ describe('away flags', () => {
     const away = t('plan.away', { names: 'Bob' });
     expect(within(table()).getByText(away)).toBeTruthy();
     expect(
-      within(table()).getByRole('link', { name: `Dinner A, Bolognese, 2 eating, ${away}` })
+      within(table()).getByRole('link', {
+        name: `Dinner A, Bolognese, Ann, Bob, 2 eating, ${away}`
+      })
     ).toBeTruthy();
   });
 });
@@ -618,7 +620,7 @@ describe('diet marks', () => {
     expect(within(table()).getByText(mark)).toBeTruthy();
     expect(
       within(table()).getByRole('link', {
-        name: `Dinner A, Lasagne, 2 eating, ${away}, ${mark}`
+        name: `Dinner A, Lasagne, Ann, Bob, 2 eating, ${away}, ${mark}`
       })
     ).toBeTruthy();
   });
@@ -635,6 +637,8 @@ describe('diet marks', () => {
       recipes: [{ ...lasagne, suitability: { vegetarian: 'suits' } }]
     });
 
-    expect(within(table()).getByRole('link', { name: 'Dinner A, Lasagne, 2 eating' })).toBeTruthy();
+    expect(
+      within(table()).getByRole('link', { name: 'Dinner A, Lasagne, Ann, Bob, 2 eating' })
+    ).toBeTruthy();
   });
 });

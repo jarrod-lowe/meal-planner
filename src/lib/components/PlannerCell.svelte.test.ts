@@ -1,0 +1,116 @@
+import { render, screen } from '@testing-library/svelte';
+import { describe, expect, it } from 'vitest';
+import type { Schemas } from '#lib/api/client.js';
+import { t } from '#lib/i18n/en.js';
+import { holidayId, meta } from '#lib/test/holiday.js';
+import PlannerCell from './PlannerCell.svelte';
+import { dietMarkText } from './diet-notes.js';
+import type { Chip } from './planner-grid.js';
+
+const NAMES = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy'];
+const people: Schemas['Attendee'][] = NAMES.map((name, n) => ({
+  id: `0190a0b0-0000-7000-8000-0000000000b${n}`,
+  name,
+  awayDates: [],
+  dietaryNeeds: [],
+  version: 1,
+  ...meta
+}));
+
+function chip(count: number, overrides: Partial<Chip> = {}): Chip {
+  const eaters = people.slice(0, count).map((attendee, index) => ({ attendee, index }));
+  return {
+    meal: {
+      id: '0190a0b0-0000-7000-8000-0000000000c1',
+      name: 'Dinner',
+      slot: 'dinner',
+      recipeId: null,
+      mealtimes: [],
+      version: 1,
+      ...meta
+    },
+    mealtime: {
+      id: '0190a0b0-0000-7000-8000-0000000001c1',
+      at: '2027-01-01T18:30',
+      attendeeIds: eaters.map(({ attendee }) => attendee.id)
+    },
+    servings: count,
+    run: { index: 1, length: 1 },
+    join: 'none',
+    shortCount: 0,
+    away: [],
+    diet: [],
+    eaters,
+    ...overrides
+  };
+}
+
+function setup(chipData: Chip, joined = false) {
+  render(PlannerCell, {
+    holidayId,
+    date: '2027-01-01',
+    slot: 'dinner',
+    chips: [chipData],
+    recipes: new Map(),
+    joined
+  });
+}
+
+const icons = () => screen.queryAllByRole('img');
+
+describe('PlannerCell eaters', () => {
+  it.each([false, true])(
+    'shows an icon for each of 6 eaters, with no overflow (joined %s)',
+    (joined) => {
+      setup(chip(6), joined);
+
+      expect(icons().map((icon) => icon.getAttribute('aria-label'))).toEqual(NAMES.slice(0, 6));
+      expect(screen.queryByText(t('people.icon.overflowCount', { count: 1 }))).toBeNull();
+      expect(screen.getByText(t('plan.servings', { count: 6 }))).toBeTruthy();
+    }
+  );
+
+  it('shows 5 icons and a +4 for 9 eaters, naming the other 4', () => {
+    setup(chip(9));
+
+    const overflow = screen.getByRole('img', {
+      name: t('people.icon.overflow', { names: 'Fay, Gus, Hal, Ivy' })
+    });
+    expect(overflow.textContent?.trim()).toBe('+4');
+    expect(
+      icons()
+        .filter((icon) => icon !== overflow)
+        .map((icon) => icon.getAttribute('aria-label'))
+    ).toEqual(NAMES.slice(0, 5));
+    expect(screen.getByText(t('plan.servings', { count: 9 }))).toBeTruthy();
+  });
+
+  it('names the eaters in the chip’s link, before the count', () => {
+    setup(chip(2));
+
+    expect(
+      screen.getByRole('link', {
+        name: `Dinner, ${t('plan.noRecipe')}, Ann, Bob, ${t('plan.servings', { count: 2 })}`
+      })
+    ).toBeTruthy();
+  });
+
+  it('shows no icons with no eaters', () => {
+    setup(chip(0));
+
+    expect(icons()).toEqual([]);
+    expect(screen.getByText(t('plan.servings', { count: 0 }))).toBeTruthy();
+  });
+
+  it('keeps the away and diet marks as text', () => {
+    const [ann, bob] = people;
+    if (!ann || !bob) throw new Error('no people');
+    const diet = [
+      { attendee: ann, need: 'vegetarian' as const, suitability: 'unsuitable' as const }
+    ];
+    setup(chip(2, { away: [bob], diet }));
+
+    expect(screen.getByText(t('plan.away', { names: 'Bob' }))).toBeTruthy();
+    expect(screen.getByText(dietMarkText(diet))).toBeTruthy();
+  });
+});

@@ -28,6 +28,12 @@ export interface Run {
  */
 export type Join = 'none' | 'start' | 'middle' | 'end';
 
+/** An attendee eating at a mealtime, with their index in the holiday's attendee order (for their colour). */
+export interface Eater {
+  readonly attendee: Schemas['Attendee'];
+  readonly index: number;
+}
+
 export interface Chip {
   readonly meal: Meal;
   readonly mealtime: Mealtime;
@@ -42,6 +48,8 @@ export interface Chip {
   readonly away: readonly Schemas['Attendee'][];
   /** Its diet notes for the meal's recipe (DESIGN §2.3): notes, not warnings. */
   readonly diet: readonly DietNote<Schemas['Attendee']>[];
+  /** Who's eating, in the holiday's attendee order; an ID that isn't an attendee is left out. */
+  readonly eaters: readonly Eater[];
 }
 
 export interface PlannerDay {
@@ -78,6 +86,7 @@ interface Placed {
   shortCount: number;
   away: readonly Schemas['Attendee'][];
   diet: readonly DietNote<Schemas['Attendee']>[];
+  eaters: readonly Eater[];
   row: number;
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
@@ -116,6 +125,14 @@ function markJoins(placed: readonly Placed[]): void {
     const next = joins(chip, placed[n + 1]);
     chip.join = prev ? (next ? 'middle' : 'end') : next ? 'start' : 'none';
   });
+}
+
+/** A mealtime's eaters, each once, in attendee order, with their indexes. */
+function eatersOf(mealtime: Mealtime, attendees: readonly Schemas['Attendee'][]): Eater[] {
+  const eating = new Set(mealtime.attendeeIds);
+  return attendees.flatMap((attendee, index) =>
+    eating.has(attendee.id) ? [{ attendee, index }] : []
+  );
 }
 
 /** Distinct short ingredients, by mealtime id. */
@@ -167,6 +184,7 @@ export function plannerGrid({
         shortCount: short.get(mealtime.id) ?? 0,
         away: awayEaters(mealtime, attendees),
         diet: dietNotes(mealtime, attendees, recipe),
+        eaters: eatersOf(mealtime, attendees),
         row: cell.row,
         cell: cell.chips
       };

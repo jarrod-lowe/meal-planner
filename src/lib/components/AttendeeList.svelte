@@ -6,10 +6,12 @@
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import PersonIcon from './PersonIcon.svelte';
   import AwayDates from './AwayDates.svelte';
   import { mealLabelOn } from '#lib/plan/meal-label.js';
   import { DIETARY_NEEDS, withNeed, type DietaryNeed } from '#lib/model/diet.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
+  import { initialsOf, normaliseInitials, type InitialsError } from './initials.js';
 
   type Attendee = Schemas['Attendee'];
   type Meal = Schemas['Meal'];
@@ -32,6 +34,8 @@
   let editingId = $state<string | null>(null);
   let editName = $state('');
   let editError = $state<NameError | null>(null);
+  let editInitials = $state('');
+  let editInitialsError = $state<InitialsError | null>(null);
 
   let deleting = $state<Attendee | null>(null);
   let confirmOpen = $state(false);
@@ -75,15 +79,33 @@
     });
   }
 
+  /**
+   * What `attendee` saves as with `changes`, keeping their other fields,
+   * custom initials included (PERSON_INITIALS.md, Preserving initials).
+   */
+  function fieldsOf(attendee: Attendee, changes: Partial<Schemas['AttendeeInput']> = {}) {
+    const { initials, ...rest } = {
+      name: attendee.name,
+      initials: attendee.initials,
+      awayDates: attendee.awayDates,
+      dietaryNeeds: attendee.dietaryNeeds,
+      ...changes
+    };
+    return initials ? { ...rest, initials } : rest;
+  }
+
   function startRename(attendee: Attendee) {
     editingId = attendee.id;
     editName = attendee.name;
+    editInitials = attendee.initials ?? '';
     editError = null;
+    editInitialsError = null;
   }
 
   async function finishRename(id: string) {
     editingId = null;
     editError = null;
+    editInitialsError = null;
     await tick();
     document.getElementById(renameButtonId(id))?.focus();
   }
@@ -91,15 +113,18 @@
   async function saveRename(event: SubmitEvent, attendee: Attendee) {
     event.preventDefault();
     editError = nameError(editName);
-    if (editError) return;
+    const typed = normaliseInitials(editInitials);
+    editInitialsError = 'error' in typed ? typed.error : null;
+    if (editError || 'error' in typed) return;
     const name = editName.trim();
-    const changed = name !== attendee.name;
+    const initials = typed.value;
+    const changed = name !== attendee.name || initials !== (attendee.initials || undefined);
     await finishRename(attendee.id);
     if (changed) {
       await store.mutate({
         kind: 'attendees',
         id: attendee.id,
-        fields: { name, awayDates: attendee.awayDates, dietaryNeeds: attendee.dietaryNeeds }
+        fields: fieldsOf(attendee, { name, initials })
       });
     }
   }
@@ -109,7 +134,7 @@
     return store.mutate({
       kind: 'attendees',
       id: attendee.id,
-      fields: { name: attendee.name, awayDates, dietaryNeeds: attendee.dietaryNeeds },
+      fields: fieldsOf(attendee, { awayDates }),
       expectedVersion: attendee.version
     });
   }
@@ -119,11 +144,9 @@
     return store.mutate({
       kind: 'attendees',
       id: attendee.id,
-      fields: {
-        name: attendee.name,
-        awayDates: attendee.awayDates,
+      fields: fieldsOf(attendee, {
         dietaryNeeds: withNeed(attendee.dietaryNeeds, need, on)
-      },
+      }),
       expectedVersion: attendee.version
     });
   }
@@ -193,7 +216,7 @@
     <p class="muted">{t('people.attendees.empty')}</p>
   {:else}
     <ul aria-labelledby="attendees-heading">
-      {#each attendees as attendee (attendee.id)}
+      {#each attendees as attendee, index (attendee.id)}
         <li>
           {#if editingId === attendee.id}
             <form class="row" onsubmit={(event) => saveRename(event, attendee)} novalidate>
@@ -208,6 +231,21 @@
                 onkeydown={(event) => onEditKeydown(event, attendee.id)}
                 {@attach focusSelect}
               />
+              <label class="initials">
+                {t('people.attendees.initialsField')}
+                <input
+                  type="text"
+                  autocomplete="off"
+                  placeholder={initialsOf({ name: editName })}
+                  aria-invalid={editInitialsError ? true : undefined}
+                  aria-describedby={editInitialsError
+                    ? `attendee-initials-error-${attendee.id}`
+                    : undefined}
+                  bind:value={editInitials}
+                  oninput={() => (editInitialsError = null)}
+                  onkeydown={(event) => onEditKeydown(event, attendee.id)}
+                />
+              </label>
               <div class="buttons">
                 <button type="submit" class="primary">{t('people.attendees.save')}</button>
                 <button type="button" onclick={() => finishRename(attendee.id)}>
@@ -219,9 +257,15 @@
                   {t(`people.${editError}`)}
                 </p>
               {/if}
+              {#if editInitialsError}
+                <p id="attendee-initials-error-{attendee.id}" class="error">
+                  {t(`people.${editInitialsError}`)}
+                </p>
+              {/if}
             </form>
           {:else}
             <div class="row">
+              <PersonIcon {attendee} {index} />
               <span class="name">{attendee.name}</span>
               <div class="buttons">
                 <button
@@ -358,6 +402,19 @@
   .name {
     flex: 1 1 8rem;
     overflow-wrap: anywhere;
+  }
+
+  /* Label and a field just wide enough for two letters, on one line. */
+  .initials {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: normal;
+  }
+
+  .initials input {
+    flex: none;
+    inline-size: 4.5rem;
   }
 
   .buttons {

@@ -374,3 +374,30 @@ describe('plannerGrid diet notes', () => {
     expect(grid.days[0]?.cells.dinner[0]?.diet).toEqual([]);
   });
 });
+
+describe('plannerGrid eaters', () => {
+  const bob = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob' };
+  const cat = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Cat' };
+  const gone = '0190a0b0-0000-7000-8000-0000000000a9';
+
+  it('gives each chip its eaters in attendee order, with their indexes, skipping unknown IDs', () => {
+    const dinner = meal('dinner', ['2026-12-31T18:30']);
+    const grid = plannerGrid({
+      ...holiday([
+        {
+          ...dinner,
+          mealtimes: dinner.mealtimes.map((mealtime) => ({
+            ...mealtime,
+            attendeeIds: [cat.id, gone, ann.id, cat.id]
+          }))
+        }
+      ]),
+      attendees: [ann, bob, cat]
+    });
+
+    expect(grid.days[0]?.cells.dinner[0]?.eaters).toEqual([
+      { attendee: ann, index: 0 },
+      { attendee: cat, index: 2 }
+    ]);
+  });
+});

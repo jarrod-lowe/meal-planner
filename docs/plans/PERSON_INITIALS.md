@@ -24,10 +24,11 @@ This is not a numbered phase in
 - **Attendees only.** Members (people who can plan the holiday) get no icon.
 - **Initials** (a new domain term in PROJECT_BRIEF.md) are an attendee's
   custom initials if set, else automatic ones:
-  - **Automatic:** take the words of the name that contain a letter or digit.
+  - **Automatic:** ignore text in round or square brackets ("Bob (kid)" →
+    "B"), then take the words of the name that contain a letter or digit.
     Use the first letter or digit of the first word and of the last word, in
     upper case. A one-word name gives one character ("Mum" → "M"). A name
-    with no letter or digit gives "?".
+    with no letter or digit outside brackets gives "?".
   - **Custom:** an optional attendee field `initials` holds 1–2 letters or
     digits, in any script (Unicode `L`/`N`). Leading and trailing spaces are
     trimmed. It's stored as typed and shown in upper case. Blank or absent
@@ -108,13 +109,13 @@ This is not a numbered phase in
     the full name; the letters are `aria-hidden`; the colour class follows
     the index; the overflow variant's accessible name lists the remaining
     names.
-- [ ] **5. People page.** `AttendeeList.svelte`: the icon before the name,
+- [x] **5. People page.** `AttendeeList.svelte`: the icon before the name,
   and the Initials field in the Rename form.
   - Tests first: the icon shows; saving the Rename form with initials sends
     them; a blank value sends none; an invalid value shows the error and
     doesn't save; diet and away-date changes send the existing initials back
     unchanged.
-- [ ] **6. Planner.** `planner-grid.ts` adds the eaters (attendee and index)
+- [x] **6. Planner.** `planner-grid.ts` adds the eaters (attendee and index)
   to the chip data. `PlannerCell.svelte` shows the icon row, then
   "N eating", with the "+N" overflow above 6.
   - Tests first: `planner-grid.test.ts` lists eaters in attendee order;
@@ -126,7 +127,7 @@ This is not a numbered phase in
   Update the tool descriptions and `instructions.ts`.
   - Tests first: listing includes custom initials; update sets, clears and
     preserves them; an invalid value is refused with the API's message.
-- [ ] **8. Docs.**
+- [x] **8. Docs.**
   - DESIGN.md: the attendee data model and DynamoDB item, planner chips
     (§ around line 905), the People page (around line 1351) and the colour
     tokens (§7.1).
