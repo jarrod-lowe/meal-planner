@@ -41,12 +41,40 @@ describe('WhoIsEating', () => {
       within(rows[0] as HTMLElement)
         .getAllByRole('columnheader')
         .map((th) => th.textContent?.replace(/\s+/gu, ' ').trim())
-    ).toEqual([t('meal.grid.day'), 'Ann Every day', 'Bob Every day', 'Cat Every day']);
+    ).toEqual([t('meal.grid.day'), 'A Ann Every day', 'B Bob Every day', 'C Cat Every day']);
     expect(within(rows[1] as HTMLElement).getByRole('rowheader').textContent).toContain(
       'Fri 1 Jan'
     );
     expect(box('Ann, Fri 1 Jan').checked).toBe(true);
     expect(box('Bob, Sat 2 Jan').checked).toBe(false);
+  });
+
+  it('shows each attendee’s initials icon above their name, hidden from screen readers', () => {
+    const withInitials = attendees.map((a) => (a.name === 'Bob' ? { ...a, initials: 'bz' } : a));
+    render(WhoIsEating, { attendees: withInitials, mealtimes: days(everyone, everyone) });
+
+    const headers = screen.getAllByRole('columnheader').slice(1);
+    expect(
+      headers.map((th) => {
+        const icon = th.querySelector('[aria-hidden="true"]');
+        return [icon?.textContent?.trim(), icon?.className.match(/person-\d/u)?.[0]];
+      })
+    ).toEqual([
+      ['A', 'person-1'],
+      ['BZ', 'person-2'],
+      ['C', 'person-3']
+    ]);
+    for (const th of headers) {
+      expect(th.querySelector('[role="img"], [title], [aria-label]:not(button)')).toBeNull();
+    }
+    // The cells and toggles keep their names.
+    expect(box('Bob, Sat 2 Jan').checked).toBe(true);
+    expect(toggle(t('meal.grid.everyDayLabel', { name: 'Bob' }))).toBeTruthy();
+    expect(screen.getAllByRole('checkbox').map((cell) => cell.getAttribute('aria-label'))).toEqual(
+      ['Fri 1 Jan', 'Sat 2 Jan'].flatMap((day) =>
+        ['Ann', 'Bob', 'Cat'].map((name) => t('meal.grid.cell', { name, day }))
+      )
+    );
   });
 
   it('ticks and unticks one cell', async () => {

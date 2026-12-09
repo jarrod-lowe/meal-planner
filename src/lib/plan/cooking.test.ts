@@ -107,6 +107,20 @@ describe('cookingView', () => {
     ]);
   });
 
+  it("lists the mealtime's eaters once each, in attendee order, with their indexes", () => {
+    const meal = dinner({
+      mealtimes: [{ id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(5, 2, 7, 2), 'gone'] }]
+    });
+
+    const view = cook('mt-dinner', { meal });
+
+    expect(view?.eaters.map(({ attendee, index }) => [attendee.name, index])).toEqual([
+      ['Person 2', 1],
+      ['Person 5', 4],
+      ['Person 7', 6]
+    ]);
+  });
+
   it('scales each mealtime on its own', () => {
     const view = cook('mt-lunch');
 

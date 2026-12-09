@@ -183,6 +183,28 @@ describe('next48Hours', () => {
     ]);
   });
 
+  it('lists a mealtime’s eaters once each, in attendee order, with their indexes', () => {
+    const dinner = meal('01', 'Dinner', ['2026-12-30T18:00']);
+    const mealtime = dinner.mealtimes[0];
+    if (!mealtime) throw new Error('no mealtime');
+    const outOfOrder = {
+      ...dinner,
+      mealtimes: [{ ...mealtime, attendeeIds: [bob.id, 'not-an-attendee', ann.id, bob.id] }]
+    };
+
+    const items = next48Hours(
+      { meals: [outOfOrder], trips: [], attendees: [ann, bob], shortfalls: [] },
+      '2026-12-30T12:00'
+    );
+
+    expect(items.map((item) => (item.kind === 'mealtime' ? item.eaters : []))).toEqual([
+      [
+        { attendee: ann, index: 0 },
+        { attendee: bob, index: 1 }
+      ]
+    ]);
+  });
+
   it('is empty with nothing in the next 48 hours', () => {
     const items = next48Hours(
       {

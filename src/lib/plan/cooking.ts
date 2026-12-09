@@ -2,7 +2,7 @@
 // ingredients, scaled by the plan, with that mealtime's shortfalls.
 import type { Schemas } from '#lib/api/client.js';
 import type { Plan } from '#lib/engine/index.js';
-import { servings as servingsOf } from '#lib/model/meals.js';
+import { eatersOf, type Eater } from '#lib/model/eaters.js';
 
 type Attendee = Schemas['Attendee'];
 type Ingredient = Schemas['Ingredient'];
@@ -20,6 +20,8 @@ export interface CookingLine {
 export interface CookingView {
   /** The mealtime's attendees who still exist, each once: what the plan scales to. */
   readonly servings: number;
+  /** Those attendees, in the holiday's attendee order. */
+  readonly eaters: readonly Eater[];
   /** The recipe's `servings`. */
   readonly recipeServes: number;
   /** In the recipe's line order, each ingredient once. */
@@ -65,8 +67,11 @@ export function cookingView(
     );
   }
 
+  const eaters = eatersOf(mealtime, attendees);
+
   return {
-    servings: servingsOf(mealtime, attendees),
+    servings: eaters.length,
+    eaters,
     recipeServes: recipe.servings,
     lines
   };

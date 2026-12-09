@@ -2,6 +2,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import type { Mealtime } from '#lib/model/mealtimes.js';
+  import PersonIcon from './PersonIcon.svelte';
 
   // Who's eating on each day of a series (DESIGN §7.4): a row per mealtime and
   // a column per attendee, with a toggle for each.
@@ -10,7 +11,11 @@
     mealtimes = $bindable(),
     onchange
   }: {
-    attendees: readonly { readonly id: string; readonly name: string }[];
+    attendees: readonly {
+      readonly id: string;
+      readonly name: string;
+      readonly initials?: string;
+    }[];
     /** One per day, sorted by date. */
     mealtimes: Mealtime[];
     /** After any change, with the new mealtimes. */
@@ -54,8 +59,9 @@
     <thead>
       <tr>
         <th scope="col" class="day">{t('meal.grid.day')}</th>
-        {#each attendees as attendee (attendee.id)}
+        {#each attendees as attendee, index (attendee.id)}
           <th scope="col">
+            <span class="person"><PersonIcon {attendee} {index} decorative /></span>
             <span class="name">{attendee.name}</span>
             <button
               type="button"
@@ -135,6 +141,13 @@
   th > .name {
     display: block;
     white-space: nowrap;
+  }
+
+  /* The icon sits centred above the name, keeping the column narrow. */
+  th > .person {
+    display: flex;
+    justify-content: center;
+    margin-block-end: var(--space-1);
   }
 
   .day {

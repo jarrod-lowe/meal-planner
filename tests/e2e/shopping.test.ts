@@ -426,6 +426,19 @@ test.describe('on a phone', () => {
       /18:30\s*Chilli night\s*Chilli/,
       /18:30\s*Pea chilli night\s*Pea chilli/
     ]);
+    // Each dinner names who's eating with an icon each: six fit without a "+N".
+    const chilliNight = next48.getByRole('listitem').nth(1);
+    const peaChilliNight = next48.getByRole('listitem').nth(2);
+    await expect(chilliNight.getByRole('img')).toHaveCount(6);
+    for (const person of people) {
+      await expect(chilliNight.getByRole('img', { name: person.name, exact: true })).toBeVisible();
+    }
+    await expect(peaChilliNight.getByRole('img')).toHaveCount(4);
+    for (const person of people.slice(0, 4)) {
+      await expect(
+        peaChilliNight.getByRole('img', { name: person.name, exact: true })
+      ).toBeVisible();
+    }
     await next48.getByRole('link', { name: 'Big shop' }).click();
     await expect(heading(page, 'Big shop')).toBeVisible();
   });

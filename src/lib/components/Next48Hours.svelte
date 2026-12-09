@@ -7,6 +7,7 @@
   import { next48Hours } from './next-48-hours.js';
   import { dietNoteText } from './diet-notes.js';
   import { listSizeText } from '#lib/plan/shopping-list.js';
+  import EaterIcons from './EaterIcons.svelte';
 
   let {
     holidayId,
@@ -86,6 +87,7 @@
                 {recipeText(item.meal.recipeId)}
               </span>
             {/if}
+            <EaterIcons eaters={item.eaters} />
             <span class="servings">{t('overview.next48.servings', { count: item.servings })}</span>
             {#if item.shortCount > 0}
               <span class="visually-hidden">{shortText(item.shortCount)}</span>

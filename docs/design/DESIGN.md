@@ -952,12 +952,15 @@ exception, below); only a nameless meal gets the fallbacks below.
     an `aria-hidden` "!" glyph.
   - The chip link's name gains visually hidden text, ", short of 2
     ingredients" ("1 ingredient").
-  - Before the servings ("6 eating"), a row of the eaters' person icons
-    (`PersonIcon`), in attendee order, wrapping in a narrow cell. With more
-    than 6 eaters it shows the first 5 and a neutral "+4" circle
-    (`PersonIconOverflow`), whose accessible name and `title` list the rest
-    ("Also: Dan, Eve, …"). The icons' names are part of the link's name. The
-    desktop table and the phone cards look the same.
+  - Before the servings ("6 eating"), the eaters row: the shared
+    `EaterIcons`, a row of the eaters' person icons (`PersonIcon`), in
+    attendee order (`eatersOf` in `src/lib/model/eaters.ts`), wrapping in a
+    narrow cell. With more than 6 eaters it shows the first 5 and a neutral
+    "+4" circle (`PersonIconOverflow`), whose accessible name and `title`
+    list the rest ("Also: Dan, Eve, …"). Hidden commas go between the icons,
+    so the icons' names are part of the link's name ("Ann, Bob"). The
+    desktop table and the phone cards look the same. Next 48 hours uses the
+    same row; the cooking view shows it uncapped (`cap={null}`).
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1029,9 +1032,14 @@ exception, below); only a nameless meal gets the fallbacks below.
   they were, so the grid shows the last valid days.
 - **Who's eating:**
   - for one day, a checkbox list of attendees with *Everyone* / *No one*
-    shortcuts
+    shortcuts; each label shows the attendee's decorative person icon
+    (§7.6) before the name
   - for several days, a grid of mealtimes × attendees, with a whole-column
-    toggle for "away for all of these" and a whole-row toggle per day
+    toggle for "away for all of these" and a whole-row toggle per day; each
+    attendee's column header shows their decorative person icon above the
+    name
+  - the icons are decorative, so the checkboxes' and headers' accessible
+    names are unchanged: just the name
   - on a phone the grid scrolls sideways in its own box, which is
     `position: relative` so the cells' visually hidden text stays inside it
     and can't widen the page
@@ -1098,9 +1106,12 @@ to change the headcount or the recipe, change the meal.
 - **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
   as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
   recipe serves 4". The count is the mealtime's attendees who still exist.
-  Under that, on its own line and outside the `h1`, the recipe's suitability
-  symbols (as in the recipes list; see the Recipe editor), a size up; none
-  when the recipe has no need set.
+  Under the servings line, a person icon for everyone eating, in attendee
+  order: the planner's eaters row with no cap and no "+N", since the cook
+  needs to see exactly who. There are no visible names; each icon keeps its
+  accessible name and `title`. Under that, on its own line and outside the
+  `h1`, the recipe's suitability symbols (as in the recipes list; see the
+  Recipe editor), a size up; none when the recipe has no need set.
 - **Diet notes:** that mealtime's `dietNotes` (§2.3), worded as in the meal
   editor, in a list labelled "Diet notes". Plain text, as there.
 - **Ingredients:** the plan's `consumption` for the mealtime, so the numbers
@@ -1377,6 +1388,7 @@ to change the headcount or the recipe, change the meal.
     B go in the planner's order: by slot, then meal ID, then mealtime ID.
   - A mealtime row shows the day and time, the meal's name (linking to its
     editor), the recipe (or *No recipe yet*, or *Recipe missing*), the
+    planner's eaters row (up to 6 icons; above that, 5 and a "+N"), the
     servings ("6 eating") and, when it's short, the planner's shortfall mark,
     named "short of 2 ingredients" for screen readers. A nameless meal's row
     links its recipe text (or *No recipe yet*) to the editor instead, without
@@ -1432,6 +1444,11 @@ to change the headcount or the recipe, change the meal.
 - **Person icons:** `role="img"`, with the attendee's full name as the
   accessible name and `title`; the letters are `aria-hidden`. Colour is
   never the only thing that tells attendees apart.
+  - **Decorative:** where the name is already beside the icon (the meal
+    editor's *Who's eating*), `PersonIcon`'s `decorative` prop hides the
+    whole icon (`aria-hidden`), with no role, accessible name or `title`, so
+    screen readers don't hear the name twice. It keeps its initials and
+    colour.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
   cells.

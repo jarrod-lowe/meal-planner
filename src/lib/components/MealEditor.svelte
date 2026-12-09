@@ -40,6 +40,7 @@
   import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
+  import PersonIcon from './PersonIcon.svelte';
   import WhoIsEating from './WhoIsEating.svelte';
   import { dietNoteText } from './diet-notes.js';
 
@@ -835,7 +836,7 @@
             <WhoIsEating {attendees} bind:mealtimes={draft.mealtimes} onchange={edited} />
           {:else}
             <ul>
-              {#each attendees as attendee (attendee.id)}
+              {#each attendees as attendee, index (attendee.id)}
                 <li>
                   <input
                     id={fieldId(`attendee-${attendee.id}`)}
@@ -843,7 +844,10 @@
                     checked={firstMealtime?.attendeeIds.includes(attendee.id)}
                     onchange={(event) => setAttendee(attendee.id, event.currentTarget.checked)}
                   />
-                  <label for={fieldId(`attendee-${attendee.id}`)}>{attendee.name}</label>
+                  <label for={fieldId(`attendee-${attendee.id}`)}>
+                    <PersonIcon {attendee} {index} decorative />
+                    {attendee.name}
+                  </label>
                 </li>
               {/each}
             </ul>
@@ -1298,6 +1302,9 @@
   }
 
   .eating li label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
     font-weight: var(--font-weight-normal);
   }
 

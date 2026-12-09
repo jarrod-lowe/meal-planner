@@ -9,6 +9,7 @@ import type { Shortfall } from '#lib/engine/index.js';
 import { awayEaters } from '#lib/model/away.js';
 import { datesFrom } from '#lib/model/dates.js';
 import { dietNotes, type DietNote } from '#lib/model/diet.js';
+import { eatersOf, type Eater } from '#lib/model/eaters.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 
@@ -27,12 +28,6 @@ export interface Run {
  * alone in its cell, on consecutive rows. `none` is a chip drawn on its own.
  */
 export type Join = 'none' | 'start' | 'middle' | 'end';
-
-/** An attendee eating at a mealtime, with their index in the holiday's attendee order (for their colour). */
-export interface Eater {
-  readonly attendee: Schemas['Attendee'];
-  readonly index: number;
-}
 
 export interface Chip {
   readonly meal: Meal;
@@ -125,14 +120,6 @@ function markJoins(placed: readonly Placed[]): void {
     const next = joins(chip, placed[n + 1]);
     chip.join = prev ? (next ? 'middle' : 'end') : next ? 'start' : 'none';
   });
-}
-
-/** A mealtime's eaters, each once, in attendee order, with their indexes. */
-function eatersOf(mealtime: Mealtime, attendees: readonly Schemas['Attendee'][]): Eater[] {
-  const eating = new Set(mealtime.attendeeIds);
-  return attendees.flatMap((attendee, index) =>
-    eating.has(attendee.id) ? [{ attendee, index }] : []
-  );
 }
 
 /** Distinct short ingredients, by mealtime id. */
