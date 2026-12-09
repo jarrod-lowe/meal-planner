@@ -40,6 +40,40 @@ describe('PersonIcon', () => {
     expect(icon.classList).toContain(colourClass);
     expect([...icon.classList].filter((c) => c.startsWith('person-'))).toEqual([colourClass]);
   });
+
+  describe('decorative', () => {
+    it('is hidden from assistive technology, with no role, accessible name or title', () => {
+      const { container } = render(PersonIcon, {
+        attendee: { name: 'Jarrod Lowe' },
+        index: 0,
+        decorative: true
+      });
+
+      expect(screen.queryByRole('img')).toBeNull();
+      expect(screen.queryByLabelText('Jarrod Lowe')).toBeNull();
+      expect(screen.queryByTitle('Jarrod Lowe')).toBeNull();
+      const icon = container.querySelector('.person-1');
+      expect(icon).not.toBeNull();
+      expect(icon?.getAttribute('aria-hidden')).toBe('true');
+      expect(icon?.hasAttribute('role')).toBe(false);
+      expect(icon?.hasAttribute('aria-label')).toBe(false);
+      expect(icon?.hasAttribute('title')).toBe(false);
+    });
+
+    it('still shows the initials and the colour', () => {
+      const { container } = render(PersonIcon, {
+        attendee: { name: 'Jarrod Lowe', initials: 'jo' },
+        index: 10,
+        decorative: true
+      });
+
+      const icon = container.querySelector('[aria-hidden="true"]');
+      expect(icon?.textContent?.trim()).toBe('JO');
+      expect([...(icon?.classList ?? [])].filter((c) => c.startsWith('person-'))).toEqual([
+        'person-3'
+      ]);
+    });
+  });
 });
 
 describe('PersonIconOverflow', () => {

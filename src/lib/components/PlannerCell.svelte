@@ -4,9 +4,8 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import type { MealSlot } from '#lib/model/slots.js';
-  import PersonIcon from './PersonIcon.svelte';
-  import PersonIconOverflow from './PersonIconOverflow.svelte';
-  import type { Chip, Eater } from './planner-grid.js';
+  import EaterIcons from './EaterIcons.svelte';
+  import type { Chip } from './planner-grid.js';
   import { dietMarkText } from './diet-notes.js';
 
   let {
@@ -38,13 +37,6 @@
   const awayText = (away: readonly { readonly name: string }[]) =>
     t('plan.away', { names: names.format(away.map((attendee) => attendee.name)) });
 
-  /** Up to this many eaters show as icons; past it, one fewer, then "+N" for the rest. */
-  const MAX_ICONS = 6;
-  const shownEaters = (eaters: readonly Eater[]) =>
-    eaters.length > MAX_ICONS ? eaters.slice(0, MAX_ICONS - 1) : eaters;
-  const otherEaters = (eaters: readonly Eater[]) =>
-    eaters.length > MAX_ICONS ? eaters.slice(MAX_ICONS - 1).map(({ attendee }) => attendee) : [];
-
   const shortText = (count: number) =>
     count === 1 ? t('plan.shortOne') : t('plan.short', { count });
 
@@ -67,7 +59,6 @@
     <ul class="chips">
       {#each chips as chip (chip.mealtime.id)}
         {@const { meal, servings, run, shortCount, away, diet, eaters } = chip}
-        {@const others = otherEaters(eaters)}
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
@@ -104,21 +95,10 @@
             {/if}
             <!--
               Who's eating: each icon is named, so the link says who, then how
-              many. Inside a link a list would only add noise: a plain row. The
-              hidden commas go before each icon after the first, so the space
-              after them sits inside the block, where Svelte keeps it.
+              many. EaterIcons puts the hidden commas between the icons.
             -->
             {#if eaters.length > 0}
-              <span class="eaters">
-                {#each shownEaters(eaters) as { attendee, index }, n (attendee.id)}
-                  {#if n > 0}<span class="visually-hidden">,</span>{/if}
-                  <PersonIcon {attendee} {index} />
-                {/each}
-                {#if others.length > 0}
-                  <span class="visually-hidden">,</span>
-                  <PersonIconOverflow attendees={others} />
-                {/if}
-              </span><span class="visually-hidden">, </span>
+              <EaterIcons {eaters} /><span class="visually-hidden">, </span>
             {/if}
             <span class="servings">
               {t('plan.servings', { count: servings })}
@@ -269,14 +249,6 @@
     color: var(--color-surface-raised);
     background: var(--color-danger);
     border-radius: var(--radius-full);
-  }
-
-  /* Who's eating: wraps in a narrow cell; the icons keep their size. */
-  .eaters {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin-block: var(--space-1);
   }
 
   .name {

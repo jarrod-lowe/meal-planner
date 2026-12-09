@@ -4,6 +4,11 @@
   colour, from their index in the holiday's attendee order, with their
   initials. Its accessible name and `title` are the full name; the letters are
   hidden from assistive technology.
+
+  Set `decorative` where the attendee's name is already shown beside the icon,
+  so screen readers don't hear it twice: the whole icon is then hidden from
+  assistive technology, with no role, accessible name or `title`, but keeps its
+  initials and colour.
 -->
 <script lang="ts">
   import type { Schemas } from '#lib/api/client.js';
@@ -11,16 +16,25 @@
 
   let {
     attendee,
-    index
-  }: { attendee: Pick<Schemas['Attendee'], 'name' | 'initials'>; index: number } = $props();
+    index,
+    decorative = false
+  }: {
+    attendee: Pick<Schemas['Attendee'], 'name' | 'initials'>;
+    index: number;
+    decorative?: boolean;
+  } = $props();
 
   const initials = $derived(initialsOf(attendee));
   const colour = $derived(personColour(index));
 </script>
 
-<span class="icon person-{colour}" role="img" aria-label={attendee.name} title={attendee.name}>
-  <span aria-hidden="true">{initials}</span>
-</span>
+{#if decorative}
+  <span class="icon person-{colour}" aria-hidden="true">{initials}</span>
+{:else}
+  <span class="icon person-{colour}" role="img" aria-label={attendee.name} title={attendee.name}>
+    <span aria-hidden="true">{initials}</span>
+  </span>
+{/if}
 
 <style>
   .icon {
