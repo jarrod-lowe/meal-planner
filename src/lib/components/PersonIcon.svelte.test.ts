@@ -170,6 +170,59 @@ describe('PersonIcon highlight', () => {
       expect(icon.classList).not.toContain('highlighted');
     }
   );
+
+  describe('when removed', () => {
+    function mount(highlight: Highlight, id = ID) {
+      const { container, unmount } = render(PersonIcon, {
+        props: { attendee: { id, name: 'Ann' }, index: 0 },
+        context: highlightContext(highlight)
+      });
+      const icon = container.querySelector<HTMLElement>('.icon');
+      if (!icon) throw new Error('no icon');
+      return { icon, unmount };
+    }
+
+    it('clears the highlight if it was hovered', async () => {
+      const highlight = new Highlight();
+      const { icon, unmount } = mount(highlight);
+
+      await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+      expect(highlight.id).toBe(ID);
+
+      unmount();
+      expect(highlight.id).toBeNull();
+    });
+
+    it('keeps the highlight when another icon of the same attendee is removed', async () => {
+      const highlight = new Highlight();
+      const hovered = mount(highlight);
+      const other = mount(highlight);
+
+      await fireEvent.pointerEnter(hovered.icon, { pointerType: 'mouse' });
+      other.unmount();
+      expect(highlight.id).toBe(ID);
+    });
+
+    it('changes nothing if it was never hovered', () => {
+      const highlight = new Highlight();
+      highlight.set(OTHER);
+      const { unmount } = mount(highlight);
+
+      unmount();
+      expect(highlight.id).toBe(OTHER);
+    });
+
+    it('changes nothing once the mouse has left it', async () => {
+      const highlight = new Highlight();
+      const { icon, unmount } = mount(highlight);
+
+      await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+      await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
+      highlight.set(OTHER);
+      unmount();
+      expect(highlight.id).toBe(OTHER);
+    });
+  });
 });
 
 describe('PersonIconOverflow highlight', () => {

@@ -16,3 +16,6 @@ backend/*
 
 # Markdown is checked by markdownlint-cli2 and cspell instead
 *.md
+
+# Playwright MCP screenshots and snapshots from browser checks
+.playwright-mcp/
