@@ -276,11 +276,13 @@ test('a planner chip shows a dot while its mealtime is short, and loses it once 
   // The desktop table or the phone list, whichever is showing.
   const chip = page.getByRole('link', { name: /^Chilli night/ });
   const eating = fill(en.plan.servings, { count: 6 });
+  // Each eater's icon is named, so the chip's link names them before the count.
+  const eaters = people.map(({ name }) => name).join('\\s*, ');
 
   await page.goto(`/holidays/${holidayId}/plan`);
   await expect(heading(page, en.plan.heading)).toBeVisible();
   await expect(chip).toHaveAccessibleName(
-    new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eating}\\s*, ${en.plan.shortOne}$`)
+    new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eaters}\\s*, ${eating}\\s*, ${en.plan.shortOne}$`)
   );
   await expect(chip.locator('.dot')).toHaveText('!');
   await expect(chip.locator('.dot')).toBeVisible();
@@ -290,7 +292,9 @@ test('a planner chip shows a dot while its mealtime is short, and loses it once 
   await changeStock(page, 'add', 3);
   await planLink.click();
   await expect(heading(page, en.plan.heading)).toBeVisible();
-  await expect(chip).toHaveAccessibleName(new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eating}$`));
+  await expect(chip).toHaveAccessibleName(
+    new RegExp(`^Chilli night\\s*, Chilli\\s*, ${eaters}\\s*, ${eating}$`)
+  );
   await expect(chip.locator('.dot')).toHaveCount(0);
   await expectNoAxeViolations(page);
 });

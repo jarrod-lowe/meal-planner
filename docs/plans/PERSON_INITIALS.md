@@ -135,6 +135,6 @@ This is not a numbered phase in
   - PROJECT_BRIEF.md: the term **initials**.
   - TODOs.md: replace this item with the out-of-scope follow-up.
   - Check markdownlint and cSpell.
-- [ ] **9. Verify.** Run `make test`, `make test-e2e` and
+- [x] **9. Verify.** Run `make test`, `make test-e2e` and
   `make deploy-test`, then check the "You can" list in the test
   environment, on desktop and phone widths, in light and dark mode.

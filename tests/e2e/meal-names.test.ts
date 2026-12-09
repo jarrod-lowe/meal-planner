@@ -26,6 +26,8 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const chipName = (...parts: string[]) => new RegExp(`^${parts.map(escape).join('\\s*, ')}$`);
 
 const eating = fill(en.plan.servings, { count: 6 });
+// Each eater's icon is named, so the chip's link names them before the count.
+const eaters = people.map(({ name }) => name);
 const slotOnly = fill(en.mealLabel.slotOnly, { slot: en.slots.dinner, when: 'Sun 27 Dec' });
 const withSlot = fill(en.mealLabel.withSlot, {
   label: 'Chilli',
@@ -113,7 +115,9 @@ test('a meal without a name goes by its slot, then its recipe, then the name itâ
 
   // The planner's chip has no name line: the recipe line leads.
   await openPlan(page);
-  await expect(page.getByRole('link', { name: chipName(en.plan.noRecipe, eating) })).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: chipName(en.plan.noRecipe, ...eaters, eating) })
+  ).toBeVisible();
   await expectNoAxeViolations(page);
 
   // Overview's warning names its slot and day, and links to the editor.
@@ -136,7 +140,7 @@ test('a meal without a name goes by its slot, then its recipe, then the name itâ
   // With a recipe, it goes by the recipe: on the planner alone...
   await openPlan(page);
   await expect(
-    page.getByRole('link', { name: chipName('Chilli', eating, en.plan.shortOne) })
+    page.getByRole('link', { name: chipName('Chilli', ...eaters, eating, en.plan.shortOne) })
   ).toBeVisible();
   await expectNoAxeViolations(page);
 
@@ -162,7 +166,9 @@ test('a meal without a name goes by its slot, then its recipe, then the name itâ
 
   await openPlan(page);
   await expect(
-    page.getByRole('link', { name: chipName('Chilli night', 'Chilli', eating, en.plan.shortOne) })
+    page.getByRole('link', {
+      name: chipName('Chilli night', 'Chilli', ...eaters, eating, en.plan.shortOne)
+    })
   ).toBeVisible();
   await openOverview(page);
   await expect(shortfalls(page).getByRole('heading', { level: 3 })).toHaveText(['Chilli night']);
