@@ -19,6 +19,8 @@
     "omitempty",
     "perishability",
     "pgrep",
+    "pointerenter",
+    "pointerleave",
     "prerender",
     "refetched",
     "refetches",
