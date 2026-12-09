@@ -66,7 +66,7 @@ This is not a numbered phase in
     overrides the selection and clearing it returns to the selection; mouse
     leave and destroying a hovered icon keep the selection; existing tests
     still pass.
-- [ ] **2. The picker.** Add `src/lib/components/HighlightPicker.svelte`, as
+- [x] **2. The picker.** Add `src/lib/components/HighlightPicker.svelte`, as
   described above, taking the attendees, and its strings in `en.ts`.
   - Tests first (`HighlightPicker.svelte.test.ts`): a labelled group with a
     button per attendee named after them; pressing one sets the selection and
