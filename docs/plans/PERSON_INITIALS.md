@@ -76,7 +76,7 @@ This is not a numbered phase in
   - Tests first: model JSON and DynamoDB round trip with and without
     initials; validation accepts "J", "jl", "É", "李", "7" and blank, and
     rejects "ABC", "J.", "😀" and "J L"; the store's put keeps the field.
-- [ ] **2. Initials and colour, pure.** `src/lib/components/initials.ts`:
+- [x] **2. Initials and colour, pure.** `src/lib/components/initials.ts`:
   - `initialsOf(attendee)` gives the displayed initials.
   - `normaliseInitials(text)` gives the trimmed value, `undefined` if blank,
     or an error key.
@@ -99,7 +99,7 @@ This is not a numbered phase in
   | 7   | `#1f3d33`/`#ffffff` | `#d0eed5`/`#1c1b19` |
   | 8   | `#eba351`/`#1c1b19` | `#a5520c`/`#ffffff` |
 
-- [ ] **4. `PersonIcon.svelte`.** Props: the attendee and its index. Size
+- [x] **4. `PersonIcon.svelte`.** Props: the attendee and its index. Size
   from a spacing variable; text and colours only from `en.ts` and
   `theme.css`. Every icon has a thin `--color-border` edge, because some
   fills (yellow, sky blue, light orange; blue in dark mode) are close to the
@@ -120,7 +120,7 @@ This is not a numbered phase in
   - Tests first: `planner-grid.test.ts` lists eaters in attendee order;
     `PlannerCell` shows 6 icons for 6 eaters, and 5 icons plus "+4" for 9;
     the "away" and diet marks are unchanged.
-- [ ] **7. MCP.** `backend/mcp/src/attendees.ts`: `list_attendees` returns
+- [x] **7. MCP.** `backend/mcp/src/attendees.ts`: `list_attendees` returns
   `initials` (custom only, or absent). `update_attendee` takes
   `initials` (a string, or `null` to clear) and keeps it when not given.
   Update the tool descriptions and `instructions.ts`.

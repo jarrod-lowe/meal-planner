@@ -18,7 +18,7 @@ export function listAttendees(replay: Replay): Tool {
   return {
     name: 'list_attendees',
     description:
-      'List a holiday’s attendees in the holiday’s order, with the holiday’s dates: each attendee’s ID, name, dietaryNeeds and awayDates (the date ranges, from and to inclusive, they aren’t there). Also lists the holiday’s members (the people who can plan it) by name; members and attendees aren’t linked.',
+      'List a holiday’s attendees in the holiday’s order, with the holiday’s dates: each attendee’s ID, name, dietaryNeeds, awayDates (the date ranges, from and to inclusive, they aren’t there) and custom initials, if set. With no initials, the app shows automatic ones: the first letters of the first and last words of the name. Also lists the holiday’s members (the people who can plan it) by name; members and attendees aren’t linked.',
     inputSchema: {
       type: 'object',
       properties: { holidayId: holidayIdProperty },
@@ -63,6 +63,7 @@ function attendeeView(attendee: Attendee) {
   return {
     id: attendee.id,
     name: attendee.name,
+    ...(attendee.initials === undefined ? {} : { initials: attendee.initials }),
     dietaryNeeds: DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need)),
     awayDates: attendee.awayDates.map(({ from, to }) => ({ from, to }))
   };
@@ -101,9 +102,26 @@ function needsArg(args: Args): DietaryNeed[] | undefined {
   return DIETARY_NEEDS.filter((need) => value.includes(need));
 }
 
+/**
+ * The argument as trimmed custom initials, `null` to clear them (given as
+ * null or blank), or `undefined` to keep them. The API checks they're 1 or
+ * 2 letters or digits.
+ */
+function initialsArg(args: Args): string | null | undefined {
+  const value = args.initials;
+  if (value === undefined || value === null) return value;
+  if (typeof value !== 'string') {
+    throw new ToolFailure(
+      'initials must be 1 or 2 letters or digits, or null to go back to automatic initials.'
+    );
+  }
+  return value.trim() || null;
+}
+
 /** The changes `update_attendee` is asked for, checked before anything is read. */
 function attendeeChanges(args: Args) {
   const name = args.name === undefined ? undefined : nameArg(args, 'name');
+  const initials = initialsArg(args);
   const dietaryNeeds = needsArg(args);
   const awayDates = rangesArg(args, 'awayDates');
   const add = rangesArg(args, 'addAwayDates');
@@ -113,12 +131,12 @@ function attendeeChanges(args: Args) {
       'Give awayDates to replace all the away dates, or addAwayDates and removeAwayDates to change some, not both.'
     );
   }
-  if ([name, dietaryNeeds, awayDates, add, remove].every((each) => each === undefined)) {
+  if ([name, initials, dietaryNeeds, awayDates, add, remove].every((each) => each === undefined)) {
     throw new ToolFailure(
-      'Nothing to change: give a name, dietaryNeeds, awayDates, addAwayDates or removeAwayDates.'
+      'Nothing to change: give a name, initials, dietaryNeeds, awayDates, addAwayDates or removeAwayDates.'
     );
   }
-  return { name, dietaryNeeds, awayDates, add, remove };
+  return { name, initials, dietaryNeeds, awayDates, add, remove };
 }
 
 /** The attendee's away dates with the changes applied, as the People page applies them. */
@@ -139,7 +157,7 @@ function newAwayDates(
   return (add ?? []).reduce(addAwayDates, ranges);
 }
 
-/** `update_attendee`: an attendee's name, dietary needs or away dates, under its version. */
+/** `update_attendee`: an attendee's name, initials, dietary needs or away dates, under its version. */
 export function updateAttendee(replay: Replay): Tool {
   const rangesProperty = (description: string) => ({
     type: 'array',
@@ -157,13 +175,18 @@ export function updateAttendee(replay: Replay): Tool {
   return {
     name: 'update_attendee',
     description:
-      'Change a holiday’s attendee: their name, their dietary needs (replacing the ones they have), and the date ranges they’re away (from and to, holiday-local and inclusive): replace them all with awayDates, or add and remove ranges with addAwayDates and removeAwayDates. Leaves the rest as it is. Changing away dates doesn’t change existing mealtimes: get_meals flags anyone eating on a day they’re away, and update_mealtime changes who’s eating. Returns the attendee as list_attendees shows them.',
+      'Change a holiday’s attendee: their name, their custom initials (null goes back to automatic ones), their dietary needs (replacing the ones they have), and the date ranges they’re away (from and to, holiday-local and inclusive): replace them all with awayDates, or add and remove ranges with addAwayDates and removeAwayDates. Leaves the rest as it is. Changing away dates doesn’t change existing mealtimes: get_meals flags anyone eating on a day they’re away, and update_mealtime changes who’s eating. Returns the attendee as list_attendees shows them.',
     inputSchema: {
       type: 'object',
       properties: {
         holidayId: holidayIdProperty,
         attendeeId: { type: 'string', description: 'The attendee’s ID, from list_attendees.' },
         name: { type: 'string', description: 'A new name, 1 to 100 characters.' },
+        initials: {
+          type: ['string', 'null'],
+          description:
+            'Custom initials for their icon in the app: 1 or 2 letters or digits, shown in upper case. null or "" goes back to automatic initials.'
+        },
         dietaryNeeds: {
           type: 'array',
           items: { type: 'string', enum: DIETARY_NEEDS },
@@ -202,12 +225,14 @@ export function updateAttendee(replay: Replay): Tool {
             `${attendee.name} would be away for ${awayDates.length} date ranges, and the most is ${maxAwayRanges}, so nothing was saved. Replace overlapping ranges with one.`
           );
         }
+        const initials = changes.initials === undefined ? attendee.initials : changes.initials;
         const saved = await updating('attendee', 'update_attendee', () =>
           api.put(
             '/holidays/{holidayId}/attendees/{id}',
             { holidayId, id: attendeeId },
             {
               name: changes.name ?? attendee.name,
+              ...(initials ? { initials } : {}),
               awayDates,
               dietaryNeeds: changes.dietaryNeeds ?? [...attendee.dietaryNeeds],
               version: attendee.version

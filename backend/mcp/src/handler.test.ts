@@ -211,6 +211,8 @@ describe('initialize', () => {
     expect(instructions).toMatch(/purchase[^\n]*its trip’s time/);
     expect(instructions).toMatch(/update_attendee[^\n]*doesn’t change existing mealtimes/);
     expect(instructions).toMatch(/get_meals flags[^\n]*away/);
+    expect(instructions).toMatch(/list_attendees[^\n]*initials/);
+    expect(instructions).toMatch(/update_attendee[^\n]*initials[^\n]*null/);
   });
 
   it('tells clients about create_ingredient, hiding, where_used and get_meals’ filters', async () => {

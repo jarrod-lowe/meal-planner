@@ -53,6 +53,11 @@ export const en = {
     heading: 'People',
     nameRequired: 'Enter a name.',
     nameTooLong: 'Use 100 characters or fewer.',
+    initialsInvalid: 'Use 1 or 2 letters or digits, or leave it blank.',
+    icon: {
+      overflow: 'Also: {names}',
+      overflowCount: '+{count}'
+    },
     attendees: {
       heading: 'Attendees',
       intro: 'Everyone eating on the holiday, with or without a login.',

@@ -123,6 +123,27 @@ describe('list_attendees', () => {
     });
   });
 
+  it('gives an attendee’s custom initials, and leaves them out when automatic', async () => {
+    const { facts, ids } = sampleHoliday();
+    facts.attendees = facts.attendees.map((attendee) =>
+      attendee.id === ids.ann ? { ...attendee, initials: 'as' } : attendee
+    );
+    const result = await listAttendees(replaying(facts)).run(
+      { holidayId: facts.holiday.id },
+      caller
+    );
+    const { attendees } = body(result) as { attendees: Record<string, unknown>[] };
+    expect(attendees[1]).toMatchObject({ name: 'Ann', initials: 'as' });
+    expect(attendees[0]).not.toHaveProperty('initials');
+    expect(attendees[2]).not.toHaveProperty('initials');
+  });
+
+  it('says absent initials are the app’s automatic ones', () => {
+    const tool = listAttendees(replaying(sampleHoliday().facts));
+    expect(tool.description).toMatch(/initials/);
+    expect(tool.description).toMatch(/automatic/);
+  });
+
   it('lists members by name, a member with no user record as the People page does', async () => {
     const { facts } = sampleHoliday();
     const withMembers = { ...facts, members: [member(bobSub), member(goneSub), member(annSub)] };
@@ -199,6 +220,7 @@ describe('update_attendee', () => {
       'holidayId',
       'attendeeId',
       'name',
+      'initials',
       'dietaryNeeds',
       'awayDates',
       'addAwayDates',
@@ -300,8 +322,93 @@ describe('update_attendee', () => {
     });
   });
 
+  /** The writable sample holiday, with Ann's custom initials stored as "as". */
+  function withAnnInitials() {
+    const w = writable();
+    w.facts.attendees = w.facts.attendees.map((attendee) =>
+      attendee.id === w.ids.ann ? { ...attendee, initials: 'as' } : attendee
+    );
+    return w;
+  }
+
+  it('sets custom initials, trimmed, and returns them', async () => {
+    const w = writable();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.bob, initials: ' bj ' },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Bob',
+      initials: 'bj',
+      awayDates: [],
+      dietaryNeeds: [],
+      version: 1
+    });
+    expect(body(result)).toEqual({
+      attendee: { id: w.ids.bob, name: 'Bob', initials: 'bj', dietaryNeeds: [], awayDates: [] }
+    });
+  });
+
   it.each([
-    ['nothing to change', {}, /Nothing to change/],
+    ['null', null],
+    ['blank', '  ']
+  ])('clears custom initials given as %s, back to automatic', async (_name, initials) => {
+    const w = withAnnInitials();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, initials },
+      caller
+    );
+    const sent = w.puts.mock.calls[0]?.[2];
+    expect(sent).toEqual({
+      name: 'Ann',
+      awayDates: annAway,
+      dietaryNeeds: ['vegetarian'],
+      version: 1
+    });
+    expect(sent).not.toHaveProperty('initials');
+    expect((body(result) as { attendee: object }).attendee).not.toHaveProperty('initials');
+  });
+
+  it.each([
+    ['a rename', { name: 'Annie' }],
+    ['dietary needs', { dietaryNeeds: [] }],
+    ['away dates', { awayDates: [] }],
+    ['added away dates', { addAwayDates: [{ from: '2027-01-01', to: '2027-01-01' }] }],
+    ['removed away dates', { removeAwayDates: [{ from: '2027-01-03', to: '2027-01-03' }] }]
+  ])('keeps stored initials on %s', async (_name, extra) => {
+    const w = withAnnInitials();
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, ...extra },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ initials: 'as' });
+    expect(body(result)).toMatchObject({ attendee: { initials: 'as' } });
+  });
+
+  it('sends no initials for an attendee with automatic ones when they aren’t given', async () => {
+    const w = writable();
+    await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, name: 'Annie' },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).not.toHaveProperty('initials');
+  });
+
+  it('passes the API’s reason on for initials it refuses', async () => {
+    const w = writable(() =>
+      Promise.reject(new ApiError(400, 'validation', 'initials must be 1 or 2 letters or digits'))
+    );
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, initials: 'ABC' },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ initials: 'ABC' });
+    expect(errorText(result)).toMatch(/initials must be 1 or 2 letters or digits/);
+  });
+
+  it.each([
+    ['nothing to change', {}, /Nothing to change.*initials/],
+    ['initials that aren’t text', { initials: 7 }, /initials must be/],
     ['an empty name', { name: ' ' }, /name must be a name/],
     ['an unknown need', { dietaryNeeds: ['vegan'] }, /dietaryNeeds must be a list of.*vegetarian/],
     [
