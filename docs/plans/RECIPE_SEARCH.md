@@ -123,7 +123,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
 
 ### PR 1: find recipes by suitability
 
-- [ ] **1. Suitability filter in `searchRecipes`.** Add a `RecipeFilter` type
+- [x] **1. Suitability filter in `searchRecipes`.** Add a `RecipeFilter` type
   (`suitability?: Partial<Record<DietaryNeed, SuitabilityChoice[]>>`, where a
   choice is a `Suitability` or `notSet`) and an optional `filter` in
   `SearchOptions`, used by `searchRecipes` only.

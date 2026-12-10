@@ -2,6 +2,7 @@
 // (PHASE_3 "Fuzzy search", DESIGN §7.4). Pure TypeScript: no Svelte or DOM.
 import Fuse, { type IFuseOptions } from 'fuse.js';
 import type { components } from '#lib/api/types.js';
+import { SUITABILITIES, type DietaryNeed, type Suitability } from '#lib/model/diet.js';
 import type { ShopSection } from '#lib/model/sections.js';
 
 type Ingredient = components['schemas']['Ingredient'];
@@ -14,11 +15,31 @@ export interface CommonIngredient {
   shopSection: ShopSection;
 }
 
+/** A recipe's suitability for a need, or `notSet` when the need is left out. */
+export type SuitabilityChoice = Suitability | 'notSet';
+
+/** Every {@link SuitabilityChoice}, for checking a filter from outside the app. */
+export const SUITABILITY_CHOICES = [
+  ...SUITABILITIES,
+  'notSet'
+] as const satisfies readonly SuitabilityChoice[];
+
+/**
+ * Which recipes to keep after the search (RECIPE_SEARCH "Decisions for PR 1").
+ * `suitability` maps a dietary need to the choices accepted for it: a recipe
+ * must match every need named, and a need not named doesn't filter.
+ */
+export interface RecipeFilter {
+  suitability?: Partial<Record<DietaryNeed, readonly SuitabilityChoice[]>>;
+}
+
 export interface SearchOptions {
   /** Include hidden (`deleted`) items. Off by default. */
   includeHidden?: boolean;
-  /** At most this many results. */
+  /** At most this many results, counted after the filter. */
   limit?: number;
+  /** Recipes only: keep just the matches. Ingredient search ignores it. */
+  filter?: RecipeFilter;
 }
 
 /** Units offered after the ones already used for a name (PHASE_3 "Units"). */
@@ -128,16 +149,27 @@ export function searchIngredients(
   return take(searchNameUnit(ingredients, query, keep), limit);
 }
 
+/** Whether `recipe` matches every need `filter` names. */
+function matchesFilter(recipe: Recipe, filter: RecipeFilter | undefined): boolean {
+  const suitability = filter?.suitability ?? {};
+  return (Object.keys(suitability) as DietaryNeed[]).every((need) => {
+    const accepted = suitability[need];
+    return accepted === undefined || accepted.includes(recipe.suitability[need] ?? 'notSet');
+  });
+}
+
 /**
- * Recipes matching `query`, best first. An empty query returns them all,
- * sorted by name.
+ * Recipes matching `query` and `filter`, best first. An empty query returns
+ * every recipe the filter keeps, sorted by name. The filter applies after the
+ * search and the limit after the filter.
  */
 export function searchRecipes(
   recipes: readonly Recipe[],
   query: string,
-  { includeHidden, limit }: SearchOptions = {}
+  { includeHidden, limit, filter }: SearchOptions = {}
 ): Recipe[] {
-  const keep = visible(includeHidden);
+  const shown = visible(includeHidden);
+  const keep = (recipe: Recipe) => shown(recipe) && matchesFilter(recipe, filter);
   if (query.trim() === '') {
     return take(
       recipes.filter(keep).sort((a, b) => collator.compare(a.name.trim(), b.name.trim())),
