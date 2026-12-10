@@ -84,7 +84,7 @@ on the branch `todo-markdown-notes`.
 
 ## Checklist
 
-- [ ] **1. Dependencies and the note tree.** Add the three packages.
+- [x] **1. Dependencies and the note tree.** Add the three packages.
   `src/lib/notes/parse.ts`: `parseNote(text): NoteBlock[]`, mapping mdast to
   our own types (`paragraph`, `list`, `item` with `checked`, `text`,
   `emphasis`, `strong`, `code`, `break`, and `source` for everything else).
@@ -97,7 +97,7 @@ on the branch `todo-markdown-notes`.
     and every `source` text appears in the input.
   - Files: `package.json`, `package-lock.json`, `src/lib/notes/parse.ts`,
     `parse.test.ts`.
-- [ ] **2. Tick-box keys.** `src/lib/notes/ticks.ts`: the key for each
+- [x] **2. Tick-box keys.** `src/lib/notes/ticks.ts`: the key for each
   tick-box item in a parsed note, for a scope, with the occurrence count; and
   the shown state from the written state and the stored keys.
   - Tests first (`src/lib/notes/ticks.test.ts`): keys are stable when other
@@ -142,12 +142,12 @@ on the branch `todo-markdown-notes`.
     text box is described by the help line.
   - Files: `RecipeEditor.svelte`, `AttendeeList.svelte`,
     `StockChangeSheet.svelte`, their tests, `src/lib/i18n/en.ts`.
-- [ ] **7. MCP instructions.** Say notes may use the subset, and tick-boxes
+- [x] **7. MCP instructions.** Say notes may use the subset, and tick-boxes
   are ticked only in the app.
   - Tests first (`backend/mcp/src/instructions.test.ts`, if there is one):
     the instructions mention it.
   - Files: `backend/mcp/src/instructions.ts`.
-- [ ] **8. Seed.** A recipe method with tick-boxes and a person note with a
+- [x] **8. Seed.** A recipe method with tick-boxes and a person note with a
   list.
   - Tests first: run the jq locally and check the strings.
   - Files: `scripts/seed-catalogue.json`, `scripts/seed-test.jq`.

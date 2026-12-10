@@ -57,6 +57,9 @@
     "aws-amplify": "6.22.2",
     "fuse.js": "7.5.0",
     "jose": "6.2.19",
+    "mdast-util-from-markdown": "2.1.0",
+    "mdast-util-gfm-task-list-item": "2.0.1",
+    "micromark-extension-gfm-task-list-item": "2.1.0",
     "uuid": "14.0.3"
   }
 }
