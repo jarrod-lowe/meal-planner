@@ -48,6 +48,11 @@ export const en = {
   confirm: {
     cancel: 'Cancel'
   },
+  unsaved: {
+    heading: 'Leave without saving?',
+    confirm: 'Leave',
+    stay: 'Stay'
+  },
   people: {
     title: 'People · {name}',
     heading: 'People',
@@ -507,12 +512,7 @@ export const en = {
     deleteConfirm: 'Delete meal',
     changedElsewhere: 'This meal was changed by someone else.',
     loadLatest: 'Load latest',
-    leave: {
-      heading: 'Leave without saving?',
-      message: 'Your changes to this meal will be lost.',
-      confirm: 'Leave',
-      stay: 'Stay'
-    },
+    leaveMessage: 'Your changes to this meal will be lost.',
     notFound: {
       heading: 'Can’t find this meal',
       message: 'This meal doesn’t exist. It may have been deleted.'

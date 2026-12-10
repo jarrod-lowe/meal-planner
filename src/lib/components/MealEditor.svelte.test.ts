@@ -1310,7 +1310,7 @@ describe('MealEditor, leaving with unsaved changes', () => {
   const origin = 'http://localhost';
   const mealPath = `/holidays/${holidayId}/meals/${mealId}`;
   const stockPath = `/holidays/${holidayId}/stock/${mince.id}`;
-  const leaveDialog = () => screen.queryByRole('dialog', { name: t('meal.leave.heading') });
+  const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
 
   /** Runs the editor's guard on a navigation, as SvelteKit would, and says whether it was cancelled. */
   async function navigate(
@@ -1362,10 +1362,10 @@ describe('MealEditor, leaving with unsaved changes', () => {
     expect(await navigate()).toBe(true);
     const dialog = leaveDialog();
     expect(dialog).not.toBeNull();
-    expect(within(dialog as HTMLElement).getByText(t('meal.leave.message'))).toBeTruthy();
+    expect(within(dialog as HTMLElement).getByText(t('meal.leaveMessage'))).toBeTruthy();
 
     await user.click(
-      within(dialog as HTMLElement).getByRole('button', { name: t('meal.leave.stay') })
+      within(dialog as HTMLElement).getByRole('button', { name: t('unsaved.stay') })
     );
 
     expect(leaveDialog()).toBeNull();
@@ -1381,7 +1381,7 @@ describe('MealEditor, leaving with unsaved changes', () => {
     await navigate();
 
     const dialog = leaveDialog() as HTMLElement;
-    await user.click(within(dialog).getByRole('button', { name: t('meal.leave.confirm') }));
+    await user.click(within(dialog).getByRole('button', { name: t('unsaved.confirm') }));
 
     expect(navigation.goto).toHaveBeenCalledWith(new URL(stockPath, origin));
     expect(await navigate(stockPath, { type: 'goto' })).toBe(false);
@@ -1400,7 +1400,7 @@ describe('MealEditor, leaving with unsaved changes', () => {
     expect(leaveDialog()).toBeNull();
     await vi.waitFor(() => expect(leaveDialog()).not.toBeNull());
     await user.click(
-      within(leaveDialog() as HTMLElement).getByRole('button', { name: t('meal.leave.confirm') })
+      within(leaveDialog() as HTMLElement).getByRole('button', { name: t('unsaved.confirm') })
     );
 
     expect(back).toHaveBeenCalledWith(-1);

@@ -73,7 +73,7 @@ on the branch `todo-unsaved-edits`.
 
 ## Checklist
 
-- [ ] **1. Shared leave guard.** Move the meal editor's `beforeNavigate`,
+- [x] **1. Shared leave guard.** Move the meal editor's `beforeNavigate`,
   `beforeunload` and Back/Forward settling into `UnsavedGuard.svelte`, with
   props `unsaved`, `message`, and a way for the editor's own exits to leave
   without asking. The meal editor uses it, with no change in behaviour.
