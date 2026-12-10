@@ -318,10 +318,10 @@
                 <button
                   type="button"
                   id={renameButtonId(attendee.id)}
-                  aria-label={t('people.attendees.renameLabel', { name: attendee.name })}
+                  aria-label={t('people.attendees.editLabel', { name: attendee.name })}
                   onclick={() => startRename(attendee)}
                 >
-                  {t('people.attendees.rename')}
+                  {t('people.attendees.edit')}
                 </button>
                 <button
                   type="button"

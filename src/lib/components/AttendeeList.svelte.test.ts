@@ -88,12 +88,18 @@ describe('AttendeeList', () => {
     expect(requests).toHaveLength(0);
   });
 
+  it('labels the edit button Edit, naming the attendee', async () => {
+    await setup();
+    const button = screen.getByRole('button', { name: 'Edit Ann' });
+    expect(button.textContent?.trim()).toBe('Edit');
+  });
+
   it('renames inline with Enter, sending the version it read', async () => {
     const { user, reply, requests } = await setup();
     reply(`PUT ${path(annId)}`, json(200, { ...ann, name: 'Annie', version: 3 }));
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     expect(document.activeElement).toBe(field);
@@ -109,7 +115,7 @@ describe('AttendeeList', () => {
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Annie' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Annie' }) })
     );
   });
 
@@ -123,7 +129,7 @@ describe('AttendeeList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     await user.clear(field);
@@ -142,7 +148,7 @@ describe('AttendeeList', () => {
     const { user, requests } = await setup();
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     await user.type(
       screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' })),
@@ -152,7 +158,7 @@ describe('AttendeeList', () => {
     expect(requests).toHaveLength(0);
     expect(within(list()).getByText('Ann')).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
   });
 
@@ -160,7 +166,7 @@ describe('AttendeeList', () => {
     const { user, requests } = await setup();
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     await user.click(screen.getByRole('button', { name: t('people.attendees.cancel') }));
 
@@ -206,7 +212,7 @@ describe('AttendeeList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     await user.clear(field);
@@ -656,7 +662,7 @@ describe('AttendeeList, dietary needs', () => {
 
 describe('AttendeeList, initials', () => {
   const renameButton = (name: string) =>
-    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
   const initialsField = () =>
     screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
 
@@ -813,7 +819,7 @@ describe('AttendeeList, initials', () => {
 
 describe('AttendeeList, a save the server rejects', () => {
   const renameButton = (name: string) =>
-    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
   const nameField = (name: string) =>
     screen.getByLabelText<HTMLInputElement>(t('people.attendees.renameField', { name }));
   const initialsField = () =>
@@ -863,7 +869,7 @@ describe('AttendeeList, a save the server rejects', () => {
 
 describe('AttendeeList, person note', () => {
   const renameButton = (name: string) =>
-    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
   const noteField = () =>
     screen.getByLabelText<HTMLTextAreaElement>(t('people.attendees.noteField'));
 

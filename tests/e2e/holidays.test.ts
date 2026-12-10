@@ -185,7 +185,7 @@ test.describe('people', () => {
     });
 
     await page
-      .getByRole('button', { name: fill(en.people.attendees.renameLabel, { name: 'Ann' }) })
+      .getByRole('button', { name: fill(en.people.attendees.editLabel, { name: 'Ann' }) })
       .click();
     const field = page.getByLabel(fill(en.people.attendees.renameField, { name: 'Ann' }));
     await field.fill('Annie');

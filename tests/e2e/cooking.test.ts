@@ -271,7 +271,7 @@ test('a person note written on People shows in the cooking view', async ({ page,
   await page.goto(`/holidays/${holidayId}/people`);
   await expect(heading(page, en.people.heading)).toBeVisible();
   await page
-    .getByRole('button', { name: fill(en.people.attendees.renameLabel, { name: 'Bob' }) })
+    .getByRole('button', { name: fill(en.people.attendees.editLabel, { name: 'Bob' }) })
     .click();
   await page.getByRole('textbox', { name: en.people.attendees.noteField, exact: true }).fill(note);
   await page.getByRole('button', { name: en.people.attendees.save, exact: true }).click();
