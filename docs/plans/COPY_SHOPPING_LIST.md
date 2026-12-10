@@ -112,10 +112,10 @@ This is not a numbered phase in
   - Tests first (`TripList.svelte.test.ts`): shown only on qualifying rows;
     its name includes the trip; pressing it copies that trip's text and
     announces "List copied: {trip}".
-- [ ] **6. End-to-end.** In Playwright, on a phone-sized viewport, copy a
+- [x] **6. End-to-end.** In Playwright, on a phone-sized viewport, copy a
   trip's list from the trip page and from the trips list (clipboard
   permission granted) and check the text.
-- [ ] **7. Docs.**
+- [x] **7. Docs.**
   - DESIGN.md §7.4: add the button to Shopping mode and the Trips list.
   - TODOs.md: remove the "Copy a shopping list as text" item.
   - Check markdownlint and cSpell.
