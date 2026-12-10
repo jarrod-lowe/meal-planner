@@ -104,7 +104,7 @@ on the branch `todo-markdown-notes`.
     lines change; repeated texts get different keys; `[x]` with no stored key
     is ticked and with one is not; scopes don't clash.
   - Files: `src/lib/notes/ticks.ts`, `ticks.test.ts`.
-- [ ] **3. The `NoteText` component.** Renders a note's text through
+- [x] **3. The `NoteText` component.** Renders a note's text through
   `parseNote`, with line breaks kept and long words wrapped. With a `ticks`
   prop (the shown state and a toggle), tick-boxes are live; without it,
   disabled. Colours from `theme.css`.
