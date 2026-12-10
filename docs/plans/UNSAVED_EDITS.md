@@ -116,7 +116,7 @@ on the branch `todo-unsaved-edits`.
     and a new `IngredientForm.svelte.test.ts`): as for the sheets.
   - Files: `AttendeeList.svelte`, `AwayDates.svelte`, `IngredientForm.svelte`,
     their tests.
-- [ ] **6. Create-holiday form.** The guard while a name or dates are typed.
+- [x] **6. Create-holiday form.** The guard while a name or dates are typed.
   - Tests first (`CreateHolidayForm.svelte.test.ts`): a typed name then a
     link asks; after creating, no.
   - Files: `CreateHolidayForm.svelte`, its test.

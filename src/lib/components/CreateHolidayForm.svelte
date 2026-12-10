@@ -3,6 +3,7 @@
   import { ApiError, isRetryable } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
   import type { HolidayFields } from '#lib/stores/holidays.svelte.js';
+  import UnsavedGuard from './UnsavedGuard.svelte';
 
   type ErrorKey =
     'nameRequired' | 'nameTooLong' | 'startRequired' | 'endRequired' | 'endBeforeStart';
@@ -31,6 +32,16 @@
   let errors = $state<Partial<Record<Field, ErrorKey>>>({});
   let pending = $state(false);
   let failure = $state<string | null>(null);
+
+  /**
+   * A holiday started and not yet being created: leaving would lose it. While
+   * a create is in flight it isn't, so going on to the new holiday doesn't ask;
+   * a failed create makes it so again.
+   */
+  const unsaved = $derived(
+    !pending &&
+      (name.trim() !== '' || startDate !== '' || endDate !== '' || timeZone !== defaultTimeZone)
+  );
 
   // svelte-ignore state_referenced_locally
   const zoneOptions = timeZones.includes(defaultTimeZone)
@@ -156,6 +167,8 @@
     {pending ? t('createHoliday.busy') : t('createHoliday.submit')}
   </button>
 </form>
+
+<UnsavedGuard {unsaved} message={t('createHoliday.leaveMessage')} />
 
 <style>
   form {
