@@ -285,7 +285,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `make validate`), extend it; otherwise run the jq locally and check the
     `tags` attribute is an `L` of `S`.
   - Files: `scripts/seed-catalogue.json`, `scripts/seed-catalogue.jq`.
-- [ ] **18. End-to-end.** In Playwright: add two tags to a recipe in the
+- [x] **18. End-to-end.** In Playwright: add two tags to a recipe in the
   editor (one picked from the suggestions), see them on the recipes list, and
   filter by a tag chip, on desktop and a phone-sized viewport.
   - Files: `tests/e2e/catalogue.test.ts`, `tests/e2e/mock-api.ts`.
