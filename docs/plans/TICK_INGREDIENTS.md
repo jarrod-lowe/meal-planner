@@ -61,7 +61,7 @@ This is not a numbered phase in
 
 ### PR: tick off ingredients
 
-- [ ] **1. The ticks store.** Add `src/lib/cook-ticks.ts`.
+- [x] **1. The ticks store.** Add `src/lib/cook-ticks.ts`.
   - Tests first (`cook-ticks.test.ts`, with an in-memory `Storage`): an
     unknown mealtime has no ticks; toggling adds then removes a key and
     updates `touched`; ticks are kept per mealtime; clearing removes the
