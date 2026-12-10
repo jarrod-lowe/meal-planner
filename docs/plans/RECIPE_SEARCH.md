@@ -207,7 +207,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     is stored trimmed; a missing list is stored as `[]`.
   - Files: `backend/internal/validate/validate.go`, `validate_test.go`,
     `backend/cmd/catalogue/handler.go`, `handler_test.go`.
-- [ ] **10. Shared tag helpers.** `src/lib/catalogue/tags.ts`:
+- [x] **10. Shared tag helpers.** `src/lib/catalogue/tags.ts`:
   `tagsInUse(recipes, { includeHidden })` and
   `cleanTags(tags, inUse)` (trim, drop blanks and repeats ignoring case, adopt
   an in-use spelling), plus the limits as constants.
@@ -216,7 +216,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     cleaning trims, drops blanks and repeats (keeping the first), and turns
     "bbq" into "BBQ" when "BBQ" is in use.
   - Files: `src/lib/catalogue/tags.ts`, `tags.test.ts`.
-- [ ] **11. Search by tag.** Recipe-only Fuse options with
+- [x] **11. Search by tag.** Recipe-only Fuse options with
   `keys: [{ name: 'name', weight: 1 }, { name: 'tags', weight: 0.5 }]`
   (ingredients keep `['name']`); the filter's `tags`, AND, exact ignoring
   case.
