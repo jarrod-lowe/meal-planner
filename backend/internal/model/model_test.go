@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
 var versioned = Versioned{Version: 3, UpdatedAt: "2026-01-02T03:04:05.000Z", UpdatedBy: "sub-1"}
@@ -192,15 +193,16 @@ func TestRecipeJSON(t *testing.T) {
 		t.Errorf("recipe keys = %+v", r.StorageKeys)
 	}
 	got := jsonRoundTrip(t, r,
-		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","suitability":{},"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"r1","name":"Pancakes","servings":4,"lines":[{"ingredientId":"i1","quantity":1.5}],"notes":"Mix.","suitability":{},"tags":[],"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	r.StorageKeys = StorageKeys{}
 	r.Suitability = map[DietaryNeed]Suitability{} // none is written as an empty object
+	r.Tags = []string{}                           // none is written as an empty array
 	if !reflect.DeepEqual(got, r) {
 		t.Errorf("round trip = %+v, want %+v", got, r)
 	}
 	// A recipe with no lines writes an empty array, never null.
 	empty := jsonRoundTrip(t, Recipe{ID: "r2"},
-		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","suitability":{},"deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
+		`{"id":"r2","name":"","servings":0,"lines":[],"notes":"","suitability":{},"tags":[],"deleted":false,"version":0,"updatedAt":"","updatedBy":""}`)
 	if empty.ID != "r2" {
 		t.Errorf("round trip = %+v", empty)
 	}
@@ -255,8 +257,8 @@ func TestCatalogueJSONEmptyArrays(t *testing.T) {
 }
 
 func TestCatalogueInputJSON(t *testing.T) {
-	ri := jsonRoundTrip(t, RecipeInput{Name: "P", Servings: 2, Lines: []RecipeLine{{IngredientID: "i1", Quantity: 3}}, Notes: "n", Deleted: true, Version: 4},
-		`{"name":"P","servings":2,"lines":[{"ingredientId":"i1","quantity":3}],"notes":"n","deleted":true,"version":4}`)
+	ri := jsonRoundTrip(t, RecipeInput{Name: "P", Servings: 2, Lines: []RecipeLine{{IngredientID: "i1", Quantity: 3}}, Notes: "n", Tags: []string{"BBQ"}, Deleted: true, Version: 4},
+		`{"name":"P","servings":2,"lines":[{"ingredientId":"i1","quantity":3}],"notes":"n","tags":["BBQ"],"deleted":true,"version":4}`)
 	if ri.Version != 4 || !ri.Deleted || len(ri.Lines) != 1 {
 		t.Errorf("RecipeInput round trip = %+v", ri)
 	}
@@ -583,5 +585,84 @@ func TestPurchaseInputJSON(t *testing.T) {
 	want := StockChangeInput{Kind: StockChangePurchase, TripID: "t1", IngredientID: "i1", Quantity: 4}
 	if in != want {
 		t.Errorf("StockChangeInput = %+v, want %+v", in, want)
+	}
+}
+
+func TestRecipeTagsJSON(t *testing.T) {
+	r := Recipe{ID: "r1", Name: "Ribs", Servings: 4, Lines: []RecipeLine{}, Tags: []string{"BBQ", "quick"}, Versioned: versioned}
+	got := jsonRoundTrip(t, r,
+		`{"id":"r1","name":"Ribs","servings":4,"lines":[],"notes":"","suitability":{},"tags":["BBQ","quick"],"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	if !reflect.DeepEqual(got.Tags, r.Tags) {
+		t.Errorf("tags = %v, want %v", got.Tags, r.Tags)
+	}
+	// No tags are written as an empty array, never null.
+	if b, _ := json.Marshal(Recipe{ID: "r2"}); !strings.Contains(string(b), `"tags":[]`) {
+		t.Errorf("JSON = %s", b)
+	}
+}
+
+func TestRecipeInputTagsJSON(t *testing.T) {
+	var in RecipeInput
+	if err := json.Unmarshal([]byte(`{"name":"Ribs","servings":4,"tags":["BBQ"],"version":1}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(in.Tags, []string{"BBQ"}) {
+		t.Errorf("tags = %v", in.Tags)
+	}
+}
+
+func TestRecipeTagsDynamoDBRoundTrip(t *testing.T) {
+	r := Recipe{ID: "r1", Name: "Ribs", Servings: 4, Tags: []string{"BBQ", "quick"}, Versioned: versioned}
+	r.SetKeys()
+	av, err := attributevalue.MarshalMap(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, ok := av["tags"].(*types.AttributeValueMemberL)
+	if !ok || len(list.Value) != 2 {
+		t.Fatalf("tags attribute = %#v, want a list of 2", av["tags"])
+	}
+	if s, ok := list.Value[0].(*types.AttributeValueMemberS); !ok || s.Value != "BBQ" {
+		t.Errorf("tags[0] = %#v, want S BBQ", list.Value[0])
+	}
+	var back Recipe
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(back.Tags, r.Tags) {
+		t.Errorf("tags = %v, want %v", back.Tags, r.Tags)
+	}
+}
+
+// A recipe stored before tags existed has no tags attribute: it reads back
+// with none, written as an empty array in JSON.
+func TestRecipeWithoutTagsInDynamoDB(t *testing.T) {
+	old := Recipe{ID: "r1", Name: "Ribs", Servings: 4, Versioned: versioned}
+	old.SetKeys()
+	av, err := attributevalue.MarshalMap(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(av, "tags")
+	var back Recipe
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Tags) != 0 {
+		t.Errorf("tags = %v, want none", back.Tags)
+	}
+	if b, _ := json.Marshal(back); !strings.Contains(string(b), `"tags":[]`) {
+		t.Errorf("JSON = %s", b)
+	}
+}
+
+// An empty tag list is stored as an empty list, not NULL.
+func TestRecipeEmptyTagsInDynamoDB(t *testing.T) {
+	av, err := attributevalue.MarshalMap(Recipe{ID: "r1", Tags: []string{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list, ok := av["tags"].(*types.AttributeValueMemberL); !ok || len(list.Value) != 0 {
+		t.Errorf("tags attribute = %#v, want an empty list", av["tags"])
 	}
 }

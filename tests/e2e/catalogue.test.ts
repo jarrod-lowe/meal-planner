@@ -300,3 +300,84 @@ test('an unknown recipe says so', async ({ page }) => {
   await expect(heading(page, en.recipe.notFound.heading)).toBeVisible();
   await expectNoAxeViolations(page);
 });
+
+test('tags a recipe, sees its tags on the list, and filters by them', async ({ page, api }) => {
+  const pancakesId = '0190a0b0-0000-7000-8000-0000000000e1';
+  const porridgeId = '0190a0b0-0000-7000-8000-0000000000e2';
+  const steakId = '0190a0b0-0000-7000-8000-0000000000e3';
+  const recipe = (id: string, name: string, tags: string[]) => ({
+    id,
+    name,
+    servings: 4,
+    lines: [],
+    notes: '',
+    deleted: false,
+    tags
+  });
+  api.seedCatalogue({
+    recipes: [
+      recipe(pancakesId, 'Pancakes', ['Breakfast']),
+      recipe(porridgeId, 'Porridge', []),
+      recipe(steakId, 'Steak', ['Dinner'])
+    ]
+  });
+
+  await page.goto(`/recipes/${porridgeId}`);
+  await expect(heading(page, 'Porridge')).toBeVisible();
+  const tagInput = page.getByRole('combobox', { name: en.recipe.tags.input });
+  const editorTags = page.getByRole('list', { name: en.recipe.tags.heading });
+
+  // A tag already in use is suggested; typing it in another case adopts its spelling.
+  await expect(page.locator('datalist option[value="Breakfast"]')).toHaveCount(1);
+  await tagInput.fill('breakfast');
+  await tagInput.press('Enter');
+  await expect(editorTags.getByRole('listitem')).toHaveCount(1);
+  await expect(
+    editorTags.getByRole('button', { name: fill(en.recipe.tags.remove, { tag: 'Breakfast' }) })
+  ).toBeVisible();
+  await expect(tagInput).toHaveValue('');
+  await tagInput.fill('Quick');
+  await page.getByRole('button', { name: en.recipe.tags.add }).click();
+  await expect(
+    editorTags.getByRole('button', { name: fill(en.recipe.tags.remove, { tag: 'Quick' }) })
+  ).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await page.getByRole('button', { name: en.recipe.save }).click();
+  await expect
+    .poll(() => api.catalogue.recipes.get(porridgeId)?.tags)
+    .toEqual(['Breakfast', 'Quick']);
+
+  await page.getByRole('link', { name: en.recipe.back }).click();
+  await expect(heading(page, en.recipes.heading)).toBeVisible();
+  const list = page.getByRole('list', { name: en.recipes.heading });
+  const item = (name: string) =>
+    list.getByRole('listitem').filter({ has: page.getByRole('link', { name, exact: true }) });
+  await expect(item('Porridge').locator('.tag')).toHaveText(['Breakfast', 'Quick']);
+  const shows = async (names: readonly string[]) => {
+    for (const name of ['Pancakes', 'Porridge', 'Steak']) {
+      await expect(list.getByRole('link', { name, exact: true })).toHaveCount(
+        names.includes(name) ? 1 : 0
+      );
+    }
+  };
+  await shows(['Pancakes', 'Porridge', 'Steak']);
+
+  const chips = page.getByRole('group', { name: en.recipes.tags.label });
+  const chip = (tag: string) => chips.getByRole('button', { name: tag, exact: true });
+  await expect(chips.getByRole('button')).toHaveText(['Breakfast', 'Dinner', 'Quick']);
+  await expect(chip('Breakfast')).toHaveAttribute('aria-pressed', 'false');
+
+  await chip('Breakfast').click();
+  await expect(chip('Breakfast')).toHaveAttribute('aria-pressed', 'true');
+  await shows(['Pancakes', 'Porridge']);
+  await expectNoAxeViolations(page);
+
+  // Chips combine: a recipe must have every tag chosen.
+  await chip('Quick').click();
+  await shows(['Porridge']);
+  await chip('Breakfast').click();
+  await chip('Quick').click();
+  await expect(chip('Breakfast')).toHaveAttribute('aria-pressed', 'false');
+  await shows(['Pancakes', 'Porridge', 'Steak']);
+});

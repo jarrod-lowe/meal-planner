@@ -27,10 +27,13 @@ export const SUITABILITY_CHOICES = [
 /**
  * Which recipes to keep after the search (RECIPE_SEARCH "Decisions for PR 1").
  * `suitability` maps a dietary need to the choices accepted for it: a recipe
- * must match every need named, and a need not named doesn't filter.
+ * must match every need named, and a need not named doesn't filter. `tags`
+ * (RECIPE_SEARCH "Decisions for PR 2"): a recipe must have every tag given,
+ * compared exactly but ignoring case.
  */
 export interface RecipeFilter {
   suitability?: Partial<Record<DietaryNeed, readonly SuitabilityChoice[]>>;
+  tags?: readonly string[];
 }
 
 export interface SearchOptions {
@@ -65,7 +68,7 @@ export const COMMON_UNITS = [
 // "Chicken thighs". The threshold applies before Fuse's field-length norm,
 // which then ranks shorter names first among equally good matches ("Tomato"
 // before "Cherry tomatoes" for "tomatos").
-const FUSE_OPTIONS: IFuseOptions<{ name: string }> = {
+const NAME_OPTIONS: IFuseOptions<{ name: string }> = {
   keys: ['name'],
   threshold: 0.3,
   ignoreLocation: true,
@@ -73,20 +76,42 @@ const FUSE_OPTIONS: IFuseOptions<{ name: string }> = {
   includeScore: true
 };
 
+// Recipes also match on their tags (RECIPE_SEARCH "Decisions for PR 2"). The
+// threshold still applies to each field on its own. Fuse multiplies each
+// field's score raised to its weight, so a tag match at half the name's weight
+// scores worse than an equally good name match and ranks below it.
+const RECIPE_OPTIONS: IFuseOptions<Recipe> = {
+  ...NAME_OPTIONS,
+  keys: [
+    { name: 'name', weight: 1 },
+    { name: 'tags', weight: 0.5 }
+  ]
+};
+
 const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
 
 const normalise = (text: string) => text.trim().toLowerCase();
 const nameUnitKey = (name: string, unit: string) => `${normalise(name)}\u0000${normalise(unit)}`;
 
-// One index per array: stores replace the array when anything changes, so its
-// identity is a cheap cache key, and the WeakMap lets old indexes go.
-const indexes = new WeakMap<readonly object[], Fuse<object>>();
+// One index per array and options: stores replace the array when anything
+// changes, so its identity is a cheap cache key, and the WeakMap lets old
+// indexes go. Each options object has its own map, so an array searched as
+// recipes never gets a name-only index, or the other way round.
+const indexes = new WeakMap<object, WeakMap<readonly object[], Fuse<object>>>();
 
-function fuseFor<T extends { name: string }>(items: readonly T[]): Fuse<T> {
-  let fuse = indexes.get(items) as unknown as Fuse<T> | undefined;
+function fuseFor<T extends { name: string }>(
+  items: readonly T[],
+  options: IFuseOptions<T> = NAME_OPTIONS
+): Fuse<T> {
+  let byItems = indexes.get(options);
+  if (!byItems) {
+    byItems = new WeakMap();
+    indexes.set(options, byItems);
+  }
+  let fuse = byItems.get(items) as unknown as Fuse<T> | undefined;
   if (!fuse) {
-    fuse = new Fuse<T>(items, FUSE_OPTIONS);
-    indexes.set(items, fuse as unknown as Fuse<object>);
+    fuse = new Fuse<T>(items, options);
+    byItems.set(items, fuse as unknown as Fuse<object>);
   }
   return fuse;
 }
@@ -149,13 +174,17 @@ export function searchIngredients(
   return take(searchNameUnit(ingredients, query, keep), limit);
 }
 
-/** Whether `recipe` matches every need `filter` names. */
+/** Whether `recipe` matches every need and has every tag `filter` names. */
 function matchesFilter(recipe: Recipe, filter: RecipeFilter | undefined): boolean {
   const suitability = filter?.suitability ?? {};
-  return (Object.keys(suitability) as DietaryNeed[]).every((need) => {
+  const suits = (Object.keys(suitability) as DietaryNeed[]).every((need) => {
     const accepted = suitability[need];
     return accepted === undefined || accepted.includes(recipe.suitability[need] ?? 'notSet');
   });
+  const wanted = filter?.tags ?? [];
+  if (!suits || wanted.length === 0) return suits;
+  const has = new Set(recipe.tags.map((tag) => tag.toLowerCase()));
+  return wanted.every((tag) => has.has(tag.toLowerCase()));
 }
 
 /**
@@ -176,7 +205,7 @@ export function searchRecipes(
       limit
     );
   }
-  const results = fuseFor(recipes)
+  const results = fuseFor(recipes, RECIPE_OPTIONS)
     .search(query.trim())
     .filter(({ item }) => keep(item))
     .sort((a, b) => (a.score ?? 0) - (b.score ?? 0) || collator.compare(a.item.name, b.item.name))

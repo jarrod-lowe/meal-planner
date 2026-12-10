@@ -86,6 +86,7 @@ A _recipe_ is a named recipe, including:
 * A list of ingredients, each with a quantity
 * An optional free-text area (method, notes, source, etc.)
 * Its _suitability_ for each dietary need: it suits the need, it's adaptable (the notes say how, e.g. tofu instead of meat), or it's unsuitable. A need can also be left not set, which says nothing
+* Its _tags_: free-text labels such as "BBQ" or "Quick", to help find it. They're not from a fixed list, but adding one suggests the tags other recipes already use, so the same thing isn't tagged two ways
 
 ### Meal
 

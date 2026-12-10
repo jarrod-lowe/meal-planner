@@ -110,7 +110,8 @@
         { "ingredient": "Chopped tomatoes", "quantity": 2 },
         { "ingredient": "Parmesan", "quantity": 50 }
       ],
-      "notes": "Soften the chopped onion and garlic, then brown the mince. Add the tomatoes and simmer for 30 minutes. Cook the spaghetti, toss with the sauce and top with grated parmesan."
+      "notes": "Soften the chopped onion and garlic, then brown the mince. Add the tomatoes and simmer for 30 minutes. Cook the spaghetti, toss with the sauce and top with grated parmesan.",
+      "tags": []
     },
     {
       "id": "019ac9a0-5c00-7b00-8000-000000000002",
@@ -124,7 +125,8 @@
         { "ingredient": "Soy sauce", "quantity": 60 },
         { "ingredient": "Rice", "quantity": 300 }
       ],
-      "notes": "Start the rice. Slice the chicken thinly and stir-fry in a hot pan until golden. Add the onion, garlic and broccoli florets and cook for 3 minutes, then the soy sauce. Serve on the rice."
+      "notes": "Start the rice. Slice the chicken thinly and stir-fry in a hot pan until golden. Add the onion, garlic and broccoli florets and cook for 3 minutes, then the soy sauce. Serve on the rice.",
+      "tags": ["Quick", "Dinner"]
     },
     {
       "id": "019ac9a0-5c00-7b00-8000-000000000003",
@@ -136,7 +138,8 @@
         { "ingredient": "Eggs", "quantity": 2 },
         { "ingredient": "Butter", "quantity": 30 }
       ],
-      "notes": "Whisk the flour, milk and eggs into a smooth batter and rest it for 10 minutes. Cook ladlefuls in a buttered pan over medium heat, turning when bubbles appear."
+      "notes": "Whisk the flour, milk and eggs into a smooth batter and rest it for 10 minutes. Cook ladlefuls in a buttered pan over medium heat, turning when bubbles appear.",
+      "tags": ["Breakfast", "Quick"]
     },
     {
       "id": "019ac9a0-5c00-7b00-8000-000000000004",
@@ -149,7 +152,8 @@
         { "ingredient": "Butter", "quantity": 60 },
         { "ingredient": "Chopped tomatoes", "quantity": 1 }
       ],
-      "notes": "Fry the bacon until crisp and keep it warm. Warm the tomatoes in a small pan. Fry or scramble the eggs in butter, toast and butter the bread, and serve everything together."
+      "notes": "Fry the bacon until crisp and keep it warm. Warm the tomatoes in a small pan. Fry or scramble the eggs in butter, toast and butter the bread, and serve everything together.",
+      "tags": ["Breakfast"]
     }
   ]
 }

@@ -148,8 +148,8 @@ terms exactly.
 | `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
 | `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
-| `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability too      |
-| `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
+| `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability or tag   |
+| `get_recipe`           | One recipe: name, servings, notes, tags, and its lines with units      |
 | `list_attendees`       | A holiday's attendees: ID, name, initials, diet, away dates; members   |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
 | `update_mealtime`      | Who's eating at one mealtime, as `get_meals` shows the meal            |
@@ -317,6 +317,18 @@ ones, `null` makes a need not set again, and the rest stay as stored (the
 API requires the whole `suitability` on every recipe `PUT`, so it always
 sends the merged one). An empty `suitability` alone is nothing to change.
 A retried `create_recipe` compares the stored suitability too.
+
+They carry the recipe's `tags` as well: free text such as "BBQ" or "Quick",
+in the order saved (DESIGN §2.2). `create_recipe` and `update_recipe` take
+an optional `tags`, a list that replaces the recipe's tags as a whole, as
+`notes` does; `create_recipe` without one saves `[]`, and `update_recipe`
+without one sends the stored tags back, while `tags` alone is a change.
+Before any write, the tools clean the list with the app's `cleanTags`
+(DESIGN §7.1) against the tags in use on every recipe, hidden ones
+included: each is trimmed, blanks and repeats ignoring case are dropped,
+and a tag matching one in use ignoring case takes its spelling. More than
+10 tags, one over 30 characters, or a non-list is refused. A retried
+`create_recipe` compares the stored tags too.
 
 Phase 3 opens the rest of the member plane, each tool again a thin skin
 over an API operation the app already uses, with no REST changes. Its
@@ -519,6 +531,15 @@ Last come the catalogue tidy-ups and a lighter read of the meals:
   results carry their `suitability`, as `get_recipe` shows it. `limit`
   keeps its default (10) and maximum (50); when more recipes match than
   the limit, the answer has `moreRecipes: true`, and otherwise leaves it out
+- `search_catalogue` by tag — the query matches recipes' tags as well as
+  their names, a tag match ranking below an equally good name match. An
+  optional `tags`, a list such as `["Breakfast", "Quick"]`, keeps the
+  recipes with every tag listed, compared exactly but ignoring case; it
+  combines with `suitability`, and as with it the answer then has recipes
+  only. A non-list or a non-string tag is refused. Recipe results carry
+  their `tags`, and every answer has `recipeTags`: the tags in use, sorted,
+  without repeats ignoring case, from the recipes not hidden (and hidden
+  ones too with `includeHidden`), as the recipes list's tag chips show them
 
 A meal's recipe is shown by name, so the meal view (`views.ts`, used by
 `get_meals` and the meal writes) adds `recipeHidden: true` when that recipe

@@ -5,6 +5,7 @@
     type RecipeFilter,
     type SuitabilityChoice
   } from '#lib/catalogue/search.js';
+  import { tagsInUse } from '#lib/catalogue/tags.js';
   import { t } from '#lib/i18n/en.js';
   import { DIETARY_NEEDS, type DietaryNeed } from '#lib/model/diet.js';
   import {
@@ -33,13 +34,28 @@
     Object.fromEntries(DIETARY_NEEDS.map((need) => [need, 'any'])) as Record<DietaryNeed, Choice>
   );
 
+  // The tags of the recipes shown, for the toggle chips.
+  const shownTags = $derived(tagsInUse(store.recipes, { includeHidden: showHidden }));
+  /** The chips pressed, in the order pressed. Component state only, like the selects. */
+  let chosenTags = $state<string[]>([]);
+  const isChosen = (tag: string) =>
+    chosenTags.some((chosen) => chosen.toLowerCase() === tag.toLowerCase());
+  // Only chips still shown filter: turning off Show hidden drops a hidden recipe's tag.
+  const activeTags = $derived(shownTags.filter(isChosen));
+
+  function toggleTag(tag: string) {
+    chosenTags = isChosen(tag)
+      ? chosenTags.filter((chosen) => chosen.toLowerCase() !== tag.toLowerCase())
+      : [...chosenTags, tag];
+  }
+
   const filter = $derived.by((): RecipeFilter => {
     const suitability: NonNullable<RecipeFilter['suitability']> = {};
     for (const need of DIETARY_NEEDS) {
       const choice = choices[need];
       if (choice !== 'any') suitability[need] = ACCEPTS[choice];
     }
-    return { suitability };
+    return { suitability, tags: activeTags };
   });
 
   const results = $derived(
@@ -80,6 +96,20 @@
         </div>
       {/each}
     </div>
+    {#if shownTags.length > 0}
+      <div class="tag-chips" role="group" aria-label={t('recipes.tags.label')}>
+        {#each shownTags as tag (tag)}
+          <button
+            type="button"
+            class="tag-chip"
+            aria-pressed={activeTags.includes(tag)}
+            onclick={() => toggleTag(tag)}
+          >
+            {tag}
+          </button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if store.recipes.length === 0}
@@ -98,6 +128,14 @@
               {t('recipes.serves', { count: recipe.servings })} · {ingredientCount(recipe)}
             </span>
             <DietSymbols suitability={recipe.suitability} />
+            {#if recipe.tags.length > 0}
+              <span class="tags">
+                <span class="visually-hidden">{t('recipes.tags.onRecipe')}</span>
+                {#each recipe.tags as tag (tag)}
+                  <span class="tag">{tag}</span>
+                {/each}
+              </span>
+            {/if}
             {#if recipe.deleted}
               <span class="badge">{t('recipes.hidden')}</span>
             {/if}
@@ -263,6 +301,49 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-full);
     padding: 0 var(--space-2);
+  }
+
+  .tag-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .tag-chip {
+    border-radius: var(--radius-full);
+    padding-inline: var(--space-4);
+    overflow-wrap: anywhere;
+  }
+
+  .tag-chip[aria-pressed='true'] {
+    color: var(--color-primary-text);
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+  }
+
+  .tag {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+    background: var(--color-surface);
+    border-radius: var(--radius-full);
+    padding: 0 var(--space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   button {

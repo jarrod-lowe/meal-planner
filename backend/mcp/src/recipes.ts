@@ -9,6 +9,7 @@
 // checked before the first write.
 import type { ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
+import { cleanTags, MAX_RECIPE_TAGS, MAX_TAG_LENGTH, tagsInUse } from '#lib/catalogue/tags.js';
 import { t } from '#lib/i18n/en.js';
 import {
   DIETARY_NEEDS,
@@ -318,6 +319,48 @@ function patchSuitability(
   return patched;
 }
 
+/** The `tags` input: a list replacing the recipe's tags. */
+const tagsProperty = (replacing: boolean) =>
+  ({
+    type: 'array',
+    items: { type: 'string' },
+    maxItems: MAX_RECIPE_TAGS,
+    description: `${replacing ? 'New tags, replacing the old ones (an empty list clears them)' : 'Optional: tags'}, such as ["Breakfast", "Quick"]: at most ${MAX_RECIPE_TAGS}, each at most ${MAX_TAG_LENGTH} characters. A tag already in use ignoring case takes its spelling; search_catalogue's recipeTags lists them.`
+  }) as const;
+
+/** The `tags` argument as given, if any: a list of strings, or a failure. */
+function tagsArg(args: Args): readonly string[] | undefined {
+  const value = args.tags;
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((tag) => typeof tag === 'string')) {
+    throw new ToolFailure('tags must be a list of tags, such as ["Breakfast"].');
+  }
+  return value;
+}
+
+/**
+ * `tags` as they'll be saved: cleaned against the tags in use across the
+ * whole catalogue, hidden recipes included (as the editor suggests them), then
+ * checked against the limits.
+ */
+function savedTags(tags: readonly string[], recipes: readonly Schemas['Recipe'][]): string[] {
+  const cleaned = cleanTags(tags, tagsInUse(recipes, { includeHidden: true }));
+  if (cleaned.length > MAX_RECIPE_TAGS) {
+    throw new ToolFailure(`A recipe can have at most ${MAX_RECIPE_TAGS} tags.`);
+  }
+  const long = cleaned.find((tag) => tag.length > MAX_TAG_LENGTH);
+  if (long !== undefined) {
+    throw new ToolFailure(
+      `Each tag can be at most ${MAX_TAG_LENGTH} characters: ${long} is too long.`
+    );
+  }
+  return cleaned;
+}
+
+/** Whether two tag lists are the same, in the same order. */
+const sameTags = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((tag, index) => tag === b[index]);
+
 /** Whether two suitabilities set the same needs the same way. */
 const sameSuitability = (a: RecipeSuitability, b: RecipeSuitability) =>
   DIETARY_NEEDS.every((need) => a[need] === b[need]);
@@ -327,7 +370,7 @@ export function createRecipe(replay: Replay): Tool {
   return {
     name: 'create_recipe',
     description:
-      'Create a recipe in the shared catalogue: its name, how many people it serves, its ingredients with quantities for those servings, optional notes (method, source), and optionally its suitability for each dietary need. Ingredients that don’t exist yet are created first. Returns the recipe’s ID, and any new ingredients.',
+      'Create a recipe in the shared catalogue: its name, how many people it serves, its ingredients with quantities for those servings, optional notes (method, source), and optionally its suitability for each dietary need and its tags (such as Breakfast or Quick). Ingredients that don’t exist yet are created first. Returns the recipe’s ID, and any new ingredients.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -340,6 +383,7 @@ export function createRecipe(replay: Replay): Tool {
         ingredients: ingredientsProperty,
         notes: { type: 'string', description: 'Optional: method, source and so on.' },
         suitability: suitabilityProperty(false),
+        tags: tagsProperty(false),
         id: idProperty
       },
       required: ['name', 'servings', 'ingredients'],
@@ -353,9 +397,11 @@ export function createRecipe(replay: Replay): Tool {
         const items = linesArg(args, 'ingredients');
         const notes = notesArg(args) ?? '';
         const suitability = (suitabilityArg(args, false) ?? {}) as RecipeSuitability;
+        const givenTags = tagsArg(args) ?? [];
         const id = idArg(args);
         const api = replay(caller.token);
-        const { ingredients } = await api.get('/catalogue');
+        const { recipes: inUse, ingredients } = await api.get('/catalogue');
+        const tags = savedTags(givenTags, inUse);
         const { lines, created } = resolveLines(items, ingredients, (each, unit) =>
           derivedId(id, each, unit)
         );
@@ -375,6 +421,7 @@ export function createRecipe(replay: Replay): Tool {
                 lines: [...lines],
                 notes,
                 suitability,
+                tags,
                 deleted: false,
                 version: 0
               }
@@ -390,6 +437,7 @@ export function createRecipe(replay: Replay): Tool {
               near(stored.servings, servings) &&
               stored.notes === notes &&
               sameSuitability(stored.suitability, suitability) &&
+              sameTags(stored.tags, tags) &&
               sameLines(stored.lines, lines)
             );
           }
@@ -410,6 +458,7 @@ function recipeView(recipe: Schemas['Recipe'], ingredients: ReadonlyMap<string, 
     servings: recipe.servings,
     notes: recipe.notes,
     suitability: recipe.suitability,
+    tags: recipe.tags,
     hidden: recipe.deleted,
     ingredients: recipe.lines.map((line) => {
       const ingredient = ingredients.get(line.ingredientId);
@@ -430,7 +479,7 @@ export function getRecipe(replay: Replay): Tool {
   return {
     name: 'get_recipe',
     description:
-      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section, and its suitability for each dietary need (suits, adaptable or unsuitable; a need left out is not set). A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
+      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section, its suitability for each dietary need (suits, adaptable or unsuitable; a need left out is not set), and its tags. A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
     inputSchema: {
       type: 'object',
       properties: { recipeId: recipeIdProperty },
@@ -488,8 +537,9 @@ function changesArg(args: Args) {
   const removals =
     args.removeIngredientIds === undefined ? [] : idsArg(args, 'removeIngredientIds');
   const suitability = suitabilityArg(args, true);
+  const tags = tagsArg(args);
   const hidden = hiddenArg(args);
-  return { name, servings, notes, items, removals, suitability, hidden };
+  return { name, servings, notes, items, removals, suitability, tags, hidden };
 }
 
 /** `update_recipe`: changes to a recipe, read and written under its version. */
@@ -497,7 +547,7 @@ export function updateRecipe(replay: Replay): Tool {
   return {
     name: 'update_recipe',
     description:
-      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), remove ingredients, set or clear its suitability for dietary needs, or hide it or show it again. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
+      'Change a recipe in the shared catalogue: its name, servings or notes, set how much of an ingredient it uses (adding the ingredient if it isn’t in the recipe yet, and creating it if it doesn’t exist), remove ingredients, set or clear its suitability for dietary needs, replace its tags, or hide it or show it again. Leaves everything else as it is: read the recipe first with get_recipe. Returns the recipe as saved, as get_recipe shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -515,6 +565,7 @@ export function updateRecipe(replay: Replay): Tool {
           description: 'IDs of ingredients to take out of the recipe.'
         },
         suitability: suitabilityProperty(true),
+        tags: tagsProperty(true),
         hidden: hiddenProperty('recipe')
       },
       required: ['recipeId'],
@@ -533,10 +584,11 @@ export function updateRecipe(replay: Replay): Tool {
           changes.items.length === 0 &&
           removals.length === 0 &&
           Object.keys(changes.suitability ?? {}).length === 0 &&
+          changes.tags === undefined &&
           changes.hidden === undefined
         ) {
           throw new ToolFailure(
-            'Nothing to change: give a name, servings, notes, ingredients, removeIngredientIds, suitability or hidden.'
+            'Nothing to change: give a name, servings, notes, ingredients, removeIngredientIds, suitability, tags or hidden.'
           );
         }
         const api = replay(caller.token);
@@ -547,6 +599,7 @@ export function updateRecipe(replay: Replay): Tool {
             `No recipe has the ID ${recipeId}; search_catalogue finds recipes.`
           );
         }
+        const tags = changes.tags === undefined ? recipe.tags : savedTags(changes.tags, recipes);
         const { lines: set, created } = resolveLines(changes.items, ingredients, (each, unit) =>
           derivedId(recipeId, String(recipe.version), each, unit)
         );
@@ -578,6 +631,7 @@ export function updateRecipe(replay: Replay): Tool {
               lines: [...kept, ...added],
               notes: changes.notes ?? recipe.notes,
               suitability: patchSuitability(recipe.suitability, changes.suitability ?? {}),
+              tags,
               deleted: changes.hidden ?? recipe.deleted,
               version: recipe.version
             }

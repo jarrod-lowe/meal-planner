@@ -319,7 +319,8 @@ type RecipeLine struct {
 
 // Recipe is a catalogue recipe. Deletes are soft (DESIGN §2.3). Its
 // suitability is keyed by dietary need; a need missing from it is not set,
-// and a recipe stored before suitability existed has none set.
+// and a recipe stored before suitability existed has none set. Its tags are
+// free text in the order saved; one stored before tags existed has none.
 type Recipe struct {
 	StorageKeys
 	ID          string                      `json:"id" dynamodbav:"id"`
@@ -328,6 +329,7 @@ type Recipe struct {
 	Lines       []RecipeLine                `json:"lines" dynamodbav:"lines"`
 	Notes       string                      `json:"notes" dynamodbav:"notes"`
 	Suitability map[DietaryNeed]Suitability `json:"suitability" dynamodbav:"suitability"`
+	Tags        []string                    `json:"tags" dynamodbav:"tags"`
 	Deleted     bool                        `json:"deleted" dynamodbav:"deleted"`
 	Versioned
 }
@@ -340,12 +342,13 @@ func (r *Recipe) SetKeys() {
 // Deletion returns the recipe's soft-delete flag.
 func (r *Recipe) Deletion() *bool { return &r.Deleted }
 
-// MarshalJSON writes nil lines as an empty array, and no suitability as an
+// MarshalJSON writes nil lines and tags as empty arrays, and no suitability as an
 // empty object, never null.
 func (r Recipe) MarshalJSON() ([]byte, error) {
 	type plain Recipe
 	p := plain(r)
 	p.Lines = nonNil(p.Lines)
+	p.Tags = nonNil(p.Tags)
 	if p.Suitability == nil {
 		p.Suitability = map[DietaryNeed]Suitability{}
 	}
@@ -376,6 +379,7 @@ type RecipeInput struct {
 	Lines       []RecipeLine                `json:"lines"`
 	Notes       string                      `json:"notes"`
 	Suitability map[DietaryNeed]Suitability `json:"suitability,omitempty"`
+	Tags        []string                    `json:"tags"`
 	Deleted     bool                        `json:"deleted"`
 	Version     int                         `json:"version"`
 }

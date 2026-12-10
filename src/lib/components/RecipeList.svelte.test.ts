@@ -249,3 +249,123 @@ describe('RecipeList, suitability filter', () => {
     expect(names()).toEqual(['Salad', 'Veggie curry']);
   });
 });
+
+describe('RecipeList, tags', () => {
+  const ribs = recipe('Ribs', {
+    tags: ['BBQ', 'Dinner'],
+    suitability: { vegetarian: 'unsuitable' }
+  });
+  const skewers = recipe('Veggie skewers', {
+    tags: ['BBQ'],
+    suitability: { vegetarian: 'suits' }
+  });
+  const stew = recipe('Stew', { tags: ['Dinner'] });
+  const plain = recipe('Toast');
+  const smoked = recipe('Smoked brisket', { tags: ['Smoker', 'BBQ'], deleted: true });
+  const all = [ribs, skewers, stew, plain, smoked];
+
+  const group = () => screen.getByRole('group', { name: t('recipes.tags.label') });
+  const chip = (tag: string) => within(group()).getByRole('button', { name: tag });
+  const chipNames = () =>
+    within(group())
+      .getAllByRole('button')
+      .map((button) => button.textContent?.trim());
+
+  it('shows each row’s tags', async () => {
+    await setup(all);
+
+    const item = within(list()).getByRole('link', { name: 'Ribs' }).closest('li') as HTMLElement;
+    expect(within(item).getByText('BBQ')).toBeTruthy();
+    expect(within(item).getByText('Dinner')).toBeTruthy();
+  });
+
+  it('offers a toggle chip per tag in use, sorted, hidden recipes’ only with Show hidden', async () => {
+    const { user } = await setup(all);
+
+    expect(chipNames()).toEqual(['BBQ', 'Dinner']);
+    expect(chip('BBQ').getAttribute('aria-pressed')).toBe('false');
+    await user.click(screen.getByRole('checkbox', { name: t('recipes.showHidden') }));
+    expect(chipNames()).toEqual(['BBQ', 'Dinner', 'Smoker']);
+  });
+
+  it('presses a chip to filter, and again to stop', async () => {
+    const { user } = await setup(all);
+
+    await user.click(chip('Dinner'));
+    expect(chip('Dinner').getAttribute('aria-pressed')).toBe('true');
+    expect(names()).toEqual(['Ribs', 'Stew']);
+    await user.click(chip('Dinner'));
+    expect(chip('Dinner').getAttribute('aria-pressed')).toBe('false');
+    expect(names()).toEqual(['Ribs', 'Stew', 'Toast', 'Veggie skewers']);
+  });
+
+  it('needs every tag chosen', async () => {
+    const { user } = await setup(all);
+
+    await user.click(chip('BBQ'));
+    await user.click(chip('Dinner'));
+    expect(names()).toEqual(['Ribs']);
+  });
+
+  it('combines with the query and the suitability selects', async () => {
+    const { user } = await setup(all);
+
+    await user.click(chip('BBQ'));
+    expect(names()).toEqual(['Ribs', 'Veggie skewers']);
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: t('dietaryNeeds.vegetarian') }),
+      t('recipes.filter.suits')
+    );
+    expect(names()).toEqual(['Veggie skewers']);
+    await user.type(screen.getByRole('searchbox', { name: t('recipes.search') }), 'ribs');
+    expect(screen.getByText(t('recipes.noMatches', { query: 'ribs' }))).toBeTruthy();
+  });
+
+  it('works from the keyboard', async () => {
+    const { user } = await setup(all);
+
+    chip('BBQ').focus();
+    await user.keyboard('{Enter}');
+    expect(chip('BBQ').getAttribute('aria-pressed')).toBe('true');
+    await user.tab();
+    expect(document.activeElement).toBe(chip('Dinner'));
+    await user.keyboard(' ');
+    expect(names()).toEqual(['Ribs']);
+  });
+
+  it('stops filtering by a hidden recipe’s tag once Show hidden is off', async () => {
+    const { user } = await setup(all);
+    const showHidden = screen.getByRole('checkbox', { name: t('recipes.showHidden') });
+
+    await user.click(showHidden);
+    await user.click(chip('Smoker'));
+    expect(names()).toEqual(['Smoked brisket']);
+    await user.click(showHidden);
+    expect(names()).toEqual(['Ribs', 'Stew', 'Toast', 'Veggie skewers']);
+  });
+
+  it('says the filters match nothing', async () => {
+    const { user } = await setup(all);
+
+    await user.click(chip('Dinner'));
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: t('dietaryNeeds.vegetarian') }),
+      t('recipes.filter.suits')
+    );
+    expect(screen.getByText(t('recipes.noFilterMatches'))).toBeTruthy();
+  });
+
+  it('finds a recipe by its tag', async () => {
+    const { user } = await setup(all);
+
+    await user.type(screen.getByRole('searchbox', { name: t('recipes.search') }), 'bbq');
+    expect(names()).toEqual(expect.arrayContaining(['Ribs', 'Veggie skewers']));
+    expect(names()).not.toContain('Stew');
+  });
+
+  it('has no chips row when no recipe has tags', async () => {
+    await setup([plain]);
+
+    expect(screen.queryByRole('group', { name: t('recipes.tags.label') })).toBeNull();
+  });
+});

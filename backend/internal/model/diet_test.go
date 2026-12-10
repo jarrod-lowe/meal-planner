@@ -87,10 +87,10 @@ func TestSuitabilitiesAreTheFixedList(t *testing.T) {
 func TestRecipeSuitabilityJSON(t *testing.T) {
 	r := Recipe{ID: "r1", Name: "Lasagne", Servings: 4, Lines: []RecipeLine{}, Notes: "Tofu for meat.",
 		Suitability: map[DietaryNeed]Suitability{DietaryNeedVegetarian: SuitabilityAdaptable, DietaryNeedLactoseIntolerant: SuitabilityUnsuitable},
-		Versioned:   versioned}
+		Tags:        []string{}, Versioned: versioned}
 	r.SetKeys()
 	got := jsonRoundTrip(t, r,
-		`{"id":"r1","name":"Lasagne","servings":4,"lines":[],"notes":"Tofu for meat.","suitability":{"lactose-intolerant":"unsuitable","vegetarian":"adaptable"},"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"r1","name":"Lasagne","servings":4,"lines":[],"notes":"Tofu for meat.","suitability":{"lactose-intolerant":"unsuitable","vegetarian":"adaptable"},"tags":[],"deleted":false,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	r.StorageKeys = StorageKeys{}
 	if !reflect.DeepEqual(got, r) {
 		t.Errorf("round trip = %+v, want %+v", got, r)

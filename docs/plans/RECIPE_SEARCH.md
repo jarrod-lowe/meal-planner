@@ -181,7 +181,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
 
 ### PR 2: recipe tags
 
-- [ ] **7. Schema and types.** `RecipeTags` in `openapi.yaml` (array, at most
+- [x] **7. Schema and types.** `RecipeTags` in `openapi.yaml` (array, at most
   10, each string 1–30 characters), required on `Recipe` and `RecipeInput`;
   run `make api-types`. Add `tags: []` to every test fixture that builds a
   `Recipe` so the typecheck passes.
@@ -192,13 +192,13 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `src/lib/api/types.ts` (generated), `src/lib/test/catalogue.ts`,
     `src/lib/engine/test/facts-builder.ts`, `tests/e2e/mock-api.ts`, and the
     tests that build recipes inline.
-- [ ] **8. Go model.** `Recipe.Tags` and `RecipeInput.Tags` (`json:"tags"`,
+- [x] **8. Go model.** `Recipe.Tags` and `RecipeInput.Tags` (`json:"tags"`,
   `dynamodbav:"tags"`); `MarshalJSON` writes `nil` as `[]`.
   - Tests first (`backend/internal/model/model_test.go`): a recipe with nil
     tags marshals `"tags":[]`; tags survive a DynamoDB round trip as a list;
     an item without `tags` reads back with none.
   - Files: `backend/internal/model/model.go`, `model_test.go`.
-- [ ] **9. Go validation and storing.** `validate.RecipeInput` checks the tags;
+- [x] **9. Go validation and storing.** `validate.RecipeInput` checks the tags;
   `putRecipe` stores them trimmed, and a missing list as `[]`.
   - Tests first (`backend/internal/validate/validate_test.go`,
     `backend/cmd/catalogue/handler_test.go`): 11 tags, a blank tag, a tag of
@@ -207,7 +207,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     is stored trimmed; a missing list is stored as `[]`.
   - Files: `backend/internal/validate/validate.go`, `validate_test.go`,
     `backend/cmd/catalogue/handler.go`, `handler_test.go`.
-- [ ] **10. Shared tag helpers.** `src/lib/catalogue/tags.ts`:
+- [x] **10. Shared tag helpers.** `src/lib/catalogue/tags.ts`:
   `tagsInUse(recipes, { includeHidden })` and
   `cleanTags(tags, inUse)` (trim, drop blanks and repeats ignoring case, adopt
   an in-use spelling), plus the limits as constants.
@@ -216,7 +216,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     cleaning trims, drops blanks and repeats (keeping the first), and turns
     "bbq" into "BBQ" when "BBQ" is in use.
   - Files: `src/lib/catalogue/tags.ts`, `tags.test.ts`.
-- [ ] **11. Search by tag.** Recipe-only Fuse options with
+- [x] **11. Search by tag.** Recipe-only Fuse options with
   `keys: [{ name: 'name', weight: 1 }, { name: 'tags', weight: 0.5 }]`
   (ingredients keep `['name']`); the filter's `tags`, AND, exact ignoring
   case.
@@ -226,7 +226,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `tags` filter needs every tag, ignores case, and combines with
     `suitability` and the query.
   - Files: `src/lib/catalogue/search.ts`, `search.test.ts`.
-- [ ] **12. Tags in the recipe editor.** The draft gains `tags`; a pure
+- [x] **12. Tags in the recipe editor.** The draft gains `tags`; a pure
   `addTag(tags, text, inUse)` in `recipe-draft.ts` returns the new list or an
   error key (too long, too many, already there); `recipeFields` sends the
   cleaned tags. The editor shows the tags as chips, each with a remove button
@@ -243,7 +243,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
   - Files: `src/lib/components/recipe-draft.ts`, `recipe-draft.test.ts`,
     `src/lib/components/RecipeEditor.svelte`, `RecipeEditor.svelte.test.ts`,
     `src/lib/i18n/en.ts`.
-- [ ] **13. Tags in the recipes list.** Display-only chips on each row; a
+- [x] **13. Tags in the recipes list.** Display-only chips on each row; a
   "Tags" group of toggle chips from the tags in use, passing the chosen tags
   to `searchRecipes`.
   - Tests first (`src/lib/components/RecipeList.svelte.test.ts`): a row shows
@@ -254,11 +254,11 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     no chips row when no recipe has tags.
   - Files: `src/lib/components/RecipeList.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **14. Picker finds by tag.** No code change expected: a test that the
+- [x] **14. Picker finds by tag.** No code change expected: a test that the
   meal editor's picker finds a recipe by its tag.
   - Tests first (`src/lib/components/RecipePicker.svelte.test.ts`): typing a
     tag offers the tagged recipe.
-- [ ] **15. `search_catalogue` tags.** The `tags` argument, checked (a list
+- [x] **15. `search_catalogue` tags.** The `tags` argument, checked (a list
   of strings); `recipeTags` on every answer; recipe results with `tags`.
   - Tests first (`backend/mcp/src/reads.test.ts`): `tags` filters recipes,
     ignoring case, needing every tag, and drops `ingredients`; `recipeTags`
@@ -266,7 +266,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     only with `includeHidden`; a non-list or a non-string tag is a tool
     error.
   - Files: `backend/mcp/src/reads.ts`, `reads.test.ts`.
-- [ ] **16. `create_recipe` and `update_recipe` tags.** An optional `tags`
+- [x] **16. `create_recipe` and `update_recipe` tags.** An optional `tags`
   argument on both, cleaned with `cleanTags` against the catalogue's tags in
   use; `update_recipe` replaces the list and otherwise keeps it (and counts
   `tags` as a change); `get_recipe` and `update_recipe`'s answer show `tags`;
@@ -278,18 +278,18 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     one too long is a tool error before any write; `get_recipe` shows them.
   - Files: `backend/mcp/src/recipes.ts`, `recipes.test.ts`,
     `backend/mcp/src/instructions.ts`.
-- [ ] **17. Seed tags.** Give a few sample recipes tags in
+- [x] **17. Seed tags.** Give a few sample recipes tags in
   `scripts/seed-catalogue.json`, written as a list by
   `scripts/seed-catalogue.jq`, and `[]` for those without.
   - Tests first: if the seed scripts have a check (e.g. a jq test in
     `make validate`), extend it; otherwise run the jq locally and check the
     `tags` attribute is an `L` of `S`.
   - Files: `scripts/seed-catalogue.json`, `scripts/seed-catalogue.jq`.
-- [ ] **18. End-to-end.** In Playwright: add two tags to a recipe in the
+- [x] **18. End-to-end.** In Playwright: add two tags to a recipe in the
   editor (one picked from the suggestions), see them on the recipes list, and
   filter by a tag chip, on desktop and a phone-sized viewport.
   - Files: `tests/e2e/catalogue.test.ts`, `tests/e2e/mock-api.ts`.
-- [ ] **19. Docs.**
+- [x] **19. Docs.**
   - DESIGN.md: §2.2 `Recipe` gains `tags`; §4 notes the `tags` list on the
     recipe item and that filtering is client-side; §5.2 the schema limits and
     the Lambda's tag checks, and `RecipeInput` requiring `tags`; §7.4 the
@@ -300,7 +300,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
   - PROJECT_BRIEF.md: a recipe's *tags* under *Recipe*.
   - TODOs.md: remove what's left of "Recipe search and tags".
   - Check markdownlint and cSpell.
-- [ ] **20. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
+- [x] **20. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
   Check the PR 2 "You can" items in the test environment: the editor and
   recipes list through Playwright on desktop and a phone-sized viewport, in
   light and dark mode, including a recipe stored before tags; the tools

@@ -11,6 +11,7 @@ import {
   type RecipeFilter,
   type SuitabilityChoice
 } from '#lib/catalogue/search.js';
+import { tagsInUse } from '#lib/catalogue/tags.js';
 import { stockRows } from '#lib/plan/stock-rows.js';
 import { compareTrips } from '#lib/plan/upcoming-trips.js';
 import { compareIds, compareMealtimes } from '#lib/engine/events.js';
@@ -450,12 +451,21 @@ function suitabilityFilterArg(value: unknown): RecipeFilter['suitability'] {
   return checked;
 }
 
+/** The `tags` filter: a list of tags, every one needed. */
+function tagsFilterArg(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || !value.every((tag) => typeof tag === 'string')) {
+    throw new ToolFailure('tags must be a list of tags, such as ["BBQ"].');
+  }
+  return value;
+}
+
 /** `search_catalogue`: recipes and ingredients by fuzzy name, as the pickers find them. */
 export function searchCatalogue(replay: Replay): Tool {
   return {
     name: 'search_catalogue',
     description:
-      'Search the shared catalogue’s recipes and ingredients by name, forgiving typos, best match first, as the app’s pickers do. With no query (or an empty one), lists everything, by name. suitability keeps only the recipes matching every dietary need it names, such as { "vegetarian": ["suits", "adaptable"] }, and then the answer has recipes only. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings and suitability (a need left out is not set); ingredients with their unit and shop section. moreRecipes: true means more recipes matched than the limit: narrow the search or raise the limit.',
+      'Search the shared catalogue’s recipes and ingredients by name (recipes by tag too), forgiving typos, best match first, as the app’s pickers do. With no query (or an empty one), lists everything, by name. suitability keeps only the recipes matching every dietary need it names, such as { "vegetarian": ["suits", "adaptable"] }, and tags keeps only the recipes with every tag listed, ignoring case; with either, the answer has recipes only. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings, suitability (a need left out is not set) and tags; recipeTags lists the tags in use, by name (hidden recipes’ only with includeHidden); ingredients with their unit and shop section. moreRecipes: true means more recipes matched than the limit: narrow the search or raise the limit.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -477,6 +487,12 @@ export function searchCatalogue(replay: Replay): Tool {
             ])
           ),
           additionalProperties: false
+        },
+        tags: {
+          type: 'array',
+          items: { type: 'string' },
+          description:
+            'Optional: recipes only, keeping those with every tag listed, ignoring case, such as ["Breakfast", "Quick"]. recipeTags lists the tags in use.'
         },
         limit: {
           type: 'integer',
@@ -509,23 +525,28 @@ export function searchCatalogue(replay: Replay): Tool {
           throw new ToolFailure('includeHidden must be true or false.');
         }
         const wanted = suitabilityFilterArg(args.suitability);
-        const recipesOnly = wanted !== undefined;
+        const wantedTags = tagsFilterArg(args.tags);
+        const recipesOnly = wanted !== undefined || wantedTags !== undefined;
         const flag = (deleted: boolean) => (deleted ? { hidden: true } : {});
         const catalogue = await replay(caller.token).get('/catalogue');
         // One more than the limit, to tell whether the limit cut the list short.
         const found = searchRecipes(catalogue.recipes, query, {
           limit: limit + 1,
           includeHidden,
-          filter: { suitability: wanted }
+          filter: { suitability: wanted, tags: wantedTags }
         });
         return jsonResult({
-          recipes: found.slice(0, limit).map(({ id, name, servings, suitability, deleted }) => ({
-            id,
-            name,
-            servings,
-            suitability,
-            ...flag(deleted)
-          })),
+          recipes: found
+            .slice(0, limit)
+            .map(({ id, name, servings, suitability, tags, deleted }) => ({
+              id,
+              name,
+              servings,
+              suitability,
+              tags,
+              ...flag(deleted)
+            })),
+          recipeTags: tagsInUse(catalogue.recipes, { includeHidden }),
           ...(found.length > limit ? { moreRecipes: true } : {}),
           ...(recipesOnly
             ? {}

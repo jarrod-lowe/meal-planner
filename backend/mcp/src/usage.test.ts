@@ -40,6 +40,7 @@ const recipe = (
   lines,
   notes: '',
   suitability: {},
+  tags: [],
   deleted,
   ...stamp
 });

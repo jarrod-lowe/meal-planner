@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -253,6 +254,27 @@ func TestPutRecipe(t *testing.T) {
 			t.Errorf("stored = %+v, want an empty map", stored)
 		}
 	})
+	t.Run("create with tags stores them trimmed", func(t *testing.T) {
+		f := seeded()
+		long := strings.Repeat("x", 30)
+		res := run(t, f, putRecipe(newRecipe, withField(validRecipe, "tags", `["  `+long+`  "," BBQ"]`)))
+		if res.status != 200 || !strings.Contains(res.body, `"tags":["`+long+`","BBQ"]`) {
+			t.Fatalf("got %d %s", res.status, res.body)
+		}
+		if stored, _ := f.getRecipe(newRecipe); !reflect.DeepEqual(stored.Tags, []string{long, "BBQ"}) {
+			t.Errorf("stored tags = %q", stored.Tags)
+		}
+	})
+	t.Run("create without tags", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putRecipe(newRecipe, validRecipe))
+		if res.status != 200 || !strings.Contains(res.body, `"tags":[]`) {
+			t.Fatalf("got %d %s, want 200 with no tags", res.status, res.body)
+		}
+		if stored, _ := f.getRecipe(newRecipe); stored.Tags == nil || len(stored.Tags) != 0 {
+			t.Errorf("stored tags = %#v, want an empty list", stored.Tags)
+		}
+	})
 	t.Run("update", func(t *testing.T) {
 		f := seeded()
 		res := run(t, f, putRecipe(cake, withField(validRecipe, "version", "3")))
@@ -384,8 +406,9 @@ func TestValidation(t *testing.T) {
 		return "[" + strings.Join(parts, ",") + "]"
 	}
 	tests := []struct {
-		name string
-		req  request
+		name  string
+		req   request
+		field string // the field the message names, if checked
 	}{
 		{name: "ingredient: bad id", req: putIngredient(badID, validIngredient)},
 		{name: "ingredient: not JSON", req: putIngredient(newIng, `{`)},
@@ -412,6 +435,10 @@ func TestValidation(t *testing.T) {
 		{name: "recipe: negative version", req: putRecipe(newRecipe, withField(validRecipe, "version", "-1"))},
 		{name: "recipe: unknown dietary need", req: putRecipe(newRecipe, withField(validRecipe, "suitability", `{"vegan":"suits"}`))},
 		{name: "recipe: unknown suitability", req: putRecipe(newRecipe, withField(validRecipe, "suitability", `{"vegetarian":"maybe"}`))},
+		{name: "recipe: 11 tags", req: putRecipe(newRecipe, withField(validRecipe, "tags", `["1","2","3","4","5","6","7","8","9","10","11"]`)), field: "tags"},
+		{name: "recipe: blank tag", req: putRecipe(newRecipe, withField(validRecipe, "tags", `["BBQ","  "]`)), field: "tags[1]"},
+		{name: "recipe: 31-character tag", req: putRecipe(newRecipe, withField(validRecipe, "tags", `[" `+strings.Repeat("x", 31)+` "]`)), field: "tags[0]"},
+		{name: "recipe: repeated tag ignoring case", req: putRecipe(newRecipe, withField(validRecipe, "tags", `["BBQ"," bbq "]`)), field: "tags[1]"},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: kindParams("meals", cake), sub: me}},
 		{name: "delete: no kind", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: idParam(cake), sub: me}},
 		{name: "delete: bad id", req: request{method: "DELETE", resource: "/catalogue/{kind}/{id}", params: kindParams("recipes", badID), sub: me}},
@@ -424,6 +451,9 @@ func TestValidation(t *testing.T) {
 			res := run(t, f, tt.req)
 			if res.status != 400 || res.errCode != "validation" {
 				t.Errorf("got %d %s, want 400 validation (body %s)", res.status, res.errCode, res.body)
+			}
+			if tt.field != "" && !strings.Contains(res.body, `"message":"`+tt.field+` `) {
+				t.Errorf("message does not name %s: %s", tt.field, res.body)
 			}
 			if f.calls["Put"]+f.calls["SoftDelete"] != 0 {
 				t.Errorf("wrote to the store: %v", f.calls)

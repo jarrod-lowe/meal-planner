@@ -725,3 +725,40 @@ func TestAttendeeInputInitialsMessage(t *testing.T) {
 		t.Errorf("error = %v", err)
 	}
 }
+
+func TestRecipeInputTags(t *testing.T) {
+	with := func(tags ...string) model.RecipeInput {
+		return model.RecipeInput{Name: "Ribs", Servings: 4, Tags: tags, Version: 1}
+	}
+	check(t, RecipeInput(with()), false)
+	check(t, RecipeInput(model.RecipeInput{Name: "Ribs", Servings: 4, Version: 1}), false)
+	check(t, RecipeInput(with("BBQ", "quick")), false)
+	check(t, RecipeInput(with("a")), false)
+	check(t, RecipeInput(with("  "+strings.Repeat("é", 30)+"  ")), false)
+	check(t, RecipeInput(with("1", "2", "3", "4", "5", "6", "7", "8", "9", "10")), false)
+	check(t, RecipeInput(with("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11")), true)
+	check(t, RecipeInput(with("")), true)
+	check(t, RecipeInput(with("   ")), true)
+	check(t, RecipeInput(with(strings.Repeat("x", 31))), true)
+	check(t, RecipeInput(with(" "+strings.Repeat("x", 31)+" ")), true)
+	check(t, RecipeInput(with("BBQ", " bbq ")), true)
+	check(t, RecipeInput(with("\xff")), true)
+}
+
+func TestRecipeInputTagsMessages(t *testing.T) {
+	tests := []struct {
+		tags []string
+		want string
+	}{
+		{tags: []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"}, want: "tags must have at most 10 entries"},
+		{tags: []string{"BBQ", " "}, want: "tags[1] is required"},
+		{tags: []string{strings.Repeat("x", 31)}, want: "tags[0] must be at most 30 characters"},
+		{tags: []string{"BBQ", "quick", " bbq "}, want: "tags[2] repeats an earlier tag, ignoring case"},
+	}
+	for _, tt := range tests {
+		err := RecipeInput(model.RecipeInput{Name: "L", Servings: 1, Tags: tt.tags})
+		if err == nil || err.Error() != tt.want {
+			t.Errorf("tags %q: error = %v, want %q", tt.tags, err, tt.want)
+		}
+	}
+}

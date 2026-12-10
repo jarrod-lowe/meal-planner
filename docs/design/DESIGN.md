@@ -152,6 +152,7 @@ interface Recipe extends Versioned {
   lines: { ingredientId: string; quantity: number }[];   // quantity > 0; an ingredient may appear once
   notes: string;              // free text: method, source, etc.
   suitability: Partial<Record<DietaryNeed, Suitability>>; // a missing need is not set; {} for recipes stored before
+  tags: string[];             // free text, in the order saved; none repeated ignoring case; [] for recipes stored before
   deleted: boolean;
 }
 
@@ -519,6 +520,13 @@ holidays.
 written. DynamoDB's TTL deletes them some time after that, so they never pile
 up. The MCP server's role may only `UpdateItem` items under `MCP_QUOTA`.
 
+**Recipe tags** are a top-level list attribute, `tags` (an `L` of `S`), on
+the recipe item, like its other fields. They have no index and no
+`FilterExpression`: the catalogue still loads with `Query PK = CATALOGUE`,
+and the app and the MCP server filter by tag after loading
+(`searchRecipes`, [§7.1](#71-setup)). A recipe stored before tags has no
+`tags` attribute, and reads back with none, needing no migration.
+
 ### Access patterns
 
 | Pattern                           | Operation                                                             |
@@ -647,7 +655,8 @@ would have pushed the SPA onto the OAuth code flow.
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
   UUID pattern on IDs
 - array limits: 1–100 mealtimes per meal; ≤ 200 recipe lines; ≤ 50 away
-  date ranges per attendee
+  date ranges per attendee; ≤ 10 recipe tags, each 1–30 characters
+  (`RecipeTags`)
 
 #### The Lambda additionally checks
 
@@ -681,6 +690,13 @@ would have pushed the SPA onto the OAuth code flow.
   suitability. `RecipeInput` requires `suitability`, so every recipe `PUT`
   sends it back; the Lambda stores a missing one as `{}`, and a recipe stored
   before has every need not set.
+- **Tags:** checked after trimming, as they're stored: each 1–30 characters,
+  so a blank one is rejected, and no two the same ignoring case ("BBQ" and
+  " bbq "). The Lambda stores them trimmed, in the order sent. `RecipeInput`
+  requires `tags` in the schema, like `suitability`, so every recipe `PUT`
+  sends them back and a client that doesn't know about them can't clear them
+  by leaving them out; the Lambda itself stores a missing list as `[]`, and a
+  recipe stored before has none.
 - **Holiday doesn't exist yet**, before creating one. This is enforced by the
   transaction's conditions.
 - **Last member:** removing a holiday's last member returns `409 last-member`.
@@ -804,8 +820,17 @@ backend/
   and tokens.
 - **Search:** Fuse.js for fuzzy matching in pickers, in
   `src/lib/catalogue/search.ts`. `searchRecipes` also takes the recipes
-  list's suitability filter (§7.4, *Recipes list*); the MCP server's
+  list's suitability and tag filters (§7.4, *Recipes list*); the MCP server's
   `search_catalogue` calls the same function, so the two always agree.
+  Recipes match on their tags as well as their names, with `tags` weighted
+  0.5 against the name's 1, so a name match outranks an equally good tag
+  match, in the recipes list and the meal editor's picker alike. Ingredient
+  search matches names only.
+- **Tags:** `src/lib/catalogue/tags.ts` holds the tag helpers the app and the
+  MCP server share. `tagsInUse` lists the tags recipes use, sorted, without
+  repeats ignoring case, leaving out hidden recipes unless asked.
+  `cleanTags` trims, drops blanks and repeats ignoring case, and adopts an
+  in-use spelling, so "bbq" saves as "BBQ" once any recipe has "BBQ".
 - **Strings:** all user-facing strings live in `src/lib/i18n/en.ts` (a typed
   message object) and are accessed through a `t()` helper. There's no runtime
   locale switching, but no hard-coded strings in components either.
@@ -1246,10 +1271,11 @@ ingredient lines are kept only on this device.
 
 #### Recipes list (`/recipes`)
 
-- **Search:** a search box over recipe names, fuzzy as in the pickers
-  (`searchRecipes`). An empty search lists every recipe by name.
+- **Search:** a search box over recipe names and tags, fuzzy as in the
+  pickers (`searchRecipes`). An empty search lists every recipe by name.
 - **Rows:** each recipe's name, linking to its editor; its servings and
-  ingredient count; its diet symbols (see the Recipe editor); and, if it's
+  ingredient count; its diet symbols (see the Recipe editor); its tags, as
+  small display-only chips after visually hidden "Tags:"; and, if it's
   hidden, a badge.
 - **Show hidden:** off by default. On, hidden recipes join the list, each
   with a badge and a *Show again* button.
@@ -1267,8 +1293,20 @@ ingredient lines are kept only on this device.
     between visits.
   - The row wraps on a phone, and each select is at least 2.75 rem tall,
     like the search box.
+- **Tag filter:** below the suitability selects, a group "Tags" of toggle
+  chips (buttons with `aria-pressed`), one per tag in use (`tagsInUse`),
+  sorted. Hidden recipes' tags join them only with *Show hidden*; with no
+  tags in use, there's no row.
+  - A pressed chip keeps the recipes with that tag, compared exactly but
+    ignoring case. A recipe must have every tag pressed, and the chips
+    combine with the search, the suitability selects and *Show hidden*. It's
+    the `tags` of the same `filter`.
+  - Turning *Show hidden* off drops a hidden recipe's tag from the filter
+    along with its chip.
+  - The chosen tags are component state only, like the selects. The chips
+    wrap on a phone.
 - **No match:** "No recipes match “tomato”." with a search, else "No recipes
-  match the dietary needs chosen."
+  match the filters chosen."
 
 #### Recipe editor
 
@@ -1289,6 +1327,23 @@ ingredient lines are kept only on this device.
   - The glyphs are hidden from screen readers; each symbol carries its
     meaning ("Vegetarian: suits") as visually hidden text and as its `title`,
     which shows on hover.
+- **Tags:** a "Tags" section, after the suitability selects, showing the
+  recipe's tags as chips in the order added, each with a remove button
+  ("Remove tag BBQ").
+  - Below them, a "New tag" text input with an *Add tag* button; Enter or
+    the button adds the tag. Its `<datalist>` suggests the tags in use on
+    every recipe, hidden ones included, less those the recipe already has,
+    as the unit field suggests units already used. Free text is still
+    allowed.
+  - Adding trims the text and adopts an in-use spelling (`addTag`, using
+    `cleanTags`). A tag over 30 characters, an 11th tag or one the recipe
+    already has, ignoring case, isn't added, and an error says why. At 10
+    tags the input and button are disabled, with a note saying so, and
+    focus stays on the last tag's remove button.
+  - Removing a tag moves focus to the input. Saving sends the cleaned tags;
+    a recipe stored without tags saves `[]`.
+  - Tags show only here and in the recipes list: not in the meal editor,
+    the cooking view or the planner.
 - **Ingredient lines:** each is an ingredient picker plus a quantity, with the
   unit shown beside the quantity.
 - **Keyboard flow:** Enter on the quantity adds a new line.

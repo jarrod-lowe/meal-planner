@@ -42,6 +42,7 @@ function recipe(name: string, extra: Partial<Recipe> = {}): Recipe {
     lines: [],
     notes: '',
     suitability: {},
+    tags: [],
     deleted: false,
     version: 1,
     updatedAt: '2026-11-28T00:00:00Z',
@@ -282,6 +283,83 @@ describe('searchRecipes with a suitability filter', () => {
 
   it('offers each suitability and notSet as a choice', () => {
     expect(SUITABILITY_CHOICES).toEqual(['suits', 'adaptable', 'unsuitable', 'notSet']);
+  });
+});
+
+describe('searchRecipes with tags', () => {
+  const recipes = [
+    recipe('Sticky ribs', { tags: ['BBQ', 'Mains'] }),
+    recipe('Pavlova', { tags: ['Dessert'] }),
+    recipe('Veggie skewers', {
+      tags: ['bbq', 'Quick'],
+      suitability: { vegetarian: 'suits' }
+    }),
+    recipe('Steak', { tags: ['BBQ', 'Quick'], suitability: { vegetarian: 'unsuitable' } }),
+    recipe('Burgers', { tags: ['BBQ'], deleted: true })
+  ];
+  const names = (results: readonly { name: string }[]) => results.map((r) => r.name);
+
+  // A wrong letter in a three-letter tag is a third of it, over the threshold,
+  // so the typo here is an extra letter.
+  it.each(['bbq', 'BBQ', 'bbbq'])('finds a recipe by its tag (%s)', (query) => {
+    expect(names(searchRecipes(recipes, query))).toContain('Sticky ribs');
+  });
+
+  it('finds a misspelt tag', () => {
+    expect(names(searchRecipes(recipes, 'desert'))).toEqual(['Pavlova']);
+  });
+
+  it('ranks a name match above an equally good tag match', () => {
+    const both = [recipe('Ribs', { tags: ['Pavlova'] }), recipe('Pavlova', { tags: ['Ribs'] })];
+    expect(names(searchRecipes(both, 'pavlova'))).toEqual(['Pavlova', 'Ribs']);
+    expect(names(searchRecipes(both, 'pavlov'))).toEqual(['Pavlova', 'Ribs']);
+    expect(names(searchRecipes(both, 'ribs'))).toEqual(['Ribs', 'Pavlova']);
+  });
+
+  it('keeps ingredient search to names, even on the same array', () => {
+    const tagged = [
+      { ...ingredient('Ribs', 'kg'), tags: ['Pavlova'] },
+      { ...ingredient('Pavlova', 'each'), tags: [] }
+    ];
+    // Searched as recipes first, so a shared index would carry the tags key.
+    expect(names(searchRecipes(tagged as unknown as Recipe[], 'pavlova'))).toEqual([
+      'Pavlova',
+      'Ribs'
+    ]);
+    expect(names(searchIngredients(tagged, 'pavlova'))).toEqual(['Pavlova']);
+  });
+
+  it('keeps only recipes with every tag given, ignoring case', () => {
+    expect(names(searchRecipes(recipes, '', { filter: { tags: ['bbq'] } }))).toEqual([
+      'Steak',
+      'Sticky ribs',
+      'Veggie skewers'
+    ]);
+    expect(names(searchRecipes(recipes, '', { filter: { tags: ['BBQ', 'quick'] } }))).toEqual([
+      'Steak',
+      'Veggie skewers'
+    ]);
+    expect(names(searchRecipes(recipes, '', { filter: { tags: ['bb'] } }))).toEqual([]);
+    expect(names(searchRecipes(recipes, '', { filter: { tags: [] } }))).toEqual(
+      names(searchRecipes(recipes, ''))
+    );
+  });
+
+  it('combines the tags filter with suitability, the query and hidden', () => {
+    expect(
+      names(
+        searchRecipes(recipes, '', {
+          filter: { tags: ['bbq'], suitability: { vegetarian: ['suits'] } }
+        })
+      )
+    ).toEqual(['Veggie skewers']);
+    expect(names(searchRecipes(recipes, 'steak', { filter: { tags: ['quick'] } }))).toEqual([
+      'Steak'
+    ]);
+    expect(names(searchRecipes(recipes, 'ribs', { filter: { tags: ['quick'] } }))).toEqual([]);
+    expect(
+      names(searchRecipes(recipes, '', { filter: { tags: ['BBQ'] }, includeHidden: true }))
+    ).toEqual(['Burgers', 'Steak', 'Sticky ribs', 'Veggie skewers']);
   });
 });
 

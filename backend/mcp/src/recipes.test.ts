@@ -39,6 +39,7 @@ const pancakes: Schemas['Recipe'] = {
   lines: [{ ingredientId: flour, quantity: 200 }],
   notes: 'Rest the batter.',
   suitability: { vegetarian: 'adaptable' },
+  tags: ['Breakfast'],
   deleted: false,
   version: 3,
   ...stamp
@@ -125,6 +126,7 @@ describe('create_recipe', () => {
       'ingredients',
       'notes',
       'suitability',
+      'tags',
       'id'
     ]);
   });
@@ -146,6 +148,7 @@ describe('create_recipe', () => {
       lines: [{ ingredientId: flour, quantity: 200 }],
       notes: '',
       suitability: {},
+      tags: [],
       deleted: false,
       version: 0
     });
@@ -218,6 +221,7 @@ describe('create_recipe', () => {
     servings: 4,
     notes: 'Rest the batter.',
     suitability: { vegetarian: 'adaptable' },
+    tags: ['breakfast'],
     ingredients: [
       { ingredientId: flour, quantity: 200 },
       { name: 'Eggs', unit: 'each', shopSection: 'dairy', quantity: 2 }
@@ -269,6 +273,7 @@ describe('create_recipe', () => {
     ['other servings', { servings: 2 }],
     ['other notes', { notes: '' }],
     ['other suitability', { suitability: {} }],
+    ['other tags', { tags: ['Breakfast', 'Quick'] }],
     [
       'another quantity',
       {
@@ -555,6 +560,7 @@ describe('update_recipe', () => {
       'ingredients',
       'removeIngredientIds',
       'suitability',
+      'tags',
       'hidden'
     ]);
   });
@@ -588,6 +594,7 @@ describe('update_recipe', () => {
         ],
         notes: 'Rest the batter.',
         suitability: { vegetarian: 'adaptable' },
+        tags: ['Breakfast'],
         deleted: false,
         version: 3
       }
@@ -599,6 +606,7 @@ describe('update_recipe', () => {
         servings: 6,
         notes: 'Rest the batter.',
         suitability: { vegetarian: 'adaptable' },
+        tags: ['Breakfast'],
         hidden: false,
         ingredients: [
           {
@@ -779,6 +787,7 @@ describe('get_recipe', () => {
         servings: 4,
         notes: 'Rest the batter.',
         suitability: { vegetarian: 'adaptable' },
+        tags: ['Breakfast'],
         hidden: false,
         ingredients: [
           {
@@ -843,6 +852,7 @@ describe('update_recipe’s hidden', () => {
         lines: [{ ingredientId: flour, quantity: 200 }],
         notes: 'Rest the batter.',
         suitability: { vegetarian: 'adaptable' },
+        tags: ['Breakfast'],
         deleted: hidden,
         version: 3
       }
@@ -862,5 +872,122 @@ describe('update_recipe’s hidden', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/hidden must be true or false/);
     expect(replay.puts).not.toHaveBeenCalled();
+  });
+});
+
+describe('recipe tags', () => {
+  const waffles: Schemas['Recipe'] = {
+    ...pancakes,
+    id: '0193a000-0000-7000-8000-0000000000a2',
+    name: 'Waffles',
+    tags: ['BBQ'],
+    deleted: true
+  };
+  const create = {
+    name: 'Toast',
+    servings: 2,
+    ingredients: [{ ingredientId: flour, quantity: 50 }]
+  };
+  const sentTags = (replay: ReturnType<typeof replaying>) =>
+    (putsTo(replay, '/catalogue/recipes/{id}')[0]?.[2] as { tags?: unknown } | undefined)?.tags;
+  const tooMany = Array.from({ length: 11 }, (_, index) => `Tag ${index}`);
+
+  it('both tools take an optional list of tags', () => {
+    for (const tool of [
+      createRecipe(replaying(catalogue())),
+      updateRecipe(replaying(catalogue()))
+    ]) {
+      expect(tool.inputSchema.properties.tags).toMatchObject({
+        type: 'array',
+        items: { type: 'string' }
+      });
+      expect(tool.inputSchema.required).not.toContain('tags');
+      expect(tool.description).toMatch(/tags/);
+    }
+  });
+
+  it('create sends them trimmed and deduplicated, in the spelling in use, hidden recipes’ included', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes, waffles]));
+    const result = await createRecipe(replay).run(
+      { ...create, tags: [' breakfast ', 'Quick', 'bbq', 'QUICK', '  '] },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(sentTags(replay)).toEqual(['Breakfast', 'Quick', 'BBQ']);
+  });
+
+  it('create without tags sends []', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes]));
+    await createRecipe(replay).run(create, caller);
+    expect(sentTags(replay)).toEqual([]);
+  });
+
+  it('update with only tags is a change, replacing the list and keeping everything else', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes, waffles]));
+    const result = await updateRecipe(replay).run({ recipeId, tags: ['bbq', 'Quick '] }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts).toHaveBeenCalledWith(
+      '/catalogue/recipes/{id}',
+      { id: recipeId },
+      {
+        name: 'Pancakes',
+        servings: 4,
+        lines: [{ ingredientId: flour, quantity: 200 }],
+        notes: 'Rest the batter.',
+        suitability: { vegetarian: 'adaptable' },
+        tags: ['BBQ', 'Quick'],
+        deleted: false,
+        version: 3
+      }
+    );
+    expect(body(result)).toMatchObject({ recipe: { tags: ['BBQ', 'Quick'] } });
+  });
+
+  it('update with an empty list clears them', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes]));
+    const result = await updateRecipe(replay).run({ recipeId, tags: [] }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(sentTags(replay)).toEqual([]);
+  });
+
+  it('update without tags sends the stored ones back', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes]));
+    await updateRecipe(replay).run({ recipeId, servings: 6 }, caller);
+    expect(sentTags(replay)).toEqual(['Breakfast']);
+  });
+
+  it('get_recipe shows them', async () => {
+    const result = await getRecipe(replaying(catalogue(undefined, [pancakes]))).run(
+      { recipeId },
+      caller
+    );
+    expect(body(result)).toMatchObject({ recipe: { tags: ['Breakfast'] } });
+  });
+
+  it.each([
+    [tooMany, /at most 10 tags/],
+    [['x'.repeat(31)], /at most 30 characters/],
+    ['BBQ', /tags must be a list of tags/],
+    [['BBQ', 3], /tags must be a list of tags/],
+    [null, /tags must be a list of tags/]
+  ])('refuses the tags %j before any write', async (tags, text) => {
+    for (const [tool, args] of [
+      [createRecipe, { ...create, ingredients: [{ name: 'Jam', unit: 'jar', quantity: 1 }] }],
+      [updateRecipe, { recipeId, ingredients: [{ name: 'Jam', unit: 'jar', quantity: 1 }] }]
+    ] as const) {
+      const replay = replaying(catalogue(undefined, [pancakes]));
+      const result = await tool(replay).run({ ...args, tags }, caller);
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(text);
+      expect(replay.puts).not.toHaveBeenCalled();
+    }
+  });
+
+  it('counts eleven tags that clean down to ten as fine', async () => {
+    const replay = replaying(catalogue(undefined, [pancakes]));
+    const tags = [...tooMany.slice(0, 10), 'tag 0'];
+    const result = await createRecipe(replay).run({ ...create, tags }, caller);
+    expect(result.isError).toBeUndefined();
+    expect(sentTags(replay)).toHaveLength(10);
   });
 });
