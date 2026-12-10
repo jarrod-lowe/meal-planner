@@ -1649,10 +1649,13 @@ ingredient lines are kept only on this device.
     shows "Use 1 or 2 letters or digits, or leave it blank." and doesn't
     save.
   - **Note:** the edit form has a multi-line text box labelled "Note"
-    under the name and initials, at most 500 characters (`maxlength`). It's
-    saved with them, trimmed: one attendee `PUT` at the version shown, and
-    only when something changed. Clearing it sends `""`, and a rename or any
-    other change sends the current note back.
+    under the name and initials. It's saved with them, trimmed: one
+    attendee `PUT` at the version shown, and only when something changed.
+    Clearing it sends `""`, and a rename or any other change sends the
+    current note back. Its length is checked on save, not with `maxlength`
+    (which counts UTF-16 code units): over 500 characters (code points, as
+    the API counts them) shows "Use at most 500 characters." under the box
+    and doesn't save; typing clears the message.
   - A stored note shows as muted text under the attendee's name, line breaks
     kept and long words wrapped; an attendee without one shows nothing.
   - Each attendee lists their away dates ("Away 28–30 Dec"), each with

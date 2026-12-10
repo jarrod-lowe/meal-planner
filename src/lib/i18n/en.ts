@@ -69,6 +69,7 @@ export const en = {
       renameField: 'New name for {name}',
       initialsField: 'Initials (optional)',
       noteField: 'Note',
+      noteTooLong: 'Use at most 500 characters.',
       save: 'Save',
       cancel: 'Cancel',
       saveFailed: 'Couldn’t save the changes to {name}. They’re still here: try again, or cancel.',

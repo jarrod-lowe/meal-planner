@@ -40,7 +40,9 @@
   let editError = $state<NameError | null>(null);
   let editInitials = $state('');
   let editInitialsError = $state<InitialsError | null>(null);
+  type NoteError = 'noteTooLong';
   let editNote = $state('');
+  let editNoteError = $state<NoteError | null>(null);
   /** The last save didn't go through: the form is open again with what was typed. */
   let editFailed = $state(false);
 
@@ -68,7 +70,11 @@
     }))
   });
 
-  /** The API's limit on a person note (`AttendeeNote`). */
+  /**
+   * The API's limit on a person note (`AttendeeNote`), in characters (code
+   * points), as the Lambda and MCP tool count them. Checked on save, not with
+   * `maxlength`, which counts UTF-16 code units and so cuts emoji short.
+   */
   const maxNoteLength = 500;
 
   const renameButtonId = (id: string) => `attendee-rename-${id}`;
@@ -115,6 +121,7 @@
     editNote = attendee.note;
     editError = null;
     editInitialsError = null;
+    editNoteError = null;
     editFailed = false;
   }
 
@@ -122,6 +129,7 @@
     editingId = null;
     editError = null;
     editInitialsError = null;
+    editNoteError = null;
     editFailed = false;
     await tick();
     document.getElementById(renameButtonId(id))?.focus();
@@ -132,10 +140,11 @@
     editError = nameError(editName);
     const typed = normaliseInitials(editInitials);
     editInitialsError = 'error' in typed ? typed.error : null;
-    if (editError || 'error' in typed) return;
+    const note = editNote.trim();
+    editNoteError = [...note].length > maxNoteLength ? 'noteTooLong' : null;
+    if (editError || 'error' in typed || editNoteError) return;
     const name = editName.trim();
     const initials = typed.value;
-    const note = editNote.trim();
     const changed =
       name !== attendee.name ||
       initials !== (attendee.initials || undefined) ||
@@ -284,8 +293,12 @@
                 {t('people.attendees.noteField')}
                 <textarea
                   rows="3"
-                  maxlength={maxNoteLength}
+                  aria-invalid={editNoteError ? true : undefined}
+                  aria-describedby={editNoteError
+                    ? `attendee-note-error-${attendee.id}`
+                    : undefined}
                   bind:value={editNote}
+                  oninput={() => (editNoteError = null)}
                   onkeydown={(event) => onEditKeydown(event, attendee.id)}></textarea>
               </label>
               <div class="buttons">
@@ -307,6 +320,11 @@
               {#if editInitialsError}
                 <p id="attendee-initials-error-{attendee.id}" class="error">
                   {t(`people.${editInitialsError}`)}
+                </p>
+              {/if}
+              {#if editNoteError}
+                <p id="attendee-note-error-{attendee.id}" class="error">
+                  {t(`people.attendees.${editNoteError}`)}
                 </p>
               {/if}
             </form>

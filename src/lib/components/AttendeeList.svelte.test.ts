@@ -887,15 +887,55 @@ describe('AttendeeList, person note', () => {
     expect(list().querySelector('.note')).toBeNull();
   });
 
-  it('has a labelled multi-line text box, limited to 500 characters, with the stored note', async () => {
+  it('has a labelled multi-line text box, with no native length limit, and the stored note', async () => {
     const { user } = await setup([{ ...ann, note: 'Early riser' }]);
 
     await user.click(renameButton('Ann'));
 
     const field = noteField();
     expect(field.tagName).toBe('TEXTAREA');
-    expect(field.maxLength).toBe(500);
+    expect(field.hasAttribute('maxlength')).toBe(false);
     expect(field.value).toBe('Early riser');
+  });
+
+  it('saves a note of 500 characters counted as the API does, emoji included', async () => {
+    const note = '🍄'.repeat(500);
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note, version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.click(noteField());
+    await user.paste(`  ${note}  `);
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ note });
+  });
+
+  it('won’t save a note over 500 characters, and says why until it’s fixed', async () => {
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note: 'a'.repeat(500), version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.click(noteField());
+    await user.paste('a'.repeat(501));
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    const field = noteField();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      t('people.attendees.noteTooLong')
+    );
+    expect(requests).toHaveLength(0);
+
+    await user.type(field, '{Backspace}');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(field.hasAttribute('aria-describedby')).toBe(false);
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ note: 'a'.repeat(500) });
+    expect(screen.queryByText(t('people.attendees.noteTooLong'))).toBeNull();
   });
 
   it('saves the trimmed note with the other fields', async () => {
