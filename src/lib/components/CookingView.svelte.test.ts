@@ -475,3 +475,74 @@ describe('CookingView ticks', () => {
     expect(document.activeElement).toBe(box('3.5 jar Sauce'));
   });
 });
+
+describe('CookingView person notes', () => {
+  const noted = (
+    notes: Record<number, string>,
+    overrides: Record<number, Partial<Attendee>> = {}
+  ) =>
+    people.map((attendee, i) => ({
+      ...attendee,
+      ...overrides[i + 1],
+      note: notes[i + 1] ?? ''
+    }));
+  const personNotes = () => screen.queryByRole('list', { name: t('cook.personNotes') });
+  const items = (list: HTMLElement) =>
+    within(list)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent?.trim());
+
+  it('lists the eaters’ notes in attendee order, after the diet notes', () => {
+    show({
+      attendees: noted({ 7: 'Bring the oat milk', 1: 'Hates mushrooms', 3: 'Early to bed' })
+    });
+
+    const list = personNotes();
+    if (!list) throw new Error('No person notes');
+    expect(items(list)).toEqual([
+      'Ann: Hates mushrooms',
+      'Cat: Early to bed',
+      'Gus: Bring the oat milk'
+    ]);
+    const diet = screen.getByRole('list', { name: t('dietNotes.label') });
+    expect(diet.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps a note’s line breaks', () => {
+    show({ attendees: noted({ 2: 'Hates mushrooms\nLoves olives' }) });
+
+    const list = personNotes();
+    if (!list) throw new Error('No person notes');
+    expect(items(list)).toEqual(['Bob: Hates mushrooms\nLoves olives']);
+  });
+
+  it('leaves out the notes of attendees not eating, or away, at this mealtime', () => {
+    // Lunch is Bob, Cat, Dan and Eve; Fay is away that day, so isn't eating.
+    show({
+      mealtimeId: lunchId,
+      attendees: noted(
+        { 1: 'Hates mushrooms', 4: 'Likes it spicy', 6: 'Back on the 29th' },
+        { 6: { awayDates: [{ from: '2026-12-28', to: '2026-12-28' }] } }
+      )
+    });
+
+    const list = personNotes();
+    if (!list) throw new Error('No person notes');
+    expect(items(list)).toEqual(['Dan: Likes it spicy']);
+  });
+
+  it('lists them when the mealtime has no diet notes', () => {
+    show({ recipe: { ...bolognese, suitability: {} }, attendees: noted({ 5: 'Hates mushrooms' }) });
+
+    expect(screen.queryByRole('list', { name: t('dietNotes.label') })).toBeNull();
+    const list = personNotes();
+    if (!list) throw new Error('No person notes');
+    expect(items(list)).toEqual(['Eve: Hates mushrooms']);
+  });
+
+  it('shows no list when no eater has a note', () => {
+    show({ mealtimeId: lunchId, attendees: noted({ 1: 'Hates mushrooms', 7: '  ' }) });
+
+    expect(personNotes()).toBeNull();
+  });
+});

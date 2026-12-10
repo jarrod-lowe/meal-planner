@@ -531,6 +531,9 @@ export const en = {
     clearTicks: 'Clear ticks',
     notes: 'Notes',
     notScaled: 'Numbers in the notes aren’t scaled.',
+    /** The list of the eaters' person notes, and each item in it. */
+    personNotes: 'About the eaters',
+    personNote: '{name}: {note}',
     nothing: {
       title: 'Nothing to cook · {holiday}',
       heading: 'Nothing to cook here',

@@ -150,7 +150,7 @@ terms exactly.
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
 | `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability or tag   |
 | `get_recipe`           | One recipe: name, servings, notes, tags, and its lines with units      |
-| `list_attendees`       | A holiday's attendees: ID, name, initials, diet, away dates; members   |
+| `list_attendees`       | Attendees: ID, name, initials, diet, note, away dates; members         |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
 | `update_mealtime`      | Who's eating at one mealtime, as `get_meals` shows the meal            |
 | `update_trip`          | A planned trip's new name, time or sections, as `get_trips` shows it   |
@@ -164,7 +164,7 @@ terms exactly.
 | `get_stock_changes`    | A holiday's manual stock changes and purchases by time, with IDs       |
 | `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
 | `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
-| `update_attendee`      | An attendee's new name, initials, dietary needs or away dates          |
+| `update_attendee`      | An attendee's new name, initials, dietary needs, note or away dates    |
 | `create_ingredient`    | A new ingredient in the shared catalogue: name, unit and shop section  |
 | `where_used`           | The recipes using an ingredient, or the meals using a recipe           |
 
@@ -339,9 +339,10 @@ edits planning a real holiday found missing:
 
 - `list_attendees` — a holiday's ID, name and dates; its attendees in the
   holiday's order, each with their ID, name, dietary needs, away dates
-  (the ranges, `from` and `to` inclusive, they aren't there) and custom
-  `initials`, left out when the app shows automatic ones (DESIGN §2.3);
-  and its members by name, from `GET /users`, separately, since members and
+  (the ranges, `from` and `to` inclusive, they aren't there), custom
+  `initials`, left out when the app shows automatic ones (DESIGN §2.3), and
+  person `note`, left out when they have none (DESIGN §2.3); and its
+  members by name, from `GET /users`, separately, since members and
   attendees aren't linked (PROJECT_BRIEF "Attendee"). A member with no user
   record is named as the People page names them. It's where
   `update_mealtime` finds attendee IDs, since `get_meals` names only the
@@ -459,7 +460,13 @@ attendee edits the People page makes:
   shows it, enough to make it again with `add_stock`, `consume_stock` or
   `record_purchase`
 - `update_attendee` — a patch of an attendee's `name`, `initials`,
-  `dietaryNeeds` (replacing theirs; `[]` for none) and away dates.
+  `dietaryNeeds` (replacing theirs; `[]` for none), `note` and away dates.
+  `note` is a string, trimmed, at most 500 characters (counted as the API
+  counts them, in characters), line breaks kept: `""` clears it, leaving it
+  out keeps theirs, and `note` alone is a change. A note that isn't a
+  string, or is too long, is refused before writing. Like dietary needs,
+  it's only a note: it never changes servings, shopping lists or
+  shortfalls.
   `initials` is a string, trimmed; `null` or `""` clears it, back to
   automatic initials, and leaving it out keeps theirs. Invalid initials are
   refused with the API's validation message, and nothing is saved. For away

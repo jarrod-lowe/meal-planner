@@ -10,7 +10,7 @@ You can:
 - write, change and clear an attendee's note on the People page, and see it
   under their name
 - open the cooking view for a mealtime and see the notes of the people eating
-  then, after the diet notes, whether or not the meal has a recipe
+  then, after the diet notes, whether or not there are any
 - read the notes with `list_attendees`, and set or clear one with
   `update_attendee`, through MCP
 - see sample notes on the seeded test holiday
@@ -41,8 +41,9 @@ on the branch `todo-person-note`.
 - **Cooking view:** a separate list after the diet-note list, labelled (e.g.
   "About the eaters"), one item per eater with a note, in attendee order:
   "Ann: hates mushrooms". Only the mealtime's eaters (away attendees are
-  already left out). It shows with or without a recipe, and not at all when
-  no eater has a note.
+  already left out). It shows whether or not there are diet notes, and not
+  at all when no eater has a note. A meal without a recipe still has no
+  cooking view (decided during implementation).
 - **Nowhere else:** no tooltip, no icon marker, nothing in the planner or meal
   editor. `PersonIcon`'s name and diet-note labels are unchanged.
 - **MCP:** `update_attendee` takes `note`: left out keeps it, `""` clears it,
@@ -94,11 +95,11 @@ on the branch `todo-person-note`.
     it works from the keyboard.
   - Files: `src/lib/components/AttendeeList.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **5. Cooking view.** The eaters' notes list.
+- [x] **5. Cooking view.** The eaters' notes list.
   - Tests first (`src/lib/components/CookingView.svelte.test.ts`): eaters with
     notes are listed in attendee order after the diet notes; a non-eater's
-    and an away attendee's notes aren't; a meal without a recipe still shows
-    them; no list when no eater has a note.
+    and an away attendee's notes aren't; the list shows with no diet notes;
+    no list when no eater has a note.
   - Files: `src/lib/components/CookingView.svelte`, its test,
     `src/lib/i18n/en.ts`.
 - [x] **6. Seed.** Notes on one or two sample attendees.
@@ -109,7 +110,7 @@ on the branch `todo-person-note`.
   viewport: write a note on the People page, see it there, and see it in the
   cooking view for a mealtime that attendee eats at.
   - Files: `tests/e2e/` (the people or cooking test), `tests/e2e/mock-api.ts`.
-- [ ] **8. Docs.**
+- [x] **8. Docs.**
   - DESIGN.md: §2.2 `Attendee` gains `note`; §4 the `note` attribute; §5.2
     the schema limit, the Lambda's check and `AttendeeInput` requiring
     `note`; §7.4 the People page and cooking view.
