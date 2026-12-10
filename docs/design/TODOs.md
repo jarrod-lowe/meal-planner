@@ -2,31 +2,6 @@
 
 Things that have come up, but not yet passed to the AI to resolve.
 
-## Recipe search and tags
-
-Goal: an MCP client (and the app) can find recipes by what they are, not only
-by name, so "plan two vegetarian-friendly dinners and one BBQ" needs a call or
-two rather than a `get_recipe` per recipe. Finding recipes by suitability is
-done (`search_catalogue`'s `suitability` and the recipes list's filter);
-tags are what's left.
-
-### Recipe tags
-
-- `Recipe.tags: string[]` (`[]` for recipes stored before): trimmed, compared
-  ignoring case, with a limit in the schema (say 10 tags of 1–30 characters).
-- Free text, not a fixed list: unlike dietary needs, tags don't have to agree
-  with anything else. The tag input suggests existing tags first, as the unit
-  field suggests units already used, to avoid "BBQ" and "barbecue" both
-  existing.
-- Fuzzy search matches tags as well as names, weighted below names, and there's
-  an exact `tags` filter in `search_catalogue` and the recipes list.
-  `search_catalogue`'s recipe results carry their `tags`.
-- Shown as small chips in the recipes list and the recipe editor.
-- Touches the OpenAPI schema, Go validation, the recipe editor, and
-  `create_recipe` / `update_recipe`.
-
-Open question: free-text tags with suggestions (recommended), or a fixed list?
-
 ## Person note
 
 - `Attendee.note: string` (`""` for none): free text such as "hates

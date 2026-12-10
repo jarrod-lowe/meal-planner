@@ -289,7 +289,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
   editor (one picked from the suggestions), see them on the recipes list, and
   filter by a tag chip, on desktop and a phone-sized viewport.
   - Files: `tests/e2e/catalogue.test.ts`, `tests/e2e/mock-api.ts`.
-- [ ] **19. Docs.**
+- [x] **19. Docs.**
   - DESIGN.md: §2.2 `Recipe` gains `tags`; §4 notes the `tags` list on the
     recipe item and that filtering is client-side; §5.2 the schema limits and
     the Lambda's tag checks, and `RecipeInput` requiring `tags`; §7.4 the
