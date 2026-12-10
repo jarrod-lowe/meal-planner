@@ -73,6 +73,8 @@
   /** The stored purchase being edited, as it was when the sheet opened. */
   let editing = $state.raw<Purchase | undefined>();
   let draft = $state<PurchaseDraft>(newPurchaseDraft(null));
+  /** The draft as the sheet opened, or as Got more or Edit began it, to tell an edit from none. */
+  let initial = $state('');
   let submitted = $state(false);
   /** Opened for something else, so the ingredient can be changed. */
   let pickable = $state(false);
@@ -82,11 +84,28 @@
   let picker = $state<{ focus: () => void }>();
   let gotMoreButton = $state<HTMLButtonElement>();
 
+  /** The draft as a save would send it: the ingredient and quantity. */
+  const sent = (from: PurchaseDraft) =>
+    JSON.stringify({ ingredientId: from.ingredientId, quantity: from.quantity });
+
+  /** Starts the form on `from`, which then isn't an edit. */
+  function begin(from: PurchaseDraft) {
+    draft = from;
+    initial = sent(from);
+  }
+
+  /**
+   * Whether leaving would lose edits: only in the form, since the list's own
+   * buttons save at once. Save closes the sheet at once (the write is
+   * optimistic), so a save in flight needs no special case.
+   */
+  const unsaved = $derived(view !== 'list' && sent(draft) !== initial);
+
   function startNew(ingredientId: string | null, line?: Line) {
     id = uuidv7();
     editing = undefined;
     submitted = false;
-    draft = newPurchaseDraft(ingredientId, line);
+    begin(newPurchaseDraft(ingredientId, line));
     view = ingredientId === null ? 'pick' : 'form';
   }
 
@@ -95,7 +114,7 @@
     tripId = purchase.tripId;
     editing = purchase;
     submitted = false;
-    draft = draftFromPurchase(purchase);
+    begin(draftFromPurchase(purchase));
     view = 'form';
   }
 
@@ -120,7 +139,7 @@
       lineFor = { ingredientId: next.ingredientId, line: next.line };
       pickable = false;
       editing = undefined;
-      draft = newPurchaseDraft(next.ingredientId, next.line);
+      begin(newPurchaseDraft(next.ingredientId, next.line));
       view = 'list';
     } else {
       tripId = next.tripId;
@@ -278,7 +297,13 @@
   }
 </script>
 
-<Sheet bind:open {title} onclose={closed}>
+<Sheet
+  bind:open
+  {title}
+  {unsaved}
+  unsavedMessage={t('purchase.sheet.leaveMessage')}
+  onclose={closed}
+>
   {#if view === 'pick'}
     <div class="pick">
       <IngredientPicker

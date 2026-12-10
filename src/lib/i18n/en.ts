@@ -48,6 +48,12 @@ export const en = {
   confirm: {
     cancel: 'Cancel'
   },
+  unsaved: {
+    status: 'Unsaved changes',
+    heading: 'Leave without saving?',
+    confirm: 'Leave',
+    stay: 'Stay'
+  },
   people: {
     title: 'People · {name}',
     heading: 'People',
@@ -72,6 +78,7 @@ export const en = {
       noteTooLong: 'Use at most 500 characters.',
       save: 'Save',
       cancel: 'Cancel',
+      leaveMessage: 'Your changes to {name} will be lost.',
       saveFailed: 'Couldn’t save the changes to {name}. They’re still here: try again, or cancel.',
       delete: 'Delete',
       deleteLabel: 'Delete {name}',
@@ -84,6 +91,7 @@ export const en = {
         'Couldn’t take {name} off {meal}, so {name} wasn’t deleted. Try again once the plan has caught up.',
       deletingMeals: 'Taking {name} off their meals…',
       away: {
+        leaveMessage: 'The away dates you’ve entered for {name} will be lost.',
         list: '{name}’s away dates',
         range: 'Away {dates}',
         remove: 'Remove',
@@ -265,6 +273,7 @@ export const en = {
     create: 'Create new recipe “{query}”…'
   },
   ingredientForm: {
+    leaveMessage: 'Your changes to this ingredient will be lost.',
     name: 'Name',
     unit: 'Unit',
     shopSection: 'Shop section',
@@ -327,6 +336,7 @@ export const en = {
     newHeading: 'New recipe',
     back: 'All recipes',
     backToMeal: 'Back to the meal',
+    leaveMessage: 'Your changes to this recipe will be lost.',
     name: 'Name',
     servings: 'Servings',
     notes: 'Notes',
@@ -507,12 +517,7 @@ export const en = {
     deleteConfirm: 'Delete meal',
     changedElsewhere: 'This meal was changed by someone else.',
     loadLatest: 'Load latest',
-    leave: {
-      heading: 'Leave without saving?',
-      message: 'Your changes to this meal will be lost.',
-      confirm: 'Leave',
-      stay: 'Stay'
-    },
+    leaveMessage: 'Your changes to this meal will be lost.',
     notFound: {
       heading: 'Can’t find this meal',
       message: 'This meal doesn’t exist. It may have been deleted.'
@@ -583,6 +588,7 @@ export const en = {
       moreThanStock: 'That’s more than is in stock. Stock will only go down to 0.',
       save: 'Save',
       cancel: 'Cancel',
+      leaveMessage: 'Your changes to this stock change will be lost.',
       delete: 'Delete',
       deleteHeading: 'Delete this stock change?',
       deleteMessage: 'This removes the change to {ingredient} from the stock. It can’t be undone.',
@@ -644,6 +650,7 @@ export const en = {
       noneLabel: 'None: untick every section',
       save: 'Save',
       cancel: 'Cancel',
+      leaveMessage: 'Your changes to this trip will be lost.',
       delete: 'Delete',
       deleteHeading: 'Delete {trip}?',
       deleteMessage: 'This removes the trip and its shopping list. It can’t be undone.',
@@ -730,6 +737,7 @@ export const en = {
       more: 'One more',
       save: 'Save',
       cancel: 'Cancel',
+      leaveMessage: 'Your changes to this purchase will be lost.',
       remove: 'Remove',
       somethingElseTitle: 'Add something else',
       ingredient: 'Ingredient',
@@ -783,6 +791,7 @@ export const en = {
     empty: 'You’re not in any holidays yet. Create one below.'
   },
   createHoliday: {
+    leaveMessage: 'The holiday you’ve started will be lost.',
     heading: 'Create a holiday',
     name: 'Name',
     startDate: 'Start date',

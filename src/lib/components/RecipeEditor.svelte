@@ -16,6 +16,7 @@
   import type { MutationResult } from '#lib/stores/mutation-queue.js';
   import IngredientPicker from './IngredientPicker.svelte';
   import RecipeUsage from './RecipeUsage.svelte';
+  import UnsavedGuard from './UnsavedGuard.svelte';
   import { maxNameLength } from './names.js';
   import {
     DIETARY_NEEDS,
@@ -114,9 +115,17 @@
   const changedElsewhere = $derived(
     existing !== undefined && ownWrites === 0 && existing.version !== base.version
   );
+  /** What the save in flight sent: those edits are on their way, so leaving doesn't lose them. */
+  let sending = $state<string | null>(null);
+  /** Edits that leaving would lose: in a recipe that's here, neither saved nor being saved. */
+  const unsaved = $derived(
+    (isNew || existing !== undefined) && dirty && saveable(draft) !== sending
+  );
 
   let submitted = $state(false);
   let saving = $state(false);
+  /** Asks before leaving with unsaved changes; the editor's own ways out tell it not to. */
+  let guard = $state<{ allowLeave(): void }>();
   let saved = $state(false);
   /** Per line key: why the ingredient just picked wasn't used. */
   let lineMessages = $state<Record<string, string>>({});
@@ -262,6 +271,7 @@
     try {
       const fields = recipeFields(draft, existing?.deleted ?? false, allTags);
       const sent = saveable(draft);
+      sending = sent;
       const result = await store.mutate({
         kind: 'recipes',
         id,
@@ -271,11 +281,16 @@
       if (result.outcome === 'saved') {
         base = { version: existing?.version, fields: sent };
         saved = true;
-        if (isNew) oncreated?.(id);
+        if (isNew) {
+          // Off to the recipe's own page, or back to the meal it was made for.
+          guard?.allowLeave();
+          oncreated?.(id);
+        }
       }
     } finally {
       ownWrites--;
       saving = false;
+      sending = null;
     }
   }
 
@@ -633,7 +648,9 @@
       <button type="button" class="primary" onclick={save} aria-disabled={busy} aria-busy={saving}>
         {saving ? t('recipe.saving') : t('recipe.save')}
       </button>
-      <p role="status" class="saved">{saved ? t('recipe.saved') : ''}</p>
+      <p role="status" class="saved" class:unsaved>
+        {unsaved ? t('unsaved.status') : saved ? t('recipe.saved') : ''}
+      </p>
     </div>
 
     {#if existing}
@@ -641,6 +658,8 @@
     {/if}
   {/if}
 </div>
+
+<UnsavedGuard bind:this={guard} {unsaved} message={t('recipe.leaveMessage')} />
 
 <style>
   .editor {
@@ -886,6 +905,10 @@
   .saved {
     color: var(--color-success);
     font-weight: var(--font-weight-bold);
+  }
+
+  .saved.unsaved {
+    color: var(--color-text-muted);
   }
 
   button {

@@ -10,6 +10,7 @@
   } from '#lib/stores/catalogue.svelte.js';
   import { ingredientErrors, maxUnitLength, type IngredientFields } from './ingredient-fields.js';
   import { maxNameLength } from './names.js';
+  import UnsavedGuard from './UnsavedGuard.svelte';
 
   let {
     store = appCatalogue,
@@ -68,6 +69,19 @@
   const units = $derived(unitSuggestions(store.ingredients, name));
   const canAddAnother = $derived(purpose !== 'edit' && onsaveandadd !== undefined);
   const fields = $derived<IngredientFields>({ name: name.trim(), unit: unit.trim(), shopSection });
+  /** What the form started with, as it would save: `initial`, or the cleared form after "Save and add another". */
+  // svelte-ignore state_referenced_locally
+  let start = $state.raw<IngredientFields>({
+    name: initial.name.trim(),
+    unit: initial.unit.trim(),
+    shopSection: initial.shopSection
+  });
+  /** Leaving now would lose what's typed. */
+  const unsaved = $derived(
+    fields.name !== start.name ||
+      fields.unit !== start.unit ||
+      fields.shopSection !== start.shopSection
+  );
 
   function edited() {
     duplicate = null;
@@ -99,6 +113,7 @@
   /** Clears the name for the next ingredient, keeping the unit and shop section. */
   function next(message: string) {
     name = '';
+    start = { name: '', unit: unit.trim(), shopSection };
     submitted = false;
     duplicate = null;
     status = message;
@@ -143,6 +158,14 @@
       event.stopPropagation();
       oncancel();
     }
+  }
+
+  /**
+   * Keeps an Escape in the leave question to the question: it mustn't reach
+   * the form (which would cancel) or a sheet the form is in (which would close).
+   */
+  function keepEscape(event: KeyboardEvent) {
+    if (event.key === 'Escape') event.stopPropagation();
   }
 
   /** An attachment that focuses the field as it appears, if it's the `focus` one. */
@@ -253,7 +276,19 @@
   </div>
 </form>
 
+{#if unsaved}
+  <!-- Outside the form, which an Escape in the question would otherwise cancel. -->
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="guard" onkeydown={keepEscape}>
+    <UnsavedGuard {unsaved} message={t('ingredientForm.leaveMessage')} />
+  </div>
+{/if}
+
 <style>
+  .guard {
+    display: contents;
+  }
+
   form {
     display: flex;
     flex-direction: column;

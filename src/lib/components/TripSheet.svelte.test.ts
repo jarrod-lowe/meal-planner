@@ -1,7 +1,9 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { onDestroy, tick } from 'svelte';
+import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
@@ -16,6 +18,41 @@ import {
 } from '#lib/test/holiday.js';
 import type { TripSheetRequest } from './trip-draft.js';
 import TripSheet from './TripSheet.svelte';
+
+/** The navigation hooks of the leave guards rendered now. */
+const navigation = vi.hoisted(() => ({
+  guards: new Set<(navigation: BeforeNavigate) => void>()
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
+    navigation.guards.add(guard);
+    onDestroy(() => navigation.guards.delete(guard));
+  },
+  goto: vi.fn(() => Promise.resolve())
+}));
+
+/** Follows a link, as SvelteKit would, and says whether a guard cancelled it. */
+async function navigate() {
+  const cancel = vi.fn();
+  const at = (path: string) => ({
+    url: new URL(path, 'http://localhost'),
+    params: {},
+    route: { id: null }
+  });
+  for (const guard of navigation.guards)
+    guard({
+      type: 'link',
+      from: at('/holidays/h1/trips'),
+      to: at('/holidays/h1/plan'),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+  await tick();
+  return cancel.mock.calls.length > 0;
+}
+
+const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
 
 const now = '2026-12-26T09:41';
 
@@ -326,5 +363,82 @@ describe('TripSheet', () => {
       .poll(() => store.facts?.trips.find((item) => item.id === id))
       .toMatchObject({ name: 'Big shop', version: 2 });
     expect(toasts.items).toEqual([]);
+  });
+
+  describe('with unsaved edits', () => {
+    const editTrip = { mode: 'edit', tripId: trip().id } as const;
+
+    it('asks before a link after an edit', async () => {
+      const { user } = await setup(editTrip, [trip()]);
+
+      await user.type(field(t('trips.sheet.name')), '!');
+
+      expect(await navigate()).toBe(true);
+      const dialog = leaveDialog() as HTMLElement;
+      expect(dialog).not.toBeNull();
+      expect(within(dialog).getByText(t('trips.sheet.leaveMessage'))).toBeTruthy();
+    });
+
+    it('doesn’t ask before a link with no edit', async () => {
+      await setup(editTrip, [trip()]);
+
+      expect(await navigate()).toBe(false);
+      expect(leaveDialog()).toBeNull();
+    });
+
+    it('doesn’t ask once an edit is undone', async () => {
+      const { user } = await setup(editTrip, [trip()]);
+
+      await user.click(sectionBox('produce'));
+      await user.click(sectionBox('produce'));
+      // A space added and taken off; trailing spaces aren't sent either.
+      await user.type(field(t('trips.sheet.name')), ' ');
+
+      expect(await navigate()).toBe(false);
+    });
+
+    it('doesn’t ask for a new trip’s defaults alone, or None then All', async () => {
+      const { user } = await setup({ mode: 'new' });
+
+      expect(await navigate()).toBe(false);
+      await user.click(screen.getByRole('button', { name: t('trips.sheet.noneLabel') }));
+      await user.click(screen.getByRole('button', { name: t('trips.sheet.allLabel') }));
+      expect(await navigate()).toBe(false);
+      await user.click(sectionBox('dairy'));
+      expect(await navigate()).toBe(true);
+    });
+
+    it('closes on Escape after an edit without asking', async () => {
+      const { user } = await setup(editTrip, [trip()]);
+      await user.type(field(t('trips.sheet.name')), '!');
+
+      await user.keyboard('{Escape}');
+
+      expect(leaveDialog()).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
+    });
+
+    it('closes on Cancel after an edit without asking', async () => {
+      const { user } = await setup(editTrip, [trip()]);
+      await user.type(field(t('trips.sheet.name')), '!');
+
+      await user.click(screen.getByRole('button', { name: t('trips.sheet.cancel') }));
+
+      expect(leaveDialog()).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
+    });
+
+    it('doesn’t ask before a link after Save', async () => {
+      const { user, reply } = await setup(editTrip, [trip()]);
+      reply('PUT', stored);
+      await user.type(field(t('trips.sheet.name')), '!');
+
+      await user.click(save());
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
+    });
   });
 });

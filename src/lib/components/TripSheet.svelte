@@ -51,9 +51,14 @@
     sections: [],
     status: 'planned'
   });
+  /** What a save would have sent when the sheet opened, to tell an edit from none. */
+  let initial = $state('');
   let submitted = $state(false);
   let confirmingDelete = $state(false);
   let nameInput = $state<HTMLInputElement>();
+
+  /** The draft as a save would send it, so an edit undone, or only spaces, isn't one. */
+  const sent = (from: TripDraft) => JSON.stringify(tripFields(from));
 
   /** Seeds the draft for `next`; false if there's nothing to open (an unknown trip). */
   function seed(next: TripSheetRequest): boolean {
@@ -72,6 +77,7 @@
       editing = undefined;
       draft = newTripDraft(at, next.at);
     }
+    initial = sent(draft);
     return true;
   }
 
@@ -99,6 +105,11 @@
     confirmingDelete = false;
   }
 
+  /**
+   * Whether leaving would lose edits. Save closes the sheet at once (the write
+   * is optimistic), so a save in flight needs no special case.
+   */
+  const unsaved = $derived(sent(draft) !== initial);
   const errors = $derived(submitted ? tripErrors(draft) : {});
   const title = $derived(editing ? t('trips.sheet.editTitle') : t('trips.sheet.addTitle'));
   /** The trip's name in toasts and the delete confirm: as stored when editing. */
@@ -145,7 +156,7 @@
   }
 </script>
 
-<Sheet bind:open {title} onclose={closed}>
+<Sheet bind:open {title} {unsaved} unsavedMessage={t('trips.sheet.leaveMessage')} onclose={closed}>
   <form novalidate onsubmit={save}>
     <div class="field">
       <label for={fieldId('name')}>{t('trips.sheet.name')}</label>

@@ -1,6 +1,8 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { onDestroy, tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
@@ -9,6 +11,41 @@ import { apiError, ingredient, loadedCatalogue, stored, uuidV7 } from '#lib/test
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import type { PurchaseRequest } from './purchase-draft.js';
 import PurchaseSheet from './PurchaseSheet.svelte';
+
+/** The navigation hooks of the leave guards rendered now. */
+const navigation = vi.hoisted(() => ({
+  guards: new Set<(navigation: BeforeNavigate) => void>()
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
+    navigation.guards.add(guard);
+    onDestroy(() => navigation.guards.delete(guard));
+  },
+  goto: vi.fn(() => Promise.resolve())
+}));
+
+/** Follows a link, as SvelteKit would, and says whether a guard cancelled it. */
+async function navigate() {
+  const cancel = vi.fn();
+  const at = (path: string) => ({
+    url: new URL(path, 'http://localhost'),
+    params: {},
+    route: { id: null }
+  });
+  for (const guard of navigation.guards)
+    guard({
+      type: 'link',
+      from: at('/holidays/h1/shopping'),
+      to: at('/holidays/h1/plan'),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+  await tick();
+  return cancel.mock.calls.length > 0;
+}
+
+const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
 
 const beans = ingredient('Beans', 'can');
 const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
@@ -399,5 +436,107 @@ describe('PurchaseSheet, a recorded line', () => {
     await user.click(button(t('purchase.sheet.save')));
 
     expect(onwrite).toHaveBeenCalledWith(beans.id, expect.any(Promise));
+  });
+});
+
+describe('PurchaseSheet with unsaved edits', () => {
+  const editPurchase = { mode: 'edit', purchaseId: purchase.id } as const;
+  const line = {
+    mode: 'line',
+    tripId,
+    ingredientId: beans.id,
+    line: { listQuantity: 4, recordedQuantity: 2 }
+  } as const;
+
+  it('asks before a link after an edit', async () => {
+    const { user } = await setup(editPurchase);
+
+    await user.click(button(t('purchase.sheet.more')));
+
+    expect(await navigate()).toBe(true);
+    const dialog = leaveDialog() as HTMLElement;
+    expect(dialog).not.toBeNull();
+    expect(within(dialog).getByText(t('purchase.sheet.leaveMessage'))).toBeTruthy();
+  });
+
+  it('doesn’t ask before a link with no edit', async () => {
+    await setup(editPurchase);
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('doesn’t ask once an edit is undone', async () => {
+    const { user } = await setup(editPurchase);
+
+    await user.click(button(t('purchase.sheet.more')));
+    await user.click(button(t('purchase.sheet.less')));
+
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask for a new purchase’s prefill alone', async () => {
+    const { user } = await setup({ ...gotBeans, line: { listQuantity: 4, recordedQuantity: 1 } });
+
+    expect(await navigate()).toBe(false);
+    await user.clear(quantity());
+    await user.type(quantity(), '5');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('asks once something else is picked, and not after going back to the picker', async () => {
+    const { user } = await setup({ mode: 'new', tripId, ingredientId: null });
+
+    await expect.poll(() => document.activeElement).toBe(screen.getByRole('combobox'));
+    expect(await navigate()).toBe(false);
+    await user.keyboard('milk{ArrowDown}{Enter}');
+    expect(await navigate()).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('unsaved.stay') }));
+    await user.click(button(t('purchase.sheet.changeIngredient')));
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask on a recorded line’s list, or Got more’s prefill', async () => {
+    const { user } = await setup(line);
+
+    expect(await navigate()).toBe(false);
+    await user.click(button(t('purchase.sheet.gotMore')));
+    expect(await navigate()).toBe(false);
+    await user.click(button(t('purchase.sheet.more')));
+    expect(await navigate()).toBe(true);
+  });
+
+  it('closes on Escape after an edit without asking', async () => {
+    const { user } = await setup(editPurchase);
+    await user.click(button(t('purchase.sheet.more')));
+    quantity().focus();
+
+    await user.keyboard('{Escape}');
+
+    expect(leaveDialog()).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await navigate()).toBe(false);
+  });
+
+  it('closes on Cancel after an edit without asking', async () => {
+    const { user } = await setup(editPurchase);
+    await user.click(button(t('purchase.sheet.more')));
+
+    await user.click(button(t('purchase.sheet.cancel')));
+
+    expect(leaveDialog()).toBeNull();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask before a link after Save', async () => {
+    const { user, reply } = await setup(editPurchase);
+    reply('PUT', stored);
+    await user.click(button(t('purchase.sheet.more')));
+
+    await user.click(button(t('purchase.sheet.save')));
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await navigate()).toBe(false);
   });
 });

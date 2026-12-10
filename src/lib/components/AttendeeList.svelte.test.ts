@@ -1,12 +1,52 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { onDestroy, tick } from 'svelte';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { loadedCatalogue, recipe } from '#lib/test/catalogue.js';
 import { apiError, facts, holidayId, json, loadedHoliday, meta } from '#lib/test/holiday.js';
 import AttendeeList from './AttendeeList.svelte';
+
+/** The navigation hooks of the leave guards rendered now, and where a guard sends the user. */
+const navigation = vi.hoisted(() => ({
+  guards: new Set<(navigation: BeforeNavigate) => void>(),
+  goto: vi.fn(() => Promise.resolve())
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
+    navigation.guards.add(guard);
+    onDestroy(() => navigation.guards.delete(guard));
+  },
+  goto: navigation.goto
+}));
+beforeEach(() => {
+  navigation.goto.mockClear();
+});
+
+/** Follows a link to another page, as SvelteKit would, and says whether a guard cancelled it. */
+async function navigate() {
+  const cancel = vi.fn();
+  const at = (pathname: string) => ({
+    url: new URL(pathname, 'http://localhost'),
+    params: {},
+    route: { id: null }
+  });
+  for (const guard of navigation.guards)
+    guard({
+      type: 'link',
+      from: at(`/holidays/${holidayId}/people`),
+      to: at(`/holidays/${holidayId}/plan`),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+  await tick();
+  return cancel.mock.calls.length > 0;
+}
+const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
 
 const annId = '0190a0b0-0000-7000-8000-0000000000a1';
 const ann: Schemas['Attendee'] = {
@@ -1103,5 +1143,138 @@ describe('AttendeeList, person note', () => {
 
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(noteField().value).toBe('No onions');
+  });
+});
+
+describe('AttendeeList, leaving an edit form with unsaved changes', () => {
+  const editButton = () =>
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) });
+  const nameField = () =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.renameField', { name: 'Ann' }));
+  const initialsField = () =>
+    screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
+  const noteField = () =>
+    screen.getByLabelText<HTMLTextAreaElement>(t('people.attendees.noteField'));
+
+  it('asks before a link takes an edited name away', async () => {
+    const { user } = await setup();
+
+    await user.click(editButton());
+    await user.type(nameField(), 'ie');
+
+    expect(await navigate()).toBe(true);
+    const dialog = leaveDialog();
+    expect(dialog).toBeTruthy();
+    expect(dialog?.textContent).toContain(t('people.attendees.leaveMessage', { name: 'Ann' }));
+  });
+
+  it('asks for edited initials or an edited note too', async () => {
+    const { user } = await setup();
+
+    await user.click(editButton());
+    await user.type(initialsField(), 'AX');
+    expect(await navigate()).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: t('unsaved.stay') }));
+    await user.clear(initialsField());
+    await user.type(noteField(), 'No onions');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('doesn’t ask with the form open but unchanged, or changed back', async () => {
+    const { user } = await setup();
+
+    await user.click(editButton());
+    expect(await navigate()).toBe(false);
+
+    await user.type(nameField(), 'ie');
+    await user.type(nameField(), '{Backspace}{Backspace}');
+    await user.type(noteField(), ' ');
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('closes with Escape or Cancel without asking, and then doesn’t ask', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(editButton());
+    await user.type(nameField(), 'ie{Escape}');
+    expect(leaveDialog()).toBeNull();
+    expect(await navigate()).toBe(false);
+
+    await user.click(editButton());
+    await user.type(nameField(), 'ie');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.cancel') }));
+    expect(leaveDialog()).toBeNull();
+    expect(await navigate()).toBe(false);
+    expect(requests).toHaveLength(0);
+  });
+
+  it('doesn’t ask after a save', async () => {
+    const { user, reply } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, name: 'Annie', version: 3 }));
+
+    await user.click(editButton());
+    await user.type(nameField(), 'ie{Enter}');
+
+    expect(await navigate()).toBe(false);
+  });
+});
+
+describe('AttendeeList, leaving the away dates form with unsaved changes', () => {
+  const addButton = () =>
+    screen.getByRole('button', { name: t('people.attendees.away.addLabel', { name: 'Ann' }) });
+  const fromField = () => screen.getByLabelText(t('people.attendees.away.from'));
+  const toField = () => screen.getByLabelText(t('people.attendees.away.to'));
+
+  it('asks before a link takes the dates typed away', async () => {
+    const { user } = await setup();
+
+    await user.click(addButton());
+    await user.type(fromField(), '2026-12-28');
+
+    expect(await navigate()).toBe(true);
+    expect(leaveDialog()?.textContent).toContain(
+      t('people.attendees.away.leaveMessage', { name: 'Ann' })
+    );
+  });
+
+  it('doesn’t ask with the form open but empty, or emptied again', async () => {
+    const { user } = await setup();
+
+    await user.click(addButton());
+    expect(await navigate()).toBe(false);
+
+    await user.type(fromField(), '2026-12-28');
+    await user.clear(fromField());
+    await user.clear(toField());
+    expect(await navigate()).toBe(false);
+  });
+
+  it('closes with Escape or Cancel without asking, and then doesn’t ask', async () => {
+    const { user } = await setup();
+
+    await user.click(addButton());
+    await user.type(fromField(), '2026-12-28{Escape}');
+    expect(leaveDialog()).toBeNull();
+    expect(await navigate()).toBe(false);
+
+    await user.click(addButton());
+    await user.type(fromField(), '2026-12-28');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.cancel') }));
+    expect(leaveDialog()).toBeNull();
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask after a save', async () => {
+    const { user, reply } = await setup();
+    const awayDates = [{ from: '2026-12-28', to: '2026-12-28' }];
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates, version: 3 }));
+
+    await user.click(addButton());
+    await user.type(fromField(), '2026-12-28');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.away.save') }));
+
+    expect(await navigate()).toBe(false);
   });
 });

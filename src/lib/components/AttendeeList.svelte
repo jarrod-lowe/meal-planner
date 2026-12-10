@@ -10,6 +10,7 @@
     type HolidayStore
   } from '#lib/stores/holiday.svelte.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import UnsavedGuard from './UnsavedGuard.svelte';
   import PersonIcon from './PersonIcon.svelte';
   import AwayDates from './AwayDates.svelte';
   import NoteText from './NoteText.svelte';
@@ -46,6 +47,19 @@
   let editNoteError = $state<NoteError | null>(null);
   /** The last save didn't go through: the form is open again with what was typed. */
   let editFailed = $state(false);
+  /** The attendee as the edit form opened on them, to tell whether it has edits. */
+  let editFrom = $state.raw<Pick<Attendee, 'name' | 'initials' | 'note'> | null>(null);
+  /** The edit form is open with what would save as something other than it opened with. */
+  const editUnsaved = $derived.by(() => {
+    if (editingId === null || !editFrom) return false;
+    const typed = normaliseInitials(editInitials);
+    return (
+      editName.trim() !== editFrom.name ||
+      'error' in typed ||
+      typed.value !== (editFrom.initials || undefined) ||
+      editNote.trim() !== editFrom.note
+    );
+  });
 
   let deleting = $state<Attendee | null>(null);
   let confirmOpen = $state(false);
@@ -117,6 +131,7 @@
 
   function startRename(attendee: Attendee) {
     editingId = attendee.id;
+    editFrom = attendee;
     editName = attendee.name;
     editInitials = attendee.initials ?? '';
     editNote = attendee.note;
@@ -166,6 +181,7 @@
       editingId === null
     ) {
       editingId = attendee.id;
+      editFrom = attendee;
       editName = name;
       editInitials = initials ?? '';
       editNote = note;
@@ -422,6 +438,14 @@
       </ul>
     {/if}
   </ConfirmDialog>
+
+  <!-- Outside the edit form, so an Escape in its question doesn't reach the form. -->
+  {#if editUnsaved}
+    <UnsavedGuard
+      unsaved={editUnsaved}
+      message={t('people.attendees.leaveMessage', { name: editFrom?.name ?? '' })}
+    />
+  {/if}
 </section>
 
 <style>
