@@ -81,7 +81,7 @@ This is not a numbered phase in
   ticked.
   - Tests first: hidden with no ticks; shown after a tick; pressing it
     unticks every line, removes the stored entry and hides the button.
-- [ ] **4. End-to-end.** In Playwright, on a phone-sized viewport: tick a
+- [x] **4. End-to-end.** In Playwright, on a phone-sized viewport: tick a
   line, reload and see it still ticked, then clear the ticks.
 - [ ] **5. Docs.**
   - DESIGN.md §7.4, *Cooking view*: ticking ingredient lines, device-only
