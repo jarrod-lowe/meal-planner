@@ -120,7 +120,7 @@ This is not a numbered phase in
   - DESIGN.md §7.4: add the button to Shopping mode and the Trips list.
   - TODOs.md: remove the "Copy a shopping list as text" item.
   - Check markdownlint and cSpell.
-- [ ] **8. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **8. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on desktop and a
   phone-sized viewport, in light and dark mode. Use the test environment's MCP
   tools to set up a trip with unrecorded, short and got lines.
