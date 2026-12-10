@@ -101,7 +101,7 @@ export class MockApi {
       attendees: new Map(
         attendees.map((a) => [
           a.id,
-          { version: 1, awayDates: [], dietaryNeeds: [], ...stamp, ...a }
+          { version: 1, awayDates: [], dietaryNeeds: [], note: '', ...stamp, ...a }
         ])
       ),
       meals: new Map(meals.map((m) => [m.id, { version: 1, ...stamp, ...m }])),
@@ -263,6 +263,7 @@ export class MockApi {
           name: input.name,
           awayDates: input.awayDates,
           dietaryNeeds: input.dietaryNeeds,
+          note: input.note,
           version: input.version + 1,
           ...now
         };

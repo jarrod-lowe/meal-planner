@@ -235,6 +235,7 @@ export function updateAttendee(replay: Replay): Tool {
               ...(initials ? { initials } : {}),
               awayDates,
               dietaryNeeds: changes.dietaryNeeds ?? [...attendee.dietaryNeeds],
+              note: attendee.note,
               version: attendee.version
             }
           )

@@ -53,7 +53,7 @@ on the branch `todo-person-note`.
 
 ## Checklist
 
-- [ ] **1. Schema and types.** `AttendeeNote` in `openapi.yaml` (string,
+- [x] **1. Schema and types.** `AttendeeNote` in `openapi.yaml` (string,
   `maxLength: 500`), required on `Attendee` and `AttendeeInput`; run
   `make api-types`. Add `note: ''` to every fixture and caller that builds an
   attendee or `AttendeeInput` so the typecheck passes; every app `PUT` sends
@@ -63,7 +63,7 @@ on the branch `todo-person-note`.
   - Files: `terraform/module/meal-planner/openapi.yaml`,
     `src/lib/api/types.ts` (generated), `tests/e2e/mock-api.ts`, test
     fixtures, and the components that save attendees.
-- [ ] **2. Go model, validation and storing.** `Attendee.Note` and
+- [x] **2. Go model, validation and storing.** `Attendee.Note` and
   `AttendeeInput.Note` (`json:"note"`, `dynamodbav:"note,omitempty"`);
   `validate` checks ≤ 500 characters after trimming; the handler stores it
   trimmed.

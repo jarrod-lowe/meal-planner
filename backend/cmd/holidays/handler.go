@@ -323,7 +323,7 @@ func (h *handler) putAttendee(ctx context.Context, c call) (httpx.Response, erro
 		dietaryNeeds = []model.DietaryNeed{} // stored as an empty list, not NULL
 	}
 	attendee := &model.Attendee{ID: id, Name: in.Name, Initials: strings.TrimSpace(in.Initials), AwayDates: awayDates, DietaryNeeds: dietaryNeeds,
-		Versioned: model.Versioned{Version: in.Version}}
+		Note: strings.TrimSpace(in.Note), Versioned: model.Versioned{Version: in.Version}}
 	attendee.SetKeys(holidayID)
 	if err := h.store.Put(ctx, attendee, c.caller.Sub); err != nil {
 		return httpx.Response{}, err

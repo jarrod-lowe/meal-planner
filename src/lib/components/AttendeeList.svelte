@@ -81,7 +81,7 @@
     await store.mutate({
       kind: 'attendees',
       id: uuidv7(),
-      fields: { name, awayDates: [], dietaryNeeds: [] }
+      fields: { name, awayDates: [], dietaryNeeds: [], note: '' }
     });
   }
 
@@ -98,6 +98,7 @@
       initials: attendee.initials,
       awayDates: attendee.awayDates,
       dietaryNeeds: attendee.dietaryNeeds,
+      note: attendee.note,
       ...changes
     };
     return { ...fields, initials: fields.initials || undefined };

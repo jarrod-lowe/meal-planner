@@ -460,6 +460,52 @@ func TestSuccessPaths(t *testing.T) {
 			},
 		},
 		{
+			name: "set an attendee's note, trimmed, line breaks kept",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+				body:   `{"name":"Sam","note":"  ` + strings.Repeat("é", 250) + `\n` + strings.Repeat("é", 249) + ` \n ","version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				want := strings.Repeat("é", 250) + "\n" + strings.Repeat("é", 249)
+				if a := decode[model.Attendee](t, body); a.Note != want {
+					t.Errorf("note = %q, want %q", a.Note, want)
+				}
+				var stored model.Attendee
+				if !f.get(model.Key{PK: holPK, SK: attSK}, &stored) || stored.Note != want {
+					t.Errorf("stored note = %q, want %q", stored.Note, want)
+				}
+			},
+		},
+		{
+			name: "attendee without a note",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me, body: `{"name":"Alex","version":0}`,
+				params: map[string]string{"holidayId": hol, "id": newAtt}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, body string) {
+				if !strings.Contains(body, `"note":""`) {
+					t.Errorf("body = %s, want an empty note", body)
+				}
+				item, ok := f.items[model.Key{PK: holPK, SK: model.AttendeePrefix + newAtt}]
+				if !ok {
+					t.Fatal("attendee not stored")
+				}
+				if _, has := item["note"]; has {
+					t.Errorf("stored note attribute %v, want none", item["note"])
+				}
+			},
+		},
+		{
+			name: "a blank note is stored as none",
+			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me, body: `{"name":"Sam","note":" \n ","version":2}`,
+				params: map[string]string{"holidayId": hol, "id": att}},
+			wantStatus: 200,
+			check: func(t *testing.T, f *fakeStore, _ string) {
+				if _, has := f.items[model.Key{PK: holPK, SK: attSK}]["note"]; has {
+					t.Errorf("stored a note attribute, want none")
+				}
+			},
+		},
+		{
 			name: "rename an attendee",
 			req: request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: friend, body: `{"name":"Samantha","version":2}`,
 				params: map[string]string{"holidayId": hol, "id": att}},
@@ -1018,6 +1064,7 @@ func TestValidation(t *testing.T) {
 		{name: "attendee: repeated dietary need", req: putAttendee(newAtt, `{"name":"A","dietaryNeeds":["vegetarian","vegetarian"],"version":0}`)},
 		{name: "attendee: three initials", req: putAttendee(newAtt, `{"name":"A","initials":"ABC","version":0}`)},
 		{name: "attendee: punctuation in initials", req: putAttendee(newAtt, `{"name":"A","initials":"J.","version":0}`)},
+		{name: "attendee: long note", req: putAttendee(newAtt, `{"name":"A","note":" `+strings.Repeat("é", 501)+` ","version":0}`)},
 		{name: "delete: unsupported kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
 			params: map[string]string{"holidayId": hol, "kind": "recipes", "id": att}}},
 		{name: "delete: unknown kind", req: request{method: "DELETE", resource: "/holidays/{holidayId}/{kind}/{id}", sub: me,
@@ -1359,4 +1406,18 @@ func shopSectionsJSON() string {
 		panic(err)
 	}
 	return string(b)
+}
+
+// A note over 500 characters after trimming is refused, naming the field.
+func TestAttendeeNoteTooLong(t *testing.T) {
+	f := seeded()
+	res := run(t, f, request{method: "PUT", resource: "/holidays/{holidayId}/attendees/{id}", sub: me,
+		body:   `{"name":"A","note":"` + strings.Repeat("é", 501) + `","version":0}`,
+		params: map[string]string{"holidayId": hol, "id": newAtt}})
+	if res.status != 400 || res.errCode != "validation" {
+		t.Fatalf("got %d %s, want 400 validation (body %s)", res.status, res.errCode, res.body)
+	}
+	if msg := errorMessage(t, res.body); msg != "note must be at most 500 characters" {
+		t.Errorf("message = %q", msg)
+	}
 }

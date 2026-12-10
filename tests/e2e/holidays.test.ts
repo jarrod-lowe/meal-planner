@@ -178,6 +178,7 @@ test.describe('people', () => {
       name: 'Anna',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2,
       updatedAt: '2026-11-28T01:00:00Z',
       updatedBy: bobSub

@@ -17,6 +17,7 @@ const person = (n: number, overrides: Partial<Attendee> = {}): Attendee => ({
   name: ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus'][n - 1] ?? `Person ${n}`,
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta,
   ...overrides

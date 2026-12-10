@@ -25,6 +25,8 @@ const (
 	MaxRecipeLines = 200
 	MaxRecipeTags  = 10
 	MaxTagLength   = 30
+	// MaxAttendeeNoteLength applies after trimming.
+	MaxAttendeeNoteLength = 500
 )
 
 // Error is a validation failure. Its message is safe to return to the
@@ -143,7 +145,8 @@ func AttendeeInput(in model.AttendeeInput) error {
 	if err := first(Name("name", in.Name), Version(in.Version)); err != nil {
 		return err
 	}
-	return first(Initials(in.Initials), awayDates(in.AwayDates), dietaryNeeds(in.DietaryNeeds))
+	return first(Initials(in.Initials), awayDates(in.AwayDates), dietaryNeeds(in.DietaryNeeds),
+		text("note", strings.TrimSpace(in.Note), false, MaxAttendeeNoteLength))
 }
 
 // Initials checks an attendee's custom initials (DESIGN §2.2): after trimming,

@@ -30,6 +30,7 @@ const people = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'].map((name, n) => ({
   name,
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 }));

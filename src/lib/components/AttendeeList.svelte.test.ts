@@ -14,6 +14,7 @@ const ann: Schemas['Attendee'] = {
   name: 'Ann',
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 2,
   ...meta
 };
@@ -49,6 +50,7 @@ describe('AttendeeList', () => {
         name: 'Bob',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 1,
         ...meta
       })
@@ -63,7 +65,13 @@ describe('AttendeeList', () => {
     expect(request?.method).toBe('PUT');
     const id = request?.path.split('/').at(-1) ?? '';
     expect(id).toMatch(uuid);
-    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], dietaryNeeds: [], version: 0 });
+    expect(request?.body).toEqual({
+      name: 'Bob',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 0
+    });
     expect(within(list()).getByText('Bob')).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
   });
@@ -96,7 +104,7 @@ describe('AttendeeList', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Annie', awayDates: [], dietaryNeeds: [], version: 2 }
+        body: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
@@ -121,7 +129,13 @@ describe('AttendeeList', () => {
     await user.clear(field);
     await user.type(field, 'Annie{Enter}');
 
-    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, dietaryNeeds, version: 2 });
+    expect(requests[0]?.body).toEqual({
+      name: 'Annie',
+      awayDates,
+      dietaryNeeds,
+      note: '',
+      version: 2
+    });
   });
 
   it('cancels a rename with Escape', async () => {
@@ -209,6 +223,7 @@ describe('AttendeeList, deleting someone who eats meals', () => {
     name: 'Bob',
     awayDates: [],
     dietaryNeeds: [],
+    note: '',
     version: 1,
     ...meta
   };
@@ -439,7 +454,7 @@ describe('AttendeeList, away dates', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates: sent, dietaryNeeds: [], version: 2 }
+        body: { name: 'Ann', awayDates: sent, dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(
@@ -523,7 +538,7 @@ describe('AttendeeList, away dates', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates: awayDates.slice(1), dietaryNeeds, version: 2 }
+        body: { name: 'Ann', awayDates: awayDates.slice(1), dietaryNeeds, note: '', version: 2 }
       }
     ]);
     expect(within(away('Ann')).getAllByRole('listitem')).toHaveLength(1);
@@ -535,7 +550,10 @@ describe('AttendeeList, repeated away dates', () => {
   it('lists a range stored twice without breaking, and removing takes both', async () => {
     const range = { from: '2026-12-28', to: '2026-12-28' };
     const { user, reply, requests } = await setup([{ ...ann, awayDates: [range, range] }]);
-    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], dietaryNeeds: [], version: 3 }));
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, awayDates: [], dietaryNeeds: [], note: '', version: 3 })
+    );
 
     const away = screen.getByRole('list', {
       name: t('people.attendees.away.list', { name: 'Ann' })
@@ -546,7 +564,13 @@ describe('AttendeeList, repeated away dates', () => {
       name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
     });
     if (remove) await user.click(remove);
-    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], dietaryNeeds: [], version: 2 });
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 2
+    });
   });
 });
 
@@ -580,7 +604,7 @@ describe('AttendeeList, dietary needs', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates, dietaryNeeds: sent, version: 2 }
+        body: { name: 'Ann', awayDates, dietaryNeeds: sent, note: '', version: 2 }
       }
     ]);
     expect(
@@ -607,6 +631,7 @@ describe('AttendeeList, dietary needs', () => {
       name: 'Ann',
       awayDates: [],
       dietaryNeeds: ['lactose-intolerant'],
+      note: '',
       version: 2
     });
   });
@@ -666,7 +691,7 @@ describe('AttendeeList, initials', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', initials: 'jl', awayDates: [], dietaryNeeds: [], version: 2 }
+        body: { name: 'Ann', initials: 'jl', awayDates: [], dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(within(list()).getByRole('img', { name: 'Ann' }).textContent?.trim()).toBe('JL');
@@ -704,6 +729,7 @@ describe('AttendeeList, initials', () => {
       name: 'Ann Lee',
       awayDates: [],
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 3
     });
     await vi.waitFor(() =>
@@ -739,6 +765,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2
     });
   });
@@ -757,6 +784,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 2
     });
   });
@@ -777,6 +805,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2
     });
   });

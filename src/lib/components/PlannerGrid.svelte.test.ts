@@ -13,6 +13,7 @@ const ann = {
   name: 'Ann',
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 };
@@ -21,6 +22,7 @@ const bob = {
   name: 'Bob',
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 };

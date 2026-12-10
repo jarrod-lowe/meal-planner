@@ -238,7 +238,7 @@ describe('update_attendee', () => {
     expect(w.puts).toHaveBeenCalledWith(
       '/holidays/{holidayId}/attendees/{id}',
       { holidayId: w.holidayId, id: w.ids.ann },
-      { name: 'Annie', awayDates: annAway, dietaryNeeds: ['vegetarian'], version: 1 }
+      { name: 'Annie', awayDates: annAway, dietaryNeeds: ['vegetarian'], note: '', version: 1 }
     );
     expect(body(result)).toEqual({
       attendee: { id: w.ids.ann, name: 'Annie', dietaryNeeds: ['vegetarian'], awayDates: annAway }
@@ -259,6 +259,7 @@ describe('update_attendee', () => {
       name: 'Ann',
       awayDates: annAway,
       dietaryNeeds: ['vegetarian', 'lactose-intolerant'],
+      note: '',
       version: 1
     });
   });
@@ -292,6 +293,7 @@ describe('update_attendee', () => {
         { from: '2027-01-06', to: '2027-01-07' }
       ],
       dietaryNeeds: [],
+      note: '',
       version: 1
     });
     const answer = body(result) as { note: string };
@@ -342,6 +344,7 @@ describe('update_attendee', () => {
       initials: 'bj',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 1
     });
     expect(body(result)).toEqual({
@@ -363,6 +366,7 @@ describe('update_attendee', () => {
       name: 'Ann',
       awayDates: annAway,
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 1
     });
     expect(sent).not.toHaveProperty('initials');
