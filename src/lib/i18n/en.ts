@@ -504,6 +504,7 @@ export const en = {
     amount: '{quantity} {unit}',
     short: '{missing} {unit} short',
     noIngredients: 'The recipe has no ingredients.',
+    clearTicks: 'Clear ticks',
     notes: 'Notes',
     notScaled: 'Numbers in the notes aren’t scaled.',
     nothing: {

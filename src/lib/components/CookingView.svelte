@@ -5,6 +5,7 @@
   // listed too, as a phone has no hover to show an icon's name.
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
+  import { cookTicks, pruneTicks, type TickStorage } from '#lib/cook-ticks.js';
   import type { Plan } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
@@ -68,6 +69,33 @@
   );
   const hasSuitability = $derived(DIETARY_NEEDS.some((need) => recipe?.suitability[need]));
   const recipeNotes = $derived(recipe?.notes.trim() ? recipe.notes : '');
+  // Ticked lines (TICK_INGREDIENTS.md), kept on this device per mealtime.
+  // Reading `localStorage` can throw (a SecurityError), so that reads as none:
+  // ticks then last for the page's lifetime.
+  function tickStorage(): TickStorage | undefined {
+    try {
+      return globalThis.localStorage;
+    } catch {
+      return undefined;
+    }
+  }
+  const storage = tickStorage();
+  // Before the first load, so a stale entry for this mealtime isn't shown.
+  pruneTicks(storage, Date.now());
+  const tickStore = $derived(cookTicks(storage, mealtimeId));
+  // Follows the mealtime's stored ticks, and each toggle's result.
+  let ticks = $derived(tickStore.ticks);
+  const anyTicked = $derived(view?.lines.some((line) => ticks.has(line.ingredient.id)) ?? false);
+
+  function toggle(key: string) {
+    ticks = tickStore.toggle(key, Date.now());
+  }
+
+  function clearTicks() {
+    tickStore.clear();
+    ticks = tickStore.ticks;
+  }
+
   const mealHref = $derived(resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId }));
 </script>
 
@@ -114,25 +142,39 @@
       {:else}
         <ul class="lines" aria-labelledby="cook-ingredients">
           {#each view.lines as line (line.ingredient.id)}
-            <li class={{ short: line.short !== undefined }}>
-              <span class="amount">
-                {t('cook.amount', {
-                  quantity: formatQuantity(line.quantity),
-                  unit: line.ingredient.unit
-                })}
-              </span>
-              <span class="name">{line.ingredient.name}</span>
-              {#if line.short !== undefined}
-                <span class="short-by">
-                  {t('cook.short', {
-                    missing: formatQuantity(line.short),
-                    unit: line.ingredient.unit
-                  })}
+            {@const ticked = ticks.has(line.ingredient.id)}
+            <li class={{ short: line.short !== undefined, ticked }}>
+              <!-- The whole line is the tap target, and names the checkbox. -->
+              <label>
+                <input
+                  type="checkbox"
+                  checked={ticked}
+                  onchange={() => toggle(line.ingredient.id)}
+                />
+                <span class="text">
+                  <span class="amount">
+                    {t('cook.amount', {
+                      quantity: formatQuantity(line.quantity),
+                      unit: line.ingredient.unit
+                    })}
+                  </span>
+                  <span class="name">{line.ingredient.name}</span>
+                  {#if line.short !== undefined}
+                    <span class="short-by">
+                      {t('cook.short', {
+                        missing: formatQuantity(line.short),
+                        unit: line.ingredient.unit
+                      })}
+                    </span>
+                  {/if}
                 </span>
-              {/if}
+              </label>
             </li>
           {/each}
         </ul>
+        {#if anyTicked}
+          <button type="button" class="clear" onclick={clearTicks}>{t('cook.clearTicks')}</button>
+        {/if}
       {/if}
     </section>
 
@@ -222,15 +264,47 @@
   }
 
   .lines li {
+    border-block-end: 1px solid var(--color-border);
+    font-size: var(--font-size-lg);
+    overflow-wrap: anywhere;
+  }
+
+  /* The whole line is the tap target, comfortably tall. */
+  .lines label {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-3);
+    min-block-size: 2.75rem;
+    padding-block: var(--space-3);
+    cursor: pointer;
+  }
+
+  .lines input {
+    flex: none;
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    margin: 0;
+    accent-color: var(--color-primary);
+    cursor: pointer;
+    /* Sits on the text's first line, however the line wraps. */
+    align-self: start;
+    margin-block-start: 0.2em;
+  }
+
+  .text {
+    flex: 1 1 auto;
+    min-inline-size: 0;
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
     column-gap: var(--space-3);
     row-gap: var(--space-1);
-    padding-block: var(--space-3);
-    border-block-end: 1px solid var(--color-border);
-    font-size: var(--font-size-lg);
-    overflow-wrap: anywhere;
+  }
+
+  /* Ticked: struck through and muted; a shortfall keeps its warning colour. */
+  .ticked .text {
+    color: var(--color-text-muted);
+    text-decoration: line-through;
   }
 
   .amount {
@@ -253,6 +327,19 @@
   .lines li.short {
     border-inline-start: 4px solid var(--color-warning);
     padding-inline-start: var(--space-3);
+  }
+
+  .clear {
+    display: block;
+    margin-block-start: var(--space-3);
+    font: inherit;
+    cursor: pointer;
+    min-block-size: 2.75rem;
+    padding: var(--space-2) var(--space-4);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
   }
 
   /* The recipe's notes as written: line breaks kept, long lines wrapped. */

@@ -68,7 +68,7 @@ This is not a numbered phase in
     mealtime's entry; pruning deletes entries untouched for over 48 hours and
     keeps newer ones and other apps' keys; unreadable JSON reads as no ticks;
     a storage that throws (missing or full) doesn't throw.
-- [ ] **2. Ticking lines.** `CookingView.svelte` makes each ingredient line a
+- [x] **2. Ticking lines.** `CookingView.svelte` makes each ingredient line a
   labelled checkbox, struck through and muted when ticked, loads the
   mealtime's ticks and prunes on mount, and saves on each toggle.
   - Tests first (`CookingView.svelte.test.ts`): each line is a checkbox named
@@ -77,7 +77,7 @@ This is not a numbered phase in
     mealtime don't show on another mealtime of the same meal; a tick for
     an ingredient no longer in the recipe is ignored; it works from the
     keyboard.
-- [ ] **3. Clear ticks.** The button below the list, only when something is
+- [x] **3. Clear ticks.** The button below the list, only when something is
   ticked.
   - Tests first: hidden with no ticks; shown after a tick; pressing it
     unticks every line, removes the stored entry and hides the button.
