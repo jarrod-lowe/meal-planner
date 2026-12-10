@@ -106,7 +106,7 @@ on the branch `todo-person-note`.
   - Tests first: extend the seed check if `make validate` has one; otherwise
     run the jq locally and check the `note` attribute is an `S`.
   - Files: `scripts/seed-test.jq`.
-- [ ] **7. End-to-end.** In Playwright, on desktop and a phone-sized
+- [x] **7. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: write a note on the People page, see it there, and see it in the
   cooking view for a mealtime that attendee eats at.
   - Files: `tests/e2e/` (the people or cooking test), `tests/e2e/mock-api.ts`.
