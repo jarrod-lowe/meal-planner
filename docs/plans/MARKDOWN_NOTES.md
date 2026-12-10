@@ -43,13 +43,16 @@ on the branch `todo-markdown-notes`.
 - **Everything else is source text:** raw HTML, links, images, headings,
   block quotes, code blocks, tables and anything unknown show as the text
   that was typed (sliced from the note by the node's position), so nothing is
-  lost or hidden. Adding a feature later means allowing one more node type.
+  lost or hidden. Tables aren't parsed at all (no GFM table extension), so a
+  table is a paragraph whose lines show as typed. Adding a feature later
+  means allowing one more node type.
 - **Line breaks kept:** a single line break in a note stays a line break, as
   today, rather than joining the lines the way CommonMark does. Existing notes
   read the same unless they happen to use markdown syntax.
 - **Tick-boxes in the cooking view:** each is a `<label>` wrapping a visible
   native checkbox and the item's text, as the ingredient lines are; a ticked
-  item is struck through and muted.
+  item is struck through and muted. A tick-box replaces a bulleted item's
+  bullet; a numbered item keeps its number.
   - Stored in the mealtime's existing `cook-ticks.ts` entry. The key is
     `note:<scope>:<n>:<item text>`, where the scope is `recipe` or the
     attendee's ID, and `<n>` counts earlier items with the same text, so
@@ -57,16 +60,21 @@ on the branch `todo-markdown-notes`.
     can't clash.
   - A tick-box written `[x]` starts ticked. The stored key flips it, so the
     cook can untick it, and clearing the ticks puts it back as written.
-  - The cooking view's clear-ticks button shows when an ingredient or a note
-    is ticked, and clears both.
+  - The cooking view's clear-ticks button shows when any stored key still
+    counts: a ticked ingredient, or a note tick-box key (ticked, or an `[x]`
+    item unticked) from a note shown, even for a recipe with no lines. It
+    clears both kinds.
 - **Elsewhere, tick-boxes are display-only:** a disabled checkbox showing the
   written state, named by the item's text.
-- **Person notes in the cooking view:** each list item is the eater's name,
-  then their note rendered below it, rather than "Ann: hates mushrooms" on
-  one line, as a note can now be a list.
-- **Editing:** the text boxes stay plain. Each gets a short help line: "You
-  can use markdown: `- [ ]` tick-boxes, lists, `*italic*` and `**bold**`."
-  No preview.
+  - In the stock history, the note sits after the entry's button, inside its
+    `li`, not inside the button, as a button can't hold lists or checkboxes.
+    Tapping the note doesn't open the edit sheet.
+- **Person notes in the cooking view:** each list item is the eater's name in
+  bold, then their note rendered below it, rather than "Ann: hates
+  mushrooms" on one line, as a note can now be a list.
+- **Editing:** the text boxes stay plain. Each gets a short help line
+  (`notes.markdownHelp`): "You can use markdown: “- [ ]” for a tick-box, “-”
+  or “1.” for a list, \*italic\* and \*\*bold\*\*." No preview.
 - **MCP:** unchanged tools; the server instructions say notes may use that
   markdown subset, and that tick-boxes are ticked only in the app.
 - **Seed:** one sample recipe's notes become a numbered method with
@@ -151,13 +159,13 @@ on the branch `todo-markdown-notes`.
   list.
   - Tests first: run the jq locally and check the strings.
   - Files: `scripts/seed-catalogue.json`, `scripts/seed-test.jq`.
-- [ ] **9. End-to-end.** In Playwright, on desktop and a phone-sized
+- [x] **9. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: a recipe note's tick-box ticks in the cooking view and is still
   ticked after a reload; a person note with a list shows formatted on the
   People page and in the cooking view; a note containing `<img src=x
   onerror=alert(1)>` shows as text, and no dialog opens.
   - Files: `tests/e2e/` (the cooking test), `tests/e2e/mock-api.ts`.
-- [ ] **10. Docs.**
+- [x] **10. Docs.**
   - DESIGN.md: notes are a markdown subset (§2.2 and where recipe and stock
     notes are described); the cooking view's note tick-boxes and keys; the
     People page and stock history; why there's no `{@html}`.

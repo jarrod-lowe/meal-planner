@@ -64,6 +64,8 @@ An attendee can have _dietary needs_, from a fixed list: vegetarian and lactose 
 
 An attendee can have a _person note_: free text for the planners and the cook, such as "hates mushrooms", "arrives late on the 2nd" or "needs the high chair". Like dietary needs, it is only a note: it never changes servings, shopping lists or shortfalls. It belongs to the attendee, so to one holiday.
 
+Notes (a recipe's notes, a person note, and a manual stock change's note) can use simple formatting: bulleted and numbered lists, italic and bold, and tick-boxes. The cook can tick a note's tick-boxes while cooking, on their own device; elsewhere the tick-boxes only show what was written.
+
 An attendee has _initials_: one or two letters or digits that, in a coloured circle, identify them at a glance. They are the attendee's custom initials if set, else automatic ones: the first letter of the first and last words of their name, ignoring anything in brackets ("Jarrod Lowe" is "JL", "Bob (kid)" is "B"). Two attendees can share initials; their colours and custom initials tell them apart.
 
 ### Ingredient

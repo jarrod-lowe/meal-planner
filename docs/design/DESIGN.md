@@ -97,7 +97,7 @@ interface Attendee extends Versioned {
   initials?: string;      // custom initials, 1–2 letters or digits, trimmed; absent for automatic (§2.3)
   awayDates: DateRange[]; // when they aren't there; [] for none, and for attendees stored before
   dietaryNeeds: DietaryNeed[]; // none repeated; [] for none, and for attendees stored before
-  note: string;           // person note: plain text, trimmed, ≤ 500 characters, line breaks kept; "" for none, and for attendees stored before
+  note: string;           // person note: free text in the notes' markdown subset (§7.1), trimmed, ≤ 500 characters, line breaks kept; "" for none, and for attendees stored before
 }
 
 interface DateRange {
@@ -135,7 +135,7 @@ interface ManualStockChange extends Versioned {
   at: LocalDateTime;
   ingredientId: string;
   quantity: number;           // > 0
-  note?: string;
+  note?: string;              // free text in the notes' markdown subset (§7.1)
 }
 
 interface Purchase extends Versioned {
@@ -151,7 +151,7 @@ interface Recipe extends Versioned {
   name: string;
   servings: number;           // > 0
   lines: { ingredientId: string; quantity: number }[];   // quantity > 0; an ingredient may appear once
-  notes: string;              // free text: method, source, etc.
+  notes: string;              // free text: method, source, etc.; the notes' markdown subset (§7.1)
   suitability: Partial<Record<DietaryNeed, Suitability>>; // a missing need is not set; {} for recipes stored before
   tags: string[];             // free text, in the order saved; none repeated ignoring case; [] for recipes stored before
   deleted: boolean;
@@ -220,7 +220,8 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   belongs to that holiday's attendee, so nothing carries between holidays.
   The engine ignores it: it never changes servings, shopping lists or
   shortfalls, and it's never a warning. In the app, only the People page and
-  the cooking view show it (§7.4).
+  the cooking view show it (§7.4), formatted as the notes' markdown subset
+  (§7.1).
 - **Initials and person colour identify attendees.** An attendee's icon
   (§7.4, *People*) shows their initials (`initialsOf` in
   `src/lib/components/initials.ts`): their custom `initials` in upper case if
@@ -848,6 +849,44 @@ backend/
   repeats ignoring case, leaving out hidden recipes unless asked.
   `cleanTags` trims, drops blanks and repeats ignoring case, and adopts an
   in-use spelling, so "bbq" saves as "BBQ" once any recipe has "BBQ".
+- **Notes' markdown:** recipe notes, person notes and stock change notes are
+  shown as a small, safe subset of markdown. Only their display changes: a
+  note is still a plain string in storage, the API and MCP, with the same
+  length limits. Diet notes are generated text, not notes, and stay plain.
+  - **Allowed:** paragraphs, line breaks, bulleted and numbered lists (nested
+    too, a numbered list keeping its start), list items with or without a
+    `- [ ]` tick-box (`[x]` or `[X]` is written ticked), `*emphasis*`,
+    `**strong emphasis**` and `` `inline code` ``.
+  - **Everything else is source text:** raw HTML, links, images, headings,
+    block quotes, code blocks and anything unknown show exactly as typed,
+    sliced from the note by the node's position, so nothing is lost or
+    hidden. Tables aren't parsed (there's no GFM table extension), so a table
+    is a paragraph, its lines shown as typed.
+  - **Line breaks kept:** unlike CommonMark, a single line break stays a line
+    break, so notes written before read as they did unless they happen to use
+    markdown syntax.
+  - **Parsing:** `parseNote` in `src/lib/notes/parse.ts` runs
+    `mdast-util-from-markdown` with `micromark-extension-gfm-task-list-item`
+    and `mdast-util-gfm-task-list-item`, and maps the mdast tree to its own
+    small note tree (`paragraph`, `list`, `item` with `checked`, `text`,
+    `emphasis`, `strong`, `code`, `break` and `source`). It's pure
+    TypeScript, with no Svelte or DOM.
+  - **Rendering:** `NoteText.svelte` renders that tree as `p`, `ul`/`ol`,
+    `li`, `em`, `strong`, `code` and `br`, long words wrapped. A tick-box item
+    is a `<label>` wrapping a native checkbox and the item's text; it replaces
+    a bulleted item's bullet, and a numbered item keeps its number. With a
+    `ticks` prop the tick-boxes are live (the cooking view); without it
+    they're disabled, showing the written state.
+  - **Why no `{@html}` or sanitiser:** recipes are in the shared catalogue,
+    and the CSP allows inline scripts (§8.1, *Inline bootstrap script*), so
+    an HTML injection in a note would be stored XSS across holidays. So no
+    markdown is ever turned into an HTML string: every piece of a note goes
+    through Svelte's text escaping, and no attribute is built from it. The
+    CSP is unchanged.
+  - **Editing:** the note text boxes stay plain, with no preview. Each has a
+    help line under it (`notes.markdownHelp`), tied with `aria-describedby`,
+    saying it can use markdown: `- [ ]` for a tick-box, `-` or `1.` for a
+    list, `*italic*` and `**bold**`.
 - **Strings:** all user-facing strings live in `src/lib/i18n/en.ts` (a typed
   message object) and are accessed through a `t()` helper. There's no runtime
   locale switching, but no hard-coded strings in components either.
@@ -1223,7 +1262,7 @@ exception, below); only a nameless meal gets the fallbacks below.
 
 One mealtime of a stored meal with a recipe, for the cook. It changes nothing
 in the plan: to change the headcount or the recipe, change the meal. Ticks on
-ingredient lines are kept only on this device.
+ingredient lines and note tick-boxes are kept only on this device.
 
 - **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
   as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
@@ -1243,11 +1282,14 @@ ingredient lines are kept only on this device.
   and a phone has no hover to show an icon's `title`.
 - **Person notes:** after the diet notes, a separate list labelled "About
   the eaters", with one item per eater who has a person note, in attendee
-  order: "Ann: hates mushrooms". Only the mealtime's eaters are listed, so
-  away attendees left off it aren't. They show whether or not there are diet
-  notes; a meal without a recipe has no cooking view (*Nothing to cook*), so
-  none there. With no eater's note there's no list. Plain text, and never a
-  warning: the eaters' icons get no badge or name change for them.
+  order. Each item is the eater's name in bold, then their note below it,
+  formatted (§7.1, *Notes' markdown*), as a note can be a list. Its
+  tick-boxes are live, like the recipe notes' (*Ticks*, below), each eater's
+  kept apart from the recipe's and from other eaters'. Only the mealtime's
+  eaters are listed, so away attendees left off it aren't. They show whether
+  or not there are diet notes; a meal without a recipe has no cooking view
+  (*Nothing to cook*), so none there. With no eater's note there's no list.
+  Never a warning: the eaters' icons get no badge or name change for them.
 - **Ingredients:** the plan's `consumption` for the mealtime, so the numbers
   are the ones the shopping lists and stock use, and scaling is fixed to who's
   eating. There's no servings stepper.
@@ -1270,20 +1312,37 @@ ingredient lines are kept only on this device.
   ticked. Nothing goes to the server, and ticks don't change stock.
   - One entry per mealtime, under `meal-planner:cook-ticks:<mealtimeId>`:
     `{ touched, keys }`, when the ticks last changed (epoch milliseconds) and
-    the ticked keys. The keys are plain strings, each an ingredient ID, so a
-    changed headcount keeps the tick.
-  - A key for an ingredient no longer in the recipe is ignored.
+    the ticked keys. The keys are plain strings: an ingredient's ID, so a
+    changed headcount keeps the tick, or a note tick-box's key.
+  - A note tick-box's key is `note:<scope>:<n>:<item text>` (`noteTickKeys`
+    in `src/lib/notes/ticks.ts`). The scope is `recipe` or the attendee's
+    ID; the item text is the item's own text, flattened to one line and
+    trimmed, without nested lists; `<n>` counts earlier tick-box items in
+    the same note with the same text. So editing other lines keeps a tick,
+    and repeated items tick apart. Ingredient keys are UUIDs, so the two
+    can't clash.
+  - A stored note key flips the item's written state (`isTicked`): an item
+    written `[ ]` shows ticked, and one written `[x]` starts ticked and
+    shows unticked, so the cook can untick it.
+  - A key for an ingredient no longer in the recipe, or for a tick-box no
+    longer in a note shown (`allNoteTickKeys`), is ignored.
   - Whenever a cooking view opens, entries untouched for over 48 hours, or
     unreadable, are deleted.
   - Storage failures are quiet: with no `localStorage` or a full quota, ticks
     last for the page's lifetime, and an unreadable entry reads as no ticks.
-  - **Clear ticks**, a button just below the list, shown only when a line is
-    ticked, unticks them all straight away, with no confirmation. Focus then
-    moves to the first line's checkbox, as the button goes.
-- **Notes:** the recipe's notes, if any, as written: line breaks kept and long
-  lines wrapped. Numbers in them aren't scaled, so when the headcount isn't
-  the recipe's servings a line under them says "Numbers in the notes aren't
-  scaled."
+  - **Clear ticks**, a button just below the list, shows when any of the
+    mealtime's stored keys still counts: a ticked line, or a note tick-box
+    key, ticked or unticked, from the recipe's or an eater's note shown. It
+    shows for a recipe with no lines too. It clears them all straight away,
+    with no confirmation, so `[x]` items go back to ticked, as written.
+    Focus then moves to the first line's checkbox, or with no lines to the
+    page's first checkbox, as the button goes.
+- **Notes:** the recipe's notes, if any, formatted (§7.1, *Notes'
+  markdown*): line breaks kept and long lines wrapped. Their tick-boxes are
+  live, stored with the ingredient ticks under the `recipe` scope, and a
+  ticked item is struck through and muted, as a line is. Numbers in them
+  aren't scaled, so when the headcount isn't the recipe's servings a line
+  under them says "Numbers in the notes aren't scaled."
 - **Nothing to cook:** an unknown meal or mealtime, a meal without a recipe,
   or a mealtime with no one eating shows "Nothing to cook here", with the
   *Back to the meal* link, not an error page.
@@ -1334,7 +1393,8 @@ ingredient lines are kept only on this device.
 
 #### Recipe editor
 
-- **Fields:** name, servings and notes.
+- **Fields:** name, servings and notes. The notes' help line says what
+  they're for, then that they can use markdown (§7.1, *Notes' markdown*).
 - **Suitability:** a select per dietary need ("Vegetarian", "Lactose
   intolerant"), with *Not set*, *Suits*, *Adaptable – see notes* and
   *Doesn't suit*. *Not set* leaves the need out of `suitability`.
@@ -1547,7 +1607,8 @@ ingredient lines are kept only on this device.
   - The pill and the shortfall share the line under the name and balance, pill
     first, wrapping only when the screen is too narrow for both.
 - **Actions:** **Add** and **Remove** buttons open a sheet with an ingredient
-  picker, quantity (unit beside it), date and time, and an optional note.
+  picker, quantity (unit beside it), date and time, and an optional note,
+  with the markdown help line under it (§7.1, *Notes' markdown*).
   - The time defaults to now, taken when the sheet opens.
   - **Remove** shows how much is in stock at the chosen time, and says so if
     the quantity is more. It doesn't block the save: the engine clamps and
@@ -1568,6 +1629,10 @@ ingredient lines are kept only on this device.
   - Manual entries open the sheet to edit or delete the change. Editing keeps
     the kind (*Edit added stock*, *Edit removed stock*) and sends the version
     it was opened at; deleting confirms first.
+  - A manual entry's note shows formatted (§7.1, *Notes' markdown*), its
+    tick-boxes display-only. It sits after the entry's button, inside the
+    entry's `li`, not inside the button, as a button can't hold lists or
+    checkboxes; so tapping the note doesn't open the sheet.
   - **Add** and **Remove** here come prefilled with the ingredient.
 - **Unfinished trips:** on both stock routes, while any `trip-not-finished`
   warning exists, a banner (`UnfinishedTripsBanner.svelte`) says "Stock
@@ -1655,9 +1720,11 @@ ingredient lines are kept only on this device.
     current note back. Its length is checked on save, not with `maxlength`
     (which counts UTF-16 code units): over 500 characters (code points, as
     the API counts them) shows "Use at most 500 characters." under the box
-    and doesn't save; typing clears the message.
-  - A stored note shows as muted text under the attendee's name, line breaks
-    kept and long words wrapped; an attendee without one shows nothing.
+    and doesn't save; typing clears the message. The markdown help line sits
+    under the box (§7.1, *Notes' markdown*).
+  - A stored note shows as muted text under the attendee's name, formatted,
+    line breaks kept and long words wrapped, its tick-boxes display-only; an
+    attendee without one shows nothing.
   - Each attendee lists their away dates ("Away 28–30 Dec"), each with
     **Remove**. **Add away dates** opens a From and To date form (a
     fieldset named "Away dates for Ann"); the To date follows the From date

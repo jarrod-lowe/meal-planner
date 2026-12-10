@@ -77,6 +77,7 @@ src/
     engine/        # planning engine: pure TS, no imports from svelte or the DOM
     api/           # typed API client (types generated from openapi.yaml)
     stores/        # holiday + catalogue state (Svelte 5 runes)
+    notes/         # notes' markdown subset: parsed (mdast-util-from-markdown) to a safe tree
     components/
   routes/          # SvelteKit pages (static, client-rendered)
 data/
