@@ -215,9 +215,11 @@ describe('CookingView', () => {
     show();
 
     const notes = screen.getByRole('region', { name: t('cook.notes') });
-    expect(notes.textContent).toContain(
-      'Brown 500 g of mince.\nSimmer for 20 minutes, stirring now and then.'
+    const text = notes.querySelector('.note-text p');
+    expect(text?.textContent).toBe(
+      'Brown 500 g of mince.Simmer for 20 minutes, stirring now and then.'
     );
+    expect(text?.querySelectorAll('br')).toHaveLength(1);
     expect(within(notes).getByText(t('cook.notScaled'))).toBeTruthy();
   });
 
@@ -487,10 +489,13 @@ describe('CookingView person notes', () => {
       note: notes[i + 1] ?? ''
     }));
   const personNotes = () => screen.queryByRole('list', { name: t('cook.personNotes') });
+  // The eaters' items (not the items of a list inside a note): name, then note.
+  const eaters = (list: HTMLElement) => [...list.children] as HTMLElement[];
   const items = (list: HTMLElement) =>
-    within(list)
-      .getAllByRole('listitem')
-      .map((item) => item.textContent?.trim());
+    eaters(list).map((item) => [
+      item.querySelector('.eater')?.textContent.trim(),
+      item.querySelector('.note-text')?.textContent.trim()
+    ]);
 
   it('lists the eaters’ notes in attendee order, after the diet notes', () => {
     show({
@@ -500,9 +505,9 @@ describe('CookingView person notes', () => {
     const list = personNotes();
     if (!list) throw new Error('No person notes');
     expect(items(list)).toEqual([
-      'Ann: Hates mushrooms',
-      'Cat: Early to bed',
-      'Gus: Bring the oat milk'
+      ['Ann', 'Hates mushrooms'],
+      ['Cat', 'Early to bed'],
+      ['Gus', 'Bring the oat milk']
     ]);
     const diet = screen.getByRole('list', { name: t('dietNotes.label') });
     expect(diet.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -513,7 +518,31 @@ describe('CookingView person notes', () => {
 
     const list = personNotes();
     if (!list) throw new Error('No person notes');
-    expect(items(list)).toEqual(['Bob: Hates mushrooms\nLoves olives']);
+    expect(items(list)).toEqual([['Bob', 'Hates mushroomsLoves olives']]);
+    expect(list.querySelectorAll('.note-text br')).toHaveLength(1);
+  });
+
+  it('shows the name, then the note formatted below it', () => {
+    show({ attendees: noted({ 2: 'Allergies:\n\n- *peanuts*\n- shellfish' }) });
+
+    const list = personNotes();
+    if (!list) throw new Error('No person notes');
+    const [bob] = eaters(list);
+    if (!bob) throw new Error('No item');
+    const name = bob.querySelector('.eater');
+    const note = bob.querySelector('.note-text');
+    expect(name?.textContent.trim()).toBe('Bob');
+    expect(
+      name && note && name.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    const nested = note?.querySelector('ul');
+    if (!nested) throw new Error('No list in the note');
+    expect(
+      within(nested)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent.trim())
+    ).toEqual(['peanuts', 'shellfish']);
+    expect(nested.querySelector('em')?.textContent).toBe('peanuts');
   });
 
   it('leaves out the notes of attendees not eating, or away, at this mealtime', () => {
@@ -528,7 +557,7 @@ describe('CookingView person notes', () => {
 
     const list = personNotes();
     if (!list) throw new Error('No person notes');
-    expect(items(list)).toEqual(['Dan: Likes it spicy']);
+    expect(items(list)).toEqual([['Dan', 'Likes it spicy']]);
   });
 
   it('lists them when the mealtime has no diet notes', () => {
@@ -537,12 +566,134 @@ describe('CookingView person notes', () => {
     expect(screen.queryByRole('list', { name: t('dietNotes.label') })).toBeNull();
     const list = personNotes();
     if (!list) throw new Error('No person notes');
-    expect(items(list)).toEqual(['Eve: Hates mushrooms']);
+    expect(items(list)).toEqual([['Eve', 'Hates mushrooms']]);
   });
 
   it('shows no list when no eater has a note', () => {
     show({ mealtimeId: lunchId, attendees: noted({ 1: 'Hates mushrooms', 7: '  ' }) });
 
     expect(personNotes()).toBeNull();
+  });
+});
+
+describe('CookingView note tick-boxes', () => {
+  const storageKey = `meal-planner:cook-ticks:${dinnerId}`;
+  const stored = () =>
+    (JSON.parse(localStorage.getItem(storageKey) ?? '{}') as { keys?: string[] }).keys ?? [];
+  const store = (keys: string[]) => {
+    localStorage.setItem(storageKey, JSON.stringify({ touched: Date.now(), keys }));
+  };
+  const notesRegion = () => screen.getByRole('region', { name: t('cook.notes') });
+  const personNotes = () => screen.getByRole('list', { name: t('cook.personNotes') });
+  const noteBox = (name: string, inside: HTMLElement = notesRegion()) =>
+    within(inside).getByRole<HTMLInputElement>('checkbox', { name });
+  const clearButton = () => screen.queryByRole('button', { name: t('cook.clearTicks') });
+  const method = {
+    ...bolognese,
+    notes: 'Method:\n\n1. [ ] Brown the mince\n2. [x] Boil the water\n3. [ ] Taste'
+  };
+  const bob = people[1] as Attendee;
+  const withNote = (note: string) =>
+    people.map((attendee) => (attendee.id === bob.id ? { ...attendee, note } : attendee));
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('ticks a recipe note’s tick-box, striking it through, and keeps it after a remount', async () => {
+    const user = userEvent.setup();
+    const { unmount } = show({ recipe: method });
+
+    expect(noteBox('Brown the mince').checked).toBe(false);
+    await user.click(noteBox('Brown the mince'));
+
+    expect(noteBox('Brown the mince').checked).toBe(true);
+    expect(noteBox('Brown the mince').closest('li')?.classList.contains('ticked')).toBe(true);
+    expect(stored()).toEqual(['note:recipe:0:Brown the mince']);
+
+    unmount();
+    show({ recipe: method });
+
+    expect(noteBox('Brown the mince').checked).toBe(true);
+  });
+
+  it('unticks an item written [x], and keeps it unticked after a remount', async () => {
+    const user = userEvent.setup();
+    const { unmount } = show({ recipe: method });
+
+    expect(noteBox('Boil the water').checked).toBe(true);
+    await user.click(noteBox('Boil the water'));
+
+    expect(noteBox('Boil the water').checked).toBe(false);
+    expect(noteBox('Boil the water').closest('li')?.classList.contains('ticked')).toBe(false);
+
+    unmount();
+    show({ recipe: method });
+
+    expect(noteBox('Boil the water').checked).toBe(false);
+  });
+
+  it('shows Clear ticks for a note’s tick alone', async () => {
+    const user = userEvent.setup();
+    show({ recipe: method });
+
+    expect(clearButton()).toBeNull();
+    await user.click(noteBox('Taste'));
+
+    expect(clearButton()).toBeTruthy();
+  });
+
+  it('shows Clear ticks when an item written [x] is unticked', async () => {
+    const user = userEvent.setup();
+    show({ recipe: method });
+
+    await user.click(noteBox('Boil the water'));
+
+    expect(clearButton()).toBeTruthy();
+  });
+
+  it('ignores a stored note key that no note shown has', () => {
+    store(['note:recipe:0:Long gone', `note:${bob.id}:0:Taste`]);
+    show({ recipe: method });
+
+    expect(clearButton()).toBeNull();
+  });
+
+  it('clears ingredient and note ticks together, putting [x] items back as written', async () => {
+    const user = userEvent.setup();
+    show({ recipe: method, attendees: withNote('- [ ] Salt on the side') });
+
+    await user.click(screen.getByRole('checkbox', { name: '700 g Pasta' }));
+    await user.click(noteBox('Brown the mince'));
+    await user.click(noteBox('Boil the water'));
+    await user.click(noteBox('Salt on the side', personNotes()));
+    const button = clearButton();
+    if (!button) throw new Error('No Clear ticks button');
+    await user.click(button);
+
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '700 g Pasta' }).checked).toBe(
+      false
+    );
+    expect(noteBox('Brown the mince').checked).toBe(false);
+    expect(noteBox('Boil the water').checked).toBe(true);
+    expect(noteBox('Salt on the side', personNotes()).checked).toBe(false);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(clearButton()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: '3.5 jar Sauce' }));
+  });
+
+  it('keeps a person note’s tick-boxes apart from the recipe’s', async () => {
+    const user = userEvent.setup();
+    show({ recipe: method, attendees: withNote('- [ ] Taste') });
+
+    await user.click(noteBox('Taste', personNotes()));
+
+    expect(noteBox('Taste', personNotes()).checked).toBe(true);
+    expect(noteBox('Taste').checked).toBe(false);
+    expect(stored()).toEqual([`note:${bob.id}:0:Taste`]);
+
+    await user.click(noteBox('Taste'));
+
+    expect(stored().sort()).toEqual([`note:${bob.id}:0:Taste`, 'note:recipe:0:Taste'].sort());
   });
 });

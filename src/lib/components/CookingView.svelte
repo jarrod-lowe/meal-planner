@@ -1,10 +1,11 @@
 <script lang="ts">
   // The cooking view (DESIGN §7.4, Cooking): one mealtime's recipe, scaled by
   // the plan, with its shortfalls, diet notes and the recipe's notes. It changes
-  // nothing in the plan; ticked lines are kept on the device (cook-ticks.ts).
-  // The eaters' icons are badged with their diet notes, and the notes are
-  // listed too, as a phone has no hover to show an icon's name. The eaters'
-  // person notes follow, in their own list.
+  // nothing in the plan; ticked lines and note tick-boxes are kept on the
+  // device (cook-ticks.ts). The eaters' icons are badged with their diet notes,
+  // and the notes are listed too, as a phone has no hover to show an icon's
+  // name. The eaters' person notes follow, in their own list. Recipe and person
+  // notes are rendered as markdown by NoteText, with live tick-boxes.
   import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
@@ -14,10 +15,12 @@
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import { DIETARY_NEEDS, dietNotes } from '#lib/model/diet.js';
+  import { allNoteTickKeys } from '#lib/notes/ticks.js';
   import { cookingView } from '#lib/plan/cooking.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
   import DietSymbols from './DietSymbols.svelte';
   import EaterIcons from './EaterIcons.svelte';
+  import NoteText from './NoteText.svelte';
   import { dietNoteText } from './diet-notes.js';
 
   let {
@@ -90,21 +93,39 @@
   const tickStore = $derived(cookTicks(storage, mealtimeId));
   // Follows the mealtime's stored ticks, and each toggle's result.
   let ticks = $derived(tickStore.ticks);
-  const anyTicked = $derived(view?.lines.some((line) => ticks.has(line.ingredient.id)) ?? false);
+  // The note tick-box keys that belong to a note shown. A stored key flips its
+  // item's written state, so any relevant stored key means something to clear,
+  // even an item written `[x]` that the cook unticked.
+  const noteKeys = $derived(
+    allNoteTickKeys([
+      { scope: 'recipe', text: recipeNotes },
+      ...noted.map((eater) => ({ scope: eater.attendee.id, text: eater.attendee.note }))
+    ])
+  );
+  const anyTicked = $derived(
+    (view?.lines.some((line) => ticks.has(line.ingredient.id)) ?? false) ||
+      [...ticks].some((key) => noteKeys.has(key))
+  );
 
   function toggle(key: string) {
     ticks = tickStore.toggle(key, Date.now());
   }
 
+  let page: HTMLDivElement | undefined = $state();
   let linesList: HTMLUListElement | undefined = $state();
 
   // The button goes once nothing is ticked, so focus moves to the first line
-  // rather than dropping to the page.
+  // (or, with no lines, the page's first tick-box) rather than dropping to the
+  // page.
   async function clearTicks() {
     tickStore.clear();
     ticks = tickStore.ticks;
     await tick();
-    linesList?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
+    const selector = 'input[type="checkbox"]';
+    (
+      linesList?.querySelector<HTMLInputElement>(selector) ??
+      page?.querySelector<HTMLInputElement>(selector)
+    )?.focus();
   }
 
   const mealHref = $derived(resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId }));
@@ -118,7 +139,7 @@
   </title>
 </svelte:head>
 
-<div class="cooking">
+<div class="cooking" bind:this={page}>
   <a class="back" href={mealHref}>{t('cook.back')}</a>
 
   {#if view}
@@ -149,7 +170,13 @@
     {#if noted.length > 0}
       <ul class="diet person-notes" aria-label={t('cook.personNotes')}>
         {#each noted as eater (eater.attendee.id)}
-          <li>{t('cook.personNote', { name: eater.attendee.name, note: eater.attendee.note })}</li>
+          <li>
+            <strong class="eater">{eater.attendee.name}</strong>
+            <NoteText
+              text={eater.attendee.note}
+              ticks={{ scope: eater.attendee.id, stored: ticks, toggle }}
+            />
+          </li>
         {/each}
       </ul>
     {/if}
@@ -191,16 +218,19 @@
             </li>
           {/each}
         </ul>
-        {#if anyTicked}
-          <button type="button" class="clear" onclick={clearTicks}>{t('cook.clearTicks')}</button>
-        {/if}
+      {/if}
+      <!-- Shown for a note's tick too, even when the recipe has no lines. -->
+      {#if anyTicked}
+        <button type="button" class="clear" onclick={clearTicks}>{t('cook.clearTicks')}</button>
       {/if}
     </section>
 
     {#if recipeNotes}
       <section aria-labelledby="cook-notes">
         <h2 id="cook-notes">{t('cook.notes')}</h2>
-        <p class="notes">{recipeNotes}</p>
+        <div class="notes">
+          <NoteText text={recipeNotes} ticks={{ scope: 'recipe', stored: ticks, toggle }} />
+        </div>
         {#if view.servings !== view.recipeServes}
           <p class="muted">{t('cook.notScaled')}</p>
         {/if}
@@ -274,9 +304,15 @@
     overflow-wrap: anywhere;
   }
 
-  /* Person notes, styled as the diet notes: line breaks kept. */
-  .person-notes li {
-    white-space: pre-wrap;
+  /* Person notes, styled as the diet notes: each eater's name, then their note. */
+  .person-notes {
+    gap: var(--space-3);
+  }
+
+  .eater {
+    display: block;
+    color: var(--color-text);
+    font-weight: var(--font-weight-bold);
   }
 
   .lines {
@@ -366,10 +402,8 @@
     border-radius: var(--radius-md);
   }
 
-  /* The recipe's notes as written: line breaks kept, long lines wrapped. */
+  /* The recipe's notes, formatted by NoteText, spaced from the line below. */
   .notes {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
     margin-block-end: var(--space-3);
   }
 </style>

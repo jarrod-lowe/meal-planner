@@ -324,7 +324,9 @@
         rows="2"
         bind:value={draft.note}
         aria-invalid={errors.note ? true : undefined}
-        aria-describedby={errors.note ? fieldId('note-error') : undefined}></textarea>
+        aria-describedby={describedBy(fieldId('note-help'), errors.note && fieldId('note-error'))}
+      ></textarea>
+      <p id={fieldId('note-help')} class="hint">{t('notes.markdownHelp')}</p>
       {#if errors.note}
         <p id={fieldId('note-error')} class="error">{t(`stock.sheet.errors.${errors.note}`)}</p>
       {/if}

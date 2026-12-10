@@ -2,9 +2,11 @@
 
 Things that have come up, but not yet passed to the AI to resolve.
 
-## Support markdown in recipe notes
+## Save and auto-save inconsistency
 
-Specifically, so we can have `[ ]` tick-boxes supported. We'd also want them to
-use the storage the same as the ingredients ticking does.
+Some places in the UI save as you do them. Some require pressing a Save button.
+It is not always obvious which is the case, resulting in cases where work gets
+lost, because it doesn't get saved.
 
-We should _only_ do this, if we can handle the markdown safely.
+Is it practical to standardise on auto-save? Or would that cause issues of its
+own?

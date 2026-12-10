@@ -286,9 +286,124 @@ test('a person note written on People shows in the cooking view', async ({ page,
   await page.goto(cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id));
   await expect(heading(page, 'Chilli night')).toBeVisible();
   const notes = page.getByRole('list', { name: en.cook.personNotes });
+  // The eater's name, then their note below it.
   await expect(notes.getByRole('listitem')).toHaveCount(1);
-  await expect(notes.getByRole('listitem')).toHaveText(
-    fill(en.cook.personNote, { name: 'Bob', note })
-  );
+  await expect(notes.getByRole('listitem').getByText('Bob', { exact: true })).toBeVisible();
+  await expect(notes.getByRole('listitem').getByText(note, { exact: true })).toBeVisible();
   await expectNoAxeViolations(page);
+});
+
+// Markdown notes (MARKDOWN_NOTES.md): a note's subset is formatted wherever
+// it's shown, its tick-boxes are live only in the cooking view, and nothing
+// in a note becomes markup. The desktop and phone projects both run these.
+test.describe('markdown notes', () => {
+  const nightPath = cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id);
+
+  test('a recipe note’s tick-box ticks, survives a reload and clears', async ({ page, api }) => {
+    api.catalogue.recipes.get(chilliId)!.notes =
+      'Before you start:\n\n- [ ] Soak the beans\n- [ ] Chop the onions';
+    await page.goto(nightPath);
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    const notes = page.getByRole('region', { name: en.cook.notes });
+    await expect(notes.getByText('Before you start:')).toBeVisible();
+    const soak = notes.getByRole('checkbox', { name: 'Soak the beans', exact: true });
+    const chop = notes.getByRole('checkbox', { name: 'Chop the onions', exact: true });
+    const clear = page.getByRole('button', { name: en.cook.clearTicks });
+    await expect(soak).toBeEnabled();
+    await expect(soak).not.toBeChecked();
+    await expect(clear).toHaveCount(0);
+
+    await soak.click();
+    await expect(soak).toBeChecked();
+    await expect(chop).not.toBeChecked();
+    await expect(clear).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    // Kept on the device, with the ingredient ticks.
+    await page.reload();
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    await expect(soak).toBeChecked();
+    await expect(chop).not.toBeChecked();
+
+    await clear.click();
+    await expect(soak).not.toBeChecked();
+    await expect(clear).toHaveCount(0);
+    await page.reload();
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    await expect(soak).not.toBeChecked();
+  });
+
+  test('a person note with a list is formatted on People and in the cooking view', async ({
+    page,
+    api
+  }) => {
+    const bob = people[1]!;
+    const note = '- hates mushrooms\n- *loves* garlic';
+    await page.goto(`/holidays/${holidayId}/people`);
+    await expect(heading(page, en.people.heading)).toBeVisible();
+    await page
+      .getByRole('button', { name: fill(en.people.attendees.editLabel, { name: 'Bob' }) })
+      .click();
+    await page
+      .getByRole('textbox', { name: en.people.attendees.noteField, exact: true })
+      .fill(note);
+    await page.getByRole('button', { name: en.people.attendees.save, exact: true }).click();
+    await expect.poll(() => api.holidays.get(holidayId)?.attendees.get(bob.id)?.note).toBe(note);
+
+    const bobItem = page
+      .getByRole('list', { name: en.people.attendees.heading })
+      .getByRole('listitem')
+      .filter({ hasText: 'Bob' });
+    const expectFormatted = async (scope: typeof bobItem) => {
+      const items = scope.locator('.note-text li');
+      await expect(items).toHaveCount(2);
+      await expect(items.nth(0)).toHaveText('hates mushrooms');
+      await expect(items.nth(1)).toHaveText(/^\s*loves\s+garlic\s*$/);
+      await expect(items.nth(1).locator('em')).toHaveText('loves');
+      // Formatted, not shown as typed.
+      await expect(scope.getByText('*loves*')).toHaveCount(0);
+    };
+    await expectFormatted(bobItem);
+    await expectNoAxeViolations(page);
+
+    await page.goto(nightPath);
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    const notes = page.getByRole('list', { name: en.cook.personNotes });
+    await expect(notes.getByText('Bob', { exact: true })).toBeVisible();
+    await expectFormatted(notes);
+    await expectNoAxeViolations(page);
+  });
+
+  test('a note with HTML in it shows as text and runs nothing', async ({ page, api }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    const html = '<img src=x onerror=alert(1)>';
+    api.holidays.get(holidayId)!.attendees.get(people[2]!.id)!.note = `Cat says ${html}`;
+    api.catalogue.recipes.get(chilliId)!.notes = `- [ ] ${html}\n\n${html}`;
+
+    await page.goto(`/holidays/${holidayId}/people`);
+    await expect(heading(page, en.people.heading)).toBeVisible();
+    const catItem = page
+      .getByRole('list', { name: en.people.attendees.heading })
+      .getByRole('listitem')
+      .filter({ hasText: 'Cat says' });
+    await expect(catItem.locator('.note-text')).toHaveText(`Cat says ${html}`);
+    await expect(catItem.locator('.note-text img')).toHaveCount(0);
+
+    await page.goto(nightPath);
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    const personNotes = page.getByRole('list', { name: en.cook.personNotes });
+    await expect(personNotes.locator('.note-text')).toHaveText(`Cat says ${html}`);
+    const recipeNotes = page.getByRole('region', { name: en.cook.notes });
+    await expect(recipeNotes.getByRole('checkbox', { name: html, exact: true })).toBeVisible();
+    await expect(recipeNotes.getByText(html, { exact: true })).toHaveCount(2);
+    await expect(page.locator('.note-text img')).toHaveCount(0);
+    await expect(page.locator('img[src="x"], [onerror]')).toHaveCount(0);
+    // Give an injected handler the chance to run, then check none did.
+    await page.waitForLoadState('networkidle');
+    expect(dialogs).toEqual([]);
+  });
 });

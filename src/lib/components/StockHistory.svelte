@@ -11,6 +11,7 @@
   import { planStore } from '#lib/stores/plan.svelte.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
   import type { SheetRequest } from './stock-change-draft.js';
+  import NoteText from './NoteText.svelte';
   import StockChangeSheet from './StockChangeSheet.svelte';
 
   let {
@@ -156,8 +157,12 @@
                 class="entry"
                 onclick={() => (request = { mode: 'edit', changeId: stockChangeId })}
               >
-                {@render row(entry, manualWhat(stockChangeId), note)}
+                {@render row(entry, manualWhat(stockChangeId))}
               </button>
+              <!-- Outside the button: a note can hold lists and tick-boxes. -->
+              {#if note}
+                <div class="note"><NoteText text={note} /></div>
+              {/if}
             {:else if entry.source.type === 'mealtime'}
               {@const mealId = entry.source.mealId}
               <div class="entry">
@@ -202,14 +207,11 @@
   <li class="now">{t('stock.history.now')}</li>
 {/snippet}
 
-{#snippet row(entry: StockEntry, what: string, note: string | undefined)}
+{#snippet row(entry: StockEntry, what: string)}
   <span class="at">{atText(entry.at)}</span>
   <span class="what">{what}</span>
   <span class="delta">{deltaText(entry.delta)}</span>
   <span class="balance">{balanceText(entry)}</span>
-  {#if note}
-    <span class="note">{note}</span>
-  {/if}
 {/snippet}
 
 <StockChangeSheet bind:request {store} {catalogue} {now} />
@@ -341,10 +343,14 @@
     color: var(--color-text-muted);
   }
 
+  /* Under its entry's button, lined up with the entry's text. */
+  .entry:has(+ .note) {
+    padding-block-end: var(--space-1);
+  }
+
   .note {
-    grid-column: 1 / -1;
+    padding: 0 var(--space-2) var(--space-3);
     font-style: italic;
-    overflow-wrap: anywhere;
   }
 
   .now {

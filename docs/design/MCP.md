@@ -173,7 +173,13 @@ catalogue ones), so the client's workflow is: `list_holidays`, then ask
 about one holiday. The
 server's MCP `instructions` field summarises the domain model
 (holiday/meal/mealtime/trip/stock, and dietary needs and suitability as
-notes, not warnings) so the model doesn't have to guess.
+notes, not warnings) so the model doesn't have to guess. It also says that
+recipe notes, person notes and stock change notes may use the app's small
+markdown subset (`- [ ]` tick-boxes, bulleted and numbered lists, italic,
+bold and inline code; DESIGN §7.1, *Notes' markdown*), and that anything
+else shows as typed. The tools read and write notes as the plain strings
+stored. Tick-boxes are ticked only in the app's cooking view, on the cook's
+device: tools never see or change ticks.
 
 The tools say what the app says. A meal's name is optional, so a meal is
 shown by its label — its name, else its recipe's, else its slot — from the

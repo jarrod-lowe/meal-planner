@@ -252,6 +252,19 @@ describe('RecipeEditor', () => {
     expect(within(lines()[0] as HTMLElement).getByText(/^Lard/)).toBeTruthy();
   });
 
+  it('describes the notes text box with what they’re for and the markdown help', async () => {
+    await setup(pancakes.id);
+
+    const notes = screen.getByLabelText(t('recipe.notes'));
+    const ids = (notes.getAttribute('aria-describedby') ?? '').split(' ');
+    const described = ids
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    expect(described).toBe(`${t('recipe.notesHelp')} ${t('notes.markdownHelp')}`);
+  });
+
   it('checks the fields before saving, inline', async () => {
     const { user, writes } = await setup('new');
 

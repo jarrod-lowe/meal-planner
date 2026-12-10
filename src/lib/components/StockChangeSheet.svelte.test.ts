@@ -296,6 +296,15 @@ describe('StockChangeSheet', () => {
     expect(saved?.kind === 'purchase' ? undefined : saved?.note).toBe('');
   });
 
+  it('describes the note text box with the markdown help', async () => {
+    await setup({ mode: 'add' });
+
+    const ids = (field(t('stock.sheet.note')).getAttribute('aria-describedby') ?? '').split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent?.trim())).toEqual([
+      t('notes.markdownHelp')
+    ]);
+  });
+
   it('titles an added change’s edit', async () => {
     await setup({ mode: 'edit', changeId: change().id }, [change()]);
 

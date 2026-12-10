@@ -12,6 +12,7 @@
   import ConfirmDialog from './ConfirmDialog.svelte';
   import PersonIcon from './PersonIcon.svelte';
   import AwayDates from './AwayDates.svelte';
+  import NoteText from './NoteText.svelte';
   import { mealLabelOn } from '#lib/plan/meal-label.js';
   import { DIETARY_NEEDS, withNeed, type DietaryNeed } from '#lib/model/diet.js';
   import { maxNameLength, nameError, type NameError } from './names.js';
@@ -295,12 +296,15 @@
                   rows="3"
                   aria-invalid={editNoteError ? true : undefined}
                   aria-describedby={editNoteError
-                    ? `attendee-note-error-${attendee.id}`
-                    : undefined}
+                    ? `attendee-note-help-${attendee.id} attendee-note-error-${attendee.id}`
+                    : `attendee-note-help-${attendee.id}`}
                   bind:value={editNote}
                   oninput={() => (editNoteError = null)}
                   onkeydown={(event) => onEditKeydown(event, attendee.id)}></textarea>
               </label>
+              <p id="attendee-note-help-{attendee.id}" class="help muted">
+                {t('notes.markdownHelp')}
+              </p>
               <div class="buttons">
                 <button type="submit" class="primary">{t('people.attendees.save')}</button>
                 <button type="button" onclick={() => finishRename(attendee.id)}>
@@ -351,7 +355,7 @@
               </div>
             </div>
             {#if attendee.note}
-              <p class="note muted">{attendee.note}</p>
+              <div class="note muted"><NoteText text={attendee.note} /></div>
             {/if}
           {/if}
           <fieldset class="needs">
@@ -505,11 +509,14 @@
     resize: vertical;
   }
 
-  /* The stored note, its line breaks kept and long words wrapped. */
+  /* The stored note, formatted by NoteText, which also wraps long words. */
   .note {
     margin-block-start: var(--space-1);
-    white-space: pre-line;
-    overflow-wrap: anywhere;
+  }
+
+  /* The markdown help, a full-width line under the note's text box. */
+  .help {
+    flex-basis: 100%;
   }
 
   .buttons {
