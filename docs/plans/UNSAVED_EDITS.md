@@ -86,14 +86,14 @@ on the branch `todo-unsaved-edits`.
   - Files: `src/lib/components/UnsavedGuard.svelte`, its test,
     `MealEditor.svelte`, `src/lib/i18n/en.ts` (move `meal.leave` to a shared
     `unsaved` block).
-- [ ] **2. Recipe editor.** Guarded by its existing `dirty`. Its own exits
+- [x] **2. Recipe editor.** Guarded by its existing `dirty`. Its own exits
   (after creating a recipe from the meal editor's detour, and back to the
   meal) don't ask.
   - Tests first (`RecipeEditor.svelte.test.ts`): an edit then a link asks;
     an edit undone doesn't; after a save it doesn't; the detour back to the
     meal doesn't.
   - Files: `RecipeEditor.svelte`, its test, `en.ts`.
-- [ ] **3. Guard in `Sheet`.** An `unsaved` prop. While open and unsaved, the
+- [x] **3. Guard in `Sheet`.** An `unsaved` prop. While open and unsaved, the
   sheet renders `UnsavedGuard`, and a `cancel` event with no Escape before it
   (Android Back) asks "Leave without saving?" instead of closing.
   - Tests first (`Sheet.svelte.test.ts`): Escape closes at once, unsaved or

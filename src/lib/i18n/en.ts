@@ -332,6 +332,7 @@ export const en = {
     newHeading: 'New recipe',
     back: 'All recipes',
     backToMeal: 'Back to the meal',
+    leaveMessage: 'Your changes to this recipe will be lost.',
     name: 'Name',
     servings: 'Servings',
     notes: 'Notes',

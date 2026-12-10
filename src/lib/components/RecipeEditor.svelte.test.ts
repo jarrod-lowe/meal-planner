@@ -1,6 +1,9 @@
+import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { render, screen, within } from '@testing-library/svelte';
+import { tick } from 'svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import type { Ingredient, Recipe } from '#lib/stores/catalogue.svelte.js';
 import type { HolidayStore } from '#lib/stores/holiday.svelte.js';
@@ -15,6 +18,20 @@ import {
 } from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import RecipeEditor from './RecipeEditor.svelte';
+
+/** The editor's navigation guards, newest last. */
+const navigation = vi.hoisted(() => ({
+  guards: [] as ((navigation: BeforeNavigate) => void)[],
+  goto: vi.fn(() => Promise.resolve())
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => navigation.guards.push(guard),
+  goto: navigation.goto
+}));
+beforeEach(() => {
+  navigation.guards.length = 0;
+  navigation.goto.mockClear();
+});
 
 const flour = ingredient('Flour', 'g', { shopSection: 'pantry' });
 const eggs = ingredient('Eggs', 'each', { shopSection: 'dairy' });
@@ -688,5 +705,136 @@ describe('RecipeEditor, tags', () => {
     expect(button(t('recipe.tags.add'))).toHaveProperty('disabled', true);
     expect(screen.getByText(t('recipe.tags.full'))).toBeTruthy();
     expect(document.activeElement).toBe(button(t('recipe.tags.remove', { tag: 'Tag 10' })));
+  });
+});
+
+describe('RecipeEditor, leaving with unsaved changes', () => {
+  const origin = 'http://localhost';
+  const recipePath = `/recipes/${pancakes.id}`;
+  const elsewhere = '/recipes';
+  const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
+  const nameField = () => screen.getByLabelText<HTMLInputElement>(t('recipe.name'));
+
+  /** Runs the editor's guard on a navigation, as SvelteKit would, and says whether it was cancelled. */
+  async function navigate(
+    to = elsewhere,
+    { from = recipePath, ...more }: { from?: string; type?: BeforeNavigate['type'] } = {}
+  ) {
+    const cancel = vi.fn();
+    const at = (path: string) => ({ url: new URL(path, origin), params: {}, route: { id: null } });
+    navigation.guards.at(-1)?.({
+      type: 'link',
+      from: at(from),
+      to: at(to),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel,
+      ...more
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+    await tick();
+    return cancel.mock.calls.length > 0;
+  }
+
+  /** A save whose reply waits until `land` is called. */
+  function heldSave(reply: (key: string, ...replies: Promise<Response>[]) => void) {
+    let resolve: (response: Response) => void = () => undefined;
+    reply(
+      'PUT',
+      new Promise<Response>((done) => {
+        resolve = done;
+      })
+    );
+    return resolve;
+  }
+
+  it('lets an untouched recipe go without asking', async () => {
+    await setup(pancakes.id);
+
+    expect(await navigate()).toBe(false);
+    expect(leaveDialog()).toBeNull();
+  });
+
+  it('asks before following a link from an edited recipe, naming it', async () => {
+    const { user } = await setup(pancakes.id);
+    await user.type(nameField(), '!');
+
+    expect(await navigate()).toBe(true);
+    const dialog = leaveDialog() as HTMLElement;
+    expect(within(dialog).getByText(t('recipe.leaveMessage'))).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('unsaved.stay') }));
+    expect(nameField().value).toBe('Pancakes!');
+  });
+
+  it('doesn’t ask once an edit is undone', async () => {
+    const { user } = await setup(pancakes.id);
+    await user.type(nameField(), '!');
+    await user.type(nameField(), '{Backspace}');
+
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask once the edits are saved', async () => {
+    const { user, reply } = await setup(pancakes.id);
+    reply('PUT', stored);
+    await user.type(nameField(), '!');
+
+    await user.click(button(t('recipe.save')));
+    await screen.findByText(t('recipe.saved'));
+
+    expect(await navigate()).toBe(false);
+  });
+
+  it('doesn’t ask while a save is in flight, unless there are newer edits', async () => {
+    const { user, reply } = await setup(pancakes.id);
+    heldSave(reply);
+    await user.type(nameField(), '!');
+
+    await user.click(button(t('recipe.save')));
+    expect(await navigate()).toBe(false);
+
+    await user.type(nameField(), '?');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('doesn’t ask when a new recipe goes to its own page, even with edits typed during the save', async () => {
+    const { user, reply, writes, oncreated } = await setup('new');
+    const land = heldSave(reply);
+    await user.type(nameField(), 'Crepes');
+    await user.click(picker(1));
+    await user.keyboard('flour{ArrowDown}{Enter}150');
+
+    await user.click(button(t('recipe.save')));
+    await user.type(screen.getByLabelText(t('recipe.notes')), 'Thin.');
+    land(stored(writes()[0] as Parameters<typeof stored>[0]));
+    await vi.waitFor(() => expect(oncreated).toHaveBeenCalled());
+
+    const to = `/recipes/${String(oncreated.mock.calls[0]?.[0])}`;
+    expect(await navigate(to, { from: '/recipes/new', type: 'goto' })).toBe(false);
+  });
+
+  it('doesn’t ask when a new recipe goes back to the meal it was made for', async () => {
+    const meal = `/holidays/${holidayId}/meals/new?date=2027-01-01`;
+    const { user, reply, writes, oncreated } = await setup('new', [pancakes], {
+      name: 'Lasagne',
+      back: meal
+    });
+    const land = heldSave(reply);
+    await user.click(picker(1));
+    await user.keyboard('flour{ArrowDown}{Enter}150');
+
+    await user.click(button(t('recipe.save')));
+    await user.type(nameField(), '!');
+    land(stored(writes()[0] as Parameters<typeof stored>[0]));
+    await vi.waitFor(() => expect(oncreated).toHaveBeenCalled());
+
+    const from = `/recipes/new?name=Lasagne&return=${encodeURIComponent(meal)}`;
+    expect(await navigate(`${meal}&recipe=x`, { from, type: 'goto' })).toBe(false);
+  });
+
+  it('lets a new recipe with only its starting name go back to the meal without asking', async () => {
+    const meal = `/holidays/${holidayId}/meals/new?date=2027-01-01`;
+    await setup('new', [pancakes], { name: 'Lasagne', back: meal });
+
+    expect(await navigate(meal, { from: '/recipes/new?name=Lasagne' })).toBe(false);
   });
 });
