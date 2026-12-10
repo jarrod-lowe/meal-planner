@@ -94,12 +94,29 @@ export function dietNotes<A extends DietAttendee>(
   attendees: readonly A[],
   recipe: { readonly suitability?: RecipeSuitability } | undefined
 ): DietNote<A>[] {
+  const eating = new Set(mealtime.attendeeIds);
+  return attendeeDietNotes(
+    attendees.filter((attendee) => eating.has(attendee.id)),
+    recipe
+  );
+}
+
+/**
+ * Every attendee's diet notes for `recipe` (DESIGN §2.3), whatever mealtime
+ * they're in: each attendee with a need that `recipe` marks `unsuitable` or
+ * `adaptable`, in the holiday's attendee order, then `DIETARY_NEEDS` order. A
+ * need the recipe suits or hasn't set gives no note, and no recipe (none
+ * chosen, or missing) gives none. For the meal editor, where a note belongs to
+ * a person and a recipe, not a mealtime.
+ */
+export function attendeeDietNotes<A extends DietAttendee>(
+  attendees: readonly A[],
+  recipe: { readonly suitability?: RecipeSuitability } | undefined
+): DietNote<A>[] {
   const suitability = recipe?.suitability;
   if (!suitability) return [];
-  const eating = new Set(mealtime.attendeeIds);
   const notes: DietNote<A>[] = [];
   for (const attendee of attendees) {
-    if (!eating.has(attendee.id)) continue;
     const needs = attendee.dietaryNeeds ?? [];
     for (const need of DIETARY_NEEDS) {
       const value = suitability[need];

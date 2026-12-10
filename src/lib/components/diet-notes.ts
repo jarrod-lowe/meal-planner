@@ -1,7 +1,7 @@
-// How diet notes (DESIGN §2.3, `dietNotes`) read: in full in the meal editor
-// and the cooking view, and, in the planner and on Overview, as a badge on a
-// person icon, named by the notes' text (DIET_NOTE_BADGES.md). Notes only,
-// never warnings.
+// How diet notes (DESIGN §2.3, `dietNotes`) read: as a badge on a person icon,
+// named by the notes' text, in the planner, on Overview, in the cooking view
+// and in the meal editor (DIET_NOTE_BADGES.md, PERSON_EMBLEMS_MORE.md); the
+// cooking view also lists them in full. Notes only, never warnings.
 import { t } from '#lib/i18n/en.js';
 import type { DietNote } from '#lib/model/diet.js';
 

@@ -2,13 +2,21 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import type { Mealtime } from '#lib/model/mealtimes.js';
+  import { iconNotesLabel, type IconNote } from './diet-notes.js';
   import PersonIcon from './PersonIcon.svelte';
 
   // Who's eating on each day of a series (DESIGN §7.4): a row per mealtime and
   // a column per attendee, with a toggle for each.
+  //
+  // Given `notes`, each attendee's diet notes for the meal's recipe
+  // (PERSON_EMBLEMS_MORE.md), an attendee's column header badges their
+  // decorative icon and adds the notes as visually hidden text after their
+  // name, so a screen reader hears "Ann. Ann (vegetarian): Lasagne doesn’t
+  // suit". A note belongs to a person and a recipe, so the day rows have none.
   let {
     attendees,
     mealtimes = $bindable(),
+    notes,
     onchange
   }: {
     attendees: readonly {
@@ -18,6 +26,8 @@
     }[];
     /** One per day, sorted by date. */
     mealtimes: Mealtime[];
+    /** Each attendee's diet notes, by attendee ID (`iconNotesByAttendee`). */
+    notes?: ReadonlyMap<string, readonly IconNote[]>;
     /** After any change, with the new mealtimes. */
     onchange?: (mealtimes: Mealtime[]) => void;
   } = $props();
@@ -60,9 +70,14 @@
       <tr>
         <th scope="col" class="day">{t('meal.grid.day')}</th>
         {#each attendees as attendee, index (attendee.id)}
+          {@const own = notes?.get(attendee.id) ?? []}
           <th scope="col">
-            <span class="person"><PersonIcon {attendee} {index} decorative /></span>
-            <span class="name">{attendee.name}</span>
+            <span class="person"><PersonIcon {attendee} {index} decorative notes={own} /></span>
+            <span class="name">
+              {attendee.name}{#if own.length > 0}<span class="visually-hidden">
+                  {t('dietNotes.afterName', { notes: iconNotesLabel(own) })}
+                </span>{/if}
+            </span>
             <button
               type="button"
               aria-pressed={everyDay(attendee.id)}

@@ -1,5 +1,6 @@
 // Dietary needs (DESIGN §2.3, §7.4): tick a need on People, mark a recipe's
-// suitability, and see the diet note on the planner and in the meal editor.
+// suitability, and see the diet note on the planner and badged in the meal
+// editor.
 import { expect, test } from './fixtures.js';
 import {
   en,
@@ -97,7 +98,17 @@ test('a need ticked on People and a recipe that doesn’t suit give a diet note'
   await expect(chip.first()).toBeVisible();
   await expect(chip.first().getByRole('img', { name: note })).toBeVisible();
 
+  // The meal editor has no "Diet notes" list: Ann's icon beside her checkbox
+  // is badged, and her checkbox is named by her note after her name
+  // (PERSON_EMBLEMS_MORE.md). The phone project runs this on a phone.
   await chip.first().click();
-  await expect(page.getByRole('list', { name: en.dietNotes.label }).getByText(note)).toBeVisible();
+  const annBox = page.getByRole('checkbox', { name: /^Ann\b/u });
+  await expect(annBox).toHaveAccessibleName(
+    /^Ann\s*\.\s*Ann \(vegetarian\): Lasagne doesn’t suit$/u
+  );
+  const badge = page.locator('li', { has: annBox }).locator('.diet-badge');
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveAttribute('data-suitability', 'unsuitable');
+  await expect(page.getByRole('list', { name: en.dietNotes.label })).toHaveCount(0);
   await expectNoAxeViolations(page);
 });

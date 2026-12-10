@@ -237,6 +237,8 @@ export const en = {
     unsuitable: '{name} ({need}): {recipe} doesn’t suit',
     adaptable: '{name} ({need}): {recipe} is adaptable, see notes',
     separator: '; ',
+    /** Hidden after a visible name, so a screen reader hears "Ann. Ann (vegetarian): …". */
+    afterName: '. {notes}',
     needs: {
       vegetarian: 'vegetarian',
       'lactose-intolerant': 'lactose intolerant'

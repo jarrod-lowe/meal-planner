@@ -52,6 +52,16 @@ const fill = (text: string, params: Record<string, string | number>) =>
   text.replace(/\{(\w+)\}/g, (match, name: string) => String(params[name] ?? match));
 const ingredients = (page: Page) =>
   page.getByRole('list', { name: en.cook.ingredients }).getByRole('listitem');
+const annNote = 'Ann (vegetarian): Chilli doesn’t suit';
+// Ann's eater icon is badged, and named and titled by her note.
+const expectAnnBadged = async (page: Page) => {
+  const icon = page.getByRole('img', { name: annNote, exact: true });
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute('title', annNote);
+  await expect(icon.locator('.diet-badge')).toBeVisible();
+  await expect(icon.locator('.diet-badge')).toHaveAttribute('data-suitability', 'unsuitable');
+  await expect(page.getByRole('img', { name: 'Ann', exact: true })).toHaveCount(0);
+};
 const cookPath = (mealId: string, mealtimeId: string) =>
   `/holidays/${holidayId}/meals/${mealId}/cook/${mealtimeId}`;
 
@@ -139,9 +149,13 @@ test.describe('on a phone', () => {
     await expect(
       page.getByText(fill(en.cook.servings, { servings: 6, recipeServes: 4 }))
     ).toBeVisible();
-    // Everyone eating, each named by an icon.
-    for (const person of people) {
-      await expect(page.getByRole('img', { name: person.name, exact: true })).toBeVisible();
+    // Everyone eating, each named by an icon. Ann's is badged and named by
+    // her note instead (PERSON_EMBLEMS_MORE.md); the others have no badge.
+    await expectAnnBadged(page);
+    for (const person of people.slice(1)) {
+      const icon = page.getByRole('img', { name: person.name, exact: true });
+      await expect(icon).toBeVisible();
+      await expect(icon.locator('.diet-badge')).toHaveCount(0);
     }
 
     // In the recipe's order, each with its unit; only the short lines say so.
@@ -156,9 +170,7 @@ test.describe('on a phone', () => {
     await expect(lines.nth(2)).toContainText(fill(en.cook.short, { missing: 2, unit: 'can' }));
 
     await expect(
-      page
-        .getByRole('list', { name: en.dietNotes.label })
-        .getByText('Ann (vegetarian): Chilli doesn’t suit')
+      page.getByRole('list', { name: en.dietNotes.label }).getByText(annNote)
     ).toBeVisible();
 
     const notes = page.getByRole('region', { name: en.cook.notes });
@@ -207,8 +219,8 @@ test('each day of a series links to its own mealtime', async ({ page }) => {
   await expect(
     page.getByText(fill(en.cook.servings, { servings: 2, recipeServes: 4 }))
   ).toBeVisible();
-  // Only Monday's two eaters have icons.
-  await expect(page.getByRole('img', { name: 'Ann', exact: true })).toBeVisible();
+  // Only Monday's two eaters have icons; Ann's is badged with her note.
+  await expectAnnBadged(page);
   await expect(page.getByRole('img', { name: 'Bob', exact: true })).toBeVisible();
   await expect(page.getByRole('img', { name: 'Cat', exact: true })).toHaveCount(0);
   const lines = ingredients(page);
@@ -216,9 +228,7 @@ test('each day of a series links to its own mealtime', async ({ page }) => {
   await expect(lines.nth(1)).toContainText('250 g');
   await expect(lines.nth(2)).toContainText('1 can');
   await expect(
-    page
-      .getByRole('list', { name: en.dietNotes.label })
-      .getByText('Ann (vegetarian): Chilli doesn’t suit')
+    page.getByRole('list', { name: en.dietNotes.label }).getByText(annNote)
   ).toBeVisible();
   await expectNoAxeViolations(page);
 });

@@ -160,7 +160,8 @@ describe('CookingView', () => {
       ]
     });
 
-    show({ meal, attendees: nine });
+    // No suitability, so no notes: every icon is named by its eater.
+    show({ meal, attendees: nine, recipe: { ...bolognese, suitability: {} } });
 
     const icons = within(header()).getAllByRole('img');
     expect(icons.map((icon) => icon.getAttribute('aria-label'))).toEqual(
@@ -258,7 +259,7 @@ describe('CookingView', () => {
 describe('CookingView, the recipe’s suitability', () => {
   const header = () => screen.getByRole('heading', { level: 1 }).closest('header') as HTMLElement;
   const symbols = () =>
-    [...header().querySelectorAll<HTMLElement>('[data-suitability]')].map((s) => s.title);
+    [...header().querySelectorAll<HTMLElement>('.symbol[data-suitability]')].map((s) => s.title);
 
   it('shows the recipe’s suitability as symbols in the header, outside the heading', () => {
     show();
@@ -273,5 +274,49 @@ describe('CookingView, the recipe’s suitability', () => {
     show({ recipe: plain });
 
     expect(symbols()).toEqual([]);
+  });
+});
+
+describe('CookingView diet badges', () => {
+  const badge = (name: string) =>
+    within(header())
+      .getByRole('img', { name })
+      .querySelector('.diet-badge')
+      ?.getAttribute('data-suitability');
+
+  it('badges an eater’s icon with their notes, named by the notes', () => {
+    show({
+      recipe: {
+        ...bolognese,
+        suitability: { vegetarian: 'unsuitable', 'lactose-intolerant': 'adaptable' }
+      }
+    });
+
+    expect(badge('Ann (vegetarian): Bolognese doesn’t suit')).toBe('unsuitable');
+    expect(badge('Gus (lactose intolerant): Bolognese is adaptable, see notes')).toBe('adaptable');
+    expect(header().querySelectorAll('.diet-badge')).toHaveLength(2);
+  });
+
+  it('keeps an eater without notes named by their name, with no badge', () => {
+    show();
+
+    expect(badge('Ann (vegetarian): Bolognese doesn’t suit')).toBe('unsuitable');
+    const bob = within(header()).getByRole('img', { name: 'Bob' });
+    expect(bob.querySelector('.diet-badge')).toBeNull();
+    // Gus's need isn't set for the recipe, so he has no note.
+    expect(
+      within(header()).getByRole('img', { name: 'Gus' }).querySelector('.diet-badge')
+    ).toBeNull();
+  });
+
+  it('still lists the diet notes below the badged icons', () => {
+    show();
+
+    const notes = screen.getByRole('list', { name: t('dietNotes.label') });
+    expect(
+      within(notes)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent?.trim())
+    ).toEqual(['Ann (vegetarian): Bolognese doesn’t suit']);
   });
 });
