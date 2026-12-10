@@ -174,7 +174,7 @@ on the branch `todo-markdown-notes`.
   - TODOs.md: remove "Support markdown in notes".
   - `.vscode/settings.json`: `mdast`, `micromark` and any other new words.
   - Check markdownlint and cSpell.
-- [ ] **11. Verify.** Run `make test`, `make test-e2e`, `make deploy-test`
+- [x] **11. Verify.** Run `make test`, `make test-e2e`, `make deploy-test`
   and `make seed-test`. Check the "You can" items in the test environment
   through Playwright on desktop and a phone-sized viewport, in light and dark
   mode, including a note written before this change. Then open the PR.
