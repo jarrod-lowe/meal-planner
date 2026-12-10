@@ -296,12 +296,16 @@ export const en = {
     showAgainLabel: 'Show again: {name}',
     empty: 'No recipes yet. Create one with New recipe.',
     noMatches: 'No recipes match “{query}”.',
-    noFilterMatches: 'No recipes match the dietary needs chosen.',
+    noFilterMatches: 'No recipes match the filters chosen.',
     filter: {
       label: 'Filter by dietary needs',
       any: 'Any',
       suits: 'Suits',
       suitsOrAdaptable: 'Suits or adaptable'
+    },
+    tags: {
+      label: 'Tags',
+      onRecipe: 'Tags:'
     },
     suitabilityBadge: '{need}: {suitability}',
     suitability: {
@@ -326,6 +330,15 @@ export const en = {
       suits: 'Suits',
       adaptable: 'Adaptable – see notes',
       unsuitable: 'Doesn’t suit'
+    },
+    tags: {
+      heading: 'Tags',
+      input: 'New tag',
+      help: 'Tags help find recipes, such as “BBQ” or “Quick”. Press Enter to add one.',
+      add: 'Add tag',
+      remove: 'Remove tag {tag}',
+      removeIcon: '×',
+      full: 'A recipe can have up to 10 tags.'
     },
     lines: 'Ingredients',
     linesHelp: 'Press Enter in a quantity to add another ingredient.',
@@ -361,7 +374,10 @@ export const en = {
       notesTooLong: 'Use 10,000 characters or fewer.',
       tooManyLines: 'Use 200 ingredient lines or fewer.',
       ingredientRequired: 'Choose an ingredient.',
-      quantityRequired: 'Enter a quantity above 0.'
+      quantityRequired: 'Enter a quantity above 0.',
+      tagTooLong: 'Use 30 characters or fewer for a tag.',
+      tooManyTags: 'Use 10 tags or fewer.',
+      tagAlreadyThere: 'This recipe already has that tag.'
     }
   },
   slots: {

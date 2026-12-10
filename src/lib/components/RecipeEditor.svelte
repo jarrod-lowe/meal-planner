@@ -4,6 +4,7 @@
   import { resolve } from '$app/paths';
   import { COMMON_INGREDIENTS } from '#lib/catalogue/common.js';
   import type { CommonIngredient } from '#lib/catalogue/search.js';
+  import { MAX_RECIPE_TAGS, MAX_TAG_LENGTH, tagsInUse } from '#lib/catalogue/tags.js';
   import { t } from '#lib/i18n/en.js';
   import {
     catalogue as appCatalogue,
@@ -23,12 +24,14 @@
     type DietaryNeed
   } from '#lib/model/diet.js';
   import {
+    addTag,
     hasErrors,
     recipeErrors,
     recipeFields,
     type DraftLine,
     type RecipeDraft,
-    type RecipeErrors
+    type RecipeErrors,
+    type TagError
   } from './recipe-draft.js';
 
   let {
@@ -63,6 +66,8 @@
 
   const existing = $derived(isNew ? undefined : store.recipes.find((r) => r.id === id));
   const ingredientsById = $derived(new Map(store.ingredients.map((item) => [item.id, item])));
+  /** Every recipe's tags, hidden ones' too: the spellings to adopt, and the suggestions. */
+  const allTags = $derived(tagsInUse(store.recipes, { includeHidden: true }));
 
   let nextKey = 0;
   const newLine = (): DraftLine => ({
@@ -78,6 +83,7 @@
           servings: recipe.servings,
           notes: recipe.notes,
           suitability: recipe.suitability,
+          tags: [...recipe.tags],
           lines: recipe.lines.map((line) => ({ ...newLine(), ...line }))
         }
       : {
@@ -85,6 +91,7 @@
           servings: 4,
           notes: '',
           suitability: {},
+          tags: [],
           lines: [newLine()]
         };
   /** What a draft would save, for telling whether it has edits. */
@@ -167,6 +174,45 @@
     draft.suitability = withSuitability(draft.suitability, need, chosen);
   }
 
+  /** The tag being typed, and why the last one wasn't added. */
+  let tagText = $state('');
+  let tagError = $state<TagError | null>(null);
+  const tagsFull = $derived(draft.tags.length >= MAX_RECIPE_TAGS);
+  const tagSuggestions = $derived.by(() => {
+    const own = new Set(draft.tags.map((tag) => tag.toLowerCase()));
+    return allTags.filter((tag) => !own.has(tag.toLowerCase()));
+  });
+  const tagRemoveId = (index: number) => fieldId(`tag-${index}-remove`);
+
+  function addTypedTag() {
+    const result = addTag(draft.tags, tagText, allTags);
+    if ('error' in result) {
+      tagError = result.error;
+      return;
+    }
+    tagError = null;
+    if (result.tags.length !== draft.tags.length) edited();
+    draft.tags = result.tags;
+    tagText = '';
+    // A full list disables the input: keep focus on the tag just added.
+    if (result.tags.length >= MAX_RECIPE_TAGS)
+      void focusElement(tagRemoveId(result.tags.length - 1));
+  }
+
+  function onTagKeydown(event: KeyboardEvent) {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      addTypedTag();
+    }
+  }
+
+  function removeTag(index: number) {
+    edited();
+    tagError = null;
+    draft.tags.splice(index, 1);
+    void focusElement(fieldId('tag'));
+  }
+
   function change(line: DraftLine) {
     edited();
     line.ingredientId = null;
@@ -214,7 +260,7 @@
     saving = true;
     ownWrites++;
     try {
-      const fields = recipeFields(draft, existing?.deleted ?? false, existing?.tags ?? []);
+      const fields = recipeFields(draft, existing?.deleted ?? false, allTags);
       const sent = saveable(draft);
       const result = await store.mutate({
         kind: 'recipes',
@@ -238,6 +284,7 @@
     draft = seed(existing);
     base = { version: existing?.version, fields: saveable(draft) };
     lineMessages = {};
+    tagError = null;
     submitted = false;
     saved = false;
   }
@@ -518,6 +565,67 @@
       </div>
     </fieldset>
 
+    <section aria-labelledby={fieldId('tags')}>
+      <h2 id={fieldId('tags')}>{t('recipe.tags.heading')}</h2>
+      {#if draft.tags.length > 0}
+        <ul class="chips" aria-labelledby={fieldId('tags')}>
+          {#each draft.tags as tag, index (tag)}
+            <li class="chip">
+              <span>{tag}</span>
+              <button
+                type="button"
+                id={tagRemoveId(index)}
+                class="chip-remove"
+                aria-label={t('recipe.tags.remove', { tag })}
+                onclick={() => removeTag(index)}
+              >
+                <span aria-hidden="true">{t('recipe.tags.removeIcon')}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="field">
+        <label for={fieldId('tag')}>{t('recipe.tags.input')}</label>
+        <div class="tag-entry">
+          <input
+            id={fieldId('tag')}
+            type="text"
+            autocomplete="off"
+            maxlength={MAX_TAG_LENGTH}
+            list={fieldId('tag-suggestions')}
+            disabled={tagsFull}
+            bind:value={tagText}
+            oninput={() => (tagError = null)}
+            onkeydown={onTagKeydown}
+            aria-invalid={tagError ? true : undefined}
+            aria-describedby={describedBy(
+              tagsFull ? fieldId('tags-full') : fieldId('tags-help'),
+              tagError !== null && fieldId('tag-error')
+            )}
+          />
+          <datalist id={fieldId('tag-suggestions')}>
+            {#each tagSuggestions as suggestion (suggestion)}
+              <option value={suggestion}></option>
+            {/each}
+          </datalist>
+          <button type="button" disabled={tagsFull} onclick={addTypedTag}>
+            {t('recipe.tags.add')}
+          </button>
+        </div>
+        {#if tagsFull}
+          <p id={fieldId('tags-full')} class="note">{t('recipe.tags.full')}</p>
+        {:else}
+          <p id={fieldId('tags-help')} class="note">{t('recipe.tags.help')}</p>
+        {/if}
+        {#if tagError}
+          <p id={fieldId('tag-error')} class="error" role="alert">
+            {t(`recipe.errors.${tagError}`)}
+          </p>
+        {/if}
+      </div>
+    </section>
+
     <div class="actions">
       <button type="button" class="primary" onclick={save} aria-disabled={busy} aria-busy={saving}>
         {saving ? t('recipe.saving') : t('recipe.save')}
@@ -677,6 +785,50 @@
 
   .unit {
     min-inline-size: 3rem;
+    color: var(--color-text-muted);
+  }
+
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chip {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding-inline-start: var(--space-3);
+    color: var(--color-text);
+    background: var(--color-surface);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-full);
+    overflow-wrap: anywhere;
+  }
+
+  .chip-remove {
+    min-inline-size: 2.75rem;
+    border: 0;
+    border-radius: var(--radius-full);
+    background: transparent;
+  }
+
+  .tag-entry {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .tag-entry input {
+    flex: 1 1 12rem;
+    max-inline-size: 20rem;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
     color: var(--color-text-muted);
   }
 

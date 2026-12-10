@@ -564,3 +564,116 @@ describe('RecipeEditor, suitability', () => {
     expect((writes()[0]?.body as Recipe).suitability).toEqual({ vegetarian: 'adaptable' });
   });
 });
+
+describe('RecipeEditor, tags', () => {
+  const tagInput = () =>
+    screen.getByRole<HTMLInputElement>('combobox', { name: t('recipe.tags.input') });
+  const chips = () =>
+    within(screen.getByRole('list', { name: t('recipe.tags.heading') }))
+      .getAllByRole('listitem')
+      .map((item) => item.firstChild?.textContent?.trim());
+  const suggestions = () => {
+    const list = document.getElementById(tagInput().getAttribute('list') ?? '');
+    return Array.from(list?.querySelectorAll('option') ?? []).map((option) => option.value);
+  };
+
+  it('shows a stored recipe’s tags as chips, each with a remove button', async () => {
+    await setup(pancakes.id);
+
+    expect(chips()).toEqual(['Breakfast']);
+    expect(button(t('recipe.tags.remove', { tag: 'Breakfast' }))).toBeTruthy();
+  });
+
+  it('has no chips list on a recipe without tags', async () => {
+    await setup('new');
+
+    expect(screen.queryByRole('list', { name: t('recipe.tags.heading') })).toBeNull();
+    expect(tagInput()).toBeTruthy();
+  });
+
+  it('adds a tag with Enter, keeping focus in the input', async () => {
+    const { user } = await setup(pancakes.id);
+
+    await user.type(tagInput(), '  Quick {Enter}');
+
+    expect(chips()).toEqual(['Breakfast', 'Quick']);
+    expect(tagInput().value).toBe('');
+    expect(document.activeElement).toBe(tagInput());
+  });
+
+  it('adds a tag with the button', async () => {
+    const { user } = await setup(pancakes.id);
+
+    await user.type(tagInput(), 'Sweet');
+    await user.click(button(t('recipe.tags.add')));
+
+    expect(chips()).toEqual(['Breakfast', 'Sweet']);
+  });
+
+  it('removes a tag with the keyboard, then goes back to the input', async () => {
+    const { user } = await setup(pancakes.id);
+
+    button(t('recipe.tags.remove', { tag: 'Breakfast' })).focus();
+    await user.keyboard('{Enter}');
+
+    expect(screen.queryByRole('list', { name: t('recipe.tags.heading') })).toBeNull();
+    expect(document.activeElement).toBe(tagInput());
+  });
+
+  it('refuses a repeat ignoring case, saying why', async () => {
+    const { user } = await setup(pancakes.id);
+
+    await user.type(tagInput(), 'breakfast{Enter}');
+
+    expect(chips()).toEqual(['Breakfast']);
+    expect(screen.getByRole('alert').textContent).toBe(t('recipe.errors.tagAlreadyThere'));
+    expect(tagInput().getAttribute('aria-invalid')).toBe('true');
+    expect(tagInput().value).toBe('breakfast');
+  });
+
+  it('suggests the tags in use, hidden recipes’ too, leaving out the recipe’s own', async () => {
+    const toast = recipe('Toast', { tags: ['breakfast', 'Quick'] });
+    const ribs = recipe('Ribs', { tags: ['BBQ'], deleted: true });
+    await setup(pancakes.id, [pancakes, toast, ribs]);
+
+    expect(suggestions()).toEqual(['BBQ', 'Quick']);
+  });
+
+  it('saves the tags, in an in-use spelling', async () => {
+    const ribs = recipe('Ribs', { tags: ['BBQ'], deleted: true });
+    const { user, reply, writes } = await setup(pancakes.id, [pancakes, ribs]);
+    reply('PUT', stored);
+
+    await user.type(tagInput(), 'bbq{Enter}');
+    expect(chips()).toEqual(['Breakfast', 'BBQ']);
+    await user.click(button(t('recipe.save')));
+
+    expect((writes()[0]?.body as Recipe).tags).toEqual(['Breakfast', 'BBQ']);
+    expect(await screen.findByText(t('recipe.saved'))).toBeTruthy();
+  });
+
+  it('saves [] for a recipe stored before tags, which reads back with []', async () => {
+    const old = recipe('Toast', { tags: [] });
+    const { user, reply, writes } = await setup(old.id, [old]);
+    reply('PUT', stored);
+
+    await user.type(screen.getByLabelText(t('recipe.notes')), 'Butter.');
+    await user.click(button(t('recipe.save')));
+
+    expect((writes()[0]?.body as Recipe).tags).toEqual([]);
+  });
+
+  it('disables the input at 10 tags', async () => {
+    const tags = Array.from({ length: 9 }, (_, i) => `Tag ${i + 1}`);
+    const full = recipe('Feast', { tags });
+    const { user } = await setup(full.id, [full]);
+
+    await user.type(tagInput(), 'Tag 10{Enter}');
+
+    expect(chips()).toHaveLength(10);
+    expect(tagInput().disabled).toBe(true);
+    expect(button(t('recipe.tags.add'))).toHaveProperty('disabled', true);
+    expect(screen.getByText(t('recipe.tags.full'))).toBeTruthy();
+    expect(document.activeElement).toBe(button(t('recipe.tags.remove', { tag: 'Tag 10' })));
+  });
+});

@@ -8,7 +8,7 @@ import RecipePicker from './RecipePicker.svelte';
 
 const label = 'Recipe';
 const pancakes = recipe('Pancakes', { servings: 4 });
-const pasta = recipe('Pasta bake', { servings: 6 });
+const pasta = recipe('Pasta bake', { servings: 6, tags: ['Weeknight'] });
 const gruel = recipe('Gruel', { deleted: true });
 
 async function setup({ creates = true } = {}) {
@@ -28,6 +28,16 @@ async function setup({ creates = true } = {}) {
 const options = () => within(screen.getByRole('listbox')).getAllByRole('option');
 
 describe('RecipePicker', () => {
+  it('offers a recipe by its tag', async () => {
+    const { input, user } = await setup();
+
+    await user.type(input, 'weeknight');
+
+    const texts = options().map((option) => option.textContent?.trim());
+    expect(texts[0]).toBe(t('recipePicker.option', { name: 'Pasta bake', servings: 6 }));
+    expect(texts.some((text) => text?.startsWith('Pancakes'))).toBe(false);
+  });
+
   it('fuzzy matches recipes that aren’t hidden, then offers to create one', async () => {
     const { input, user } = await setup();
 

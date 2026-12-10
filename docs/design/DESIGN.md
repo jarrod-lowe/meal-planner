@@ -1268,7 +1268,7 @@ ingredient lines are kept only on this device.
   - The row wraps on a phone, and each select is at least 2.75 rem tall,
     like the search box.
 - **No match:** "No recipes match “tomato”." with a search, else "No recipes
-  match the dietary needs chosen."
+  match the filters chosen."
 
 #### Recipe editor
 

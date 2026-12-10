@@ -226,7 +226,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `tags` filter needs every tag, ignores case, and combines with
     `suitability` and the query.
   - Files: `src/lib/catalogue/search.ts`, `search.test.ts`.
-- [ ] **12. Tags in the recipe editor.** The draft gains `tags`; a pure
+- [x] **12. Tags in the recipe editor.** The draft gains `tags`; a pure
   `addTag(tags, text, inUse)` in `recipe-draft.ts` returns the new list or an
   error key (too long, too many, already there); `recipeFields` sends the
   cleaned tags. The editor shows the tags as chips, each with a remove button
@@ -243,7 +243,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
   - Files: `src/lib/components/recipe-draft.ts`, `recipe-draft.test.ts`,
     `src/lib/components/RecipeEditor.svelte`, `RecipeEditor.svelte.test.ts`,
     `src/lib/i18n/en.ts`.
-- [ ] **13. Tags in the recipes list.** Display-only chips on each row; a
+- [x] **13. Tags in the recipes list.** Display-only chips on each row; a
   "Tags" group of toggle chips from the tags in use, passing the chosen tags
   to `searchRecipes`.
   - Tests first (`src/lib/components/RecipeList.svelte.test.ts`): a row shows
@@ -254,11 +254,11 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     no chips row when no recipe has tags.
   - Files: `src/lib/components/RecipeList.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **14. Picker finds by tag.** No code change expected: a test that the
+- [x] **14. Picker finds by tag.** No code change expected: a test that the
   meal editor's picker finds a recipe by its tag.
   - Tests first (`src/lib/components/RecipePicker.svelte.test.ts`): typing a
     tag offers the tagged recipe.
-- [ ] **15. `search_catalogue` tags.** The `tags` argument, checked (a list
+- [x] **15. `search_catalogue` tags.** The `tags` argument, checked (a list
   of strings); `recipeTags` on every answer; recipe results with `tags`.
   - Tests first (`backend/mcp/src/reads.test.ts`): `tags` filters recipes,
     ignoring case, needing every tag, and drops `ingredients`; `recipeTags`
@@ -266,7 +266,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     only with `includeHidden`; a non-list or a non-string tag is a tool
     error.
   - Files: `backend/mcp/src/reads.ts`, `reads.test.ts`.
-- [ ] **16. `create_recipe` and `update_recipe` tags.** An optional `tags`
+- [x] **16. `create_recipe` and `update_recipe` tags.** An optional `tags`
   argument on both, cleaned with `cleanTags` against the catalogue's tags in
   use; `update_recipe` replaces the list and otherwise keeps it (and counts
   `tags` as a change); `get_recipe` and `update_recipe`'s answer show `tags`;
@@ -278,7 +278,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     one too long is a tool error before any write; `get_recipe` shows them.
   - Files: `backend/mcp/src/recipes.ts`, `recipes.test.ts`,
     `backend/mcp/src/instructions.ts`.
-- [ ] **17. Seed tags.** Give a few sample recipes tags in
+- [x] **17. Seed tags.** Give a few sample recipes tags in
   `scripts/seed-catalogue.json`, written as a list by
   `scripts/seed-catalogue.jq`, and `[]` for those without.
   - Tests first: if the seed scripts have a check (e.g. a jq test in
