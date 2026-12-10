@@ -4,7 +4,13 @@
 // trip page groups them, quantities in the display format with their units.
 import { ApiError, type ApiClient } from '#lib/api/core.js';
 import type { components } from '#lib/api/types.js';
-import { searchIngredients, searchRecipes } from '#lib/catalogue/search.js';
+import {
+  SUITABILITY_CHOICES,
+  searchIngredients,
+  searchRecipes,
+  type RecipeFilter,
+  type SuitabilityChoice
+} from '#lib/catalogue/search.js';
 import { stockRows } from '#lib/plan/stock-rows.js';
 import { compareTrips } from '#lib/plan/upcoming-trips.js';
 import { compareIds, compareMealtimes } from '#lib/engine/events.js';
@@ -20,6 +26,7 @@ import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { isLocalDate } from '#lib/model/dates.js';
+import { DIETARY_NEEDS, type DietaryNeed } from '#lib/model/diet.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 import { mealLabelOn } from '#lib/plan/meal-label.js';
@@ -412,16 +419,65 @@ export function getStock(replay: Replay, clock: Clock): Tool {
 const defaultLimit = 10;
 const maxLimit = 50;
 
+const needList = DIETARY_NEEDS.join(', ');
+const choiceList = `${SUITABILITY_CHOICES.slice(0, -1).join(', ')} or ${SUITABILITY_CHOICES.at(-1)}`;
+
+/**
+ * The `suitability` filter, checked as create_recipe checks its suitability:
+ * each key a dietary need, each value a non-empty list of choices.
+ */
+function suitabilityFilterArg(value: unknown): RecipeFilter['suitability'] {
+  if (value === undefined) return undefined;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new ToolFailure(
+      `suitability must be an object from dietary need (${needList}) to a list of ${choiceList}.`
+    );
+  }
+  const checked: Partial<Record<DietaryNeed, SuitabilityChoice[]>> = {};
+  for (const [need, each] of Object.entries(value as Readonly<Record<string, unknown>>)) {
+    if (!DIETARY_NEEDS.includes(need as DietaryNeed)) {
+      throw new ToolFailure(`suitability: ${need} isn’t a dietary need; use ${needList}.`);
+    }
+    if (
+      !Array.isArray(each) ||
+      each.length === 0 ||
+      !each.every((choice) => SUITABILITY_CHOICES.includes(choice as SuitabilityChoice))
+    ) {
+      throw new ToolFailure(`suitability.${need} must be a non-empty list of ${choiceList}.`);
+    }
+    checked[need as DietaryNeed] = each as SuitabilityChoice[];
+  }
+  return checked;
+}
+
 /** `search_catalogue`: recipes and ingredients by fuzzy name, as the pickers find them. */
 export function searchCatalogue(replay: Replay): Tool {
   return {
     name: 'search_catalogue',
     description:
-      'Search the shared catalogue’s recipes and ingredients by name, forgiving typos, best match first, as the app’s pickers do. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings; ingredients with their unit and shop section. An empty query lists everything, by name.',
+      'Search the shared catalogue’s recipes and ingredients by name, forgiving typos, best match first, as the app’s pickers do. With no query (or an empty one), lists everything, by name. suitability keeps only the recipes matching every dietary need it names, such as { "vegetarian": ["suits", "adaptable"] }, and then the answer has recipes only. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings and suitability (a need left out is not set); ingredients with their unit and shop section. moreRecipes: true means more recipes matched than the limit: narrow the search or raise the limit.',
     inputSchema: {
       type: 'object',
       properties: {
-        query: { type: 'string', description: 'Part of a name, such as "tomato".' },
+        query: {
+          type: 'string',
+          description: 'Optional: part of a name, such as "tomato". Leave out to list everything.'
+        },
+        suitability: {
+          type: 'object',
+          description: `Optional: recipes only, keeping those whose suitability for each dietary need named (${needList}) is one of those listed: ${choiceList} (notSet: the need is left out). Needs left out don’t filter.`,
+          properties: Object.fromEntries(
+            DIETARY_NEEDS.map((need) => [
+              need,
+              {
+                type: 'array',
+                items: { type: 'string', enum: SUITABILITY_CHOICES },
+                minItems: 1
+              }
+            ])
+          ),
+          additionalProperties: false
+        },
         limit: {
           type: 'integer',
           minimum: 1,
@@ -434,14 +490,13 @@ export function searchCatalogue(replay: Replay): Tool {
             'Optional: true to include hidden recipes and ingredients, flagged hidden: true.'
         }
       },
-      required: ['query'],
       additionalProperties: false
     },
     annotations: readOnly,
     run: (args, caller) =>
       guarded(async () => {
-        const { query, limit = defaultLimit, includeHidden = false } = args;
-        if (typeof query !== 'string') throw new ToolFailure('query is required: some text.');
+        const { query = '', limit = defaultLimit, includeHidden = false } = args;
+        if (typeof query !== 'string') throw new ToolFailure('query must be some text.');
         if (
           typeof limit !== 'number' ||
           !Number.isInteger(limit) ||
@@ -453,22 +508,39 @@ export function searchCatalogue(replay: Replay): Tool {
         if (typeof includeHidden !== 'boolean') {
           throw new ToolFailure('includeHidden must be true or false.');
         }
+        const wanted = suitabilityFilterArg(args.suitability);
+        const recipesOnly = wanted !== undefined;
         const flag = (deleted: boolean) => (deleted ? { hidden: true } : {});
         const catalogue = await replay(caller.token).get('/catalogue');
+        // One more than the limit, to tell whether the limit cut the list short.
+        const found = searchRecipes(catalogue.recipes, query, {
+          limit: limit + 1,
+          includeHidden,
+          filter: { suitability: wanted }
+        });
         return jsonResult({
-          recipes: searchRecipes(catalogue.recipes, query, { limit, includeHidden }).map(
-            ({ id, name, servings, deleted }) => ({ id, name, servings, ...flag(deleted) })
-          ),
-          ingredients: searchIngredients(catalogue.ingredients, query, {
-            limit,
-            includeHidden
-          }).map(({ id, name, unit, shopSection, deleted }) => ({
+          recipes: found.slice(0, limit).map(({ id, name, servings, suitability, deleted }) => ({
             id,
             name,
-            unit,
-            section: sectionName(shopSection),
+            servings,
+            suitability,
             ...flag(deleted)
-          }))
+          })),
+          ...(found.length > limit ? { moreRecipes: true } : {}),
+          ...(recipesOnly
+            ? {}
+            : {
+                ingredients: searchIngredients(catalogue.ingredients, query, {
+                  limit,
+                  includeHidden
+                }).map(({ id, name, unit, shopSection, deleted }) => ({
+                  id,
+                  name,
+                  unit,
+                  section: sectionName(shopSection),
+                  ...flag(deleted)
+                }))
+              })
         });
       })
   };
