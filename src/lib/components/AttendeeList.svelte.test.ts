@@ -877,8 +877,47 @@ describe('AttendeeList, person note', () => {
     await setup([{ ...ann, note: 'Hates mushrooms.\nLoves pickles.' }]);
 
     const note = within(list()).getByText(/Hates mushrooms\./);
-    expect(note.textContent).toBe('Hates mushrooms.\nLoves pickles.');
-    expect(note.classList).toContain('note');
+    expect(note.textContent).toBe('Hates mushrooms.Loves pickles.');
+    expect(note.querySelector('br')).not.toBeNull();
+    expect(note.closest('.note')).not.toBeNull();
+  });
+
+  it('formats a stored note’s markdown, with display-only tick-boxes', async () => {
+    await setup([
+      { ...ann, note: 'Likes:\n\n- *crisp* toast\n- [x] packed lunch\n- [ ] brought a hat' }
+    ]);
+
+    const note = list().querySelector<HTMLElement>('.note');
+    expect(note).not.toBeNull();
+    const inNote = within(note as HTMLElement);
+    expect(inNote.getByRole('list')).toBeTruthy();
+    expect(inNote.getAllByRole('listitem')).toHaveLength(3);
+    expect(inNote.getByText('crisp').tagName).toBe('EM');
+    const packed = inNote.getByRole<HTMLInputElement>('checkbox', { name: 'packed lunch' });
+    const hat = inNote.getByRole<HTMLInputElement>('checkbox', { name: 'brought a hat' });
+    expect(packed.disabled).toBe(true);
+    expect(packed.checked).toBe(true);
+    expect(hat.disabled).toBe(true);
+    expect(hat.checked).toBe(false);
+  });
+
+  it('shows HTML in a stored note as text', async () => {
+    await setup([{ ...ann, note: 'Hi <img src=x onerror=alert(1)>' }]);
+
+    const note = list().querySelector<HTMLElement>('.note');
+    expect(note?.querySelector('img')).toBeNull();
+    expect(note?.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('describes the note text box with the markdown help', async () => {
+    const { user } = await setup([{ ...ann, note: 'Early riser' }]);
+
+    await user.click(renameButton('Ann'));
+
+    const ids = (noteField().getAttribute('aria-describedby') ?? '').split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent?.trim())).toContain(
+      t('notes.markdownHelp')
+    );
   });
 
   it('shows nothing for an empty note', async () => {
@@ -923,14 +962,16 @@ describe('AttendeeList, person note', () => {
 
     const field = noteField();
     expect(field.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
-      t('people.attendees.noteTooLong')
-    );
+    const described = () =>
+      (field.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect(described()).toEqual([t('notes.markdownHelp'), t('people.attendees.noteTooLong')]);
     expect(requests).toHaveLength(0);
 
     await user.type(field, '{Backspace}');
     expect(field.hasAttribute('aria-invalid')).toBe(false);
-    expect(field.hasAttribute('aria-describedby')).toBe(false);
+    expect(described()).toEqual([t('notes.markdownHelp')]);
     await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
 
     expect(requests).toHaveLength(1);

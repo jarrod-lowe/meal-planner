@@ -538,7 +538,10 @@
           fieldId('notes-help'),
           errors.notes && fieldId('notes-error')
         )}></textarea>
-      <p id={fieldId('notes-help')} class="note">{t('recipe.notesHelp')}</p>
+      <p id={fieldId('notes-help')} class="note">
+        {t('recipe.notesHelp')}
+        {t('notes.markdownHelp')}
+      </p>
       {#if errors.notes}
         <p id={fieldId('notes-error')} class="error">{t(`recipe.errors.${errors.notes}`)}</p>
       {/if}

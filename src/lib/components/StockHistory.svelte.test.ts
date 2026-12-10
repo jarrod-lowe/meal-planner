@@ -150,6 +150,36 @@ describe('StockHistory', () => {
     expect(rows[4]).toContain(t('stock.history.balance', { quantity: '0', unit: 'can' }));
   });
 
+  it('formats a change’s markdown note, with display-only tick-boxes', async () => {
+    await setup({
+      stockChanges: [
+        { ...brought, note: 'From home:\n\n- *dried* beans\n- [x] checked tins\n- [ ] labelled' }
+      ]
+    });
+
+    const note = screen.getByText('dried').closest<HTMLElement>('.note');
+    expect(note).not.toBeNull();
+    const inNote = within(note as HTMLElement);
+    expect(screen.getByText('dried').tagName).toBe('EM');
+    expect(inNote.getByRole('list')).toBeTruthy();
+    expect(inNote.getAllByRole('listitem')).toHaveLength(3);
+    const checked = inNote.getByRole<HTMLInputElement>('checkbox', { name: 'checked tins' });
+    const labelled = inNote.getByRole<HTMLInputElement>('checkbox', { name: 'labelled' });
+    expect(checked.disabled).toBe(true);
+    expect(checked.checked).toBe(true);
+    expect(labelled.disabled).toBe(true);
+    expect(labelled.checked).toBe(false);
+  });
+
+  it('shows HTML in a change’s note as text', async () => {
+    await setup({ stockChanges: [{ ...brought, note: 'Hi <img src=x onerror=alert(1)>' }] });
+
+    const note = screen.getByText(/onerror/).closest<HTMLElement>('.note');
+    expect(note?.querySelector('img')).toBeNull();
+    expect(note?.textContent).toContain('<img src=x onerror=alert(1)>');
+    expect(document.querySelector('img')).toBeNull();
+  });
+
   it('links a meal’s entry to its editor', async () => {
     await setup();
 

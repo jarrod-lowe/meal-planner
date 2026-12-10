@@ -128,14 +128,14 @@ on the branch `todo-markdown-notes`.
     recipe's; person notes show the name, then the formatted note.
   - Files: `src/lib/components/CookingView.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **5. People page and stock history.** Person notes and stock notes
+- [x] **5. People page and stock history.** Person notes and stock notes
   through `NoteText`, display-only.
   - Tests first (`AttendeeList.svelte.test.ts`,
     `StockHistory.svelte.test.ts`): a note with a list and emphasis renders
     formatted; its tick-boxes are disabled; HTML shows as text.
   - Files: `src/lib/components/AttendeeList.svelte`,
     `src/lib/components/StockHistory.svelte`, their tests.
-- [ ] **6. Editors' help text.** The help line on the recipe notes, person
+- [x] **6. Editors' help text.** The help line on the recipe notes, person
   note and stock note text boxes, tied with `aria-describedby`.
   - Tests first (`RecipeEditor.svelte.test.ts`,
     `AttendeeList.svelte.test.ts`, `StockChangeSheet.svelte.test.ts`): each

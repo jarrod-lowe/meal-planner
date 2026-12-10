@@ -246,6 +246,11 @@ export const en = {
       'lactose-intolerant': 'lactose intolerant'
     }
   },
+  notes: {
+    /** Under each note's text box; shown as plain text, so the syntax reads as typed. */
+    markdownHelp:
+      'You can use markdown: “- [ ]” for a tick-box, “-” or “1.” for a list, *italic* and **bold**.'
+  },
   picker: {
     option: '{name} · {unit} · {section}',
     suggestions: 'Add to catalogue',
