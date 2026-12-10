@@ -92,7 +92,7 @@ This is not a numbered phase in
     badges appear.
   - TODOs.md: remove the person icon emblems item.
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment, on desktop and a
   phone-sized viewport, in light and dark mode. Use the test environment's MCP
   tools to set up the data each check needs.
