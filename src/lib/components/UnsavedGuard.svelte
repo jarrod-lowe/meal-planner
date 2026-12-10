@@ -4,7 +4,9 @@
   Back, Forward) while `unsaved`, and lets the browser ask on a reload or tab
   close. Render it while an editor, sheet or form is open; call `allowLeave()`
   before the owner's own ways out (after a create or delete, say) so they don't
-  ask.
+  ask. `confirmLeave(then)` asks the same question for a way out the page
+  doesn't see as a navigation (Android's Back closing a sheet), and runs `then`
+  on *Leave*.
 -->
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
@@ -29,12 +31,24 @@
   let confirming = $state(false);
   /** Where the user was headed, with the history step for a Back or Forward. */
   let headed: { url: URL; delta: number | undefined } | undefined;
+  /** What *Leave* does when asked by `confirmLeave` rather than a navigation. */
+  let then: (() => void) | undefined;
   /** What had focus when asked, for *Stay* to return to. */
   let opener: HTMLElement | undefined;
 
   /** Lets the next navigation go without asking: for the owner's own ways out. */
   export function allowLeave() {
     leaving = true;
+  }
+
+  /**
+   * Asks "Leave without saving?" for a way out that isn't a navigation, and
+   * runs `onleave` on *Leave*. *Stay* gives focus back, as for a link.
+   */
+  export function confirmLeave(onleave: () => void) {
+    headed = undefined;
+    then = onleave;
+    ask();
   }
 
   function ask() {
@@ -50,6 +64,7 @@
     // The same page keeps its editor, and its draft (as when it drops a returned recipe from its URL).
     if (from && to.url.pathname === from.url.pathname) return;
     navigation.cancel();
+    then = undefined;
     const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
     headed = { url: to.url, delta };
     if (!delta) return ask();
@@ -64,6 +79,11 @@
   onDestroy(() => clearTimeout(asking));
 
   function leave() {
+    if (then) {
+      const onleave = then;
+      then = undefined;
+      return onleave();
+    }
     if (!headed) return;
     leaving = true;
     // Back or Forward again, so the history stays as the browser had it.

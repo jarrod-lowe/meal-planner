@@ -171,6 +171,30 @@ describe('UnsavedGuard', () => {
     expect(unloadBlocked()).toBe(true);
   });
 
+  it('asks for a way out that isn’t a navigation, and runs it only on Leave', async () => {
+    const { user, component } = setup();
+    const onleave = vi.fn();
+    const { confirmLeave } = component as { confirmLeave: (then: () => void) => void };
+    field.focus();
+
+    confirmLeave(onleave);
+    await tick();
+    let dialog = leaveDialog() as HTMLElement;
+    expect(within(dialog).getByText(message)).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('unsaved.stay') }));
+
+    expect(onleave).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(document.activeElement).toBe(field));
+
+    confirmLeave(onleave);
+    await tick();
+    dialog = leaveDialog() as HTMLElement;
+    await user.click(within(dialog).getByRole('button', { name: t('unsaved.confirm') }));
+
+    expect(onleave).toHaveBeenCalledOnce();
+    expect(navigation.goto).not.toHaveBeenCalled();
+  });
+
   it('lets its owner’s own exits go without asking', async () => {
     const { component } = setup();
 

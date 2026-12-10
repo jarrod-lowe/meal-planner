@@ -1,9 +1,12 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
+  import UnsavedGuard from './UnsavedGuard.svelte';
 
   let {
     open = $bindable(false),
     title,
+    unsaved = false,
+    unsavedMessage = '',
     onclose,
     children
   }: {
@@ -11,6 +14,13 @@
     open?: boolean;
     /** Already translated; names the dialog. */
     title: string;
+    /**
+     * Whether closing now would lose edits. Leaving the page, or Android's
+     * Back, then asks first; Escape and the owner closing it don't.
+     */
+    unsaved?: boolean;
+    /** What would be lost, already translated: for the question `unsaved` asks. */
+    unsavedMessage?: string;
     /** The sheet has closed, however it was closed, and given focus back. */
     onclose?: () => void;
     children: Snippet;
@@ -20,6 +30,10 @@
 
   /** Where focus was when the sheet opened, to give it back. */
   let opener: HTMLElement | null = null;
+  /** The leave guard, rendered while open with unsaved edits. */
+  let guard = $state<{ confirmLeave(then: () => void): void }>();
+  /** An Escape keydown is under way: the `cancel` after it isn't Back. */
+  let escaping = false;
 
   /**
    * Opens the native modal dialog, which keeps focus inside it and makes the
@@ -61,10 +75,44 @@
     event.preventDefault();
     open = false;
   }
+
+  /**
+   * Notes an Escape on its way, wherever focus is, until the browser's
+   * `cancel` that may follow it (some browsers send one even when it's used).
+   */
+  function noteEscape(event: KeyboardEvent) {
+    if (event.key !== 'Escape') return;
+    escaping = true;
+    setTimeout(() => (escaping = false));
+  }
+
+  /**
+   * The browser asks to close the dialog. After an Escape, `onkeydown` has
+   * already dealt with it. Without one it's Android's Back gesture (Chrome's
+   * close watcher): while unsaved, that asks first.
+   */
+  function oncancel(event: Event) {
+    if (escaping) return event.preventDefault();
+    if (unsaved && guard && event.cancelable) {
+      event.preventDefault();
+      guard.confirmLeave(() => (open = false));
+      return;
+    }
+    open = false;
+  }
 </script>
 
+<svelte:window onkeydowncapture={noteEscape} />
+
 <!-- A bottom sheet on phones, a centred dialog on wider screens. -->
-<dialog class="sheet" {@attach modal} aria-labelledby="{id}-title" onclose={closed} {onkeydown}>
+<dialog
+  class="sheet"
+  {@attach modal}
+  aria-labelledby="{id}-title"
+  onclose={closed}
+  {oncancel}
+  {onkeydown}
+>
   {#if open}
     <div class="content">
       <h2 id="{id}-title">{title}</h2>
@@ -72,6 +120,11 @@
     </div>
   {/if}
 </dialog>
+
+<!-- Outside the sheet, so an Escape in its question doesn't reach the sheet. -->
+{#if open && unsaved}
+  <UnsavedGuard bind:this={guard} {unsaved} message={unsavedMessage} />
+{/if}
 
 <style>
   .sheet {
