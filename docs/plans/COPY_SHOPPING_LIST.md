@@ -93,7 +93,7 @@ This is not a numbered phase in
     `share` exists; a share `AbortError` is `cancelled`; another share error
     falls back to the clipboard; no `share` copies; a clipboard rejection is
     `failed`.
-- [ ] **3. A `ShareListButton` component.** Text and icon-only variants, the
+- [x] **3. A `ShareListButton` component.** Text and icon-only variants, the
   Share/Copy label, the ✓ for about two seconds, the live-region
   announcement and the visible error.
   - Tests first (`ShareListButton.svelte.test.ts`): the label follows
