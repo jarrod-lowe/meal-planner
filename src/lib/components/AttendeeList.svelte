@@ -40,6 +40,7 @@
   let editError = $state<NameError | null>(null);
   let editInitials = $state('');
   let editInitialsError = $state<InitialsError | null>(null);
+  let editNote = $state('');
   /** The last save didn't go through: the form is open again with what was typed. */
   let editFailed = $state(false);
 
@@ -66,6 +67,9 @@
       attendeeIds: mealtime.attendeeIds.filter((id) => id !== attendeeId)
     }))
   });
+
+  /** The API's limit on a person note (`AttendeeNote`). */
+  const maxNoteLength = 500;
 
   const renameButtonId = (id: string) => `attendee-rename-${id}`;
 
@@ -108,6 +112,7 @@
     editingId = attendee.id;
     editName = attendee.name;
     editInitials = attendee.initials ?? '';
+    editNote = attendee.note;
     editError = null;
     editInitialsError = null;
     editFailed = false;
@@ -130,13 +135,17 @@
     if (editError || 'error' in typed) return;
     const name = editName.trim();
     const initials = typed.value;
-    const changed = name !== attendee.name || initials !== (attendee.initials || undefined);
+    const note = editNote.trim();
+    const changed =
+      name !== attendee.name ||
+      initials !== (attendee.initials || undefined) ||
+      note !== attendee.note;
     await finishRename(attendee.id);
     if (!changed) return;
     const result = await store.mutate({
       kind: 'attendees',
       id: attendee.id,
-      fields: fieldsOf(attendee, { name, initials })
+      fields: fieldsOf(attendee, { name, initials, note })
     });
     // The store rolled back with a toast. Unless it was a conflict (the other
     // version is shown) or sign-out, reopen the form with what was typed, if
@@ -149,6 +158,7 @@
       editingId = attendee.id;
       editName = name;
       editInitials = initials ?? '';
+      editNote = note;
       editFailed = true;
     }
   }
@@ -270,6 +280,14 @@
                   onkeydown={(event) => onEditKeydown(event, attendee.id)}
                 />
               </label>
+              <label class="note-field">
+                {t('people.attendees.noteField')}
+                <textarea
+                  rows="3"
+                  maxlength={maxNoteLength}
+                  bind:value={editNote}
+                  onkeydown={(event) => onEditKeydown(event, attendee.id)}></textarea>
+              </label>
               <div class="buttons">
                 <button type="submit" class="primary">{t('people.attendees.save')}</button>
                 <button type="button" onclick={() => finishRename(attendee.id)}>
@@ -314,6 +332,9 @@
                 </button>
               </div>
             </div>
+            {#if attendee.note}
+              <p class="note muted">{attendee.note}</p>
+            {/if}
           {/if}
           <fieldset class="needs">
             <legend>{t('people.attendees.diet.legend', { name: attendee.name })}</legend>
@@ -444,6 +465,33 @@
   .initials input {
     flex: none;
     inline-size: 4.5rem;
+  }
+
+  /* A full-width line of its own, under the name and initials. */
+  .note-field {
+    display: flex;
+    flex-direction: column;
+    flex-basis: 100%;
+    gap: var(--space-1);
+    font-weight: normal;
+  }
+
+  textarea {
+    min-inline-size: 0;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    resize: vertical;
+  }
+
+  /* The stored note, its line breaks kept and long words wrapped. */
+  .note {
+    margin-block-start: var(--space-1);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
 
   .buttons {

@@ -68,6 +68,7 @@ export const en = {
       renameLabel: 'Rename {name}',
       renameField: 'New name for {name}',
       initialsField: 'Initials (optional)',
+      noteField: 'Note',
       save: 'Save',
       cancel: 'Cancel',
       saveFailed: 'Couldn’t save the changes to {name}. They’re still here: try again, or cancel.',

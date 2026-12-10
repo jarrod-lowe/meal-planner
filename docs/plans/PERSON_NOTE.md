@@ -77,7 +77,7 @@ on the branch `todo-person-note`.
   - Files: `backend/internal/model/model.go`, `model_test.go`,
     `backend/internal/validate/validate.go`, `validate_test.go`,
     `backend/cmd/holidays/handler.go`, `handler_test.go`.
-- [ ] **3. MCP.** `update_attendee`'s `note`; `list_attendees` shows it when
+- [x] **3. MCP.** `update_attendee`'s `note`; `list_attendees` shows it when
   set; instructions and tool descriptions.
   - Tests first (`backend/mcp/src/attendees.test.ts`): `note` alone is a
     change and keeps everything else; `""` clears; left out sends the stored
@@ -85,7 +85,7 @@ on the branch `todo-person-note`.
     write; `list_attendees` includes `note` only when non-empty.
   - Files: `backend/mcp/src/attendees.ts`, `attendees.test.ts`,
     `backend/mcp/src/instructions.ts`.
-- [ ] **4. People page.** The "Note" text box and the muted note under the
+- [x] **4. People page.** The "Note" text box and the muted note under the
   name.
   - Tests first (`src/lib/components/AttendeeList.svelte.test.ts`): a stored
     note shows under the name with its line breaks; editing and saving sends
@@ -101,7 +101,7 @@ on the branch `todo-person-note`.
     them; no list when no eater has a note.
   - Files: `src/lib/components/CookingView.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **6. Seed.** Notes on one or two sample attendees.
+- [x] **6. Seed.** Notes on one or two sample attendees.
   - Tests first: extend the seed check if `make validate` has one; otherwise
     run the jq locally and check the `note` attribute is an `S`.
   - Files: `scripts/seed-test.jq`.

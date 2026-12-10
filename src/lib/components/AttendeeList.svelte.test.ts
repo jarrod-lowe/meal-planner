@@ -860,3 +860,161 @@ describe('AttendeeList, a save the server rejects', () => {
     expect(screen.queryByLabelText(t('people.attendees.initialsField'))).toBeNull();
   });
 });
+
+describe('AttendeeList, person note', () => {
+  const renameButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+  const noteField = () =>
+    screen.getByLabelText<HTMLTextAreaElement>(t('people.attendees.noteField'));
+
+  it('shows a stored note under the name, with its line breaks', async () => {
+    await setup([{ ...ann, note: 'Hates mushrooms.\nLoves pickles.' }]);
+
+    const note = within(list()).getByText(/Hates mushrooms\./);
+    expect(note.textContent).toBe('Hates mushrooms.\nLoves pickles.');
+    expect(note.classList).toContain('note');
+  });
+
+  it('shows nothing for an empty note', async () => {
+    await setup();
+
+    expect(list().querySelector('.note')).toBeNull();
+  });
+
+  it('has a labelled multi-line text box, limited to 500 characters, with the stored note', async () => {
+    const { user } = await setup([{ ...ann, note: 'Early riser' }]);
+
+    await user.click(renameButton('Ann'));
+
+    const field = noteField();
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field.maxLength).toBe(500);
+    expect(field.value).toBe('Early riser');
+  });
+
+  it('saves the trimmed note with the other fields', async () => {
+    const dietaryNeeds: Schemas['DietaryNeed'][] = ['vegetarian'];
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an', dietaryNeeds }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, initials: 'an', dietaryNeeds, note: 'No onions', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), '  No onions  ');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: {
+          name: 'Ann',
+          initials: 'an',
+          awayDates: [],
+          dietaryNeeds,
+          note: 'No onions',
+          version: 2
+        }
+      }
+    ]);
+    expect(within(list()).getByText('No onions')).toBeTruthy();
+  });
+
+  it('sends an empty note when cleared', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.clear(noteField());
+    await user.type(noteField(), '   ');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 2
+    });
+    expect(list().querySelector('.note')).toBeNull();
+  });
+
+  it('keeps the note when renaming', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, note: 'No onions', name: 'Annie', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
+    await user.clear(field);
+    await user.type(field, 'Annie{Enter}');
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Annie',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: 'No onions',
+      version: 2
+    });
+  });
+
+  it('keeps the note when a dietary need changes', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, note: 'No onions', dietaryNeeds: ['vegetarian'], version: 3 })
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') }));
+
+    expect(requests[0]?.body).toMatchObject({ note: 'No onions' });
+  });
+
+  it('writes a multi-line note from the keyboard, Enter adding a line', async () => {
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note: 'One\nTwo', version: 3 }));
+
+    renameButton('Ann').focus();
+    await user.keyboard('{Enter}');
+    await user.tab(); // initials
+    await user.tab(); // note
+    expect(document.activeElement).toBe(noteField());
+    await user.keyboard('One{Enter}Two');
+    expect(requests).toHaveLength(0);
+    await user.tab(); // Save
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: t('people.attendees.save') })
+    );
+    await user.keyboard('{Enter}');
+
+    expect(requests[0]?.body).toMatchObject({ note: 'One\nTwo' });
+    expect(document.activeElement).toBe(renameButton('Ann'));
+  });
+
+  it('cancels with Escape from the note', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), 'Draft{Escape}');
+
+    expect(requests).toHaveLength(0);
+    expect(screen.queryByLabelText(t('people.attendees.noteField'))).toBeNull();
+    expect(document.activeElement).toBe(renameButton('Ann'));
+  });
+
+  it('keeps the typed note in the form when the save fails', async () => {
+    const { user, reply } = await setup();
+    reply(`PUT ${path(annId)}`, json(400, { message: 'Invalid request body' }));
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), 'No onions');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(noteField().value).toBe('No onions');
+  });
+});
