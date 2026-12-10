@@ -129,6 +129,27 @@ describe('initialize', () => {
     expect(instructions).toMatch(/not warnings/);
   });
 
+  it('says notes may use a small markdown subset, with tick-boxes ticked only in the app', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    for (const term of [
+      'recipe notes',
+      'person notes',
+      'stock change notes',
+      'markdown',
+      '- [ ]',
+      '*italic*',
+      '**bold**',
+      'inline code',
+      'shows as typed'
+    ]) {
+      expect(instructions).toContain(term);
+    }
+    expect(instructions).toMatch(/ticked only in the app’s cooking view/);
+    expect(instructions).toMatch(/tools never see or change/);
+  });
+
   it('tells clients about the writes and the retry id', async () => {
     const { handler } = setup();
     const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));

@@ -110,7 +110,7 @@
         { "ingredient": "Chopped tomatoes", "quantity": 2 },
         { "ingredient": "Parmesan", "quantity": 50 }
       ],
-      "notes": "Soften the chopped onion and garlic, then brown the mince. Add the tomatoes and simmer for 30 minutes. Cook the spaghetti, toss with the sauce and top with grated parmesan.",
+      "notes": "1. Soften the chopped onion and garlic, then brown the mince.\n2. Add the tomatoes and simmer for **30 minutes**.\n3. Cook the spaghetti, toss with the sauce and top with grated parmesan.\n\nBefore serving:\n- [ ] Taste the sauce for salt\n- [ ] Grate the parmesan\n- [ ] Warm the bowls",
       "tags": []
     },
     {

@@ -29,10 +29,10 @@ def s: {S: .};
 # The sample attendees, in order (sampleMeals refers to them by index), each
 # with a person note or "" for none. A blank note is left off the item, as the
 # Lambda stores it. Sam and Jordan eat at most mealtimes, so their notes show
-# in the cooking view; Jordan's matches the fifth day's breakfast without them.
+# in the cooking view. Sam's is a markdown list; Jordan's matches the fifth day's breakfast without them.
 def sampleAttendees: [
   {name: "Alex", note: ""},
-  {name: "Sam", note: "Hates mushrooms"},
+  {name: "Sam", note: "- Hates mushrooms\n- *Loves* garlic"},
   {name: "Riley", note: ""},
   {name: "Jordan", note: "Out early on day 5, so skips breakfast"}
 ];
