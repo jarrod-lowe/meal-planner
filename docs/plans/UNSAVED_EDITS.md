@@ -120,7 +120,7 @@ on the branch `todo-unsaved-edits`.
   - Tests first (`CreateHolidayForm.svelte.test.ts`): a typed name then a
     link asks; after creating, no.
   - Files: `CreateHolidayForm.svelte`, its test.
-- [ ] **7. Unsaved status.** "Unsaved changes" in the meal and recipe
+- [x] **7. Unsaved status.** "Unsaved changes" in the meal and recipe
   editors' existing status line, from the same `unsaved` value, cleared by a
   save or undo.
   - Tests first: the line shows after an edit and clears on save and undo.

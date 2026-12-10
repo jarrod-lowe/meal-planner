@@ -1496,6 +1496,24 @@ describe('MealEditor, leaving with unsaved changes', () => {
     expect(await navigate(`/holidays/${holidayId}/plan`, { type: 'goto' })).toBe(false);
     expect(leaveDialog()).toBeNull();
   });
+
+  it('says “Unsaved changes” by Save while there are edits, clearing it on undo and on save', async () => {
+    const { user, reply } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+    const unsavedLine = () => screen.queryByText(t('unsaved.status'));
+    expect(unsavedLine()).toBeNull();
+
+    await user.type(nameField(), '!');
+    expect(unsavedLine()?.getAttribute('role')).toBe('status');
+    await user.type(nameField(), '{Backspace}');
+    expect(unsavedLine()).toBeNull();
+
+    await user.type(nameField(), '!');
+    expect(unsavedLine()).not.toBeNull();
+    await user.click(button(t('meal.save')));
+    expect((await screen.findByText(t('meal.saved'))).getAttribute('role')).toBe('status');
+    expect(unsavedLine()).toBeNull();
+  });
 });
 
 describe('MealEditor, away dates', () => {

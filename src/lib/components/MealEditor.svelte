@@ -932,7 +932,9 @@
       <button type="button" class="primary" onclick={save} aria-disabled={busy} aria-busy={saving}>
         {saving ? t('meal.saving') : t('meal.save')}
       </button>
-      <p role="status" class="saved">{saved ? t('meal.saved') : ''}</p>
+      <p role="status" class="saved" class:unsaved>
+        {unsaved ? t('unsaved.status') : saved ? t('meal.saved') : ''}
+      </p>
     </div>
 
     <ConfirmDialog
@@ -1294,6 +1296,10 @@
   .saved {
     color: var(--color-success);
     font-weight: var(--font-weight-bold);
+  }
+
+  .saved.unsaved {
+    color: var(--color-text-muted);
   }
 
   button,

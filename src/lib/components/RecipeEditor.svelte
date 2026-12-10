@@ -648,7 +648,9 @@
       <button type="button" class="primary" onclick={save} aria-disabled={busy} aria-busy={saving}>
         {saving ? t('recipe.saving') : t('recipe.save')}
       </button>
-      <p role="status" class="saved">{saved ? t('recipe.saved') : ''}</p>
+      <p role="status" class="saved" class:unsaved>
+        {unsaved ? t('unsaved.status') : saved ? t('recipe.saved') : ''}
+      </p>
     </div>
 
     {#if existing}
@@ -903,6 +905,10 @@
   .saved {
     color: var(--color-success);
     font-weight: var(--font-weight-bold);
+  }
+
+  .saved.unsaved {
+    color: var(--color-text-muted);
   }
 
   button {
