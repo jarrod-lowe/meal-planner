@@ -300,7 +300,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
   - PROJECT_BRIEF.md: a recipe's *tags* under *Recipe*.
   - TODOs.md: remove what's left of "Recipe search and tags".
   - Check markdownlint and cSpell.
-- [ ] **20. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
+- [x] **20. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
   Check the PR 2 "You can" items in the test environment: the editor and
   recipes list through Playwright on desktop and a phone-sized viewport, in
   light and dark mode, including a recipe stored before tags; the tools
