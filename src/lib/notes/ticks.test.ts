@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseNote, type NoteBlock, type NoteItem } from './parse';
-import { isTicked, itemText, noteTickKeys } from './ticks';
+import { allNoteTickKeys, isTicked, itemText, noteTickKeys } from './ticks';
 
 // The note's items in document order, nested ones included.
 function items(blocks: readonly NoteBlock[]): NoteItem[] {
@@ -98,5 +98,25 @@ describe('isTicked', () => {
 
   it('ignores keys from other scopes', () => {
     expect(isTicked(chop, map.get(chop)!, new Set(['note:a1b2:0:chop']))).toBe(false);
+  });
+});
+
+describe('allNoteTickKeys', () => {
+  it('collects the tick-box keys of several notes, each in its own scope', () => {
+    const all = allNoteTickKeys([
+      { scope: 'recipe', text: '- [ ] chop\n- [x] fry' },
+      { scope: 'a1b2', text: 'plain\n- [ ] chop' },
+      { scope: 'c3d4', text: '' }
+    ]);
+    expect([...all].sort()).toEqual([
+      'note:a1b2:0:chop',
+      'note:recipe:0:chop',
+      'note:recipe:0:fry'
+    ]);
+  });
+
+  it('is empty with no notes, or none with tick-boxes', () => {
+    expect(allNoteTickKeys([]).size).toBe(0);
+    expect(allNoteTickKeys([{ scope: 'recipe', text: '- a list' }]).size).toBe(0);
   });
 });

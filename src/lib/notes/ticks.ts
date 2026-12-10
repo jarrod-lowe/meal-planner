@@ -8,7 +8,7 @@
  * A stored key flips the written state: an item written `[x]` shows ticked
  * until the cook unticks it, and clearing the ticks puts it back as written.
  */
-import type { NoteBlock, NoteInline, NoteItem } from './parse';
+import { parseNote, type NoteBlock, type NoteInline, type NoteItem } from './parse';
 
 /**
  * The key of each tick-box item in `blocks`, by item node, in document order.
@@ -78,4 +78,19 @@ function inlineText(inlines: readonly NoteInline[]): string {
       }
     })
     .join('');
+}
+
+/**
+ * The keys of every tick-box item in several notes, each parsed and keyed in
+ * its own scope. The cooking view uses it to tell which stored keys still
+ * belong to a note shown.
+ */
+export function allNoteTickKeys(
+  notes: readonly { scope: string; text: string }[]
+): ReadonlySet<string> {
+  const all = new Set<string>();
+  for (const { scope, text } of notes) {
+    for (const key of noteTickKeys(parseNote(text), scope).values()) all.add(key);
+  }
+  return all;
 }

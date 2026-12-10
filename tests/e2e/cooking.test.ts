@@ -286,9 +286,9 @@ test('a person note written on People shows in the cooking view', async ({ page,
   await page.goto(cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id));
   await expect(heading(page, 'Chilli night')).toBeVisible();
   const notes = page.getByRole('list', { name: en.cook.personNotes });
+  // The eater's name, then their note below it.
   await expect(notes.getByRole('listitem')).toHaveCount(1);
-  await expect(notes.getByRole('listitem')).toHaveText(
-    fill(en.cook.personNote, { name: 'Bob', note })
-  );
+  await expect(notes.getByRole('listitem').getByText('Bob', { exact: true })).toBeVisible();
+  await expect(notes.getByRole('listitem').getByText(note, { exact: true })).toBeVisible();
   await expectNoAxeViolations(page);
 });

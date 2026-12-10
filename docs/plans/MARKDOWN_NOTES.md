@@ -118,7 +118,7 @@ on the branch `todo-markdown-notes`.
     by their text; display-only ones are disabled.
   - Files: `src/lib/components/NoteText.svelte`, its test,
     `src/lib/i18n/en.ts` if it needs any text.
-- [ ] **4. Cooking view.** Recipe notes and person notes through `NoteText`,
+- [x] **4. Cooking view.** Recipe notes and person notes through `NoteText`,
   with live tick-boxes stored in the mealtime's ticks; the clear-ticks button
   covers note ticks.
   - Tests first (`src/lib/components/CookingView.svelte.test.ts`): a recipe
