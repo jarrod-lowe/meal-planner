@@ -656,7 +656,16 @@ export const en = {
     status: 'Status',
     finished: 'Finished',
     finish: 'Finish trip',
-    reopen: 'Reopen trip'
+    reopen: 'Reopen trip',
+    shareList: 'Share list',
+    copyList: 'Copy list',
+    shareListLabel: 'Share list: {trip}',
+    copyListLabel: 'Copy list: {trip}',
+    listCopied: 'List copied',
+    listCopiedTrip: 'List copied: {trip}',
+    copyFailed: 'Couldn’t copy the list',
+    listHeader: '{trip} · {at}',
+    listLine: '- {ingredient}, {quantity} {unit}'
   },
   finishSummary: {
     title: 'Finish {trip}?',

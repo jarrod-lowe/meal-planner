@@ -77,7 +77,7 @@ This is not a numbered phase in
 
 ### PR: copy a shopping list
 
-- [ ] **1. The text builder.** Add `shoppingListText` and a helper for "is
+- [x] **1. The text builder.** Add `shoppingListText` and a helper for "is
   there anything left to buy" to `src/lib/plan/shopping-list.ts`, with the
   strings in `en.ts`.
   - Tests first (`shopping-list.test.ts`): the header has the trip's name and
@@ -85,7 +85,7 @@ This is not a numbered phase in
     `unrecorded` line has its list quantity; a `short` line has the
     remainder; `got` and `extra` lines are left out; a section with nothing
     left is left out; a trip with nothing left has nothing to send.
-- [ ] **2. The share-or-copy action.** A small module (e.g.
+- [x] **2. The share-or-copy action.** A small module (e.g.
   `src/lib/components/share-list.ts`) that takes the text and the browser's
   `navigator`, shares or copies, and reports `shared`, `copied`, `cancelled`
   or `failed`.
