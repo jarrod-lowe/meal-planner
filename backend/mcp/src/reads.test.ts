@@ -931,11 +931,12 @@ describe('search_catalogue', () => {
     return { built: b.build(), tomato, tinned, soup, paste, salad };
   }
 
-  it('is read-only and takes a query and an optional limit', () => {
+  it('is read-only and takes an optional query and limit', () => {
     const tool = searchCatalogue(replaying(factsBuilder().build()));
     expect(tool.name).toBe('search_catalogue');
     expect(tool.annotations).toMatchObject({ readOnlyHint: true });
-    expect(tool.inputSchema.required).toEqual(['query']);
+    expect(tool.inputSchema.required ?? []).toEqual([]);
+    expect(tool.inputSchema.properties).toHaveProperty('query');
     expect(tool.inputSchema.properties).toHaveProperty('limit');
   });
 
@@ -944,7 +945,7 @@ describe('search_catalogue', () => {
     const replay = replaying(built);
     const result = await run(searchCatalogue(replay), { query: 'tomatos' });
     expect(body(result)).toEqual({
-      recipes: [{ id: soup, name: 'Tomato soup', servings: 4 }],
+      recipes: [{ id: soup, name: 'Tomato soup', servings: 4, suitability: {} }],
       ingredients: [
         { id: tomato, name: 'Tomato', unit: 'each', section: 'Produce' },
         { id: tinned, name: 'Tomatoes', unit: 'can', section: 'Pantry' }
@@ -979,8 +980,14 @@ describe('search_catalogue', () => {
       ingredients: unknown[];
     };
     expect(recipes).toHaveLength(2);
-    expect(recipes).toContainEqual({ id: soup, name: 'Tomato soup', servings: 4 });
-    expect(recipes).toContainEqual({ id: salad, name: 'Tomato salad', servings: 2, hidden: true });
+    expect(recipes).toContainEqual({ id: soup, name: 'Tomato soup', servings: 4, suitability: {} });
+    expect(recipes).toContainEqual({
+      id: salad,
+      name: 'Tomato salad',
+      servings: 2,
+      suitability: {},
+      hidden: true
+    });
     expect(ingredients).toHaveLength(3);
     expect(ingredients).toContainEqual({
       id: tomato,
@@ -1013,13 +1020,131 @@ describe('search_catalogue', () => {
   });
 
   it.each([
-    {},
     { query: 3 },
+    { query: null },
     { query: 'x', limit: 0 },
     { query: 'x', limit: 'two' },
     { query: 'x', includeHidden: 'yes' }
   ])('refuses %j', async (args) => {
     const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
     expect(result.isError).toBe(true);
+  });
+
+  it('with no query, lists everything by name', async () => {
+    const { built, tomato, tinned, soup } = catalogue();
+    const without = body(await run(searchCatalogue(replaying(built)), {})) as {
+      recipes: { id: string }[];
+      ingredients: { id: string }[];
+    };
+    expect(without).toEqual(body(await run(searchCatalogue(replaying(built)), { query: '' })));
+    expect(without.recipes.map((r) => r.id)).toEqual([soup]);
+    expect(without.ingredients.map((i) => i.id)).toEqual([expect.any(String), tomato, tinned]);
+  });
+
+  /** Recipes with each suitability for vegetarian, and one with none set. */
+  function dietCatalogue() {
+    const b = factsBuilder();
+    const bean = b.ingredient('Bean', 'can', 'pantry');
+    const chilli = b.recipe('Bean chilli', 4, [[bean, 2]], {
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' }
+    });
+    const lasagne = b.recipe('Lasagne', 6, [[bean, 1]], {
+      suitability: { vegetarian: 'adaptable', 'lactose-intolerant': 'unsuitable' }
+    });
+    const steak = b.recipe('Steak', 2, [[bean, 1]], { suitability: { vegetarian: 'unsuitable' } });
+    const toast = b.recipe('Toast', 1, [[bean, 1]]);
+    return { built: b.build(), chilli, lasagne, steak, toast };
+  }
+
+  it('takes an optional suitability filter', () => {
+    const tool = searchCatalogue(replaying(factsBuilder().build()));
+    expect(tool.inputSchema.properties.suitability).toMatchObject({ type: 'object' });
+    expect(tool.description).toMatch(/suitability/);
+    expect(tool.description).toMatch(/moreRecipes/);
+  });
+
+  it('gives each recipe its suitability, as get_recipe shows it', async () => {
+    const { built, chilli, toast } = dietCatalogue();
+    const { recipes } = body(await run(searchCatalogue(replaying(built)), { query: '' })) as {
+      recipes: { id: string; suitability: unknown }[];
+    };
+    expect(recipes.find((r) => r.id === chilli)?.suitability).toEqual({
+      vegetarian: 'suits',
+      'lactose-intolerant': 'adaptable'
+    });
+    expect(recipes.find((r) => r.id === toast)?.suitability).toEqual({});
+  });
+
+  it('with suitability, keeps matching recipes only, and no ingredients', async () => {
+    const { built, chilli, lasagne } = dietCatalogue();
+    const result = body(
+      await run(searchCatalogue(replaying(built)), {
+        suitability: { vegetarian: ['suits', 'adaptable'] }
+      })
+    ) as { recipes: { id: string }[] };
+    expect(result).not.toHaveProperty('ingredients');
+    expect(result).not.toHaveProperty('moreRecipes');
+    expect(result.recipes.map((r) => r.id)).toEqual([chilli, lasagne]);
+  });
+
+  it('with suitability, matches every need named, and notSet for a need left out', async () => {
+    const { built, chilli, steak, toast } = dietCatalogue();
+    const both = body(
+      await run(searchCatalogue(replaying(built)), {
+        suitability: { vegetarian: ['suits', 'adaptable'], 'lactose-intolerant': ['adaptable'] }
+      })
+    ) as { recipes: { id: string }[] };
+    expect(both.recipes.map((r) => r.id)).toEqual([chilli]);
+    const notSet = body(
+      await run(searchCatalogue(replaying(built)), {
+        suitability: { 'lactose-intolerant': ['notSet'] }
+      })
+    ) as { recipes: { id: string }[] };
+    expect(notSet.recipes.map((r) => r.id)).toEqual([steak, toast]);
+  });
+
+  it('with suitability and a query, keeps the query’s matches that suit', async () => {
+    const { built, lasagne } = dietCatalogue();
+    const result = body(
+      await run(searchCatalogue(replaying(built)), {
+        query: 'lasagne',
+        suitability: { vegetarian: ['adaptable'] }
+      })
+    ) as { recipes: { id: string }[] };
+    expect(result.recipes.map((r) => r.id)).toEqual([lasagne]);
+  });
+
+  it('says moreRecipes: true only when more recipes match than the limit', async () => {
+    const { built } = dietCatalogue();
+    const filter = { vegetarian: ['suits', 'adaptable'] };
+    const cut = body(
+      await run(searchCatalogue(replaying(built)), { suitability: filter, limit: 1 })
+    ) as { recipes: unknown[]; moreRecipes?: boolean };
+    expect(cut.recipes).toHaveLength(1);
+    expect(cut.moreRecipes).toBe(true);
+    const exact = body(
+      await run(searchCatalogue(replaying(built)), { suitability: filter, limit: 2 })
+    ) as { recipes: unknown[] };
+    expect(exact.recipes).toHaveLength(2);
+    expect(exact).not.toHaveProperty('moreRecipes');
+    const unfiltered = body(
+      await run(searchCatalogue(replaying(built)), { query: '', limit: 1 })
+    ) as { recipes: unknown[]; moreRecipes?: boolean };
+    expect(unfiltered.moreRecipes).toBe(true);
+    expect(unfiltered).toHaveProperty('ingredients');
+  });
+
+  it.each([
+    [{ suitability: 'vegetarian' }, /dietary need \(vegetarian, lactose-intolerant\)/],
+    [{ suitability: ['suits'] }, /dietary need \(vegetarian, lactose-intolerant\)/],
+    [{ suitability: null }, /dietary need \(vegetarian, lactose-intolerant\)/],
+    [{ suitability: { vegan: ['suits'] } }, /vegan isn’t a dietary need; use vegetarian/],
+    [{ suitability: { vegetarian: ['great'] } }, /suits, adaptable, unsuitable or notSet/],
+    [{ suitability: { vegetarian: [] } }, /suits, adaptable, unsuitable or notSet/],
+    [{ suitability: { vegetarian: 'suits' } }, /suits, adaptable, unsuitable or notSet/]
+  ])('refuses %j, naming what’s allowed', async (args, message) => {
+    const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(message);
   });
 });

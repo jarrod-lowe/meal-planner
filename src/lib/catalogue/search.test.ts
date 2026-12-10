@@ -2,13 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { components } from '#lib/api/types.js';
 import {
   COMMON_UNITS,
+  SUITABILITY_CHOICES,
   findDuplicate,
   isDuplicate,
   searchIngredients,
   searchRecipes,
   suggestIngredients,
   unitSuggestions,
-  type CommonIngredient
+  type CommonIngredient,
+  type RecipeFilter
 } from './search.js';
 
 type Ingredient = components['schemas']['Ingredient'];
@@ -179,6 +181,107 @@ describe('searchRecipes', () => {
 
   it('applies a limit', () => {
     expect(searchRecipes(recipes, '', { limit: 2 })).toHaveLength(2);
+  });
+});
+
+describe('searchRecipes with a suitability filter', () => {
+  const recipes = [
+    recipe('Vegetable curry', {
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'suits' }
+    }),
+    recipe('Chicken curry', { suitability: { vegetarian: 'unsuitable' } }),
+    recipe('Curried eggs', { suitability: { vegetarian: 'suits' } }),
+    recipe('Mac and cheese', {
+      suitability: { vegetarian: 'suits', 'lactose-intolerant': 'unsuitable' }
+    }),
+    recipe('Lasagne', { suitability: { vegetarian: 'adaptable', 'lactose-intolerant': 'suits' } }),
+    recipe('Toast', { suitability: {} }),
+    recipe('Pizza', { suitability: { 'lactose-intolerant': 'adaptable' } }),
+    recipe('Pumpkin soup', { suitability: { vegetarian: 'suits' }, deleted: true })
+  ];
+  const names = (results: readonly { name: string }[]) => results.map((r) => r.name);
+
+  it('returns the same as before with no filter, or an empty one', () => {
+    expect(names(searchRecipes(recipes, '', { filter: {} }))).toEqual(
+      names(searchRecipes(recipes, ''))
+    );
+    expect(names(searchRecipes(recipes, 'curry', { filter: { suitability: {} } }))).toEqual(
+      names(searchRecipes(recipes, 'curry'))
+    );
+  });
+
+  it('keeps only recipes that suit a need', () => {
+    expect(
+      names(searchRecipes(recipes, '', { filter: { suitability: { vegetarian: ['suits'] } } }))
+    ).toEqual(['Curried eggs', 'Mac and cheese', 'Vegetable curry']);
+  });
+
+  it('keeps recipes that suit or are adaptable', () => {
+    expect(
+      names(
+        searchRecipes(recipes, '', {
+          filter: { suitability: { vegetarian: ['suits', 'adaptable'] } }
+        })
+      )
+    ).toEqual(['Curried eggs', 'Lasagne', 'Mac and cheese', 'Vegetable curry']);
+  });
+
+  it('keeps recipes without the need set for notSet', () => {
+    expect(
+      names(searchRecipes(recipes, '', { filter: { suitability: { vegetarian: ['notSet'] } } }))
+    ).toEqual(['Pizza', 'Toast']);
+  });
+
+  it('needs every need named to match', () => {
+    expect(
+      names(
+        searchRecipes(recipes, '', {
+          filter: {
+            suitability: { vegetarian: ['suits', 'adaptable'], 'lactose-intolerant': ['suits'] }
+          }
+        })
+      )
+    ).toEqual(['Lasagne', 'Vegetable curry']);
+  });
+
+  it('keeps the order of a fuzzy query', () => {
+    expect(names(searchRecipes(recipes, 'curry'))).toEqual([
+      'Chicken curry',
+      'Vegetable curry',
+      'Curried eggs'
+    ]);
+    expect(
+      names(searchRecipes(recipes, 'curry', { filter: { suitability: { vegetarian: ['suits'] } } }))
+    ).toEqual(['Vegetable curry', 'Curried eggs']);
+  });
+
+  it('applies the limit after the filter', () => {
+    expect(
+      names(
+        searchRecipes(recipes, '', {
+          filter: { suitability: { vegetarian: ['suits'] } },
+          limit: 2
+        })
+      )
+    ).toEqual(['Curried eggs', 'Mac and cheese']);
+  });
+
+  it('leaves out hidden recipes unless asked', () => {
+    const filter: RecipeFilter = { suitability: { vegetarian: ['suits'] } };
+    expect(names(searchRecipes(recipes, 'pumpkin', { filter }))).toEqual([]);
+    expect(names(searchRecipes(recipes, 'pumpkin', { filter, includeHidden: true }))).toEqual([
+      'Pumpkin soup'
+    ]);
+    expect(names(searchRecipes(recipes, '', { filter, includeHidden: true }))).toEqual([
+      'Curried eggs',
+      'Mac and cheese',
+      'Pumpkin soup',
+      'Vegetable curry'
+    ]);
+  });
+
+  it('offers each suitability and notSet as a choice', () => {
+    expect(SUITABILITY_CHOICES).toEqual(['suits', 'adaptable', 'unsuitable', 'notSet']);
   });
 });
 

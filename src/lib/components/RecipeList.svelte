@@ -1,7 +1,12 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
-  import { searchRecipes } from '#lib/catalogue/search.js';
+  import {
+    searchRecipes,
+    type RecipeFilter,
+    type SuitabilityChoice
+  } from '#lib/catalogue/search.js';
   import { t } from '#lib/i18n/en.js';
+  import { DIETARY_NEEDS, type DietaryNeed } from '#lib/model/diet.js';
   import {
     catalogue as appCatalogue,
     type CatalogueStore,
@@ -16,7 +21,31 @@
   let query = $state('');
   let showHidden = $state(false);
 
-  const results = $derived(searchRecipes(store.recipes, query, { includeHidden: showHidden }));
+  type Choice = 'any' | 'suits' | 'suitsOrAdaptable';
+  const CHOICES: readonly Choice[] = ['any', 'suits', 'suitsOrAdaptable'];
+  const ACCEPTS: Record<Exclude<Choice, 'any'>, readonly SuitabilityChoice[]> = {
+    suits: ['suits'],
+    suitsOrAdaptable: ['suits', 'adaptable']
+  };
+
+  // Component state only: not in the URL, not kept between visits (RECIPE_SEARCH).
+  let choices = $state<Record<DietaryNeed, Choice>>(
+    Object.fromEntries(DIETARY_NEEDS.map((need) => [need, 'any'])) as Record<DietaryNeed, Choice>
+  );
+
+  const filter = $derived.by((): RecipeFilter => {
+    const suitability: NonNullable<RecipeFilter['suitability']> = {};
+    for (const need of DIETARY_NEEDS) {
+      const choice = choices[need];
+      if (choice !== 'any') suitability[need] = ACCEPTS[choice];
+    }
+    return { suitability };
+  });
+
+  const results = $derived(
+    searchRecipes(store.recipes, query, { includeHidden: showHidden, filter })
+  );
+  const trimmed = $derived(query.trim());
 
   const ingredientCount = (recipe: Recipe) =>
     recipe.lines.length === 1
@@ -25,24 +54,40 @@
 </script>
 
 <div class="recipes">
-  <div class="toolbar">
-    <div class="search">
-      <label for="{uid}-search">{t('recipes.search')}</label>
-      <input id="{uid}-search" type="search" autocomplete="off" bind:value={query} />
+  <div class="controls">
+    <div class="toolbar">
+      <div class="search">
+        <label for="{uid}-search">{t('recipes.search')}</label>
+        <input id="{uid}-search" type="search" autocomplete="off" bind:value={query} />
+      </div>
+      <label class="toggle">
+        <input type="checkbox" bind:checked={showHidden} />
+        {t('recipes.showHidden')}
+      </label>
+      <a class="new" href={resolve('/recipes/[recipeId]', { recipeId: 'new' })}>
+        {t('recipes.new')}
+      </a>
     </div>
-    <label class="toggle">
-      <input type="checkbox" bind:checked={showHidden} />
-      {t('recipes.showHidden')}
-    </label>
-    <a class="new" href={resolve('/recipes/[recipeId]', { recipeId: 'new' })}>
-      {t('recipes.new')}
-    </a>
+    <div class="filters" role="group" aria-label={t('recipes.filter.label')}>
+      {#each DIETARY_NEEDS as need (need)}
+        <div class="filter">
+          <label for="{uid}-{need}">{t(`dietaryNeeds.${need}`)}</label>
+          <select id="{uid}-{need}" bind:value={choices[need]}>
+            {#each CHOICES as choice (choice)}
+              <option value={choice}>{t(`recipes.filter.${choice}`)}</option>
+            {/each}
+          </select>
+        </div>
+      {/each}
+    </div>
   </div>
 
   {#if store.recipes.length === 0}
     <p class="muted">{t('recipes.empty')}</p>
   {:else if results.length === 0}
-    <p class="muted">{t('recipes.noMatches', { query: query.trim() })}</p>
+    <p class="muted">
+      {trimmed ? t('recipes.noMatches', { query: trimmed }) : t('recipes.noFilterMatches')}
+    </p>
   {:else}
     <ul aria-label={t('recipes.heading')}>
       {#each results as recipe (recipe.id)}
@@ -79,6 +124,12 @@
     gap: var(--space-6);
   }
 
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
   .toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -98,6 +149,35 @@
   }
 
   input[type='search'] {
+    min-block-size: 2.75rem;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3) var(--space-4);
+  }
+
+  .filter {
+    display: flex;
+    flex: 0 1 12rem;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-inline-size: 9rem;
+  }
+
+  .filter label {
+    font-size: var(--font-size-sm);
+    color: var(--color-text-muted);
+  }
+
+  select {
     min-block-size: 2.75rem;
     font: inherit;
     color: var(--color-text);

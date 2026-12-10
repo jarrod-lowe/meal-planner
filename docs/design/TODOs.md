@@ -6,19 +6,9 @@ Things that have come up, but not yet passed to the AI to resolve.
 
 Goal: an MCP client (and the app) can find recipes by what they are, not only
 by name, so "plan two vegetarian-friendly dinners and one BBQ" needs a call or
-two rather than a `get_recipe` per recipe.
-
-### Find recipes by suitability
-
-Suitability is already stored, so there's no API or storage change.
-
-- `search_catalogue` gains a `suitability` filter, e.g.
-  `{ vegetarian: ["suits", "adaptable"] }`, and its recipe results carry their
-  `suitability` and `tags`. `query` becomes optional, so "every vegetarian
-  recipe" is one call.
-- The recipes list (`RecipeList.svelte`) gets a filter per dietary need.
-- The filter is one pure function in `src/lib/catalogue/search.ts`, shared by
-  the app and the MCP server.
+two rather than a `get_recipe` per recipe. Finding recipes by suitability is
+done (`search_catalogue`'s `suitability` and the recipes list's filter);
+tags are what's left.
 
 ### Recipe tags
 
@@ -30,6 +20,7 @@ Suitability is already stored, so there's no API or storage change.
   existing.
 - Fuzzy search matches tags as well as names, weighted below names, and there's
   an exact `tags` filter in `search_catalogue` and the recipes list.
+  `search_catalogue`'s recipe results carry their `tags`.
 - Shown as small chips in the recipes list and the recipe editor.
 - Touches the OpenAPI schema, Go validation, the recipe editor, and
   `create_recipe` / `update_recipe`.
