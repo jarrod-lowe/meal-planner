@@ -97,6 +97,7 @@ interface Attendee extends Versioned {
   initials?: string;      // custom initials, 1–2 letters or digits, trimmed; absent for automatic (§2.3)
   awayDates: DateRange[]; // when they aren't there; [] for none, and for attendees stored before
   dietaryNeeds: DietaryNeed[]; // none repeated; [] for none, and for attendees stored before
+  note: string;           // person note: plain text, trimmed, ≤ 500 characters, line breaks kept; "" for none, and for attendees stored before
 }
 
 interface DateRange {
@@ -214,6 +215,12 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   eaters' person icons; the cooking view also lists them in full (§7.4). The
   engine ignores dietary needs: they don't change servings, shopping lists or
   shortfalls, and the recipe picker doesn't filter by them.
+- **A person note is only a note.** An attendee's `note` is free text for
+  the planners, an MCP client and the cook, such as "hates mushrooms". It
+  belongs to that holiday's attendee, so nothing carries between holidays.
+  The engine ignores it: it never changes servings, shopping lists or
+  shortfalls, and it's never a warning. In the app, only the People page and
+  the cooking view show it (§7.4).
 - **Initials and person colour identify attendees.** An attendee's icon
   (§7.4, *People*) shows their initials (`initialsOf` in
   `src/lib/components/initials.ts`): their custom `initials` in upper case if
@@ -496,6 +503,7 @@ TTL on `expiresAt`.
 | `GSI1SK`    | S    | Member items only: `HOLIDAY#<holidayId>`                                                           |
 | `expiresAt` | N    | MCP quota items only: when TTL deletes the item, in epoch seconds                                  |
 | `initials`  | S    | Attendee items only, and optional: custom initials, trimmed; absent for automatic ones             |
+| `note`      | S    | Attendee items only, and optional: the person note, trimmed; absent when blank                     |
 | *(fields)*  |      | The domain fields from [§2.2](#22-stored-facts), top-level, camelCase                              |
 
 | Item          | PK             | SK                     |
@@ -648,7 +656,8 @@ would have pushed the SPA onto the OAuth code flow.
 
 - required fields and field types
 - string lengths: names 1–100 characters, except a meal's name, 0–100
-  (`OptionalName`); units 1–20; notes ≤ 10,000 characters
+  (`OptionalName`); units 1–20; notes ≤ 10,000 characters, except a person
+  note, ≤ 500 (`AttendeeNote`)
 - quantities and servings > 0
 - the `ShopSection`, `MealSlot`, `DietaryNeed` and `Suitability` enums, and
   a recipe's `suitability` having no keys but dietary needs
@@ -686,6 +695,14 @@ would have pushed the SPA onto the OAuth code flow.
   trimmed, and blank as absent (`omitempty`), so automatic initials have no
   attribute. Every attendee `PUT` sends the current initials back, so
   renames, diet and away-date changes keep them.
+- **Person note:** checked after trimming, as it's stored: at most 500
+  characters, counted in characters, not bytes, so a multi-byte letter counts
+  once. Line breaks are kept. The Lambda stores it trimmed, and blank as
+  absent (`omitempty`). `AttendeeInput` requires `note` in the schema, like
+  `awayDates` and `dietaryNeeds`, so every attendee `PUT` sends it back and a
+  client that doesn't know about notes can't clear one by leaving it out;
+  the Lambda itself stores a missing note as none, and an attendee stored
+  before notes reads back with `""`.
 - **Suitability:** each key is a known need and each value a known
   suitability. `RecipeInput` requires `suitability`, so every recipe `PUT`
   sends it back; the Lambda stores a missing one as `{}`, and a recipe stored
@@ -1224,6 +1241,13 @@ ingredient lines are kept only on this device.
   (vegetarian): Lasagne is adaptable, see notes". Plain text: they're notes,
   not warnings. The list stays alongside the badges, as the cook acts on it
   and a phone has no hover to show an icon's `title`.
+- **Person notes:** after the diet notes, a separate list labelled "About
+  the eaters", with one item per eater who has a person note, in attendee
+  order: "Ann: hates mushrooms". Only the mealtime's eaters are listed, so
+  away attendees left off it aren't. They show whether or not there are diet
+  notes; a meal without a recipe has no cooking view (*Nothing to cook*), so
+  none there. With no eater's note there's no list. Plain text, and never a
+  warning: the eaters' icons get no badge or name change for them.
 - **Ingredients:** the plan's `consumption` for the mealtime, so the numbers
   are the ones the shopping lists and stock use, and scaling is fixed to who's
   eating. There's no servings stepper.
@@ -1617,12 +1641,23 @@ ingredient lines are kept only on this device.
 
 #### People (`/people`)
 
-- **Attendees:** add, rename and delete.
+- **Attendees:** add, edit and delete.
   - Each attendee row starts with their person icon, before the name.
-  - **Rename** opens a form with the name and a second field, "Initials
-    (optional)", whose placeholder shows the automatic initials for the name
-    typed. Blank sends no initials (automatic); an invalid value shows "Use 1
-    or 2 letters or digits, or leave it blank." and doesn't save.
+  - **Edit** ("Edit Ann") opens a form with the name and a second field,
+    "Initials (optional)", whose placeholder shows the automatic initials for
+    the name typed. Blank sends no initials (automatic); an invalid value
+    shows "Use 1 or 2 letters or digits, or leave it blank." and doesn't
+    save.
+  - **Note:** the edit form has a multi-line text box labelled "Note"
+    under the name and initials. It's saved with them, trimmed: one
+    attendee `PUT` at the version shown, and only when something changed.
+    Clearing it sends `""`, and a rename or any other change sends the
+    current note back. Its length is checked on save, not with `maxlength`
+    (which counts UTF-16 code units): over 500 characters (code points, as
+    the API counts them) shows "Use at most 500 characters." under the box
+    and doesn't save; typing clears the message.
+  - A stored note shows as muted text under the attendee's name, line breaks
+    kept and long words wrapped; an attendee without one shows nothing.
   - Each attendee lists their away dates ("Away 28–30 Dec"), each with
     **Remove**. **Add away dates** opens a From and To date form (a
     fieldset named "Away dates for Ann"); the To date follows the From date

@@ -762,3 +762,34 @@ func TestRecipeInputTagsMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestAttendeeInputNote(t *testing.T) {
+	with := func(note string) model.AttendeeInput {
+		return model.AttendeeInput{Name: "Sam", Note: note, Version: 1}
+	}
+	padded := "  \n" + strings.Repeat("é", 499) + "\n" + " \t"
+	for name, ok := range map[string]string{
+		"empty":                           "",
+		"blank":                           "   ",
+		"line breaks":                     "hates mushrooms\narrives late",
+		"500 characters":                  strings.Repeat("é", MaxAttendeeNoteLength),
+		"500 with surrounding whitespace": "  " + strings.Repeat("é", MaxAttendeeNoteLength) + "\n ",
+		"padded":                          padded,
+	} {
+		t.Run("accepts "+name, func(t *testing.T) { check(t, AttendeeInput(with(ok)), false) })
+	}
+	for name, bad := range map[string]string{
+		"501 characters":                  strings.Repeat("é", MaxAttendeeNoteLength+1),
+		"501 with surrounding whitespace": " " + strings.Repeat("é", MaxAttendeeNoteLength+1) + " ",
+		"invalid UTF-8":                   "\xff",
+	} {
+		t.Run("rejects "+name, func(t *testing.T) { check(t, AttendeeInput(with(bad)), true) })
+	}
+}
+
+func TestAttendeeInputNoteMessage(t *testing.T) {
+	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Note: strings.Repeat("x", 501), Version: 1})
+	if err == nil || err.Error() != "note must be at most 500 characters" {
+		t.Errorf("error = %v", err)
+	}
+}

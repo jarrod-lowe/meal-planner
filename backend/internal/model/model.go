@@ -131,8 +131,9 @@ var Suitabilities = []Suitability{SuitabilitySuits, SuitabilityAdaptable, Suitab
 // Attendee is a person who eats at a holiday, with or without a login. Their
 // away dates are the holiday-local date ranges they aren't there, and their
 // dietary needs are notes for the cook (DESIGN §2.2). Initials are their
-// custom initials, trimmed; none means automatic ones. An attendee stored
-// before any of these existed has none.
+// custom initials, trimmed; none means automatic ones. Their note is a
+// person note for everyone planning and cooking, stored trimmed; "" is
+// none. An attendee stored before any of these existed has none.
 type Attendee struct {
 	StorageKeys
 	ID           string        `json:"id" dynamodbav:"id"`
@@ -140,6 +141,7 @@ type Attendee struct {
 	Initials     string        `json:"initials,omitempty" dynamodbav:"initials,omitempty"`
 	AwayDates    []DateRange   `json:"awayDates" dynamodbav:"awayDates"`
 	DietaryNeeds []DietaryNeed `json:"dietaryNeeds" dynamodbav:"dietaryNeeds"`
+	Note         string        `json:"note" dynamodbav:"note,omitempty"`
 	Versioned
 }
 
@@ -258,6 +260,7 @@ type AttendeeInput struct {
 	Initials     string        `json:"initials,omitempty"`
 	AwayDates    []DateRange   `json:"awayDates,omitempty"`
 	DietaryNeeds []DietaryNeed `json:"dietaryNeeds,omitempty"`
+	Note         string        `json:"note" dynamodbav:"note,omitempty"`
 	Version      int           `json:"version"`
 }
 

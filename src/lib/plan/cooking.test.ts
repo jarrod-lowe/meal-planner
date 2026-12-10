@@ -17,6 +17,7 @@ const person = (n: number): Attendee => ({
   name: `Person ${n}`,
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 });

@@ -190,9 +190,18 @@ components:
       minLength: 1
       maxLength: 2
 
+    AttendeeNote:
+      description: >-
+        A free-text note about an attendee (DESIGN §2.2), such as "hates
+        mushrooms". Plain text, line breaks kept; "" is none. Only a note: it
+        changes nothing in the plan. The Lambda trims it and checks the
+        length again in characters.
+      type: string
+      maxLength: 500
+
     Attendee:
       type: object
-      required: [id, name, awayDates, dietaryNeeds, version, updatedAt, updatedBy]
+      required: [id, name, awayDates, dietaryNeeds, note, version, updatedAt, updatedBy]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -204,6 +213,8 @@ components:
           $ref: '#/components/schemas/AwayDates'
         dietaryNeeds:
           $ref: '#/components/schemas/DietaryNeeds'
+        note:
+          $ref: '#/components/schemas/AttendeeNote'
         version:
           $ref: '#/components/schemas/Version'
         updatedAt:
@@ -213,7 +224,7 @@ components:
 
     AttendeeInput:
       type: object
-      required: [name, awayDates, dietaryNeeds, version]
+      required: [name, awayDates, dietaryNeeds, note, version]
       properties:
         name:
           $ref: '#/components/schemas/Name'
@@ -223,6 +234,8 @@ components:
           $ref: '#/components/schemas/AwayDates'
         dietaryNeeds:
           $ref: '#/components/schemas/DietaryNeeds'
+        note:
+          $ref: '#/components/schemas/AttendeeNote'
         version:
           $ref: '#/components/schemas/InputVersion'
 

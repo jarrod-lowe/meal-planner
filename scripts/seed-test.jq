@@ -1,7 +1,8 @@
 # Builds the `make seed-test` TransactWriteItems request: one sample holiday,
-# the user as its member, four attendees, a few one-off meals and a multi-day
-# meal that use the sample catalogue's recipes, some stock changes, two
-# shopping trips and some purchases on the first (DESIGN §4). Run with
+# the user as its member, four attendees (two with a person note), a few
+# one-off meals and a multi-day meal that use the sample catalogue's
+# recipes, some stock changes, two shopping trips and some purchases on the
+# first (DESIGN §4). Run with
 #   jq -n --arg table <table> --slurpfile user <admin-get-user JSON>
 #      --rawfile random <928+ hex digits from /dev/urandom>
 #      --slurpfile catalogue scripts/seed-catalogue.json -f scripts/seed-test.jq
@@ -24,6 +25,17 @@ def uuid7($millis; $rand):
   | "\($t[0:8])-\($t[8:12])-7\($rand[0:3])-\($variant)\($rand[4:7])-\($rand[7:19])";
 
 def s: {S: .};
+
+# The sample attendees, in order (sampleMeals refers to them by index), each
+# with a person note or "" for none. A blank note is left off the item, as the
+# Lambda stores it. Sam and Jordan eat at most mealtimes, so their notes show
+# in the cooking view; Jordan's matches the fifth day's breakfast without them.
+def sampleAttendees: [
+  {name: "Alex", note: ""},
+  {name: "Sam", note: "Hates mushrooms"},
+  {name: "Riley", note: ""},
+  {name: "Jordan", note: "Out early on day 5, so skips breakfast"}
+];
 
 # Default mealtime times per slot (DESIGN §2.1).
 def slotTime: {breakfast: "08:00", lunch: "12:30", dinner: "18:30"}[.];
@@ -129,11 +141,13 @@ def samplePurchases: [
     GSI1PK: ("USER#" + $sub | s), GSI1SK: ($pk | s),
     userSub: ($sub | s)
   } | put),
-  ([["Alex", "Sam", "Riley", "Jordan"], $attendeeIds] | transpose[] as [$name, $id]
+  ([sampleAttendees, $attendeeIds] | transpose[] as [$attendee, $id]
     | {
         PK: ($pk | s), SK: ("ATTENDEE#" + $id | s), type: ("attendee" | s),
-        id: ($id | s), name: ($name | s)
-      } | put),
+        id: ($id | s), name: ($attendee.name | s)
+      }
+      + (if $attendee.note == "" then {} else {note: ($attendee.note | s)} end)
+      | put),
   (sampleMeals | to_entries[] | .key as $i | .value
     | ($ids[5 + $i]) as $mealId
     | (.slot | slotTime) as $time

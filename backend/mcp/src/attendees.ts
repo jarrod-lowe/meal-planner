@@ -13,12 +13,12 @@ import { guarded, jsonResult, ToolFailure } from './results.js';
 import type { Tool } from './tools.js';
 import { nameArg, onHoliday, updating, uuidArg, writing } from './writes.js';
 
-/** `list_attendees`: a holiday's attendees, with their needs and away dates, and its members. */
+/** `list_attendees`: a holiday’s attendees, with their needs, notes and away dates, and its members. */
 export function listAttendees(replay: Replay): Tool {
   return {
     name: 'list_attendees',
     description:
-      'List a holiday’s attendees in the holiday’s order, with the holiday’s dates: each attendee’s ID, name, dietaryNeeds, awayDates (the date ranges, from and to inclusive, they aren’t there) and custom initials, if set. With no initials, the app shows automatic ones: the first letters of the first and last words of the name. Also lists the holiday’s members (the people who can plan it) by name; members and attendees aren’t linked.',
+      'List a holiday’s attendees in the holiday’s order, with the holiday’s dates: each attendee’s ID, name, dietaryNeeds, awayDates (the date ranges, from and to inclusive, they aren’t there) and custom initials and note (free text such as "hates mushrooms"), if set. With no initials, the app shows automatic ones: the first letters of the first and last words of the name. Also lists the holiday’s members (the people who can plan it) by name; members and attendees aren’t linked.',
     inputSchema: {
       type: 'object',
       properties: { holidayId: holidayIdProperty },
@@ -58,6 +58,9 @@ type Attendee = components['schemas']['Attendee'];
 /** The API's limit on an attendee's away date ranges. */
 const maxAwayRanges = 50;
 
+/** The API's limit on an attendee's note, in characters after trimming. */
+const maxNoteLength = 500;
+
 /** An attendee as list_attendees shows it. */
 function attendeeView(attendee: Attendee) {
   return {
@@ -65,7 +68,8 @@ function attendeeView(attendee: Attendee) {
     name: attendee.name,
     ...(attendee.initials === undefined ? {} : { initials: attendee.initials }),
     dietaryNeeds: DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need)),
-    awayDates: attendee.awayDates.map(({ from, to }) => ({ from, to }))
+    awayDates: attendee.awayDates.map(({ from, to }) => ({ from, to })),
+    ...(attendee.note ? { note: attendee.note } : {})
   };
 }
 
@@ -118,11 +122,28 @@ function initialsArg(args: Args): string | null | undefined {
   return value.trim() || null;
 }
 
+/**
+ * The argument as a trimmed note, `""` to clear it, or `undefined` to keep
+ * it. Counts characters (code points), not UTF-16 units, as the API does.
+ */
+function noteArg(args: Args): string | undefined {
+  const value = args.note;
+  if (value === undefined) return undefined;
+  const trimmed = typeof value === 'string' ? value.trim() : undefined;
+  if (trimmed === undefined || [...trimmed].length > maxNoteLength) {
+    throw new ToolFailure(
+      `note must be text of at most ${maxNoteLength} characters, or "" for none.`
+    );
+  }
+  return trimmed;
+}
+
 /** The changes `update_attendee` is asked for, checked before anything is read. */
 function attendeeChanges(args: Args) {
   const name = args.name === undefined ? undefined : nameArg(args, 'name');
   const initials = initialsArg(args);
   const dietaryNeeds = needsArg(args);
+  const note = noteArg(args);
   const awayDates = rangesArg(args, 'awayDates');
   const add = rangesArg(args, 'addAwayDates');
   const remove = rangesArg(args, 'removeAwayDates');
@@ -131,12 +152,14 @@ function attendeeChanges(args: Args) {
       'Give awayDates to replace all the away dates, or addAwayDates and removeAwayDates to change some, not both.'
     );
   }
-  if ([name, initials, dietaryNeeds, awayDates, add, remove].every((each) => each === undefined)) {
+  if (
+    [name, initials, dietaryNeeds, awayDates, add, remove, note].every((each) => each === undefined)
+  ) {
     throw new ToolFailure(
-      'Nothing to change: give a name, initials, dietaryNeeds, awayDates, addAwayDates or removeAwayDates.'
+      'Nothing to change: give a name, initials, dietaryNeeds, awayDates, addAwayDates, removeAwayDates or note.'
     );
   }
-  return { name, initials, dietaryNeeds, awayDates, add, remove };
+  return { name, initials, dietaryNeeds, awayDates, add, remove, note };
 }
 
 /** The attendee's away dates with the changes applied, as the People page applies them. */
@@ -157,7 +180,7 @@ function newAwayDates(
   return (add ?? []).reduce(addAwayDates, ranges);
 }
 
-/** `update_attendee`: an attendee's name, initials, dietary needs or away dates, under its version. */
+/** `update_attendee`: an attendee’s name, initials, dietary needs, note or away dates, under its version. */
 export function updateAttendee(replay: Replay): Tool {
   const rangesProperty = (description: string) => ({
     type: 'array',
@@ -175,7 +198,7 @@ export function updateAttendee(replay: Replay): Tool {
   return {
     name: 'update_attendee',
     description:
-      'Change a holiday’s attendee: their name, their custom initials (null goes back to automatic ones), their dietary needs (replacing the ones they have), and the date ranges they’re away (from and to, holiday-local and inclusive): replace them all with awayDates, or add and remove ranges with addAwayDates and removeAwayDates. Leaves the rest as it is. Changing away dates doesn’t change existing mealtimes: get_meals flags anyone eating on a day they’re away, and update_mealtime changes who’s eating. Returns the attendee as list_attendees shows them.',
+      'Change a holiday’s attendee: their name, their custom initials (null goes back to automatic ones), their dietary needs (replacing the ones they have), their note ("" clears it; like dietary needs, it’s only a note and doesn’t change servings, shopping lists or shortfalls), and the date ranges they’re away (from and to, holiday-local and inclusive): replace them all with awayDates, or add and remove ranges with addAwayDates and removeAwayDates. Leaves the rest as it is. Changing away dates doesn’t change existing mealtimes: get_meals flags anyone eating on a day they’re away, and update_mealtime changes who’s eating. Returns the attendee as list_attendees shows them.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -198,7 +221,11 @@ export function updateAttendee(replay: Replay): Tool {
         addAwayDates: rangesProperty('Ranges to add to the ones they’re away.'),
         removeAwayDates: rangesProperty(
           'Ranges to remove from the ones they’re away, each exactly as list_attendees shows it.'
-        )
+        ),
+        note: {
+          type: 'string',
+          description: `Their note, replacing the one they have: free text such as "hates mushrooms", at most ${maxNoteLength} characters, line breaks kept. "" for none.`
+        }
       },
       required: ['holidayId', 'attendeeId'],
       additionalProperties: false
@@ -235,6 +262,7 @@ export function updateAttendee(replay: Replay): Tool {
               ...(initials ? { initials } : {}),
               awayDates,
               dietaryNeeds: changes.dietaryNeeds ?? [...attendee.dietaryNeeds],
+              note: changes.note ?? attendee.note,
               version: attendee.version
             }
           )

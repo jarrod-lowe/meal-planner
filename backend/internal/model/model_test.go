@@ -55,7 +55,7 @@ func TestMemberJSON(t *testing.T) {
 func TestAttendeeJSON(t *testing.T) {
 	a := Attendee{ID: "a1", Name: "Sam", Versioned: versioned}
 	a.SetKeys("h1")
-	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"dietaryNeeds":[],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	got := jsonRoundTrip(t, a, `{"id":"a1","name":"Sam","awayDates":[],"dietaryNeeds":[],"note":"","version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	a.StorageKeys = StorageKeys{}
 	a.AwayDates = []DateRange{} // none is written as an empty list
 	a.DietaryNeeds = []DietaryNeed{}
@@ -70,7 +70,7 @@ func TestInputJSON(t *testing.T) {
 	if hi.Version != 2 || hi.Name != "S" {
 		t.Errorf("HolidayInput round trip = %+v", hi)
 	}
-	ai := jsonRoundTrip(t, AttendeeInput{Name: "Sam", Version: 0}, `{"name":"Sam","version":0}`)
+	ai := jsonRoundTrip(t, AttendeeInput{Name: "Sam", Version: 0}, `{"name":"Sam","note":"","version":0}`)
 	if ai.Name != "Sam" {
 		t.Errorf("AttendeeInput round trip = %+v", ai)
 	}
@@ -664,5 +664,60 @@ func TestRecipeEmptyTagsInDynamoDB(t *testing.T) {
 	}
 	if list, ok := av["tags"].(*types.AttributeValueMemberL); !ok || len(list.Value) != 0 {
 		t.Errorf("tags attribute = %#v, want an empty list", av["tags"])
+	}
+}
+
+// A person note survives a DynamoDB round trip, line breaks and all.
+func TestAttendeeNoteDynamoDBRoundTrip(t *testing.T) {
+	a := Attendee{ID: "a1", Name: "Sam", Note: "hates mushrooms\narrives late", Versioned: versioned}
+	a.SetKeys("h1")
+	av, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s, ok := av["note"].(*types.AttributeValueMemberS); !ok || s.Value != a.Note {
+		t.Fatalf("note attribute = %#v, want the note as a string", av["note"])
+	}
+	var back Attendee
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.Note != a.Note {
+		t.Errorf("note = %q, want %q", back.Note, a.Note)
+	}
+}
+
+// A blank note has no attribute, and an attendee stored before notes existed
+// reads back with an empty note, which JSON still includes.
+func TestAttendeeWithoutNoteInDynamoDB(t *testing.T) {
+	a := Attendee{ID: "a1", Name: "Sam", Versioned: versioned}
+	a.SetKeys("h1")
+	av, err := attributevalue.MarshalMap(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := av["note"]; ok {
+		t.Errorf("note attribute in %v, want none", av)
+	}
+	var back Attendee
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(back)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"note":""`) {
+		t.Errorf("JSON = %s, want an empty note", b)
+	}
+}
+
+func TestAttendeeInputNoteJSON(t *testing.T) {
+	var in AttendeeInput
+	if err := json.Unmarshal([]byte(`{"name":"Sam","note":"needs the high chair","version":1}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.Note != "needs the high chair" {
+		t.Errorf("note = %q", in.Note)
 	}
 }

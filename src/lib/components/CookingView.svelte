@@ -3,7 +3,8 @@
   // the plan, with its shortfalls, diet notes and the recipe's notes. It changes
   // nothing in the plan; ticked lines are kept on the device (cook-ticks.ts).
   // The eaters' icons are badged with their diet notes, and the notes are
-  // listed too, as a phone has no hover to show an icon's name.
+  // listed too, as a phone has no hover to show an icon's name. The eaters'
+  // person notes follow, in their own list.
   import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
@@ -69,6 +70,8 @@
         }))
       : []
   );
+  /** The eaters with a person note, in attendee order; not tied to the recipe. */
+  const noted = $derived(view?.eaters.filter((eater) => eater.attendee.note.trim() !== '') ?? []);
   const hasSuitability = $derived(DIETARY_NEEDS.some((need) => recipe?.suitability[need]));
   const recipeNotes = $derived(recipe?.notes.trim() ? recipe.notes : '');
   // Ticked lines (TICK_INGREDIENTS.md), kept on this device per mealtime.
@@ -139,6 +142,14 @@
       <ul class="diet" aria-label={t('dietNotes.label')}>
         {#each notes as note (note.key)}
           <li>{note.text}</li>
+        {/each}
+      </ul>
+    {/if}
+
+    {#if noted.length > 0}
+      <ul class="diet person-notes" aria-label={t('cook.personNotes')}>
+        {#each noted as eater (eater.attendee.id)}
+          <li>{t('cook.personNote', { name: eater.attendee.name, note: eater.attendee.note })}</li>
         {/each}
       </ul>
     {/if}
@@ -261,6 +272,11 @@
     list-style: none;
     color: var(--color-text-muted);
     overflow-wrap: anywhere;
+  }
+
+  /* Person notes, styled as the diet notes: line breaks kept. */
+  .person-notes li {
+    white-space: pre-wrap;
   }
 
   .lines {

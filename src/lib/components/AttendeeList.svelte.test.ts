@@ -14,6 +14,7 @@ const ann: Schemas['Attendee'] = {
   name: 'Ann',
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 2,
   ...meta
 };
@@ -49,6 +50,7 @@ describe('AttendeeList', () => {
         name: 'Bob',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 1,
         ...meta
       })
@@ -63,7 +65,13 @@ describe('AttendeeList', () => {
     expect(request?.method).toBe('PUT');
     const id = request?.path.split('/').at(-1) ?? '';
     expect(id).toMatch(uuid);
-    expect(request?.body).toEqual({ name: 'Bob', awayDates: [], dietaryNeeds: [], version: 0 });
+    expect(request?.body).toEqual({
+      name: 'Bob',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 0
+    });
     expect(within(list()).getByText('Bob')).toBeTruthy();
     expect((field as HTMLInputElement).value).toBe('');
   });
@@ -80,12 +88,18 @@ describe('AttendeeList', () => {
     expect(requests).toHaveLength(0);
   });
 
+  it('labels the edit button Edit, naming the attendee', async () => {
+    await setup();
+    const button = screen.getByRole('button', { name: 'Edit Ann' });
+    expect(button.textContent?.trim()).toBe('Edit');
+  });
+
   it('renames inline with Enter, sending the version it read', async () => {
     const { user, reply, requests } = await setup();
     reply(`PUT ${path(annId)}`, json(200, { ...ann, name: 'Annie', version: 3 }));
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     expect(document.activeElement).toBe(field);
@@ -96,12 +110,12 @@ describe('AttendeeList', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Annie', awayDates: [], dietaryNeeds: [], version: 2 }
+        body: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(within(list()).getByText('Annie')).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Annie' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Annie' }) })
     );
   });
 
@@ -115,20 +129,26 @@ describe('AttendeeList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     await user.clear(field);
     await user.type(field, 'Annie{Enter}');
 
-    expect(requests[0]?.body).toEqual({ name: 'Annie', awayDates, dietaryNeeds, version: 2 });
+    expect(requests[0]?.body).toEqual({
+      name: 'Annie',
+      awayDates,
+      dietaryNeeds,
+      note: '',
+      version: 2
+    });
   });
 
   it('cancels a rename with Escape', async () => {
     const { user, requests } = await setup();
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     await user.type(
       screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' })),
@@ -138,7 +158,7 @@ describe('AttendeeList', () => {
     expect(requests).toHaveLength(0);
     expect(within(list()).getByText('Ann')).toBeTruthy();
     expect(document.activeElement).toBe(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
   });
 
@@ -146,7 +166,7 @@ describe('AttendeeList', () => {
     const { user, requests } = await setup();
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     await user.click(screen.getByRole('button', { name: t('people.attendees.cancel') }));
 
@@ -192,7 +212,7 @@ describe('AttendeeList', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: t('people.attendees.renameLabel', { name: 'Ann' }) })
+      screen.getByRole('button', { name: t('people.attendees.editLabel', { name: 'Ann' }) })
     );
     const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
     await user.clear(field);
@@ -209,6 +229,7 @@ describe('AttendeeList, deleting someone who eats meals', () => {
     name: 'Bob',
     awayDates: [],
     dietaryNeeds: [],
+    note: '',
     version: 1,
     ...meta
   };
@@ -439,7 +460,7 @@ describe('AttendeeList, away dates', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates: sent, dietaryNeeds: [], version: 2 }
+        body: { name: 'Ann', awayDates: sent, dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(
@@ -523,7 +544,7 @@ describe('AttendeeList, away dates', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates: awayDates.slice(1), dietaryNeeds, version: 2 }
+        body: { name: 'Ann', awayDates: awayDates.slice(1), dietaryNeeds, note: '', version: 2 }
       }
     ]);
     expect(within(away('Ann')).getAllByRole('listitem')).toHaveLength(1);
@@ -535,7 +556,10 @@ describe('AttendeeList, repeated away dates', () => {
   it('lists a range stored twice without breaking, and removing takes both', async () => {
     const range = { from: '2026-12-28', to: '2026-12-28' };
     const { user, reply, requests } = await setup([{ ...ann, awayDates: [range, range] }]);
-    reply(`PUT ${path(annId)}`, json(200, { ...ann, awayDates: [], dietaryNeeds: [], version: 3 }));
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, awayDates: [], dietaryNeeds: [], note: '', version: 3 })
+    );
 
     const away = screen.getByRole('list', {
       name: t('people.attendees.away.list', { name: 'Ann' })
@@ -546,7 +570,13 @@ describe('AttendeeList, repeated away dates', () => {
       name: t('people.attendees.away.removeLabel', { name: 'Ann', dates: '28 Dec' })
     });
     if (remove) await user.click(remove);
-    expect(requests[0]?.body).toEqual({ name: 'Ann', awayDates: [], dietaryNeeds: [], version: 2 });
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 2
+    });
   });
 });
 
@@ -580,7 +610,7 @@ describe('AttendeeList, dietary needs', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', awayDates, dietaryNeeds: sent, version: 2 }
+        body: { name: 'Ann', awayDates, dietaryNeeds: sent, note: '', version: 2 }
       }
     ]);
     expect(
@@ -607,6 +637,7 @@ describe('AttendeeList, dietary needs', () => {
       name: 'Ann',
       awayDates: [],
       dietaryNeeds: ['lactose-intolerant'],
+      note: '',
       version: 2
     });
   });
@@ -631,7 +662,7 @@ describe('AttendeeList, dietary needs', () => {
 
 describe('AttendeeList, initials', () => {
   const renameButton = (name: string) =>
-    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
   const initialsField = () =>
     screen.getByLabelText<HTMLInputElement>(t('people.attendees.initialsField'));
 
@@ -666,7 +697,7 @@ describe('AttendeeList, initials', () => {
       {
         method: 'PUT',
         path: path(annId),
-        body: { name: 'Ann', initials: 'jl', awayDates: [], dietaryNeeds: [], version: 2 }
+        body: { name: 'Ann', initials: 'jl', awayDates: [], dietaryNeeds: [], note: '', version: 2 }
       }
     ]);
     expect(within(list()).getByRole('img', { name: 'Ann' }).textContent?.trim()).toBe('JL');
@@ -704,6 +735,7 @@ describe('AttendeeList, initials', () => {
       name: 'Ann Lee',
       awayDates: [],
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 3
     });
     await vi.waitFor(() =>
@@ -739,6 +771,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2
     });
   });
@@ -757,6 +790,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 2
     });
   });
@@ -777,6 +811,7 @@ describe('AttendeeList, initials', () => {
       initials: 'an',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2
     });
   });
@@ -784,7 +819,7 @@ describe('AttendeeList, initials', () => {
 
 describe('AttendeeList, a save the server rejects', () => {
   const renameButton = (name: string) =>
-    screen.getByRole('button', { name: t('people.attendees.renameLabel', { name }) });
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
   const nameField = (name: string) =>
     screen.getByLabelText<HTMLInputElement>(t('people.attendees.renameField', { name }));
   const initialsField = () =>
@@ -829,5 +864,203 @@ describe('AttendeeList, a save the server rejects', () => {
 
     expect(within(list()).getByText('Anna')).toBeTruthy();
     expect(screen.queryByLabelText(t('people.attendees.initialsField'))).toBeNull();
+  });
+});
+
+describe('AttendeeList, person note', () => {
+  const renameButton = (name: string) =>
+    screen.getByRole('button', { name: t('people.attendees.editLabel', { name }) });
+  const noteField = () =>
+    screen.getByLabelText<HTMLTextAreaElement>(t('people.attendees.noteField'));
+
+  it('shows a stored note under the name, with its line breaks', async () => {
+    await setup([{ ...ann, note: 'Hates mushrooms.\nLoves pickles.' }]);
+
+    const note = within(list()).getByText(/Hates mushrooms\./);
+    expect(note.textContent).toBe('Hates mushrooms.\nLoves pickles.');
+    expect(note.classList).toContain('note');
+  });
+
+  it('shows nothing for an empty note', async () => {
+    await setup();
+
+    expect(list().querySelector('.note')).toBeNull();
+  });
+
+  it('has a labelled multi-line text box, with no native length limit, and the stored note', async () => {
+    const { user } = await setup([{ ...ann, note: 'Early riser' }]);
+
+    await user.click(renameButton('Ann'));
+
+    const field = noteField();
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field.hasAttribute('maxlength')).toBe(false);
+    expect(field.value).toBe('Early riser');
+  });
+
+  it('saves a note of 500 characters counted as the API does, emoji included', async () => {
+    const note = '🍄'.repeat(500);
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note, version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.click(noteField());
+    await user.paste(`  ${note}  `);
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ note });
+  });
+
+  it('won’t save a note over 500 characters, and says why until it’s fixed', async () => {
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note: 'a'.repeat(500), version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.click(noteField());
+    await user.paste('a'.repeat(501));
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    const field = noteField();
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+      t('people.attendees.noteTooLong')
+    );
+    expect(requests).toHaveLength(0);
+
+    await user.type(field, '{Backspace}');
+    expect(field.hasAttribute('aria-invalid')).toBe(false);
+    expect(field.hasAttribute('aria-describedby')).toBe(false);
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toMatchObject({ note: 'a'.repeat(500) });
+    expect(screen.queryByText(t('people.attendees.noteTooLong'))).toBeNull();
+  });
+
+  it('saves the trimmed note with the other fields', async () => {
+    const dietaryNeeds: Schemas['DietaryNeed'][] = ['vegetarian'];
+    const { user, reply, requests } = await setup([{ ...ann, initials: 'an', dietaryNeeds }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, initials: 'an', dietaryNeeds, note: 'No onions', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), '  No onions  ');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toEqual([
+      {
+        method: 'PUT',
+        path: path(annId),
+        body: {
+          name: 'Ann',
+          initials: 'an',
+          awayDates: [],
+          dietaryNeeds,
+          note: 'No onions',
+          version: 2
+        }
+      }
+    ]);
+    expect(within(list()).getByText('No onions')).toBeTruthy();
+  });
+
+  it('sends an empty note when cleared', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, version: 3 }));
+
+    await user.click(renameButton('Ann'));
+    await user.clear(noteField());
+    await user.type(noteField(), '   ');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(requests).toHaveLength(1);
+    expect(requests[0]?.body).toEqual({
+      name: 'Ann',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 2
+    });
+    expect(list().querySelector('.note')).toBeNull();
+  });
+
+  it('keeps the note when renaming', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, note: 'No onions', name: 'Annie', version: 3 })
+    );
+
+    await user.click(renameButton('Ann'));
+    const field = screen.getByLabelText(t('people.attendees.renameField', { name: 'Ann' }));
+    await user.clear(field);
+    await user.type(field, 'Annie{Enter}');
+
+    expect(requests[0]?.body).toEqual({
+      name: 'Annie',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: 'No onions',
+      version: 2
+    });
+  });
+
+  it('keeps the note when a dietary need changes', async () => {
+    const { user, reply, requests } = await setup([{ ...ann, note: 'No onions' }]);
+    reply(
+      `PUT ${path(annId)}`,
+      json(200, { ...ann, note: 'No onions', dietaryNeeds: ['vegetarian'], version: 3 })
+    );
+
+    await user.click(screen.getByRole('checkbox', { name: t('dietaryNeeds.vegetarian') }));
+
+    expect(requests[0]?.body).toMatchObject({ note: 'No onions' });
+  });
+
+  it('writes a multi-line note from the keyboard, Enter adding a line', async () => {
+    const { user, reply, requests } = await setup();
+    reply(`PUT ${path(annId)}`, json(200, { ...ann, note: 'One\nTwo', version: 3 }));
+
+    renameButton('Ann').focus();
+    await user.keyboard('{Enter}');
+    await user.tab(); // initials
+    await user.tab(); // note
+    expect(document.activeElement).toBe(noteField());
+    await user.keyboard('One{Enter}Two');
+    expect(requests).toHaveLength(0);
+    await user.tab(); // Save
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: t('people.attendees.save') })
+    );
+    await user.keyboard('{Enter}');
+
+    expect(requests[0]?.body).toMatchObject({ note: 'One\nTwo' });
+    expect(document.activeElement).toBe(renameButton('Ann'));
+  });
+
+  it('cancels with Escape from the note', async () => {
+    const { user, requests } = await setup();
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), 'Draft{Escape}');
+
+    expect(requests).toHaveLength(0);
+    expect(screen.queryByLabelText(t('people.attendees.noteField'))).toBeNull();
+    expect(document.activeElement).toBe(renameButton('Ann'));
+  });
+
+  it('keeps the typed note in the form when the save fails', async () => {
+    const { user, reply } = await setup();
+    reply(`PUT ${path(annId)}`, json(400, { message: 'Invalid request body' }));
+
+    await user.click(renameButton('Ann'));
+    await user.type(noteField(), 'No onions');
+    await user.click(screen.getByRole('button', { name: t('people.attendees.save') }));
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(noteField().value).toBe('No onions');
   });
 });

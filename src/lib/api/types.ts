@@ -364,12 +364,15 @@ export interface components {
     DietaryNeeds: components['schemas']['DietaryNeed'][];
     /** @description An attendee's custom initials (DESIGN §2.2): 1 or 2 letters or digits, in any script, shown in upper case. Clients send them trimmed, and leave the field out for automatic initials. The schema checks only the length: the Lambda checks they're letters or digits (API Gateway's validator doesn't support Unicode property escapes like \p{L}), trims them and stores blank as absent. */
     Initials: string;
+    /** @description A free-text note about an attendee (DESIGN §2.2), such as "hates mushrooms". Plain text, line breaks kept; "" is none. Only a note: it changes nothing in the plan. The Lambda trims it and checks the length again in characters. */
+    AttendeeNote: string;
     Attendee: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
       initials?: components['schemas']['Initials'];
       awayDates: components['schemas']['AwayDates'];
       dietaryNeeds: components['schemas']['DietaryNeeds'];
+      note: components['schemas']['AttendeeNote'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
       updatedBy: components['schemas']['UpdatedBy'];
@@ -379,6 +382,7 @@ export interface components {
       initials?: components['schemas']['Initials'];
       awayDates: components['schemas']['AwayDates'];
       dietaryNeeds: components['schemas']['DietaryNeeds'];
+      note: components['schemas']['AttendeeNote'];
       version: components['schemas']['InputVersion'];
     };
     /**

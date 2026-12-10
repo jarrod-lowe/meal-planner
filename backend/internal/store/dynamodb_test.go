@@ -786,7 +786,8 @@ func TestLoadHolidayStockChanges(t *testing.T) {
 			t.Errorf("stock change = %+v, want %+v", got, *want)
 		}
 	}
-	b, err := json.Marshal(facts)
+	// Only the manual change with a note has one; attendees always have theirs.
+	b, err := json.Marshal(facts.StockChanges)
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}

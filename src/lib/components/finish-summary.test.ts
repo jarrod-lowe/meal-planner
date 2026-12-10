@@ -24,6 +24,7 @@ const ann = {
   name: 'Ann',
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 };

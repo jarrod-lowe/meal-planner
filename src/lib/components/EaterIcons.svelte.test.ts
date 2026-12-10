@@ -14,6 +14,7 @@ const people: Schemas['Attendee'][] = NAMES.map((name, n) => ({
   name,
   awayDates: [],
   dietaryNeeds: [],
+  note: '',
   version: 1,
   ...meta
 }));

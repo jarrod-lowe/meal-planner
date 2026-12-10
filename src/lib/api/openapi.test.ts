@@ -66,3 +66,20 @@ describe('openapi.yaml recipe tags', () => {
     expect(schemaNumber(items, 'maxLength')).toBe(30);
   });
 });
+
+describe('openapi.yaml attendee note', () => {
+  // An attendee input without `note` fails: both schemas require it.
+  it.each(['Attendee', 'AttendeeInput'])('%s requires note, as AttendeeNote', (name) => {
+    const block = openapiSchema(name);
+    expect(schemaRequired(block)).toContain('note');
+    expect(propertyRef(block, 'note')).toBe('AttendeeNote');
+  });
+
+  // "" and 500 characters pass; 501 fails.
+  it('limits AttendeeNote to a string of 0 to 500 characters', () => {
+    const note = openapiSchema('AttendeeNote');
+    expect(note).toMatch(/^ {6}type: string$/m);
+    expect(note).not.toMatch(/^\s*minLength:/m);
+    expect(schemaNumber(note, 'maxLength')).toBe(500);
+  });
+});

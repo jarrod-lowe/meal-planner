@@ -69,7 +69,7 @@ describe('createApiClient', () => {
     const result = await client.put(
       '/holidays/{holidayId}/attendees/{id}',
       { holidayId, id: attendeeId },
-      { name: 'Ann', awayDates: [], dietaryNeeds: [], version: 0 }
+      { name: 'Ann', awayDates: [], dietaryNeeds: [], note: '', version: 0 }
     );
 
     expect(result).toEqual(stored);
@@ -82,6 +82,7 @@ describe('createApiClient', () => {
       name: 'Ann',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 0
     });
   });

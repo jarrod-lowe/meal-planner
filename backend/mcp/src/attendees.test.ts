@@ -138,6 +138,25 @@ describe('list_attendees', () => {
     expect(attendees[2]).not.toHaveProperty('initials');
   });
 
+  it('gives an attendee’s note, and leaves it out when there is none', async () => {
+    const { facts, ids } = sampleHoliday();
+    facts.attendees = facts.attendees.map((attendee) =>
+      attendee.id === ids.ann ? { ...attendee, note: 'hates mushrooms' } : attendee
+    );
+    const result = await listAttendees(replaying(facts)).run(
+      { holidayId: facts.holiday.id },
+      caller
+    );
+    const { attendees } = body(result) as { attendees: Record<string, unknown>[] };
+    expect(attendees[1]).toMatchObject({ name: 'Ann', note: 'hates mushrooms' });
+    expect(attendees[0]).not.toHaveProperty('note');
+    expect(attendees[2]).not.toHaveProperty('note');
+  });
+
+  it('describes the note', () => {
+    expect(listAttendees(replaying(sampleHoliday().facts)).description).toMatch(/note/);
+  });
+
   it('says absent initials are the app’s automatic ones', () => {
     const tool = listAttendees(replaying(sampleHoliday().facts));
     expect(tool.description).toMatch(/initials/);
@@ -224,7 +243,8 @@ describe('update_attendee', () => {
       'dietaryNeeds',
       'awayDates',
       'addAwayDates',
-      'removeAwayDates'
+      'removeAwayDates',
+      'note'
     ]);
     expect(tool.inputSchema.required).toEqual(['holidayId', 'attendeeId']);
   });
@@ -238,7 +258,7 @@ describe('update_attendee', () => {
     expect(w.puts).toHaveBeenCalledWith(
       '/holidays/{holidayId}/attendees/{id}',
       { holidayId: w.holidayId, id: w.ids.ann },
-      { name: 'Annie', awayDates: annAway, dietaryNeeds: ['vegetarian'], version: 1 }
+      { name: 'Annie', awayDates: annAway, dietaryNeeds: ['vegetarian'], note: '', version: 1 }
     );
     expect(body(result)).toEqual({
       attendee: { id: w.ids.ann, name: 'Annie', dietaryNeeds: ['vegetarian'], awayDates: annAway }
@@ -259,8 +279,75 @@ describe('update_attendee', () => {
       name: 'Ann',
       awayDates: annAway,
       dietaryNeeds: ['vegetarian', 'lactose-intolerant'],
+      note: '',
       version: 1
     });
+  });
+
+  /** The writable sample holiday, with Ann's note set to `note`. */
+  function withAnnNote(note: string) {
+    const w = writable();
+    w.facts.attendees = w.facts.attendees.map((attendee) =>
+      attendee.id === w.ids.ann ? { ...attendee, note } : attendee
+    );
+    return w;
+  }
+
+  it('sets a note alone, trimmed with line breaks kept, sending the stored rest', async () => {
+    const w = withAnnNote('');
+    const result = await updateAttendee(w.replay).run(
+      {
+        holidayId: w.holidayId,
+        attendeeId: w.ids.ann,
+        note: '  hates mushrooms\nlate on the 2nd \n'
+      },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Ann',
+      awayDates: annAway,
+      dietaryNeeds: ['vegetarian'],
+      note: 'hates mushrooms\nlate on the 2nd',
+      version: 1
+    });
+    expect(body(result)).toMatchObject({
+      attendee: { name: 'Ann', note: 'hates mushrooms\nlate on the 2nd' }
+    });
+  });
+
+  it('clears a note given as ""', async () => {
+    const w = withAnnNote('hates mushrooms');
+    const result = await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, note: '' },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ note: '' });
+    expect((body(result) as { attendee: object }).attendee).not.toHaveProperty('note');
+  });
+
+  it('sends the stored note back when it isn’t given', async () => {
+    const w = withAnnNote('hates mushrooms');
+    await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, name: 'Annie' },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ name: 'Annie', note: 'hates mushrooms' });
+  });
+
+  it('takes a note of 500 characters after trimming, counting characters not UTF-16 units', async () => {
+    const w = writable();
+    const note = ` ${'🍄'.repeat(500)} `;
+    await updateAttendee(w.replay).run(
+      { holidayId: w.holidayId, attendeeId: w.ids.ann, note },
+      caller
+    );
+    expect(w.puts.mock.calls[0]?.[2]).toMatchObject({ note: '🍄'.repeat(500) });
+  });
+
+  it('describes the note as only a note', () => {
+    const tool = updateAttendee(writable().replay);
+    expect(tool.description).toMatch(/note/);
+    expect(JSON.stringify(tool.inputSchema.properties.note)).toMatch(/500/);
   });
 
   it('clears dietary needs given as []', async () => {
@@ -292,6 +379,7 @@ describe('update_attendee', () => {
         { from: '2027-01-06', to: '2027-01-07' }
       ],
       dietaryNeeds: [],
+      note: '',
       version: 1
     });
     const answer = body(result) as { note: string };
@@ -342,6 +430,7 @@ describe('update_attendee', () => {
       initials: 'bj',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 1
     });
     expect(body(result)).toEqual({
@@ -363,6 +452,7 @@ describe('update_attendee', () => {
       name: 'Ann',
       awayDates: annAway,
       dietaryNeeds: ['vegetarian'],
+      note: '',
       version: 1
     });
     expect(sent).not.toHaveProperty('initials');
@@ -407,7 +497,10 @@ describe('update_attendee', () => {
   });
 
   it.each([
-    ['nothing to change', {}, /Nothing to change.*initials/],
+    ['nothing to change', {}, /Nothing to change.*initials.*note/],
+    ['a note that isn’t text', { note: 7 }, /note must be text of at most 500 characters/],
+    ['a null note', { note: null }, /note must be text/],
+    ['a note of 501 characters', { note: 'x'.repeat(501) }, /note must be text of at most 500/],
     ['initials that aren’t text', { initials: 7 }, /initials must be/],
     ['an empty name', { name: ' ' }, /name must be a name/],
     ['an unknown need', { dietaryNeeds: ['vegan'] }, /dietaryNeeds must be a list of.*vegetarian/],

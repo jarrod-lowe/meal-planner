@@ -31,7 +31,9 @@ const facts = (): Facts => ({
     version: 3,
     ...meta
   },
-  attendees: [{ id: annId, name: 'Ann', awayDates: [], dietaryNeeds: [], version: 2, ...meta }],
+  attendees: [
+    { id: annId, name: 'Ann', awayDates: [], dietaryNeeds: [], note: '', version: 2, ...meta }
+  ],
   meals: [],
   trips: [],
   stockChanges: [],
@@ -215,17 +217,17 @@ describe('HolidayStore.mutate', () => {
     const result = store.mutate({
       kind: 'attendees',
       id: annId,
-      fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+      fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
     });
 
     expect(store.facts?.attendees).toEqual([
-      { id: annId, name: 'Annie', awayDates: [], dietaryNeeds: [], version: 2, ...meta }
+      { id: annId, name: 'Annie', awayDates: [], dietaryNeeds: [], note: '', version: 2, ...meta }
     ]);
     await vi.waitFor(() => expect(requests).toHaveLength(2));
     expect(requests[1]).toEqual({
       method: 'PUT',
       path: attendeePath(annId),
-      body: { name: 'Annie', awayDates: [], dietaryNeeds: [], version: 2 }
+      body: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '', version: 2 }
     });
 
     const stored = { id: annId, name: 'Annie', version: 3, updatedAt: 'later', updatedBy: 'sub-1' };
@@ -237,13 +239,21 @@ describe('HolidayStore.mutate', () => {
 
   it('creates an item with version 0', async () => {
     const { store, reply, requests } = await loaded();
-    const stored = { id: newId, name: 'Bob', awayDates: [], dietaryNeeds: [], version: 1, ...meta };
+    const stored = {
+      id: newId,
+      name: 'Bob',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 1,
+      ...meta
+    };
     reply(`PUT ${attendeePath(newId)}`, json(200, stored));
 
     const result = store.mutate({
       kind: 'attendees',
       id: newId,
-      fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+      fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
     });
     expect(store.facts?.attendees.map((a) => [a.name, a.version])).toEqual([
       ['Ann', 2],
@@ -251,7 +261,13 @@ describe('HolidayStore.mutate', () => {
     ]);
 
     await expect(result).resolves.toEqual({ outcome: 'saved' });
-    expect(requests[1]?.body).toEqual({ name: 'Bob', awayDates: [], dietaryNeeds: [], version: 0 });
+    expect(requests[1]?.body).toEqual({
+      name: 'Bob',
+      awayDates: [],
+      dietaryNeeds: [],
+      note: '',
+      version: 0
+    });
     expect(store.facts?.attendees.at(-1)).toEqual(stored);
   });
 
@@ -307,6 +323,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Anna',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 5,
         ...meta
       };
@@ -318,7 +335,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toEqual({ outcome: 'conflict' });
@@ -344,7 +361,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toEqual({ outcome: 'conflict' });
@@ -362,7 +379,7 @@ describe('HolidayStore.mutate', () => {
       await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'A', awayDates: [], dietaryNeeds: [] },
+        fields: { name: 'A', awayDates: [], dietaryNeeds: [], note: '' },
         label: 'Ann B'
       });
 
@@ -378,6 +395,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Annie',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 3,
         ...meta
       };
@@ -392,7 +410,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toEqual({ outcome: 'saved' });
@@ -409,7 +427,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toMatchObject({ outcome: 'failed' });
@@ -428,7 +446,7 @@ describe('HolidayStore.mutate', () => {
       await store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(store.facts?.attendees).toEqual(facts().attendees);
@@ -477,6 +495,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Bob',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 1,
         ...meta
       };
@@ -487,7 +506,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toEqual({ outcome: 'saved' });
@@ -502,6 +521,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Robert',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 2,
         ...meta
       };
@@ -511,7 +531,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toEqual({ outcome: 'conflict' });
@@ -537,7 +557,7 @@ describe('HolidayStore.mutate', () => {
       const result = await store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'A', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'A', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       expect(result).toMatchObject({ outcome: 'failed' });
@@ -557,11 +577,19 @@ describe('HolidayStore.mutate', () => {
     const result = store.mutate({
       kind: 'attendees',
       id: annId,
-      fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+      fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
     });
     await store.load(otherId);
     pending.resolve(
-      json(200, { id: annId, name: 'Annie', awayDates: [], dietaryNeeds: [], version: 3, ...meta })
+      json(200, {
+        id: annId,
+        name: 'Annie',
+        awayDates: [],
+        dietaryNeeds: [],
+        note: '',
+        version: 3,
+        ...meta
+      })
     );
     await result;
 
@@ -580,7 +608,7 @@ describe('HolidayStore.mutate', () => {
       const renaming = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const removing = store.mutate({ kind: 'attendees', id: annId, remove: true });
       expect(store.facts?.attendees).toEqual([]);
@@ -594,6 +622,7 @@ describe('HolidayStore.mutate', () => {
           name: 'Annie',
           awayDates: [],
           dietaryNeeds: [],
+          note: '',
           version: 3,
           ...meta
         })
@@ -614,6 +643,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Bobby',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 2,
         ...meta
       };
@@ -622,26 +652,34 @@ describe('HolidayStore.mutate', () => {
       const creating = store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const renaming = store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bobby', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bobby', awayDates: [], dietaryNeeds: [], note: '' }
       });
       expect(store.facts?.attendees.at(-1)?.name).toBe('Bobby');
       await vi.waitFor(() => expect(requests).toHaveLength(2));
 
       pending.resolve(
-        json(200, { id: newId, name: 'Bob', awayDates: [], dietaryNeeds: [], version: 1, ...meta })
+        json(200, {
+          id: newId,
+          name: 'Bob',
+          awayDates: [],
+          dietaryNeeds: [],
+          note: '',
+          version: 1,
+          ...meta
+        })
       );
       await expect(creating).resolves.toEqual({ outcome: 'saved' });
       expect(store.facts?.attendees.at(-1)?.name).toBe('Bobby');
       await expect(renaming).resolves.toEqual({ outcome: 'saved' });
 
       expect(requests.slice(1).map((r) => r.body)).toEqual([
-        { name: 'Bob', awayDates: [], dietaryNeeds: [], version: 0 },
-        { name: 'Bobby', awayDates: [], dietaryNeeds: [], version: 1 }
+        { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '', version: 0 },
+        { name: 'Bobby', awayDates: [], dietaryNeeds: [], note: '', version: 1 }
       ]);
       expect(store.facts?.attendees).toEqual([...facts().attendees, renamed]);
     });
@@ -653,12 +691,12 @@ describe('HolidayStore.mutate', () => {
       const creating = store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const renaming = store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bobby', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bobby', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const removing = store.mutate({ kind: 'attendees', id: newId, remove: true });
 
@@ -679,6 +717,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Anna',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 5,
         ...meta
       };
@@ -690,12 +729,12 @@ describe('HolidayStore.mutate', () => {
       const first = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const second = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Ann B', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Ann B', awayDates: [], dietaryNeeds: [], note: '' }
       });
 
       await expect(first).resolves.toEqual({ outcome: 'conflict' });
@@ -714,17 +753,25 @@ describe('HolidayStore.mutate', () => {
       const renaming = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const creating = store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
       await vi.waitFor(() => expect(requests).toHaveLength(3));
 
       bob.resolve(
-        json(200, { id: newId, name: 'Bob', awayDates: [], dietaryNeeds: [], version: 1, ...meta })
+        json(200, {
+          id: newId,
+          name: 'Bob',
+          awayDates: [],
+          dietaryNeeds: [],
+          note: '',
+          version: 1,
+          ...meta
+        })
       );
       ann.resolve(
         json(200, {
@@ -732,6 +779,7 @@ describe('HolidayStore.mutate', () => {
           name: 'Annie',
           awayDates: [],
           dietaryNeeds: [],
+          note: '',
           version: 3,
           ...meta
         })
@@ -746,14 +794,22 @@ describe('HolidayStore.mutate', () => {
       const { store, reply } = await loaded();
       const slow = deferred();
       reply(`GET /holidays/${holidayId}`, slow.promise);
-      const bob = { id: newId, name: 'Bob', awayDates: [], dietaryNeeds: [], version: 1, ...meta };
+      const bob = {
+        id: newId,
+        name: 'Bob',
+        awayDates: [],
+        dietaryNeeds: [],
+        note: '',
+        version: 1,
+        ...meta
+      };
       reply(`PUT ${attendeePath(newId)}`, json(200, bob));
 
       const refreshing = store.refresh();
       await store.mutate({
         kind: 'attendees',
         id: newId,
-        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Bob', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const old = facts();
       old.holiday.name = 'Winter';
@@ -788,7 +844,7 @@ describe('HolidayStore.mutate', () => {
       const renaming = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       await store.refresh();
       expect(store.facts?.attendees[0]?.name).toBe('Annie');
@@ -798,6 +854,7 @@ describe('HolidayStore.mutate', () => {
         name: 'Annie',
         awayDates: [],
         dietaryNeeds: [],
+        note: '',
         version: 3,
         ...meta
       };
@@ -823,7 +880,7 @@ describe('HolidayStore.mutate', () => {
       const result = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       store.clear();
@@ -843,7 +900,7 @@ describe('HolidayStore.mutate', () => {
       const first = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       const second = store.mutate({ kind: 'attendees', id: annId, remove: true });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
@@ -854,6 +911,7 @@ describe('HolidayStore.mutate', () => {
           name: 'Annie',
           awayDates: [],
           dietaryNeeds: [],
+          note: '',
           version: 3,
           ...meta
         })
@@ -872,7 +930,7 @@ describe('HolidayStore.mutate', () => {
       const result = store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'Annie', awayDates: [], dietaryNeeds: [], note: '' }
       });
       await vi.waitFor(() => expect(requests).toHaveLength(2));
       store.clear();
@@ -885,6 +943,7 @@ describe('HolidayStore.mutate', () => {
           name: 'Annie',
           awayDates: [],
           dietaryNeeds: [],
+          note: '',
           version: 3,
           ...meta
         })
@@ -903,7 +962,7 @@ describe('HolidayStore.mutate', () => {
       store.mutate({
         kind: 'attendees',
         id: annId,
-        fields: { name: 'A', awayDates: [], dietaryNeeds: [] }
+        fields: { name: 'A', awayDates: [], dietaryNeeds: [], note: '' }
       })
     ).rejects.toThrow();
   });

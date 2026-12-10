@@ -178,13 +178,14 @@ test.describe('people', () => {
       name: 'Anna',
       awayDates: [],
       dietaryNeeds: [],
+      note: '',
       version: 2,
       updatedAt: '2026-11-28T01:00:00Z',
       updatedBy: bobSub
     });
 
     await page
-      .getByRole('button', { name: fill(en.people.attendees.renameLabel, { name: 'Ann' }) })
+      .getByRole('button', { name: fill(en.people.attendees.editLabel, { name: 'Ann' }) })
       .click();
     const field = page.getByLabel(fill(en.people.attendees.renameField, { name: 'Ann' }));
     await field.fill('Annie');

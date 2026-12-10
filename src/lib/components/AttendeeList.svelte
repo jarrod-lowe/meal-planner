@@ -40,6 +40,9 @@
   let editError = $state<NameError | null>(null);
   let editInitials = $state('');
   let editInitialsError = $state<InitialsError | null>(null);
+  type NoteError = 'noteTooLong';
+  let editNote = $state('');
+  let editNoteError = $state<NoteError | null>(null);
   /** The last save didn't go through: the form is open again with what was typed. */
   let editFailed = $state(false);
 
@@ -67,6 +70,13 @@
     }))
   });
 
+  /**
+   * The API's limit on a person note (`AttendeeNote`), in characters (code
+   * points), as the Lambda and MCP tool count them. Checked on save, not with
+   * `maxlength`, which counts UTF-16 code units and so cuts emoji short.
+   */
+  const maxNoteLength = 500;
+
   const renameButtonId = (id: string) => `attendee-rename-${id}`;
 
   async function add(event: SubmitEvent) {
@@ -81,7 +91,7 @@
     await store.mutate({
       kind: 'attendees',
       id: uuidv7(),
-      fields: { name, awayDates: [], dietaryNeeds: [] }
+      fields: { name, awayDates: [], dietaryNeeds: [], note: '' }
     });
   }
 
@@ -98,6 +108,7 @@
       initials: attendee.initials,
       awayDates: attendee.awayDates,
       dietaryNeeds: attendee.dietaryNeeds,
+      note: attendee.note,
       ...changes
     };
     return { ...fields, initials: fields.initials || undefined };
@@ -107,8 +118,10 @@
     editingId = attendee.id;
     editName = attendee.name;
     editInitials = attendee.initials ?? '';
+    editNote = attendee.note;
     editError = null;
     editInitialsError = null;
+    editNoteError = null;
     editFailed = false;
   }
 
@@ -116,6 +129,7 @@
     editingId = null;
     editError = null;
     editInitialsError = null;
+    editNoteError = null;
     editFailed = false;
     await tick();
     document.getElementById(renameButtonId(id))?.focus();
@@ -126,16 +140,21 @@
     editError = nameError(editName);
     const typed = normaliseInitials(editInitials);
     editInitialsError = 'error' in typed ? typed.error : null;
-    if (editError || 'error' in typed) return;
+    const note = editNote.trim();
+    editNoteError = [...note].length > maxNoteLength ? 'noteTooLong' : null;
+    if (editError || 'error' in typed || editNoteError) return;
     const name = editName.trim();
     const initials = typed.value;
-    const changed = name !== attendee.name || initials !== (attendee.initials || undefined);
+    const changed =
+      name !== attendee.name ||
+      initials !== (attendee.initials || undefined) ||
+      note !== attendee.note;
     await finishRename(attendee.id);
     if (!changed) return;
     const result = await store.mutate({
       kind: 'attendees',
       id: attendee.id,
-      fields: fieldsOf(attendee, { name, initials })
+      fields: fieldsOf(attendee, { name, initials, note })
     });
     // The store rolled back with a toast. Unless it was a conflict (the other
     // version is shown) or sign-out, reopen the form with what was typed, if
@@ -148,6 +167,7 @@
       editingId = attendee.id;
       editName = name;
       editInitials = initials ?? '';
+      editNote = note;
       editFailed = true;
     }
   }
@@ -269,6 +289,18 @@
                   onkeydown={(event) => onEditKeydown(event, attendee.id)}
                 />
               </label>
+              <label class="note-field">
+                {t('people.attendees.noteField')}
+                <textarea
+                  rows="3"
+                  aria-invalid={editNoteError ? true : undefined}
+                  aria-describedby={editNoteError
+                    ? `attendee-note-error-${attendee.id}`
+                    : undefined}
+                  bind:value={editNote}
+                  oninput={() => (editNoteError = null)}
+                  onkeydown={(event) => onEditKeydown(event, attendee.id)}></textarea>
+              </label>
               <div class="buttons">
                 <button type="submit" class="primary">{t('people.attendees.save')}</button>
                 <button type="button" onclick={() => finishRename(attendee.id)}>
@@ -290,6 +322,11 @@
                   {t(`people.${editInitialsError}`)}
                 </p>
               {/if}
+              {#if editNoteError}
+                <p id="attendee-note-error-{attendee.id}" class="error">
+                  {t(`people.attendees.${editNoteError}`)}
+                </p>
+              {/if}
             </form>
           {:else}
             <div class="row">
@@ -299,10 +336,10 @@
                 <button
                   type="button"
                   id={renameButtonId(attendee.id)}
-                  aria-label={t('people.attendees.renameLabel', { name: attendee.name })}
+                  aria-label={t('people.attendees.editLabel', { name: attendee.name })}
                   onclick={() => startRename(attendee)}
                 >
-                  {t('people.attendees.rename')}
+                  {t('people.attendees.edit')}
                 </button>
                 <button
                   type="button"
@@ -313,6 +350,9 @@
                 </button>
               </div>
             </div>
+            {#if attendee.note}
+              <p class="note muted">{attendee.note}</p>
+            {/if}
           {/if}
           <fieldset class="needs">
             <legend>{t('people.attendees.diet.legend', { name: attendee.name })}</legend>
@@ -443,6 +483,33 @@
   .initials input {
     flex: none;
     inline-size: 4.5rem;
+  }
+
+  /* A full-width line of its own, under the name and initials. */
+  .note-field {
+    display: flex;
+    flex-direction: column;
+    flex-basis: 100%;
+    gap: var(--space-1);
+    font-weight: normal;
+  }
+
+  textarea {
+    min-inline-size: 0;
+    font: inherit;
+    color: var(--color-text);
+    background: var(--color-surface-raised);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    padding: var(--space-2) var(--space-3);
+    resize: vertical;
+  }
+
+  /* The stored note, its line breaks kept and long words wrapped. */
+  .note {
+    margin-block-start: var(--space-1);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
 
   .buttons {

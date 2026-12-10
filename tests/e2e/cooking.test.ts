@@ -261,3 +261,34 @@ test('each day of a series links to its own mealtime', async ({ page }) => {
   ).toBeVisible();
   await expectNoAxeViolations(page);
 });
+
+// Person notes (PERSON_NOTE.md): written on People, shown under the name
+// there and beside the recipe for the mealtimes that person eats at. The
+// phone project runs this on a phone.
+test('a person note written on People shows in the cooking view', async ({ page, api }) => {
+  const bob = people[1]!;
+  const note = 'Hates coriander';
+  await page.goto(`/holidays/${holidayId}/people`);
+  await expect(heading(page, en.people.heading)).toBeVisible();
+  await page
+    .getByRole('button', { name: fill(en.people.attendees.editLabel, { name: 'Bob' }) })
+    .click();
+  await page.getByRole('textbox', { name: en.people.attendees.noteField, exact: true }).fill(note);
+  await page.getByRole('button', { name: en.people.attendees.save, exact: true }).click();
+  await expect.poll(() => api.holidays.get(holidayId)?.attendees.get(bob.id)?.note).toBe(note);
+  const bobItem = page
+    .getByRole('list', { name: en.people.attendees.heading })
+    .getByRole('listitem')
+    .filter({ hasText: 'Bob' });
+  await expect(bobItem.getByText(note, { exact: true })).toBeVisible();
+  await expectNoAxeViolations(page);
+
+  await page.goto(cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id));
+  await expect(heading(page, 'Chilli night')).toBeVisible();
+  const notes = page.getByRole('list', { name: en.cook.personNotes });
+  await expect(notes.getByRole('listitem')).toHaveCount(1);
+  await expect(notes.getByRole('listitem')).toHaveText(
+    fill(en.cook.personNote, { name: 'Bob', note })
+  );
+  await expectNoAxeViolations(page);
+});
