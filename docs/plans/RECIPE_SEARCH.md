@@ -135,7 +135,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     filter keeps the query's order; the limit applies after the filter; hidden
     recipes stay out unless `includeHidden`.
   - Files: `src/lib/catalogue/search.ts`, `search.test.ts`.
-- [ ] **2. `search_catalogue` finds by suitability.** Optional `query`; the
+- [x] **2. `search_catalogue` finds by suitability.** Optional `query`; the
   `suitability` argument, checked; recipe results with `suitability`;
   `moreRecipes: true` when cut short (ask `searchRecipes` for `limit + 1`);
   recipes only when a recipe-only filter is given. Update the tool
@@ -148,7 +148,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     that isn't a string is still an error.
   - Files: `backend/mcp/src/reads.ts`, `reads.test.ts`,
     `backend/mcp/src/instructions.ts` if needed.
-- [ ] **3. Recipes list filter.** A select per dietary need, in
+- [x] **3. Recipes list filter.** A select per dietary need, in
   `DIETARY_NEEDS` order, under the search box, passing the filter to
   `searchRecipes`; a no-match message that works with or without a query.
   - Tests first (`src/lib/components/RecipeList.svelte.test.ts`): a labelled

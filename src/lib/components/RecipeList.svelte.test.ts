@@ -149,3 +149,103 @@ describe('RecipeList, suitability', () => {
     expect(symbols('Porridge')).toEqual([]);
   });
 });
+
+describe('RecipeList, suitability filter', () => {
+  const veggie = recipe('Veggie curry', { suitability: { vegetarian: 'suits' } });
+  const lasagne = recipe('Lasagne', {
+    suitability: { vegetarian: 'adaptable', 'lactose-intolerant': 'unsuitable' }
+  });
+  const steak = recipe('Steak', { suitability: { vegetarian: 'unsuitable' } });
+  const toast = recipe('Toast');
+  const salad = recipe('Salad', {
+    suitability: { vegetarian: 'suits', 'lactose-intolerant': 'suits' }
+  });
+  const all = [veggie, lasagne, steak, toast, salad];
+
+  const select = (need: DietaryNeed) =>
+    screen.getByRole<HTMLSelectElement>('combobox', { name: t(`dietaryNeeds.${need}`) });
+  const choose = async (
+    user: ReturnType<typeof userEvent.setup>,
+    need: DietaryNeed,
+    option: 'any' | 'suits' | 'suitsOrAdaptable'
+  ) => user.selectOptions(select(need), t(`recipes.filter.${option}`));
+
+  it('offers a labelled select per need, in DIETARY_NEEDS order, with Any, Suits and Suits or adaptable', async () => {
+    await setup(all);
+
+    const selects = screen.getAllByRole<HTMLSelectElement>('combobox');
+    expect(selects.map((s) => s.labels?.[0]?.textContent?.trim())).toEqual([
+      t('dietaryNeeds.vegetarian'),
+      t('dietaryNeeds.lactose-intolerant')
+    ]);
+    for (const s of selects) {
+      expect([...s.options].map((o) => o.textContent?.trim())).toEqual([
+        t('recipes.filter.any'),
+        t('recipes.filter.suits'),
+        t('recipes.filter.suitsOrAdaptable')
+      ]);
+      expect(s.selectedOptions[0]?.textContent?.trim()).toBe(t('recipes.filter.any'));
+    }
+  });
+
+  it('Suits hides adaptable, unsuitable and not-set recipes', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suits');
+    expect(names()).toEqual(['Salad', 'Veggie curry']);
+  });
+
+  it('Suits or adaptable keeps adaptable ones', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suitsOrAdaptable');
+    expect(names()).toEqual(['Lasagne', 'Salad', 'Veggie curry']);
+  });
+
+  it('combines two needs', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suitsOrAdaptable');
+    await choose(user, 'lactose-intolerant', 'suits');
+    expect(names()).toEqual(['Salad']);
+  });
+
+  it('combines with the query', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suitsOrAdaptable');
+    await user.type(screen.getByRole('searchbox', { name: t('recipes.search') }), 'curry');
+    expect(names()).toEqual(['Veggie curry']);
+  });
+
+  it('Any shows everything again', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suits');
+    await choose(user, 'vegetarian', 'any');
+    expect(names()).toEqual(['Lasagne', 'Salad', 'Steak', 'Toast', 'Veggie curry']);
+  });
+
+  it('says the filter matches nothing without quoting an empty query', async () => {
+    const { user } = await setup([lasagne, steak, toast]);
+    await choose(user, 'vegetarian', 'suits');
+    expect(screen.getByText(t('recipes.noFilterMatches'))).toBeTruthy();
+    expect(screen.queryByText(t('recipes.noMatches', { query: '' }))).toBeNull();
+  });
+
+  it('names the query when the query and filter match nothing', async () => {
+    const { user } = await setup(all);
+    await choose(user, 'vegetarian', 'suits');
+    await user.type(screen.getByRole('searchbox', { name: t('recipes.search') }), 'steak');
+    expect(screen.getByText(t('recipes.noMatches', { query: 'steak' }))).toBeTruthy();
+  });
+
+  it('works from the keyboard', async () => {
+    const { user } = await setup(all);
+    // jsdom has no native select keys, so check Tab reaches each select in order.
+    screen.getByRole('link', { name: t('recipes.new') }).focus();
+    await user.tab();
+    expect(document.activeElement).toBe(select('vegetarian'));
+    await user.tab();
+    expect(document.activeElement).toBe(select('lactose-intolerant'));
+    await user.tab({ shift: true });
+    await choose(user, 'vegetarian', 'suits');
+    expect(select('vegetarian').value).toBe('suits');
+    expect(names()).toEqual(['Salad', 'Veggie curry']);
+  });
+});

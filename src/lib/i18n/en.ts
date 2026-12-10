@@ -296,6 +296,13 @@ export const en = {
     showAgainLabel: 'Show again: {name}',
     empty: 'No recipes yet. Create one with New recipe.',
     noMatches: 'No recipes match “{query}”.',
+    noFilterMatches: 'No recipes match the dietary needs chosen.',
+    filter: {
+      label: 'Filter by dietary needs',
+      any: 'Any',
+      suits: 'Suits',
+      suitsOrAdaptable: 'Suits or adaptable'
+    },
     suitabilityBadge: '{need}: {suitability}',
     suitability: {
       suits: 'suits',
