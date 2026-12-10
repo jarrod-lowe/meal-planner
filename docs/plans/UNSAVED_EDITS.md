@@ -149,6 +149,6 @@ on the branch `todo-unsaved-edits`.
     they're guarded; `Sheet`'s Android Back handling.
   - TODOs.md: remove "Unsaved edits are lost without a warning".
   - Check markdownlint and cSpell.
-- [ ] **10. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
+- [x] **10. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
   Check the "You can" items in the test environment through Playwright on
   desktop and a phone-sized viewport. Then open the PR.
