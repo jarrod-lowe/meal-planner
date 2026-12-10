@@ -136,7 +136,7 @@ on the branch `todo-unsaved-edits`.
     guards asks once; *Leave* goes on without a second question; *Stay*
     keeps both; with only the inner one unsaved, it still asks.
   - Files: `UnsavedGuard.svelte`, its test, and the nesting test's file.
-- [ ] **8. End-to-end.** In Playwright, on desktop and a phone-sized
+- [x] **8. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: a recipe edit then Back asks, and *Stay* keeps it; a trip sheet
   edit then a link asks; the same edit then Escape closes without asking; an
   attendee note edit then Back asks; an untouched sheet's page can be left
