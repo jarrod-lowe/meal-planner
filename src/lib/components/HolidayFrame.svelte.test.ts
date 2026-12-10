@@ -283,6 +283,7 @@ describe('HolidayFrame’s alerts badge', () => {
           lines: [{ ingredientId: beansId, quantity: 3 }],
           notes: '',
           suitability: {},
+          tags: [],
           deleted: false,
           ...meta
         }

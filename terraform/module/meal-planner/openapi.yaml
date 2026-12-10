@@ -653,10 +653,33 @@ components:
         lactose-intolerant:
           $ref: '#/components/schemas/Suitability'
 
+    RecipeTags:
+      description: >-
+        A recipe's tags, free text, in the order saved (DESIGN §2.2). The
+        Lambda trims them and refuses a repeat ignoring case.
+      type: array
+      maxItems: 10
+      items:
+        type: string
+        minLength: 1
+        maxLength: 30
+
     Recipe:
       type: object
       required:
-        [id, name, servings, lines, notes, suitability, deleted, version, updatedAt, updatedBy]
+        [
+          id,
+          name,
+          servings,
+          lines,
+          notes,
+          suitability,
+          tags,
+          deleted,
+          version,
+          updatedAt,
+          updatedBy
+        ]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -670,6 +693,8 @@ components:
           $ref: '#/components/schemas/Notes'
         suitability:
           $ref: '#/components/schemas/RecipeSuitability'
+        tags:
+          $ref: '#/components/schemas/RecipeTags'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:
@@ -681,7 +706,7 @@ components:
 
     RecipeInput:
       type: object
-      required: [name, servings, lines, notes, suitability, deleted, version]
+      required: [name, servings, lines, notes, suitability, tags, deleted, version]
       properties:
         name:
           $ref: '#/components/schemas/Name'
@@ -693,6 +718,8 @@ components:
           $ref: '#/components/schemas/Notes'
         suitability:
           $ref: '#/components/schemas/RecipeSuitability'
+        tags:
+          $ref: '#/components/schemas/RecipeTags'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:

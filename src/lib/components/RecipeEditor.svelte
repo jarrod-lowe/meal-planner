@@ -88,7 +88,7 @@
           lines: [newLine()]
         };
   /** What a draft would save, for telling whether it has edits. */
-  const saveable = (from: RecipeDraft) => JSON.stringify(recipeFields(from, false));
+  const saveable = (from: RecipeDraft) => JSON.stringify(recipeFields(from, false, []));
 
   /** The working copy, seeded from the stored recipe (and again on Load latest). */
   let draft = $state<RecipeDraft>(untrack(() => seed(existing)));
@@ -214,7 +214,7 @@
     saving = true;
     ownWrites++;
     try {
-      const fields = recipeFields(draft, existing?.deleted ?? false);
+      const fields = recipeFields(draft, existing?.deleted ?? false, existing?.tags ?? []);
       const sent = saveable(draft);
       const result = await store.mutate({
         kind: 'recipes',

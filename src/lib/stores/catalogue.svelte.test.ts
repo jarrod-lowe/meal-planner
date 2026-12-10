@@ -20,7 +20,15 @@ describe('CatalogueStore in the browser build', () => {
     await store.mutate({
       kind: 'recipes',
       id: pancakes.id,
-      fields: { name: 'Crepes', servings: 2, lines: [], notes: '', suitability: {}, deleted: false }
+      fields: {
+        name: 'Crepes',
+        servings: 2,
+        lines: [],
+        notes: '',
+        suitability: {},
+        tags: [],
+        deleted: false
+      }
     });
     expect(store.ingredients.map((item) => item.name)).toEqual(['Flour', 'Eggs']);
   });

@@ -19,3 +19,50 @@ describe('openapi.yaml patterns', () => {
     expect(openapiPatterns().filter((p) => /\\[pP]\{/.test(p))).toEqual([]);
   });
 });
+
+// A component schema's block in openapi.yaml: its lines indented under it.
+function openapiSchema(name: string): string {
+  const spec = readFileSync('terraform/module/meal-planner/openapi.yaml', 'utf8');
+  const block = new RegExp(`^ {4}${name}:\\n((?:^(?: {6}.*)?\\n)+)`, 'm').exec(spec);
+  if (!block?.[1]) throw new Error(`${name} not found in openapi.yaml`);
+  return block[1];
+}
+
+function schemaNumber(block: string, key: string): number {
+  const m = new RegExp(`^\\s*${key}:\\s*(\\d+)\\s*$`, 'm').exec(block);
+  if (!m?.[1]) throw new Error(`${key} not found`);
+  return Number(m[1]);
+}
+
+// A schema's `required: [...]` list.
+function schemaRequired(block: string): string[] {
+  const m = /^ {6}required:\s*\n?\s*\[([^\]]*)\]/m.exec(block);
+  if (!m?.[1]) throw new Error('required not found');
+  return m[1].split(',').map((s) => s.trim());
+}
+
+// Whether a schema's property refers to another component.
+function propertyRef(block: string, property: string): string | undefined {
+  const m = new RegExp(`^ {8}${property}:\\n {10}\\$ref: '#/components/schemas/(\\w+)'`, 'm').exec(
+    block
+  );
+  return m?.[1];
+}
+
+describe('openapi.yaml recipe tags', () => {
+  it.each(['Recipe', 'RecipeInput'])('%s requires tags, as RecipeTags', (name) => {
+    const block = openapiSchema(name);
+    expect(schemaRequired(block)).toContain('tags');
+    expect(propertyRef(block, 'tags')).toBe('RecipeTags');
+  });
+
+  it('limits RecipeTags to 10 strings of 1 to 30 characters', () => {
+    const tags = openapiSchema('RecipeTags');
+    expect(tags).toMatch(/^ {6}type: array$/m);
+    expect(schemaNumber(tags, 'maxItems')).toBe(10);
+    const items = /^ {6}items:\n((?:^ {8}.*\n)+)/m.exec(tags)?.[1] ?? '';
+    expect(items).toMatch(/^ {8}type: string$/m);
+    expect(schemaNumber(items, 'minLength')).toBe(1);
+    expect(schemaNumber(items, 'maxLength')).toBe(30);
+  });
+});

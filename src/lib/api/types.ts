@@ -574,6 +574,8 @@ export interface components {
       vegetarian?: components['schemas']['Suitability'];
       'lactose-intolerant'?: components['schemas']['Suitability'];
     };
+    /** @description A recipe's tags, free text, in the order saved (DESIGN §2.2). The Lambda trims them and refuses a repeat ignoring case. */
+    RecipeTags: string[];
     Recipe: {
       id: components['schemas']['Uuid'];
       name: components['schemas']['Name'];
@@ -581,6 +583,7 @@ export interface components {
       lines: components['schemas']['RecipeLines'];
       notes: components['schemas']['Notes'];
       suitability: components['schemas']['RecipeSuitability'];
+      tags: components['schemas']['RecipeTags'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
@@ -592,6 +595,7 @@ export interface components {
       lines: components['schemas']['RecipeLines'];
       notes: components['schemas']['Notes'];
       suitability: components['schemas']['RecipeSuitability'];
+      tags: components['schemas']['RecipeTags'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['InputVersion'];
     };

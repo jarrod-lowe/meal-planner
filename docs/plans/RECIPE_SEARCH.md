@@ -181,7 +181,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
 
 ### PR 2: recipe tags
 
-- [ ] **7. Schema and types.** `RecipeTags` in `openapi.yaml` (array, at most
+- [x] **7. Schema and types.** `RecipeTags` in `openapi.yaml` (array, at most
   10, each string 1–30 characters), required on `Recipe` and `RecipeInput`;
   run `make api-types`. Add `tags: []` to every test fixture that builds a
   `Recipe` so the typecheck passes.
@@ -192,13 +192,13 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `src/lib/api/types.ts` (generated), `src/lib/test/catalogue.ts`,
     `src/lib/engine/test/facts-builder.ts`, `tests/e2e/mock-api.ts`, and the
     tests that build recipes inline.
-- [ ] **8. Go model.** `Recipe.Tags` and `RecipeInput.Tags` (`json:"tags"`,
+- [x] **8. Go model.** `Recipe.Tags` and `RecipeInput.Tags` (`json:"tags"`,
   `dynamodbav:"tags"`); `MarshalJSON` writes `nil` as `[]`.
   - Tests first (`backend/internal/model/model_test.go`): a recipe with nil
     tags marshals `"tags":[]`; tags survive a DynamoDB round trip as a list;
     an item without `tags` reads back with none.
   - Files: `backend/internal/model/model.go`, `model_test.go`.
-- [ ] **9. Go validation and storing.** `validate.RecipeInput` checks the tags;
+- [x] **9. Go validation and storing.** `validate.RecipeInput` checks the tags;
   `putRecipe` stores them trimmed, and a missing list as `[]`.
   - Tests first (`backend/internal/validate/validate_test.go`,
     `backend/cmd/catalogue/handler_test.go`): 11 tags, a blank tag, a tag of

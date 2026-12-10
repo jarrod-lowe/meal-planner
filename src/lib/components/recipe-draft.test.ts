@@ -69,7 +69,8 @@ describe('recipeFields', () => {
     expect(
       recipeFields(
         draft({ lines: [...draft().lines, { key: 'c', ingredientId: null, quantity: null }] }),
-        false
+        false,
+        []
       )
     ).toEqual({
       name: 'Pancakes',
@@ -80,6 +81,7 @@ describe('recipeFields', () => {
         { ingredientId: 'eggs', quantity: 2 }
       ],
       suitability: { vegetarian: 'suits', 'lactose-intolerant': 'adaptable' },
+      tags: [],
       deleted: false
     });
   });
@@ -87,12 +89,17 @@ describe('recipeFields', () => {
   it('lists the suitability in DIETARY_NEEDS order, so a draft’s edits compare alike', () => {
     const fields = recipeFields(
       draft({ suitability: { 'lactose-intolerant': 'unsuitable', vegetarian: 'adaptable' } }),
-      false
+      false,
+      []
     );
     expect(Object.keys(fields.suitability)).toEqual(['vegetarian', 'lactose-intolerant']);
   });
 
   it('keeps the recipe hidden if it was', () => {
-    expect(recipeFields(draft(), true).deleted).toBe(true);
+    expect(recipeFields(draft(), true, []).deleted).toBe(true);
+  });
+
+  it('passes the recipe’s tags through unchanged', () => {
+    expect(recipeFields(draft(), false, ['BBQ', 'Quick']).tags).toEqual(['BBQ', 'Quick']);
   });
 });

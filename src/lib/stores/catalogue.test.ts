@@ -29,6 +29,7 @@ const pancakes = (): Recipe => ({
   lines: [{ ingredientId: flourId, quantity: 200 }],
   notes: '',
   suitability: {},
+  tags: [],
   deleted: false,
   version: 1,
   ...meta
@@ -507,6 +508,7 @@ describe('CatalogueStore hide and show', () => {
       servings: 9,
       notes: 'Theirs',
       suitability: {},
+      tags: [],
       deleted: false
     });
   });

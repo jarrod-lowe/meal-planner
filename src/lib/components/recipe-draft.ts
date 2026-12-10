@@ -72,13 +72,21 @@ export function hasErrors(errors: RecipeErrors): boolean {
   );
 }
 
-/** The PUT's fields, for a draft with no errors. */
-export function recipeFields(draft: RecipeDraft, deleted: boolean): CatalogueFields<'recipes'> {
+/**
+ * The PUT's fields, for a draft with no errors. `tags` are the recipe's own,
+ * passed through unchanged: the draft doesn't edit them.
+ */
+export function recipeFields(
+  draft: RecipeDraft,
+  deleted: boolean,
+  tags: readonly string[]
+): CatalogueFields<'recipes'> {
   return {
     name: draft.name.trim(),
     servings: draft.servings ?? 0,
     notes: draft.notes,
     suitability: orderedSuitability(draft.suitability),
+    tags: [...tags],
     lines: draft.lines
       .filter((line) => !isBlank(line))
       .map((line) => ({ ingredientId: line.ingredientId ?? '', quantity: line.quantity ?? 0 })),

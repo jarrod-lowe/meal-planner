@@ -42,6 +42,7 @@ function recipe(name: string, extra: Partial<Recipe> = {}): Recipe {
     lines: [],
     notes: '',
     suitability: {},
+    tags: [],
     deleted: false,
     version: 1,
     updatedAt: '2026-11-28T00:00:00Z',

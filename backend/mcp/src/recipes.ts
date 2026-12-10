@@ -375,6 +375,7 @@ export function createRecipe(replay: Replay): Tool {
                 lines: [...lines],
                 notes,
                 suitability,
+                tags: [],
                 deleted: false,
                 version: 0
               }
@@ -578,6 +579,7 @@ export function updateRecipe(replay: Replay): Tool {
               lines: [...kept, ...added],
               notes: changes.notes ?? recipe.notes,
               suitability: patchSuitability(recipe.suitability, changes.suitability ?? {}),
+              tags: recipe.tags,
               deleted: changes.hidden ?? recipe.deleted,
               version: recipe.version
             }
