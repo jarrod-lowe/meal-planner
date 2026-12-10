@@ -102,7 +102,7 @@ on the branch `todo-unsaved-edits`.
     unsaved closes; an Escape a picker used is left to it; a link while
     unsaved asks; once closed, a link doesn't.
   - Files: `src/lib/components/Sheet.svelte`, its test.
-- [ ] **4. The sheets.** `TripSheet`, `StockChangeSheet` and `PurchaseSheet`
+- [x] **4. The sheets.** `TripSheet`, `StockChangeSheet` and `PurchaseSheet`
   work out `unsaved` against what they opened with and pass it to `Sheet`.
   - Tests first (each sheet's test): an edit then a link asks; no edit, or
     an edit undone, doesn't; for a new item, the defaults alone don't; an

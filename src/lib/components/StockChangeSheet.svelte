@@ -58,6 +58,8 @@
   let draft = $state<StockChangeDraft>(newDraft('add', ''));
   /** Holiday-local now when the sheet opened; it doesn't tick while open. */
   let openedAt = $state<LocalDateTime>('');
+  /** What a save would have sent when the sheet opened, to tell an edit from none. */
+  let initial = $state('');
   let submitted = $state(false);
   let changingIngredient = $state(false);
   let confirmingDelete = $state(false);
@@ -83,8 +85,16 @@
       editing = undefined;
       draft = newDraft(next.mode, at, next.ingredientId ?? null);
     }
+    initial = sent(draft);
     return true;
   }
+
+  /**
+   * The draft as a save would send it, so an edit undone, or a note of only
+   * spaces, isn't one. An empty quantity stays apart from a typed 0.
+   */
+  const sent = (from: StockChangeDraft) =>
+    JSON.stringify({ ...stockChangeFields(from), quantity: from.quantity });
 
   async function focusFirst() {
     await tick();
@@ -125,6 +135,11 @@
   );
   const label = $derived(ingredient?.name ?? t('stock.sheet.unknownIngredient'));
   const errors = $derived(submitted ? stockChangeErrors(draft) : {});
+  /**
+   * Whether leaving would lose edits. Save closes the sheet at once (the write
+   * is optimistic), so a save in flight needs no special case.
+   */
+  const unsaved = $derived(sent(draft) !== initial);
 
   const title = $derived.by(() => {
     if (!editing)
@@ -209,7 +224,7 @@
   }
 </script>
 
-<Sheet bind:open {title} onclose={closed}>
+<Sheet bind:open {title} {unsaved} unsavedMessage={t('stock.sheet.leaveMessage')} onclose={closed}>
   <!-- The ingredient sits outside the form: the picker's new-ingredient form
        mustn't be nested in it, or submitting that would submit this too. -->
   <div class="field">

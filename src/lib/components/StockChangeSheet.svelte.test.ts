@@ -1,7 +1,9 @@
 import '#lib/test/dialog.js';
+import type { BeforeNavigate } from '$app/navigation';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { onDestroy, tick } from 'svelte';
+import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { ingredient, loadedCatalogue, recipe, stored, uuidV7 } from '#lib/test/catalogue.js';
@@ -15,6 +17,41 @@ import {
 } from '#lib/test/holiday.js';
 import type { SheetRequest } from './stock-change-draft.js';
 import StockChangeSheet from './StockChangeSheet.svelte';
+
+/** The navigation hooks of the leave guards rendered now. */
+const navigation = vi.hoisted(() => ({
+  guards: new Set<(navigation: BeforeNavigate) => void>()
+}));
+vi.mock('$app/navigation', () => ({
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
+    navigation.guards.add(guard);
+    onDestroy(() => navigation.guards.delete(guard));
+  },
+  goto: vi.fn(() => Promise.resolve())
+}));
+
+/** Follows a link, as SvelteKit would, and says whether a guard cancelled it. */
+async function navigate() {
+  const cancel = vi.fn();
+  const at = (path: string) => ({
+    url: new URL(path, 'http://localhost'),
+    params: {},
+    route: { id: null }
+  });
+  for (const guard of navigation.guards)
+    guard({
+      type: 'link',
+      from: at('/holidays/h1/stock'),
+      to: at('/holidays/h1/plan'),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+  await tick();
+  return cancel.mock.calls.length > 0;
+}
+
+const leaveDialog = () => screen.queryByRole('dialog', { name: t('unsaved.heading') });
 
 const beans = ingredient('Beans', 'can');
 const rice = ingredient('Rice', 'g');
@@ -403,6 +440,90 @@ describe('StockChangeSheet', () => {
         .poll(() => toasts.items[0]?.message)
         .toBe(t('mutate.conflict', { item: 'Beans' }));
       expect(store.facts?.stockChanges.find((c) => c.id === id)).toMatchObject({ quantity: 9 });
+    });
+  });
+
+  describe('with unsaved edits', () => {
+    const editChange = { mode: 'edit', changeId: change().id } as const;
+    const quantity = () => field(t('stock.sheet.quantity'));
+
+    it('asks before a link after an edit', async () => {
+      const { user } = await setup(editChange, [change()]);
+
+      await user.type(field(t('stock.sheet.note')), 'From home');
+
+      expect(await navigate()).toBe(true);
+      const dialog = leaveDialog() as HTMLElement;
+      expect(dialog).not.toBeNull();
+      expect(within(dialog).getByText(t('stock.sheet.leaveMessage'))).toBeTruthy();
+    });
+
+    it('doesn’t ask before a link with no edit', async () => {
+      await setup(editChange, [change()]);
+
+      expect(await navigate()).toBe(false);
+      expect(leaveDialog()).toBeNull();
+    });
+
+    it('doesn’t ask once an edit is undone', async () => {
+      const { user } = await setup(editChange, [change()]);
+
+      await user.clear(quantity());
+      await user.type(quantity(), '3');
+      // Only spaces in the note, which a save doesn't send.
+      await user.type(field(t('stock.sheet.note')), '  ');
+
+      expect(await navigate()).toBe(false);
+    });
+
+    it('doesn’t ask for a new change’s defaults alone', async () => {
+      const { user } = await setup({ mode: 'add', ingredientId: beans.id });
+
+      expect(await navigate()).toBe(false);
+      await user.type(quantity(), '2');
+      expect(await navigate()).toBe(true);
+    });
+
+    it('asks once an ingredient is picked for a new change', async () => {
+      const { user } = await setup({ mode: 'remove' });
+
+      expect(await navigate()).toBe(false);
+      await user.type(ingredientBox(), 'Bea');
+      await user.click(screen.getByRole('option', { name: /^Beans · can/ }));
+      expect(await navigate()).toBe(true);
+    });
+
+    it('closes on Escape after an edit without asking', async () => {
+      const { user } = await setup(editChange, [change()]);
+      await user.type(field(t('stock.sheet.note')), 'From home');
+
+      await user.keyboard('{Escape}');
+
+      expect(leaveDialog()).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
+    });
+
+    it('closes on Cancel after an edit without asking', async () => {
+      const { user } = await setup(editChange, [change()]);
+      await user.type(field(t('stock.sheet.note')), 'From home');
+
+      await user.click(screen.getByRole('button', { name: t('stock.sheet.cancel') }));
+
+      expect(leaveDialog()).toBeNull();
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
+    });
+
+    it('doesn’t ask before a link after Save', async () => {
+      const { user, reply } = await setup(editChange, [change()]);
+      reply('PUT', stored);
+      await user.type(field(t('stock.sheet.note')), 'From home');
+
+      await user.click(screen.getByRole('button', { name: t('stock.sheet.save') }));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(await navigate()).toBe(false);
     });
   });
 });
