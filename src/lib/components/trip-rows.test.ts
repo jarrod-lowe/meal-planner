@@ -3,6 +3,7 @@ import type { Schemas } from '#lib/api/client.js';
 import type { ShoppingListLine } from '#lib/engine/index.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { meta } from '#lib/test/api.js';
+import { ingredient } from '#lib/test/catalogue.js';
 import { tripRows } from './trip-rows.js';
 
 const trip = (
@@ -83,5 +84,78 @@ describe('tripRows', () => {
 
   it('has no Now marker without a now', () => {
     expect(tripRows([bigShop], new Map(), null).nowIndex).toBeNull();
+  });
+});
+
+describe('tripRows, sharing a list', () => {
+  const beans = ingredient('Beans', 'can');
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+  const purchase = (
+    tripId: string,
+    ingredientId: string,
+    quantity: number
+  ): Schemas['Purchase'] => ({
+    id: '0190a0b0-0000-7000-8000-0000000000e1',
+    kind: 'purchase',
+    tripId,
+    ingredientId,
+    quantity,
+    version: 1,
+    ...meta
+  });
+  const shopping = (
+    entries: [Schemas['ShoppingTrip'], ShoppingListLine[]][]
+  ): Map<string, ShoppingListLine[]> => new Map(entries.map(([item, lines]) => [item.id, lines]));
+  const want = (ingredientId: string, listQuantity: number, recordedQuantity = 0) => ({
+    ingredientId,
+    listQuantity,
+    recordedQuantity
+  });
+
+  it('groups each trip’s list as the trip page does, with what was got', () => {
+    const { rows } = tripRows(
+      [bigShop],
+      shopping([[bigShop, [want(beans.id, 3, 1), want(milk.id, 2)]]]),
+      null,
+      { ingredients: [beans, milk], stockChanges: [purchase(bigShop.id, beans.id, 1)] }
+    );
+
+    const [row] = rows;
+    expect(row?.groups.map((group) => group.section)).toEqual(['dairy', 'pantry']);
+    expect(row?.groups[1]?.lines[0]?.state).toBe('short');
+    expect(row?.groups[1]?.lines[0]?.purchases).toHaveLength(1);
+  });
+
+  it('can share a planned trip with something left to buy', () => {
+    const { rows } = tripRows([bigShop], shopping([[bigShop, [want(beans.id, 3, 1)]]]), null, {
+      ingredients: [beans],
+      stockChanges: []
+    });
+
+    expect(rows[0]?.canShare).toBe(true);
+  });
+
+  it('can’t share a done trip, one with everything got, or one with nothing to buy', () => {
+    const done = { ...dairy, status: 'done' as const };
+    const allGot = trip('f5', 'All got', '2027-01-03T10:00');
+    const empty = trip('f6', 'Empty', '2027-01-04T10:00');
+    const { rows } = tripRows(
+      [done, allGot, empty],
+      shopping([
+        [done, [want(beans.id, 3)]],
+        [allGot, [want(beans.id, 3, 3)]],
+        [empty, []]
+      ]),
+      null,
+      { ingredients: [beans], stockChanges: [] }
+    );
+
+    expect(rows.map((row) => row.canShare)).toEqual([false, false, false]);
+  });
+
+  it('names each trip with its time, for the share button', () => {
+    const { rows } = tripRows([bigShop], new Map(), null);
+
+    expect(rows[0]?.label).toBe('Big shop · Sat 2 Jan 10:00');
   });
 });

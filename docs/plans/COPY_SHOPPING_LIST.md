@@ -106,7 +106,7 @@ This is not a numbered phase in
   - Tests first (`TripPage.svelte.test.ts`): shown on a planned trip with
     lines left; hidden on a done trip and when everything's got; pressing it
     copies the built text.
-- [ ] **5. The trips list.** `TripList.svelte` builds each trip's groups as
+- [x] **5. The trips list.** `TripList.svelte` builds each trip's groups as
   the trip page does and shows the icon button beside **Edit** under the same
   rule, with one live region for the page.
   - Tests first (`TripList.svelte.test.ts`): shown only on qualifying rows;
