@@ -461,4 +461,16 @@ describe('CookingView ticks', () => {
     expect(localStorage.getItem(storageKey(dinnerId))).toBeNull();
     expect(clearButton()).toBeNull();
   });
+
+  it('moves focus to the first line’s checkbox after Clear ticks', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(box('175 g Cheese'));
+    const button = clearButton();
+    if (!button) throw new Error('No Clear ticks button');
+    await user.click(button);
+
+    expect(document.activeElement).toBe(box('3.5 jar Sauce'));
+  });
 });

@@ -88,6 +88,6 @@ This is not a numbered phase in
     storage, the 48-hour cleanup and **Clear ticks**.
   - TODOs.md: remove the "Tick off ingredients in the cooking view" item.
   - Check markdownlint and cSpell.
-- [ ] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on desktop and a
   phone-sized viewport, in light and dark mode, including a short line.

@@ -1226,7 +1226,8 @@ ingredient lines are kept only on this device.
   - Storage failures are quiet: with no `localStorage` or a full quota, ticks
     last for the page's lifetime, and an unreadable entry reads as no ticks.
   - **Clear ticks**, a button just below the list, shown only when a line is
-    ticked, unticks them all straight away, with no confirmation.
+    ticked, unticks them all straight away, with no confirmation. Focus then
+    moves to the first line's checkbox, as the button goes.
 - **Notes:** the recipe's notes, if any, as written: line breaks kept and long
   lines wrapped. Numbers in them aren't scaled, so when the headcount isn't
   the recipe's servings a line under them says "Numbers in the notes aren't

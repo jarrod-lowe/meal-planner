@@ -1,8 +1,10 @@
 <script lang="ts">
   // The cooking view (DESIGN §7.4, Cooking): one mealtime's recipe, scaled by
-  // the plan, with its shortfalls, diet notes and the recipe's notes. Read-only.
+  // the plan, with its shortfalls, diet notes and the recipe's notes. It changes
+  // nothing in the plan; ticked lines are kept on the device (cook-ticks.ts).
   // The eaters' icons are badged with their diet notes, and the notes are
   // listed too, as a phone has no hover to show an icon's name.
+  import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
   import { cookTicks, pruneTicks, type TickStorage } from '#lib/cook-ticks.js';
@@ -91,9 +93,15 @@
     ticks = tickStore.toggle(key, Date.now());
   }
 
-  function clearTicks() {
+  let linesList: HTMLUListElement | undefined = $state();
+
+  // The button goes once nothing is ticked, so focus moves to the first line
+  // rather than dropping to the page.
+  async function clearTicks() {
     tickStore.clear();
     ticks = tickStore.ticks;
+    await tick();
+    linesList?.querySelector<HTMLInputElement>('input[type="checkbox"]')?.focus();
   }
 
   const mealHref = $derived(resolve('/holidays/[holidayId]/meals/[mealId]', { holidayId, mealId }));
@@ -140,7 +148,7 @@
       {#if view.lines.length === 0}
         <p class="muted">{t('cook.noIngredients')}</p>
       {:else}
-        <ul class="lines" aria-labelledby="cook-ingredients">
+        <ul class="lines" aria-labelledby="cook-ingredients" bind:this={linesList}>
           {#each view.lines as line (line.ingredient.id)}
             {@const ticked = ticks.has(line.ingredient.id)}
             <li class={{ short: line.short !== undefined, ticked }}>
