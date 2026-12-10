@@ -1,19 +1,26 @@
 import '#lib/test/dialog.js';
 import type { BeforeNavigate } from '$app/navigation';
-import { render, screen, within } from '@testing-library/svelte';
-import { tick } from 'svelte';
+import { cleanup, render, screen, within } from '@testing-library/svelte';
+import { onDestroy, tick } from 'svelte';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import UnsavedGuard from './UnsavedGuard.svelte';
 
-/** The guard's navigation hooks, newest last, and where it sends the user. */
+/**
+ * The navigation hooks of the guards rendered now, in the order they were
+ * added, and where a guard sends the user. As in SvelteKit (3.4), every hook
+ * is called, in that order, with the same navigation object.
+ */
 const navigation = vi.hoisted(() => ({
-  guards: [] as ((navigation: BeforeNavigate) => void)[],
+  guards: new Set<(navigation: BeforeNavigate) => void>(),
   goto: vi.fn(() => Promise.resolve())
 }));
 vi.mock('$app/navigation', () => ({
-  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => navigation.guards.push(guard),
+  beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
+    navigation.guards.add(guard);
+    onDestroy(() => navigation.guards.delete(guard));
+  },
   goto: navigation.goto
 }));
 
@@ -25,7 +32,6 @@ const message = 'Your changes to this thing will be lost.';
 /** Something on the page the user was on when they tried to leave. */
 let field: HTMLInputElement;
 beforeEach(() => {
-  navigation.guards.length = 0;
   navigation.goto.mockClear();
   field = document.createElement('input');
   field.setAttribute('aria-label', 'Name');
@@ -45,7 +51,7 @@ async function navigate(
 ) {
   const cancel = vi.fn();
   const at = (path: string) => ({ url: new URL(path, origin), params: {}, route: { id: null } });
-  navigation.guards.at(-1)?.({
+  const event = {
     type: 'link',
     from: at(from),
     to: at(to),
@@ -53,7 +59,8 @@ async function navigate(
     complete: Promise.resolve(),
     cancel,
     ...more
-  } as unknown as BeforeNavigate); // Only what the guard reads.
+  } as unknown as BeforeNavigate; // Only what the guard reads.
+  for (const guard of navigation.guards) guard(event);
   await tick();
   return cancel.mock.calls.length > 0;
 }
@@ -69,6 +76,21 @@ function setup(unsaved = true) {
   const user = userEvent.setup();
   const rendered = render(UnsavedGuard, { unsaved, message });
   return { user, ...rendered };
+}
+
+/** Two guards at once, as for an ingredient form inside a sheet. */
+function setupNested({ outer = true, inner = true } = {}) {
+  const user = userEvent.setup();
+  render(UnsavedGuard, { unsaved: outer, message });
+  render(UnsavedGuard, { unsaved: inner, message });
+  return { user };
+}
+
+const leaveDialogs = () => screen.queryAllByRole('dialog', { name: t('unsaved.heading') });
+
+async function answer(label: string, user: ReturnType<typeof userEvent.setup>) {
+  const [dialog] = leaveDialogs();
+  await user.click(within(dialog as HTMLElement).getByRole('button', { name: label }));
 }
 
 describe('UnsavedGuard', () => {
@@ -202,5 +224,85 @@ describe('UnsavedGuard', () => {
 
     expect(await navigate()).toBe(false);
     expect(leaveDialog()).toBeNull();
+  });
+});
+
+describe('UnsavedGuard, nested', () => {
+  it('asks once for a link with two guards unsaved', async () => {
+    setupNested();
+
+    expect(await navigate()).toBe(true);
+    expect(leaveDialogs()).toHaveLength(1);
+  });
+
+  it('goes on once on Leave, letting every guard through without asking again', async () => {
+    const { user } = setupNested();
+
+    await navigate();
+    await answer(t('unsaved.confirm'), user);
+
+    expect(navigation.goto).toHaveBeenCalledOnce();
+    expect(navigation.goto).toHaveBeenCalledWith(new URL(elsewhere, origin));
+    expect(await navigate(elsewhere, { type: 'goto' })).toBe(false);
+    expect(leaveDialogs()).toHaveLength(0);
+  });
+
+  it('keeps both on Stay, and asks once again next time', async () => {
+    const { user } = setupNested();
+
+    await navigate();
+    await answer(t('unsaved.stay'), user);
+
+    expect(leaveDialogs()).toHaveLength(0);
+    expect(navigation.goto).not.toHaveBeenCalled();
+    expect(await navigate()).toBe(true);
+    expect(leaveDialogs()).toHaveLength(1);
+  });
+
+  it('asks once on Back, and Leave repeats the history step once', async () => {
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => undefined);
+    try {
+      const { user } = setupNested();
+
+      expect(await navigate(elsewhere, { type: 'popstate', delta: -1 })).toBe(true);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await vi.waitFor(() => expect(leaveDialogs()).toHaveLength(1));
+      // Neither guard opens a second question a moment later.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(leaveDialogs()).toHaveLength(1);
+      await answer(t('unsaved.confirm'), user);
+
+      expect(go).toHaveBeenCalledOnce();
+      expect(go).toHaveBeenCalledWith(-1);
+      expect(await navigate(elsewhere, { type: 'popstate', delta: -1 })).toBe(false);
+      expect(leaveDialogs()).toHaveLength(0);
+    } finally {
+      go.mockRestore();
+    }
+  });
+
+  it('asks with only the inner one unsaved', async () => {
+    setupNested({ outer: false });
+
+    expect(await navigate()).toBe(true);
+    expect(leaveDialogs()).toHaveLength(1);
+  });
+
+  it('asks with only the outer one unsaved', async () => {
+    setupNested({ inner: false });
+
+    expect(await navigate()).toBe(true);
+    expect(leaveDialogs()).toHaveLength(1);
+  });
+
+  it('lets nothing through once the page it left is gone', async () => {
+    const { user } = setupNested();
+    await navigate();
+    await answer(t('unsaved.confirm'), user);
+    // The navigation never reaches the guards (another blocked it), and the page goes.
+    cleanup();
+
+    setup();
+    expect(await navigate()).toBe(true);
   });
 });

@@ -125,6 +125,17 @@ on the branch `todo-unsaved-edits`.
   save or undo.
   - Tests first: the line shows after an edit and clears on save and undo.
   - Files: `MealEditor.svelte`, `RecipeEditor.svelte`, `en.ts`, their tests.
+- [x] **7a. One question for nested guards.** Found in item 5: the ingredient
+  form inside a sheet or the recipe editor renders its own guard, so with
+  both unsaved, a link opens two "Leave without saving?" questions and
+  *Leave* has to be pressed twice. Only one guard asks for a navigation, and
+  *Leave* lets every guard through for it. The same for Android Back on a
+  sheet with an unsaved form inside.
+  - Tests first (`UnsavedGuard.svelte.test.ts`, and a sheet or recipe editor
+    test with an unsaved ingredient form inside): a link with two unsaved
+    guards asks once; *Leave* goes on without a second question; *Stay*
+    keeps both; with only the inner one unsaved, it still asks.
+  - Files: `UnsavedGuard.svelte`, its test, and the nesting test's file.
 - [ ] **8. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: a recipe edit then Back asks, and *Stay* keeps it; a trip sheet
   edit then a link asks; the same edit then Escape closes without asking; an

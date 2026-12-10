@@ -7,7 +7,20 @@
   ask. `confirmLeave(then)` asks the same question for a way out the page
   doesn't see as a navigation (Android's Back closing a sheet), and runs `then`
   on *Leave*.
+
+  Guards can be nested (an ingredient form inside a sheet), so they share
+  what's going on: one question per navigation, and *Leave* lets them all
+  through.
 -->
+<script lang="ts" module>
+  /** Guards rendered now: when none is left, nothing is let through. */
+  let mounted = 0;
+  /** The guard asking now, or about to: the others block without asking. */
+  let asker: object | undefined;
+  /** *Leave* was chosen: every guard lets the next navigation go. */
+  let passing = false;
+</script>
+
 <script lang="ts">
   import { onDestroy, tick } from 'svelte';
   import { on } from 'svelte/events';
@@ -24,6 +37,10 @@
     /** What would be lost, already translated. */
     message: string;
   } = $props();
+
+  /** This guard, for `asker`. */
+  const self = {};
+  mounted++;
 
   /** Set on the owner's own ways out and on *Leave*: then navigating doesn't ask. */
   let leaving = false;
@@ -58,12 +75,20 @@
 
   beforeNavigate((navigation: BeforeNavigate) => {
     const { from, to } = navigation;
+    if (passing) {
+      // Every guard is called for this navigation before the flag goes.
+      queueMicrotask(() => (passing = false));
+      return;
+    }
     if (leaving || !unsaved || !to) return;
     // A tab close, reload or another site: the beforeunload handler asks.
     if (navigation.willUnload) return;
     // The same page keeps its editor, and its draft (as when it drops a returned recipe from its URL).
     if (from && to.url.pathname === from.url.pathname) return;
     navigation.cancel();
+    // Another guard is already asking.
+    if (asker && asker !== self) return;
+    asker = self;
     then = undefined;
     const delta = navigation.type === 'popstate' ? navigation.delta : undefined;
     headed = { url: to.url, delta };
@@ -76,7 +101,11 @@
   /** How long the history takes to settle after a cancelled Back or Forward. */
   const SETTLE_MS = 100;
   let asking: ReturnType<typeof setTimeout> | undefined;
-  onDestroy(() => clearTimeout(asking));
+  onDestroy(() => {
+    clearTimeout(asking);
+    if (asker === self) asker = undefined;
+    if (--mounted === 0) passing = false;
+  });
 
   function leave() {
     if (then) {
@@ -86,6 +115,7 @@
     }
     if (!headed) return;
     leaving = true;
+    passing = true;
     // Back or Forward again, so the history stays as the browser had it.
     if (headed.delta) history.go(headed.delta);
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- a destination SvelteKit already resolved
@@ -96,6 +126,7 @@
   function setConfirming(open: boolean) {
     confirming = open;
     if (open) return;
+    if (asker === self) asker = undefined;
     // *Leave* closes the dialog just before it runs `leave`.
     void tick().then(() => {
       if (!leaving && opener?.isConnected) opener.focus();

@@ -18,16 +18,17 @@ import {
 import type { SheetRequest } from './stock-change-draft.js';
 import StockChangeSheet from './StockChangeSheet.svelte';
 
-/** The navigation hooks of the leave guards rendered now. */
+/** The navigation hooks of the leave guards rendered now, and where a guard sends the user. */
 const navigation = vi.hoisted(() => ({
-  guards: new Set<(navigation: BeforeNavigate) => void>()
+  guards: new Set<(navigation: BeforeNavigate) => void>(),
+  goto: vi.fn(() => Promise.resolve())
 }));
 vi.mock('$app/navigation', () => ({
   beforeNavigate: (guard: (navigation: BeforeNavigate) => void) => {
     navigation.guards.add(guard);
     onDestroy(() => navigation.guards.delete(guard));
   },
-  goto: vi.fn(() => Promise.resolve())
+  goto: navigation.goto
 }));
 
 /** Follows a link, as SvelteKit would, and says whether a guard cancelled it. */
@@ -456,6 +457,29 @@ describe('StockChangeSheet', () => {
       const dialog = leaveDialog() as HTMLElement;
       expect(dialog).not.toBeNull();
       expect(within(dialog).getByText(t('stock.sheet.leaveMessage'))).toBeTruthy();
+    });
+
+    it('asks once with an unsaved new ingredient inside, and Leave goes on', async () => {
+      const { user } = await setup(editChange, [change()]);
+      await user.type(field(t('stock.sheet.note')), 'From home');
+      await user.click(screen.getByRole('button', { name: t('stock.sheet.changeLabel') }));
+      await user.type(ingredientBox(), 'Lentils');
+      await user.click(
+        screen.getByRole('option', { name: t('picker.create', { query: 'Lentils' }) })
+      );
+      const form = screen.getByRole('form', { name: t('picker.newIngredient') });
+      await user.type(within(form).getByLabelText(t('ingredientForm.unit')), 'bag');
+
+      expect(await navigate()).toBe(true);
+      const dialogs = screen.getAllByRole('dialog', { name: t('unsaved.heading') });
+      expect(dialogs).toHaveLength(1);
+      await user.click(
+        within(dialogs[0] as HTMLElement).getByRole('button', { name: t('unsaved.confirm') })
+      );
+
+      expect(navigation.goto).toHaveBeenCalledOnce();
+      expect(await navigate()).toBe(false);
+      expect(leaveDialog()).toBeNull();
     });
 
     it('doesn’t ask before a link with no edit', async () => {
