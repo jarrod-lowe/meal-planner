@@ -172,7 +172,7 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     `query`, `suitability`, `moreRecipes`, recipes only when filtered).
   - TODOs.md: remove "Find recipes by suitability", keeping "Recipe tags".
   - Check markdownlint and cSpell.
-- [ ] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
+- [x] **6. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
   Check the PR 1 "You can" items in the test environment: the recipes list
   through Playwright on desktop and a phone-sized viewport, in light and dark
   mode; `search_catalogue` through the `meal-planner-test` MCP server (set a
