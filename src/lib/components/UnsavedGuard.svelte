@@ -10,7 +10,9 @@
 
   Guards can be nested (an ingredient form inside a sheet), so they share
   what's going on: one question per navigation, and *Leave* lets them all
-  through.
+  through. A component with its own way out (a sheet) can find the guards
+  rendered inside it with `collectGuards()` (`unsaved-guards.ts`), and ask
+  through one that's unsaved.
 -->
 <script lang="ts" module>
   /** Guards rendered now: when none is left, nothing is let through. */
@@ -27,6 +29,7 @@
   import { beforeNavigate, goto, type BeforeNavigate } from '$app/navigation';
   import { t } from '#lib/i18n/en.js';
   import ConfirmDialog from './ConfirmDialog.svelte';
+  import { joinCollected } from './unsaved-guards.js';
 
   let {
     unsaved,
@@ -67,6 +70,16 @@
     then = onleave;
     ask();
   }
+
+  // Seen by the nearest component collecting the guards inside it (a sheet).
+  onDestroy(
+    joinCollected({
+      get unsaved() {
+        return unsaved;
+      },
+      confirmLeave
+    })
+  );
 
   function ask() {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;

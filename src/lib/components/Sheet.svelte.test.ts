@@ -6,6 +6,7 @@ import { createRawSnippet, onDestroy, tick } from 'svelte';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '#lib/i18n/en.js';
 import Sheet from './Sheet.svelte';
+import UnsavedGuard from './UnsavedGuard.svelte';
 
 /** The navigation hooks of the guards rendered now, and where a guard sends the user. */
 const navigation = vi.hoisted(() => ({
@@ -239,6 +240,19 @@ describe('Sheet with unsaved edits', () => {
   });
 
   it('closes on Back while nothing is unsaved', async () => {
+    const { sheet, onclose } = setupUnsaved(false);
+
+    back(sheet);
+    await tick();
+
+    expect(leaveDialog()).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Add a thing' })).toBeNull();
+    expect(onclose).toHaveBeenCalledOnce();
+  });
+
+  it('closes on Back, unsaved edits elsewhere on the page aside', async () => {
+    // A guard that isn't inside the sheet: an inline form behind it, say.
+    render(UnsavedGuard, { unsaved: true, message: 'Elsewhere' });
     const { sheet, onclose } = setupUnsaved(false);
 
     back(sheet);

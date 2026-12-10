@@ -549,5 +549,126 @@ describe('StockChangeSheet', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(await navigate()).toBe(false);
     });
+
+    describe('on Android’s Back, with a new ingredient inside', () => {
+      /** The browser's close watcher: Android's Back gesture, with no Escape before it. */
+      async function back() {
+        const event = new Event('cancel', { cancelable: true });
+        screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') }).dispatchEvent(event);
+        await tick();
+        return event;
+      }
+      const newIngredient = () => screen.queryByRole('form', { name: t('picker.newIngredient') });
+      const unitField = () =>
+        within(newIngredient() as HTMLElement).getByLabelText<HTMLInputElement>(
+          t('ingredientForm.unit')
+        );
+
+      /** Opens a new ingredient's form, typing its unit when `typed`. */
+      async function setupForm({ note = false, typed = true } = {}) {
+        const view = await setup(editChange, [change()]);
+        if (note) await view.user.type(field(t('stock.sheet.note')), 'From home');
+        await view.user.click(screen.getByRole('button', { name: t('stock.sheet.changeLabel') }));
+        await view.user.type(ingredientBox(), 'Lentils');
+        await view.user.click(
+          screen.getByRole('option', { name: t('picker.create', { query: 'Lentils' }) })
+        );
+        if (typed) await view.user.type(unitField(), 'bag');
+        return view;
+      }
+
+      it('asks once for the form’s edits alone, and Stay keeps them', async () => {
+        const { user } = await setupForm();
+
+        const cancel = await back();
+
+        expect(cancel.defaultPrevented).toBe(true);
+        const dialogs = screen.getAllByRole('dialog', { name: t('unsaved.heading') });
+        expect(dialogs).toHaveLength(1);
+        const dialog = dialogs[0] as HTMLElement;
+        expect(within(dialog).getByText(t('ingredientForm.leaveMessage'))).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: t('unsaved.stay') }));
+
+        expect(leaveDialog()).toBeNull();
+        expect(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).toBeTruthy();
+        expect(unitField().value).toBe('bag');
+      });
+
+      it('closes after Leave for the form’s edits', async () => {
+        const { user } = await setupForm();
+
+        await back();
+        await user.click(
+          within(leaveDialog() as HTMLElement).getByRole('button', { name: t('unsaved.confirm') })
+        );
+
+        expect(leaveDialog()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(navigation.goto).not.toHaveBeenCalled();
+      });
+
+      it('asks once, about the change, with both unsaved, and Stay keeps both', async () => {
+        const { user } = await setupForm({ note: true });
+
+        await back();
+
+        const dialogs = screen.getAllByRole('dialog', { name: t('unsaved.heading') });
+        expect(dialogs).toHaveLength(1);
+        const dialog = dialogs[0] as HTMLElement;
+        expect(within(dialog).getByText(t('stock.sheet.leaveMessage'))).toBeTruthy();
+        await user.click(within(dialog).getByRole('button', { name: t('unsaved.stay') }));
+
+        expect(leaveDialog()).toBeNull();
+        expect(field(t('stock.sheet.note')).value).toBe('From home');
+        expect(unitField().value).toBe('bag');
+      });
+
+      it('closes after Leave with both unsaved', async () => {
+        const { user } = await setupForm({ note: true });
+
+        await back();
+        await user.click(
+          within(leaveDialog() as HTMLElement).getByRole('button', { name: t('unsaved.confirm') })
+        );
+
+        expect(leaveDialog()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      it('closes at once with neither unsaved', async () => {
+        await setupForm({ typed: false });
+
+        await back();
+
+        expect(leaveDialog()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      it('keeps an Escape in the form’s question from closing the sheet', async () => {
+        const { user } = await setupForm();
+
+        await back();
+        within(leaveDialog() as HTMLElement)
+          .getByRole('button', { name: t('unsaved.stay') })
+          .focus();
+        await user.keyboard('{Escape}');
+
+        expect(screen.getByRole('dialog', { name: t('stock.sheet.editAddTitle') })).toBeTruthy();
+        expect(unitField().value).toBe('bag');
+      });
+
+      it.each([
+        ['the form’s edits', { note: false }],
+        ['both unsaved', { note: true }]
+      ])('closes on Escape at once with %s', async (_, options) => {
+        const { user } = await setupForm(options);
+        field(t('stock.sheet.note')).focus();
+
+        await user.keyboard('{Escape}');
+
+        expect(leaveDialog()).toBeNull();
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+    });
   });
 });

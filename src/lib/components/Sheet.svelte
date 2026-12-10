@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import UnsavedGuard from './UnsavedGuard.svelte';
+  import { collectGuards } from './unsaved-guards.js';
 
   let {
     open = $bindable(false),
@@ -15,8 +16,9 @@
     /** Already translated; names the dialog. */
     title: string;
     /**
-     * Whether closing now would lose edits. Leaving the page, or Android's
-     * Back, then asks first; Escape and the owner closing it don't.
+     * Whether closing now would lose the sheet's own edits. Leaving the page,
+     * or Android's Back, then asks first; Escape and the owner closing it
+     * don't. Back also asks while a guarded form inside is unsaved.
      */
     unsaved?: boolean;
     /** What would be lost, already translated: for the question `unsaved` asks. */
@@ -32,6 +34,8 @@
   let opener: HTMLElement | null = null;
   /** The leave guard, rendered while open with unsaved edits. */
   let guard = $state<{ confirmLeave(then: () => void): void }>();
+  /** The leave guards rendered inside the sheet (an ingredient form's), and its own. */
+  const guards = collectGuards();
   /** An Escape keydown is under way: the `cancel` after it isn't Back. */
   let escaping = false;
 
@@ -89,13 +93,16 @@
   /**
    * The browser asks to close the dialog. After an Escape, `onkeydown` has
    * already dealt with it. Without one it's Android's Back gesture (Chrome's
-   * close watcher): while unsaved, that asks first.
+   * close watcher): while the sheet, or a form inside it, is unsaved, that
+   * asks first, once. The sheet's own question comes first, since closing
+   * loses its edits and the form's; else the form's.
    */
   function oncancel(event: Event) {
     if (escaping) return event.preventDefault();
-    if (unsaved && guard && event.cancelable) {
+    const asking = unsaved && guard ? guard : [...guards].find((inside) => inside.unsaved);
+    if (asking && event.cancelable) {
       event.preventDefault();
-      guard.confirmLeave(() => (open = false));
+      asking.confirmLeave(() => (open = false));
       return;
     }
     open = false;
