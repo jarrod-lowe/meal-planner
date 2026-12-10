@@ -23,6 +23,8 @@ const (
 	MaxUnitLength  = 20
 	MaxNotesLength = 10000
 	MaxRecipeLines = 200
+	MaxRecipeTags  = 10
+	MaxTagLength   = 30
 )
 
 // Error is a validation failure. Its message is safe to return to the
@@ -246,7 +248,8 @@ func IngredientInput(in model.IngredientInput) error {
 
 // RecipeInput checks the body of PUT /catalogue/recipes/{id}. A recipe may
 // have no lines, and each ingredient may appear in only one line. Whether
-// the ingredients exist isn't checked (DESIGN §5.2).
+// the ingredients exist isn't checked (DESIGN §5.2). Tags are checked after
+// trimming, as they are stored.
 func RecipeInput(in model.RecipeInput) error {
 	if err := first(
 		Name("name", in.Name),
@@ -272,7 +275,7 @@ func RecipeInput(in model.RecipeInput) error {
 		}
 		seen[line.IngredientID] = true
 	}
-	return suitability(in.Suitability)
+	return first(suitability(in.Suitability), tags(in.Tags))
 }
 
 // suitability checks each key is a known dietary need, and each value a
@@ -291,6 +294,28 @@ func suitability(s map[model.DietaryNeed]model.Suitability) error {
 		if !slices.Contains(model.Suitabilities, s[need]) {
 			return errorf("%s must be suits, adaptable or unsuitable", field)
 		}
+	}
+	return nil
+}
+
+// tags checks a recipe has at most 10 tags, each 1–30 characters after
+// trimming, and no two the same ignoring case.
+func tags(t []string) error {
+	if len(t) > MaxRecipeTags {
+		return errorf("tags must have at most %d entries", MaxRecipeTags)
+	}
+	seen := make(map[string]bool, len(t))
+	for i, tag := range t {
+		field := fmt.Sprintf("tags[%d]", i)
+		tag = strings.TrimSpace(tag)
+		if err := text(field, tag, true, MaxTagLength); err != nil {
+			return err
+		}
+		key := strings.ToLower(tag)
+		if seen[key] {
+			return errorf("%s repeats an earlier tag, ignoring case", field)
+		}
+		seen[key] = true
 	}
 	return nil
 }

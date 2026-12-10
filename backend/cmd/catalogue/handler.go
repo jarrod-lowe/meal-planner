@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -177,8 +178,12 @@ func (h *handler) putRecipe(ctx context.Context, c call) (httpx.Response, error)
 	if suitability == nil {
 		suitability = map[model.DietaryNeed]model.Suitability{} // stored as an empty map, not NULL
 	}
+	tags := make([]string, len(in.Tags)) // stored as an empty list, not NULL
+	for i, tag := range in.Tags {
+		tags[i] = strings.TrimSpace(tag)
+	}
 	return h.put(ctx, c, &model.Recipe{
-		ID: id, Name: in.Name, Servings: in.Servings, Lines: lines, Notes: in.Notes, Suitability: suitability,
+		ID: id, Name: in.Name, Servings: in.Servings, Lines: lines, Notes: in.Notes, Suitability: suitability, Tags: tags,
 		Deleted:   in.Deleted,
 		Versioned: model.Versioned{Version: in.Version},
 	})
