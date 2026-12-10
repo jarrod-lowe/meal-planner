@@ -1,6 +1,7 @@
 // Shopping mode (PHASE_8 item 20): shopping a trip on a phone, finishing and
 // reopening it, fixing a mistake, two shoppers on one trip, the unfinished-trip
-// reminder, and the next 48 hours.
+// reminder, and the next 48 hours. Copying a trip's list as text
+// (COPY_SHOPPING_LIST.md item 6).
 import { devices, type Page } from '@playwright/test';
 import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
 import { expect, test } from './fixtures.js';
@@ -380,6 +381,73 @@ test.describe('on a phone', () => {
     } finally {
       await friendContext.close();
     }
+  });
+
+  test.describe('copying a list as text', () => {
+    /** Finished before now, with nothing bought: nothing to send. */
+    const doneShop: Trip = {
+      id: '0190a0b0-0000-7000-8000-0000000000b2',
+      name: 'Done shop',
+      at: '2026-12-26T07:00',
+      sections: [...SHOP_SECTIONS],
+      status: 'done'
+    };
+    // 4 of Big shop's 5 cans of Beans are bought, so 1 is left, and all the Peas.
+    const bigShopLabel = fill(en.shopping.listHeader, {
+      trip: 'Big shop',
+      at: 'Sat 26 Dec 10:00'
+    });
+    const bigShopText = [
+      bigShopLabel,
+      `${en.shopSections.frozen}\n- Peas, 1 bag`,
+      `${en.shopSections.pantry}\n- Beans, 1 can`
+    ].join('\n\n');
+    const liveRegion = (page: Page, text: string) =>
+      page.locator('[aria-live="polite"]', { hasText: text });
+    const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+    test.beforeEach(async ({ page, api }) => {
+      // No share sheet, so the button copies; and the test can read the clipboard back.
+      await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Navigator.prototype, 'share');
+      });
+      seed(api, [doneShop, earlyShop, bigShop], [purchase(1, beansId, 4)]);
+      await signIn(page);
+    });
+
+    test('copy the list from the trip page', async ({ page }) => {
+      await openTripPage(page, bigShop);
+      await expect(page.getByRole('button', { name: en.shopping.shareList })).toHaveCount(0);
+      const copy = page.getByRole('button', { name: en.shopping.copyList, exact: true });
+      await copy.click();
+      await expect(liveRegion(page, en.shopping.listCopied)).toHaveText(en.shopping.listCopied);
+      await expect(copy).toContainText(en.shopping.tick);
+      expect(await clipboard(page)).toBe(bigShopText);
+      await expectNoAxeViolations(page);
+    });
+
+    test('copy a list from the trips list', async ({ page }) => {
+      await page.goto(`/holidays/${holidayId}/trips`);
+      await expect(heading(page, en.trips.heading)).toBeVisible();
+      const copyButton = (trip: string) =>
+        page.getByRole('button', { name: fill(en.shopping.copyListLabel, { trip }), exact: true });
+      // Only Big shop has something left to buy.
+      const anyCopy = new RegExp(`^${fill(en.shopping.copyListLabel, { trip: '' })}`);
+      await expect(page.getByRole('button', { name: anyCopy })).toHaveCount(1);
+      await copyButton(bigShopLabel).click();
+      const copied = fill(en.shopping.listCopiedTrip, { trip: bigShopLabel });
+      await expect(liveRegion(page, copied)).toHaveText(copied);
+      expect(await clipboard(page)).toBe(bigShopText);
+      await expectNoAxeViolations(page);
+    });
+
+    test('no button on a done trip or one with nothing to buy', async ({ page }) => {
+      for (const trip of [doneShop, earlyShop]) {
+        await openTripPage(page, trip);
+        await expect(page.getByRole('button', { name: en.shopping.copyList })).toHaveCount(0);
+      }
+    });
   });
 
   test('a past unfinished trip is flagged until it is finished', async ({ page, api }) => {

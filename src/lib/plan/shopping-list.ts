@@ -4,6 +4,7 @@
 import type { Schemas } from '#lib/api/client.js';
 import { compareIds } from '#lib/engine/events.js';
 import { EPSILON, type ShoppingListLine } from '#lib/engine/index.js';
+import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
@@ -155,4 +156,51 @@ export function listSizeText(count: number): string {
   if (count === 0) return t('trip.nothingToBuy');
   if (count === 1) return t('trip.oneItem');
   return t('trip.itemCount', { count });
+}
+
+/** What's left to buy on a row: the list quantity, the rest of a short line, or nothing. */
+function leftToBuy(row: ShoppingListRow): number {
+  switch (row.state) {
+    case 'unrecorded':
+      return row.line.listQuantity;
+    case 'short':
+      return row.line.listQuantity - row.line.recordedQuantity;
+    case 'got':
+    case 'extra':
+    case 'notBought':
+      return 0;
+  }
+}
+
+/** Whether a trip's list, from `shoppingListGroups`, has an unrecorded or short line. */
+export function hasSomethingToBuy(groups: readonly ShoppingListGroup[]): boolean {
+  return groups.some((group) => group.lines.some((row) => leftToBuy(row) > EPSILON));
+}
+
+/**
+ * A trip's list as plain text to send (COPY_SHOPPING_LIST "Format"): the
+ * trip's name and time, a blank line, then each section with something left
+ * to buy as a heading and its `- Milk, 2 l` lines, with a blank line between
+ * sections. Got, extra and not-bought lines are left out.
+ */
+export function shoppingListText(
+  trip: Pick<Schemas['ShoppingTrip'], 'name' | 'at'>,
+  groups: readonly ShoppingListGroup[]
+): string {
+  const at = t('trip.at', { day: formatDay(trip.at.slice(0, 10)), time: trip.at.slice(11, 16) });
+  const sections = groups.flatMap((group) => {
+    const lines = group.lines.flatMap((row) => {
+      const quantity = leftToBuy(row);
+      if (quantity <= EPSILON) return [];
+      return [
+        t('shopping.listLine', {
+          ingredient: row.ingredient.name,
+          quantity: formatQuantity(quantity),
+          unit: row.ingredient.unit
+        })
+      ];
+    });
+    return lines.length > 0 ? [[t(`shopSections.${group.section}`), ...lines].join('\n')] : [];
+  });
+  return [t('shopping.listHeader', { trip: trip.name, at }), ...sections].join('\n\n');
 }

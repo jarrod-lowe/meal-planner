@@ -1,24 +1,31 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import type { LocalDateTime, Plan } from '#lib/engine/index.js';
   import { t } from '#lib/i18n/en.js';
+  import { shoppingListText } from '#lib/plan/shopping-list.js';
+  import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
+  import ShareListButton from './ShareListButton.svelte';
+  import type { NavigatorLike } from './share-list.js';
   import type { TripSheetRequest } from './trip-draft.js';
   import { tripRows } from './trip-rows.js';
   import TripSheet from './TripSheet.svelte';
 
   let {
     store = appHoliday,
+    catalogue = appCatalogue,
     plan = planStore,
     now = appNow,
     newAt = null,
     edit = null,
-    onparamshown
+    onparamshown,
+    nav = globalThis.navigator
   }: {
     store?: HolidayStore;
+    catalogue?: CatalogueStore;
     plan?: { readonly plan: Plan | null };
     now?: { readonly current: LocalDateTime | null };
     /** A time to open a new trip at, from `?new=`. */
@@ -27,6 +34,8 @@
     edit?: string | null;
     /** `newAt` or `edit` has been dealt with, so the route can drop it from the URL. */
     onparamshown?: () => void;
+    /** The browser's `navigator`, for sharing or copying a list; tests pass a fake. */
+    nav?: NavigatorLike;
   } = $props();
 
   const uid = $props.id();
@@ -34,8 +43,21 @@
 
   const holidayId = $derived(store.facts?.holiday.id ?? '');
   const list = $derived(
-    tripRows(store.facts?.trips ?? [], plan.plan?.shoppingLists ?? new Map(), now.current)
+    tripRows(store.facts?.trips ?? [], plan.plan?.shoppingLists ?? new Map(), now.current, {
+      ingredients: catalogue.ingredients,
+      stockChanges: store.facts?.stockChanges
+    })
   );
+
+  /** The page's one live region, for "List copied: {trip}" from any row. */
+  let announcement = $state('');
+
+  async function announce(message: string) {
+    // Clear first, so the same message is announced again.
+    announcement = '';
+    await tick();
+    announcement = message;
+  }
 
   /**
    * The parameters last dealt with, so a later change to the facts doesn't
@@ -96,14 +118,25 @@
           >
             {row.trip.name}
           </a>
-          <button
-            type="button"
-            class="edit"
-            aria-label={t('trips.editLabel', { trip: row.trip.name })}
-            onclick={() => (request = { mode: 'edit', tripId: row.trip.id })}
-          >
-            {t('trips.edit')}
-          </button>
+          <div class="actions">
+            {#if row.canShare}
+              <ShareListButton
+                variant="icon"
+                trip={row.label}
+                text={() => shoppingListText(row.trip, row.groups)}
+                {nav}
+                {announce}
+              />
+            {/if}
+            <button
+              type="button"
+              class="edit"
+              aria-label={t('trips.editLabel', { trip: row.trip.name })}
+              onclick={() => (request = { mode: 'edit', tripId: row.trip.id })}
+            >
+              {t('trips.edit')}
+            </button>
+          </div>
           <span class="at">{row.at}</span>
           <span class="sections">{row.sections}</span>
           <span class="size">{row.size}</span>
@@ -114,6 +147,7 @@
       {/if}
     </ol>
   {/if}
+  <p class="visually-hidden" aria-live="polite">{announcement}</p>
 </div>
 
 {#snippet nowMarker()}
@@ -188,6 +222,14 @@
     align-items: center;
     padding: var(--space-3) var(--space-2);
     border-block-end: 1px solid var(--color-border);
+  }
+
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
   }
 
   .name {

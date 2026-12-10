@@ -16,8 +16,12 @@
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
   import Sheet from './Sheet.svelte';
+  import ShareListButton from './ShareListButton.svelte';
+  import type { NavigatorLike } from './share-list.js';
   import {
+    hasSomethingToBuy,
     shoppingListGroups,
+    shoppingListText,
     tripSectionsText,
     type ShoppingListRow
   } from '#lib/plan/shopping-list.js';
@@ -30,7 +34,8 @@
     catalogue = appCatalogue,
     plan = planStore,
     now = appNow,
-    users = appUsers
+    users = appUsers,
+    nav
   }: {
     tripId: string;
     store?: HolidayStore;
@@ -38,6 +43,8 @@
     plan?: { readonly plan: Plan | null };
     now?: { readonly current: LocalDateTime | null };
     users?: Pick<Users, 'nameOf' | 'load'>;
+    /** The browser's `navigator`, for sharing or copying the list; tests pass a fake. */
+    nav?: NavigatorLike;
   } = $props();
 
   const uid = $props.id();
@@ -51,6 +58,16 @@
       status: trip?.status ?? 'planned',
       stockChanges: store.facts?.stockChanges
     })
+  );
+  /** Only a planned trip with something left to buy has a list to send. */
+  const canSend = $derived(trip !== undefined && !done && hasSomethingToBuy(groups));
+  const tripLabel = $derived(
+    trip
+      ? t('shopping.listHeader', {
+          trip: trip.name,
+          at: t('trip.at', { day: formatDay(trip.at.slice(0, 10)), time: trip.at.slice(11, 16) })
+        })
+      : ''
   );
   const tripsHref = $derived(resolve('/holidays/[holidayId]/trips', { holidayId }));
 
@@ -211,7 +228,12 @@
       </button>
     </header>
 
-    <h2 class="visually-hidden">{t('trip.listHeading')}</h2>
+    <div class="list-heading">
+      <h2>{t('trip.listHeading')}</h2>
+      {#if canSend}
+        <ShareListButton text={() => shoppingListText(trip, groups)} trip={tripLabel} {nav} />
+      {/if}
+    </div>
     {#if groups.length === 0}
       <p class="muted">{t('trip.empty')}</p>
     {:else}
@@ -401,6 +423,21 @@
 
   .error {
     color: var(--color-danger);
+  }
+
+  /* The heading and Share list side by side, wrapping under each other on a narrow phone. */
+  .list-heading {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  h2 {
+    font-size: var(--font-size-xl);
+    line-height: var(--line-height-tight);
+    margin: 0;
   }
 
   section {

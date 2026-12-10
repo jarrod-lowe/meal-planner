@@ -4,7 +4,13 @@ import type { ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { ingredient, meta } from '#lib/test/catalogue.js';
-import { listSizeText, shoppingListGroups, tripSectionsText } from './shopping-list.js';
+import {
+  hasSomethingToBuy,
+  listSizeText,
+  shoppingListGroups,
+  shoppingListText,
+  tripSectionsText
+} from './shopping-list.js';
 
 const line = (ingredientId: string, listQuantity: number): ShoppingListLine => ({
   ingredientId,
@@ -245,5 +251,116 @@ describe('shoppingListGroups, recorded state', () => {
 
   it('has no purchases without the stock changes', () => {
     expect(only([got(4, 4)]).purchases).toEqual([]);
+  });
+});
+
+describe('shoppingListText', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000c1';
+  const trip = { name: 'Shopping trip', at: '2027-01-02T10:00' };
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+  const cheddar = ingredient('Cheddar', 'kg', { shopSection: 'dairy' });
+  const carrots = ingredient('Carrots', 'kg', { shopSection: 'produce' });
+  const chickpeas = ingredient('Chickpeas', 'can', { shopSection: 'pantry' });
+  const lollies = ingredient('Lollies', 'bag', { shopSection: 'corner-shop' });
+  const catalogue = [milk, cheddar, carrots, chickpeas, lollies];
+
+  const recorded = (
+    item: Schemas['Ingredient'],
+    listQuantity: number,
+    recordedQuantity = 0
+  ): ShoppingListLine => ({ ingredientId: item.id, listQuantity, recordedQuantity });
+
+  const groupsOf = (lines: ShoppingListLine[], status: Schemas['TripStatus'] = 'planned') =>
+    shoppingListGroups(lines, catalogue, { tripId, status });
+
+  it('starts with the trip’s name and time, then a blank line', () => {
+    const text = shoppingListText(trip, groupsOf([recorded(milk, 2)]));
+
+    expect(text.split('\n').slice(0, 2)).toEqual(['Shopping trip · Sat 2 Jan 10:00', '']);
+  });
+
+  it('gives each section its display name, in list order, with lines in list order', () => {
+    const text = shoppingListText(
+      trip,
+      groupsOf([recorded(milk, 2), recorded(carrots, 1), recorded(cheddar, 0.5)])
+    );
+
+    expect(text).toBe(
+      [
+        'Shopping trip · Sat 2 Jan 10:00',
+        '',
+        'Produce',
+        '- Carrots, 1 kg',
+        '',
+        'Dairy',
+        '- Cheddar, 0.5 kg',
+        '- Milk, 2 l'
+      ].join('\n')
+    );
+  });
+
+  it('gives an unrecorded line its list quantity in the display format', () => {
+    expect(shoppingListText(trip, groupsOf([recorded(milk, 1 / 3)]))).toContain('- Milk, 0.33 l');
+  });
+
+  it('gives a short line what’s left to buy', () => {
+    expect(shoppingListText(trip, groupsOf([recorded(chickpeas, 4, 2)]))).toContain(
+      '- Chickpeas, 2 can'
+    );
+  });
+
+  it('leaves out got and extra lines, and sections with nothing left', () => {
+    const text = shoppingListText(
+      trip,
+      groupsOf([
+        recorded(milk, 2, 2),
+        recorded(cheddar, 0, 1),
+        recorded(carrots, 1),
+        recorded(lollies, 1, 3)
+      ])
+    );
+
+    expect(text).toBe(
+      ['Shopping trip · Sat 2 Jan 10:00', '', 'Produce', '- Carrots, 1 kg'].join('\n')
+    );
+  });
+
+  it('leaves out lines not bought on a done trip', () => {
+    const text = shoppingListText(
+      trip,
+      groupsOf([recorded(milk, 2), recorded(chickpeas, 4, 2)], 'done')
+    );
+
+    expect(text).not.toContain('Milk');
+    expect(text).toContain('- Chickpeas, 2 can');
+  });
+});
+
+describe('hasSomethingToBuy', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000c1';
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+  const beans = ingredient('Beans', 'can');
+  const lines = (milkGot: number, beansGot: number): ShoppingListLine[] => [
+    { ingredientId: milk.id, listQuantity: 2, recordedQuantity: milkGot },
+    { ingredientId: beans.id, listQuantity: 4, recordedQuantity: beansGot }
+  ];
+  const groupsOf = (list: ShoppingListLine[], status: Schemas['TripStatus'] = 'planned') =>
+    shoppingListGroups(list, [milk, beans], { tripId, status });
+
+  it('is true with an unrecorded or short line', () => {
+    expect(hasSomethingToBuy(groupsOf(lines(2, 0)))).toBe(true);
+    expect(hasSomethingToBuy(groupsOf(lines(2, 1)))).toBe(true);
+  });
+
+  it('is false when everything’s got, or the list is empty', () => {
+    expect(hasSomethingToBuy(groupsOf(lines(2, 4)))).toBe(false);
+    expect(
+      hasSomethingToBuy(groupsOf([{ ingredientId: milk.id, listQuantity: 0, recordedQuantity: 1 }]))
+    ).toBe(false);
+    expect(hasSomethingToBuy([])).toBe(false);
+  });
+
+  it('is false on a done trip with nothing bought', () => {
+    expect(hasSomethingToBuy(groupsOf(lines(0, 0), 'done'))).toBe(false);
   });
 });

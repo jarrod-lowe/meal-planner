@@ -51,23 +51,6 @@ Open question: where else it shows. Recommended: the cooking view, beside the
 eaters' diet note badges, and the attendee icon's tooltip in the meal editor.
 The smaller option is the People page and MCP only.
 
-## Copy a shopping list as text
-
-Goal: send a trip's shopping list to someone without a login (e.g. the family
-group chat) when they're doing the shop.
-
-- A **Copy list** button in shopping mode puts the trip's list on the
-  clipboard as plain text: the trip's name and time, then each shop section as
-  a heading, with one item per line ("Milk, 2 l"), in the list's order. On a
-  phone, it could offer the system share sheet instead.
-- Only what's still to buy: items already obtained on the trip are left out.
-- The text is built by a pure function from the shopping list, so it's tested
-  without the DOM; the wording comes from `en.ts`.
-- A short confirmation ("List copied") is announced to screen readers.
-
-Open question: share sheet on phones (`navigator.share`) as well as the
-clipboard, or the clipboard only?
-
 ## Tick off ingredients in the cooking view
 
 Goal: the cook can tick each ingredient as it's measured out, so they don't

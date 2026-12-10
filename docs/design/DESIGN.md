@@ -1278,6 +1278,10 @@ to change the headcount or the recipe, change the meal.
   between past and upcoming trips, as on the stock history.
 - **Actions:** **Add trip** at the top, and an **Edit** button on each row.
   With no trips, the list says so and offers **Add trip**.
+  - A planned trip with something left to buy also has the share list button
+    (see Shopping mode) beside **Edit**, icon-only, named "Share list: Big
+    shop · Sat 2 Jan 10:00" or "Copy list: …". Copying announces "List copied:
+    Big shop · Sat 2 Jan 10:00" through one live region for the page.
 - **Sheet:** the same `Sheet.svelte` as the stock-change sheet (below). Its
   fields are the name; the date and time; and a checkbox per shop section, in
   `SHOP_SECTIONS` order, with *All* and *None* shortcuts.
@@ -1306,6 +1310,27 @@ to change the headcount or the recipe, change the meal.
     side by side
   - with no lines it says "Nothing to buy on this trip"; an unknown trip ID
     shows "Can't find this trip", with a link back to the trips list
+  - under a visible **Shopping list** heading, with the share list button
+    beside it
+- **Share list button** (`ShareListButton.svelte`), on a planned trip with
+  something left to buy, including one whose time has passed:
+  - Where `navigator.share` exists it's **Share list** and opens the share
+    sheet; otherwise it's **Copy list** and writes to the clipboard. It's a
+    text button with the share or copy icon (`aria-hidden`) before its label,
+    to match the action; its accessible name is just the label. Dismissing
+    the sheet does nothing; any other share failure falls back to the
+    clipboard.
+  - The text, from a pure `shoppingListText` in
+    `src/lib/plan/shopping-list.ts`, is the trip's name and day and time
+    ("Big shop · Sat 2 Jan 10:00"), a blank line, then each section with
+    something left: its name, then a line per item ("- Milk, 2 l"), with a
+    blank line between sections. An unrecorded line gives its list quantity
+    and a short line what's left; got, extra and not-bought lines are left
+    out.
+  - On success the button shows a ✓ in place of the icon for about two
+    seconds. Copying announces "List copied"; sharing isn't announced, since
+    the sheet gives its own feedback. A clipboard failure is announced and
+    shown beside the button: "Couldn't copy the list".
 - **Each line**, on a planned trip, is in one of these states:
   - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
     large **Got it** button named "Got it: Beans".

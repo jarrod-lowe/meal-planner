@@ -8,6 +8,7 @@ import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { ingredient, loadedCatalogue, recipe } from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
+import type { NavigatorLike } from './share-list.js';
 import TripList from './TripList.svelte';
 
 const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
@@ -53,20 +54,29 @@ const dairy = trip({
 
 async function setup(
   trips: Schemas['ShoppingTrip'][],
-  params: { newAt?: string | null; edit?: string | null } = {}
+  params: {
+    newAt?: string | null;
+    edit?: string | null;
+    stockChanges?: Schemas['StockChange'][];
+    nav?: NavigatorLike;
+  } = {}
 ) {
-  const holiday = await loadedHoliday(facts({ attendees: [ann], meals: [dinner], trips }));
+  const holiday = await loadedHoliday(
+    facts({ attendees: [ann], meals: [dinner], trips, stockChanges: params.stockChanges ?? [] })
+  );
   const catalogue = await loadedCatalogue({ recipes: [beanStew], ingredients: [beans] });
   const now = { current: '2026-12-30T12:00' };
   const plan = new PlanStore({ holiday: holiday.store, catalogue: catalogue.store, now });
   const onparamshown = vi.fn();
   const view = render(TripList, {
     store: holiday.store,
+    catalogue: catalogue.store,
     plan,
     now,
     newAt: params.newAt ?? null,
     edit: params.edit ?? null,
-    onparamshown
+    onparamshown,
+    nav: params.nav ?? { clipboard: { writeText: async () => {} } }
   });
   return { ...holiday, view, onparamshown, user: userEvent.setup() };
 }
@@ -178,5 +188,74 @@ describe('TripList, linked again', () => {
 
     expect(screen.getByRole('dialog', { name: t('trips.sheet.addTitle') })).toBeTruthy();
     expect(onparamshown).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('TripList, sharing a list', () => {
+  const bigShopLabel = 'Big shop · Sat 2 Jan 10:00';
+  const copyButton = (label: string) =>
+    screen.queryByRole('button', { name: t('shopping.copyListLabel', { trip: label }) });
+  const purchase = (quantity: number): Schemas['Purchase'] => ({
+    id: '0190a0b0-0000-7000-8000-0000000000e1',
+    kind: 'purchase',
+    tripId: trip().id,
+    ingredientId: beans.id,
+    quantity,
+    version: 1,
+    ...meta
+  });
+
+  it('offers it on a planned trip with something left, named for the trip', async () => {
+    await setup([trip(), dairy]);
+
+    const [past, , upcoming] = rows();
+    expect(
+      within(upcoming as HTMLElement).getByRole('button', {
+        name: t('shopping.copyListLabel', { trip: bigShopLabel })
+      })
+    ).toBeTruthy();
+    // Corner dairy has nothing to buy.
+    expect(within(past as HTMLElement).getAllByRole('button')).toHaveLength(1);
+  });
+
+  it('labels it Share list where the browser can share', async () => {
+    await setup([trip()], {
+      nav: { share: async () => {}, clipboard: { writeText: async () => {} } }
+    });
+
+    expect(
+      screen.getByRole('button', { name: t('shopping.shareListLabel', { trip: bigShopLabel }) })
+    ).toBeTruthy();
+  });
+
+  it('doesn’t offer it on a done trip', async () => {
+    await setup([trip({ status: 'done' })]);
+
+    expect(copyButton(bigShopLabel)).toBeNull();
+  });
+
+  it('doesn’t offer it once everything’s got', async () => {
+    await setup([trip()], { stockChanges: [purchase(3)] });
+
+    expect(copyButton(bigShopLabel)).toBeNull();
+  });
+
+  it('copies what’s left on that trip, and announces it in the page’s one live region', async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    const { user, view } = await setup([trip(), dairy], {
+      stockChanges: [purchase(1)],
+      nav: { clipboard: { writeText } }
+    });
+
+    await user.click(copyButton(bigShopLabel) as HTMLElement);
+
+    expect(writeText).toHaveBeenCalledWith(
+      `${bigShopLabel}\n\n${t('shopSections.pantry')}\n- Beans, 2 can`
+    );
+    const regions = view.container.querySelectorAll('[aria-live="polite"]');
+    expect(regions).toHaveLength(1);
+    await expect
+      .poll(() => regions[0]?.textContent)
+      .toBe(t('shopping.listCopiedTrip', { trip: bigShopLabel }));
   });
 });
