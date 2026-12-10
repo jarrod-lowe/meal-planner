@@ -57,7 +57,8 @@ This is not a numbered phase in
   buy, including a planned trip whose time has passed.
 - **Where:**
   - **Trip page** (`TripPage.svelte`): a text button by the **Shopping list**
-    heading.
+    heading, with the share or copy icon (`aria-hidden`) before its label to
+    match the action.
   - **Trips list** (`TripList.svelte`): an icon-only button beside each row's
     **Edit**, a proper touch target, with a share or copy icon to match the
     action and an accessible name such as "Share list: Shopping trip, Sat 2

@@ -1315,9 +1315,11 @@ to change the headcount or the recipe, change the meal.
 - **Share list button** (`ShareListButton.svelte`), on a planned trip with
   something left to buy, including one whose time has passed:
   - Where `navigator.share` exists it's **Share list** and opens the share
-    sheet; otherwise it's **Copy list** and writes to the clipboard.
-    Dismissing the sheet does nothing; any other share failure falls back to
-    the clipboard.
+    sheet; otherwise it's **Copy list** and writes to the clipboard. It's a
+    text button with the share or copy icon (`aria-hidden`) before its label,
+    to match the action; its accessible name is just the label. Dismissing
+    the sheet does nothing; any other share failure falls back to the
+    clipboard.
   - The text, from a pure `shoppingListText` in
     `src/lib/plan/shopping-list.ts`, is the trip's name and day and time
     ("Big shop · Sat 2 Jan 10:00"), a blank line, then each section with
@@ -1325,10 +1327,10 @@ to change the headcount or the recipe, change the meal.
     blank line between sections. An unrecorded line gives its list quantity
     and a short line what's left; got, extra and not-bought lines are left
     out.
-  - On success the button shows a ✓ for about two seconds. Copying
-    announces "List copied"; sharing isn't announced, since the sheet gives
-    its own feedback. A clipboard failure is announced and shown beside the
-    button: "Couldn't copy the list".
+  - On success the button shows a ✓ in place of the icon for about two
+    seconds. Copying announces "List copied"; sharing isn't announced, since
+    the sheet gives its own feedback. A clipboard failure is announced and
+    shown beside the button: "Couldn't copy the list".
 - **Each line**, on a planned trip, is in one of these states:
   - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
     large **Got it** button named "Got it: Beans".

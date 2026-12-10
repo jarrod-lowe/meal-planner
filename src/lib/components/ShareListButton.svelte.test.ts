@@ -178,6 +178,55 @@ describe('ShareListButton', () => {
     expect(button.querySelector('svg')).toBeTruthy();
   });
 
+  it('shows the copy icon before the label on the text variant', () => {
+    setup({ nav: clipboardNav().nav });
+    const button = screen.getByRole('button', { name: t('shopping.copyList') });
+
+    const svg = button.querySelector('svg');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(svg?.getAttribute('data-icon')).toBe('copy');
+    expect(button.firstElementChild).toBe(svg);
+    expect(button.textContent?.trim()).toBe(t('shopping.copyList'));
+  });
+
+  it('shows the share icon before the label on the text variant where the browser can share', () => {
+    setup({ nav: shareNav().nav });
+    const button = screen.getByRole('button', { name: t('shopping.shareList') });
+
+    const svg = button.querySelector('svg');
+    expect(svg?.getAttribute('aria-hidden')).toBe('true');
+    expect(svg?.getAttribute('data-icon')).toBe('share');
+    expect(button.firstElementChild).toBe(svg);
+  });
+
+  it('shows a tick in place of the icon on the text variant after copying', async () => {
+    vi.useFakeTimers();
+    const { user } = setup({ nav: clipboardNav().nav, fakeTimers: true });
+    const button = screen.getByRole('button', { name: t('shopping.copyList') });
+
+    await user.click(button);
+
+    expect(button.querySelector('svg')).toBeNull();
+    expect(button.firstElementChild?.textContent).toBe(t('shopping.tick'));
+    expect(screen.getByRole('button', { name: t('shopping.copyList') })).toBe(button);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(button.querySelector('svg')?.getAttribute('data-icon')).toBe('copy');
+    expect(screen.queryByText(t('shopping.tick'))).toBeNull();
+  });
+
+  it('shows a tick in place of the share icon on the text variant after sharing', async () => {
+    vi.useFakeTimers();
+    const { user } = setup({ nav: shareNav().nav, fakeTimers: true });
+    const button = screen.getByRole('button', { name: t('shopping.shareList') });
+
+    await user.click(button);
+
+    expect(button.querySelector('svg')).toBeNull();
+    expect(screen.getByRole('button', { name: t('shopping.shareList') })).toBe(button);
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(button.querySelector('svg')?.getAttribute('data-icon')).toBe('share');
+  });
+
   it('builds the text only when pressed', async () => {
     const { user, text } = setup({ nav: clipboardNav().nav });
     expect(text).not.toHaveBeenCalled();

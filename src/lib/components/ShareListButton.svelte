@@ -84,26 +84,27 @@
   }
 </script>
 
+<!-- The share or copy icon, or a ✓ in its place after success. -->
+{#snippet icon()}
+  {#if ticked}
+    <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
+  {:else if sharing}
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="share">
+      <path d="M12 3v12M7 8l5-5 5 5" />
+      <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+    </svg>
+  {:else}
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-icon="copy">
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    </svg>
+  {/if}
+{/snippet}
+
 <span class="share">
   <button type="button" class={variant} aria-label={name} onclick={press}>
-    {#if variant === 'icon'}
-      {#if ticked}
-        <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
-      {:else if sharing}
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <path d="M12 3v12M7 8l5-5 5 5" />
-          <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-        </svg>
-      {:else}
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
-        </svg>
-      {/if}
-    {:else}
-      {#if ticked}<span class="tick" aria-hidden="true">{t('shopping.tick')}</span>{/if}
-      {label}
-    {/if}
+    {@render icon()}
+    {#if variant === 'text'}{label}{/if}
   </button>
   {#if failed}
     <span class="error">{t('shopping.copyFailed')}</span>
@@ -143,6 +144,7 @@
   }
 
   svg {
+    flex-shrink: 0;
     inline-size: 1.25rem;
     block-size: 1.25rem;
     fill: none;
@@ -152,14 +154,13 @@
     stroke-linejoin: round;
   }
 
+  /* Takes the icon's width, so the label doesn't shift. */
   .tick {
-    color: var(--color-success);
-    font-weight: var(--font-weight-bold);
-  }
-
-  button.icon .tick {
+    flex-shrink: 0;
     inline-size: 1.25rem;
     text-align: center;
+    color: var(--color-success);
+    font-weight: var(--font-weight-bold);
   }
 
   .error {
