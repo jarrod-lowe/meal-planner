@@ -945,7 +945,8 @@ describe('search_catalogue', () => {
     const replay = replaying(built);
     const result = await run(searchCatalogue(replay), { query: 'tomatos' });
     expect(body(result)).toEqual({
-      recipes: [{ id: soup, name: 'Tomato soup', servings: 4, suitability: {} }],
+      recipes: [{ id: soup, name: 'Tomato soup', servings: 4, suitability: {}, tags: [] }],
+      recipeTags: [],
       ingredients: [
         { id: tomato, name: 'Tomato', unit: 'each', section: 'Produce' },
         { id: tinned, name: 'Tomatoes', unit: 'can', section: 'Pantry' }
@@ -980,12 +981,19 @@ describe('search_catalogue', () => {
       ingredients: unknown[];
     };
     expect(recipes).toHaveLength(2);
-    expect(recipes).toContainEqual({ id: soup, name: 'Tomato soup', servings: 4, suitability: {} });
+    expect(recipes).toContainEqual({
+      id: soup,
+      name: 'Tomato soup',
+      servings: 4,
+      suitability: {},
+      tags: []
+    });
     expect(recipes).toContainEqual({
       id: salad,
       name: 'Tomato salad',
       servings: 2,
       suitability: {},
+      tags: [],
       hidden: true
     });
     expect(ingredients).toHaveLength(3);
@@ -1143,6 +1151,94 @@ describe('search_catalogue', () => {
     [{ suitability: { vegetarian: [] } }, /suits, adaptable, unsuitable or notSet/],
     [{ suitability: { vegetarian: 'suits' } }, /suits, adaptable, unsuitable or notSet/]
   ])('refuses %j, naming what’s allowed', async (args, message) => {
+    const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(message);
+  });
+
+  /** Recipes with tags, one of them hidden, and one without any. */
+  function tagCatalogue() {
+    const b = factsBuilder();
+    const egg = b.ingredient('Egg', 'each', 'chilled');
+    const pancakes = b.recipe('Pancakes', 4, [[egg, 2]], { tags: ['Breakfast', 'Quick'] });
+    const omelette = b.recipe('Omelette', 2, [[egg, 3]], { tags: ['quick', 'Breakfast'] });
+    const kebabs = b.recipe('Kebabs', 4, [[egg, 1]], { tags: ['BBQ'] });
+    const frittata = b.recipe('Frittata', 4, [[egg, 6]], {
+      tags: ['Picnic', 'Breakfast'],
+      deleted: true
+    });
+    const toast = b.recipe('Toast', 1, [[egg, 1]]);
+    return { built: b.build(), pancakes, omelette, kebabs, frittata, toast };
+  }
+
+  it('takes an optional tags filter, a list of strings', () => {
+    const tool = searchCatalogue(replaying(factsBuilder().build()));
+    expect(tool.inputSchema.properties.tags).toMatchObject({
+      type: 'array',
+      items: { type: 'string' }
+    });
+    expect(tool.description).toMatch(/tags/);
+    expect(tool.description).toMatch(/recipeTags/);
+  });
+
+  it('gives each recipe its tags', async () => {
+    const { built, pancakes, toast } = tagCatalogue();
+    const { recipes } = body(await run(searchCatalogue(replaying(built)), {})) as {
+      recipes: { id: string; tags: unknown }[];
+    };
+    expect(recipes.find((r) => r.id === pancakes)?.tags).toEqual(['Breakfast', 'Quick']);
+    expect(recipes.find((r) => r.id === toast)?.tags).toEqual([]);
+  });
+
+  it('with tags, keeps recipes with every tag, ignoring case, and no ingredients', async () => {
+    const { built, pancakes, omelette } = tagCatalogue();
+    const both = body(
+      await run(searchCatalogue(replaying(built)), { tags: ['QUICK', 'breakfast'] })
+    ) as { recipes: { id: string }[] };
+    expect(both).not.toHaveProperty('ingredients');
+    expect(both.recipes.map((r) => r.id)).toEqual([omelette, pancakes]);
+    const bbqAndQuick = body(
+      await run(searchCatalogue(replaying(built)), { tags: ['BBQ', 'Quick'] })
+    ) as { recipes: unknown[] };
+    expect(bbqAndQuick.recipes).toEqual([]);
+  });
+
+  it('with an empty tags list, filters nothing but still answers recipes only', async () => {
+    const { built } = tagCatalogue();
+    const result = body(await run(searchCatalogue(replaying(built)), { tags: [] })) as {
+      recipes: unknown[];
+    };
+    expect(result.recipes).toHaveLength(4);
+  });
+
+  it('answers recipeTags, the tags in use, with and without filters', async () => {
+    const { built } = tagCatalogue();
+    const plain = body(await run(searchCatalogue(replaying(built)), {}));
+    expect(plain).toMatchObject({ recipeTags: ['BBQ', 'Breakfast', 'Quick'] });
+    const filtered = body(
+      await run(searchCatalogue(replaying(built)), { query: 'kebab', tags: ['bbq'] })
+    );
+    expect(filtered).toMatchObject({ recipeTags: ['BBQ', 'Breakfast', 'Quick'] });
+    const suits = body(
+      await run(searchCatalogue(replaying(built)), { suitability: { vegetarian: ['suits'] } })
+    );
+    expect(suits).toMatchObject({ recipes: [], recipeTags: ['BBQ', 'Breakfast', 'Quick'] });
+  });
+
+  it('includes hidden recipes’ tags in recipeTags only with includeHidden', async () => {
+    const { built, frittata } = tagCatalogue();
+    const result = body(
+      await run(searchCatalogue(replaying(built)), { tags: ['picnic'], includeHidden: true })
+    ) as { recipes: { id: string }[]; recipeTags: string[] };
+    expect(result.recipeTags).toEqual(['BBQ', 'Breakfast', 'Picnic', 'Quick']);
+    expect(result.recipes.map((r) => r.id)).toEqual([frittata]);
+  });
+
+  it.each([
+    [{ tags: 'BBQ' }, /tags must be a list of tags/],
+    [{ tags: null }, /tags must be a list of tags/],
+    [{ tags: ['BBQ', 3] }, /tags must be a list of tags/]
+  ])('refuses %j', async (args, message) => {
     const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(message);

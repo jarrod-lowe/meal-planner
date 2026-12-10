@@ -5,7 +5,8 @@
 #   jq --arg table <table> --slurpfile user <admin-get-user JSON>
 #      -f scripts/seed-catalogue.jq scripts/seed-catalogue.json
 # The IDs are fixed, so seeding again doesn't duplicate anything. Recipe
-# lines name their ingredient, and an unknown name is an error.
+# lines name their ingredient, and an unknown name is an error. A recipe's
+# tags are a list of strings (`[]` when it has none).
 
 def s: {S: .};
 def n: {N: tostring};
@@ -32,6 +33,6 @@ def n: {N: tostring};
         // error("\($recipe): no seeded ingredient \(.ingredient)") | s),
       quantity: (.quantity | n)
     }}]},
-    notes: (.notes | s), deleted: {BOOL: false}
+    notes: (.notes | s), tags: {L: [(.tags // [])[] | s]}, deleted: {BOOL: false}
   } | put)
 ]
