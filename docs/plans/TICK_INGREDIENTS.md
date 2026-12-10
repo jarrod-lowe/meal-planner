@@ -83,7 +83,7 @@ This is not a numbered phase in
     unticks every line, removes the stored entry and hides the button.
 - [x] **4. End-to-end.** In Playwright, on a phone-sized viewport: tick a
   line, reload and see it still ticked, then clear the ticks.
-- [ ] **5. Docs.**
+- [x] **5. Docs.**
   - DESIGN.md §7.4, *Cooking view*: ticking ingredient lines, device-only
     storage, the 48-hour cleanup and **Clear ticks**.
   - TODOs.md: remove the "Tick off ingredients in the cooking view" item.
