@@ -1004,6 +1004,78 @@ and on **Refresh**.
 **Data per user:** the users list (`GET /users`) is cached for the session and
 used to show member names.
 
+#### Saving
+
+The app saves in two ways, and the rule between them is:
+
+- **At once:** a single control on a list row saves as it's used, so there's
+  nothing to lose. These are an attendee's dietary-need checkboxes, adding a
+  member, **Remove** (an away date range, a member, a purchase), **Delete**
+  after its confirm, **Finish trip** and **Reopen trip**, and the Ingredients
+  page's *Add* (a suggestion), *Hide* and *Show again*.
+- **On Save:** anything that opens a form or sheet keeps a draft and sends it
+  on *Save*: the meal and recipe editors; the trip, stock-change and purchase
+  sheets; and the inline forms (an attendee's edit form, away dates, the
+  ingredient form and the create-holiday form).
+  - Escape and *Cancel* are the user saying no: they discard the draft at
+    once, without asking.
+  - Going somewhere else with unsaved edits asks "Leave without saving?"
+    first, since the user may not know a save is pending: a link, the
+    navigation, the browser's Back and Forward, a reload, closing the tab,
+    and Android's Back on a sheet (§7.4 *Stock*, *Sheet*).
+- **Unsaved:** the draft, compared as a save would send it (trimmed and
+  normalised), differs from what it was opened with. Typing a change and
+  undoing it isn't unsaved.
+  - A new item compares with the form's starting values, so opening *Add
+    trip* and leaving doesn't ask.
+  - What a save in flight has sent doesn't count: it's on its way. The sheets
+    close on *Save* at once (the write is optimistic), so they need no special
+    case.
+  - The create-holiday form starts empty, with the browser's time zone. It
+    doesn't ask while a create is in flight, so going on to the new holiday
+    doesn't; a failed create makes it unsaved again.
+- **The guard** (`UnsavedGuard.svelte`) is rendered by each editor, and by
+  each sheet and inline form while it's open with edits. Its props are
+  `unsaved` and a `message` naming what's being edited ("Your changes to this
+  recipe will be lost.").
+  - A navigation within the app while unsaved is cancelled in
+    `beforeNavigate`, and a confirm asks "Leave without saving?". *Stay*
+    keeps the edits and returns focus. *Leave* goes on to where the user was
+    headed without asking again: `goto` for a link, or the same history step
+    for Back and Forward.
+  - After a cancelled Back or Forward, the confirm opens a moment after
+    SvelteKit's step back to the page's entry. Chromium closes a modal that
+    opens before that step has settled.
+  - A navigation to the same path doesn't ask: the page keeps its editor and
+    draft.
+  - *Save*, *Delete* and an owner's own ways out never ask: the owner calls
+    `allowLeave()` before them. `confirmLeave(then)` asks the same question
+    for a way out that isn't a navigation (Android's Back on a sheet).
+  - While unsaved, a `beforeunload` handler calls `preventDefault()`, so a
+    reload, a tab close or another site gets the browser's own prompt. It's
+    removed once there's nothing to lose.
+  - Guards nest (an ingredient form inside a sheet or the recipe editor).
+    They share module-level state, so only one asks per navigation, and
+    *Leave* lets every guard through it. With only the inner form unsaved,
+    it still asks.
+  - A guard is rendered outside its form or sheet, so an Escape in its
+    question closes only the question, not the form or sheet too.
+- **Status:** the meal and recipe editors' status line by *Save* says
+  "Unsaved changes", in muted text, while there are any, from the same
+  `unsaved` value. A save or an undo clears it. The sheets and inline forms
+  are small enough not to need it.
+- **Browser limits:**
+  - The `beforeunload` prompt is the browser's own, with generic text that
+    can't be set.
+  - iOS Safari, and phones that kill a background tab, may not fire it at
+    all. Drafts aren't kept in storage, so those can lose edits.
+- **Not auto-save:** saving every edit as it's typed was considered and
+  rejected. It would put half-made recipes and ingredients in the catalogue,
+  which can only hide them; show other planners half-typed changes; replace
+  a draft mid-typing on a version conflict; still have to skip invalid
+  in-between states; and make destructive changes, such as narrowing a
+  meal's dates, instant.
+
 ### 7.4 Key views
 
 #### Meal labels
@@ -1241,22 +1313,12 @@ exception, below); only a nameless meal gets the fallbacks below.
     has no consumption for.
 - **Save** sends one `PUT` for the meal.
 - **Unsaved changes:** the editor has them while the draft differs from what
-  was last loaded or saved, less what a save in flight has sent.
-  - Leaving within the app with unsaved changes (a link, *Back*, the
-    navigation, or the browser's Back and Forward) is cancelled in
-    `beforeNavigate`, and a confirm asks "Leave without saving?". *Stay* keeps
-    the draft and returns focus. *Leave* goes on to where the user was headed
-    without asking again: `goto` for a link, or the same history step for Back
-    and Forward.
-  - After a cancelled Back or Forward, the confirm opens a moment after
-    SvelteKit's step back to the editor's entry. Chromium closes a modal that
-    opens before that step has settled.
+  was last loaded or saved, less what a save in flight has sent. Leaving with
+  them asks "Leave without saving?", and the status line by *Save* says
+  "Unsaved changes" (§7.3 *Saving*).
   - The editor's own ways out don't ask: to a new meal's page once it's
     created, to the plan after a delete, and the recipe detour, which keeps the
     draft. Nor does a change to the editor's own URL, which keeps it mounted.
-  - While there are unsaved changes, a `beforeunload` handler calls
-    `preventDefault()`, so a tab close or reload gets the browser's own prompt.
-    It's removed once they're saved.
 
 #### Cooking view (`/meals/[mealId]/cook/[mealtimeId]`, mobile-first)
 
@@ -1444,6 +1506,14 @@ ingredient lines and note tick-boxes are kept only on this device.
   convenience, not a guarantee. Every entry has the same recipe, so a
   nameless meal shows `mealLabelOn` for the whole meal, with its slot and day
   or range.
+- **Unsaved changes:** as in the meal editor, the draft differs from what was
+  last loaded or saved, less what a save in flight has sent. Leaving with them
+  asks "Leave without saving?", and the status line by *Save* says "Unsaved
+  changes" (§7.3 *Saving*).
+  - Its own ways out don't ask: once a new recipe is created, on to its page
+    or back to the meal it was made for.
+  - A line's *Create new* ingredient form has its own guard. With both
+    unsaved, leaving asks once.
 
 **Ingredient picker** (shared by recipes, stock and shopping):
 
@@ -1458,6 +1528,10 @@ ingredient lines and note tick-boxes are kept only on this device.
   one option, *New ingredient…*, whose form starts blank with focus on the
   name. Unit suggestions are units already used for that name, then common
   units.
+  - The form (`IngredientForm.svelte`, also the Ingredients page's add and
+    edit form) asks before leaving while its trimmed name, unit or shop
+    section differ from what it started with (§7.3 *Saving*). After *Save and
+    add another*, the cleared form is the new start.
 - **Duplicates:** creating a name + unit that already exists shows a warning,
   as on the Ingredients page, offering the existing ingredient (shown again,
   if hidden) or creating it anyway.
@@ -1488,6 +1562,9 @@ ingredient lines and note tick-boxes are kept only on this device.
   - **Delete** confirms first ("Delete Big shop?"). When the trip has
     recorded purchases, the confirm counts them ("Its 3 recorded purchases
     will stop counting."); nothing cascades ([§2.3](#23-modelling-decisions)).
+  - Leaving with fields that would save as something other than they opened
+    with asks first (§7.3 *Saving*). A new trip's defaults, a `?new=` time
+    included, aren't an edit.
 
 #### Shopping mode (`/trips/[tripId]`, mobile-first)
 
@@ -1541,6 +1618,10 @@ ingredient lines and note tick-boxes are kept only on this device.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
+  - Leaving with the ingredient or quantity changed from what the form
+    started with asks first (§7.3 *Saving*). *Got more* and **Edit** start
+    the form afresh. A recorded line's list (below) never asks, as its
+    buttons save at once.
 - **A recorded line's sheet** ("What you got: Beans") lists each of the
   line's purchases on this trip, in creation order, with its quantity and who
   recorded it, and **Edit** and **Remove** on each. **Got more** opens the Got
@@ -1614,11 +1695,30 @@ ingredient lines and note tick-boxes are kept only on this device.
     the quantity is more. It doesn't block the save: the engine clamps and
     warns.
   - **Save** is one `PUT`.
+  - Leaving with fields that would save as something other than they opened
+    with asks first (§7.3 *Saving*). An empty quantity differs from a typed 0.
 - **Sheet:** a native `<dialog>` opened with `showModal()`. Below 48rem it's a
   full-width bottom sheet; wider screens show it centred. It traps focus,
   closes on Escape and returns focus to the button that opened it, unless
   focus has already moved on outside the sheet (the `close` event comes a
   task after the dialog shuts, and a quick Tab mustn't be pulled back).
+  - Its `unsaved` and `unsavedMessage` props say whether closing would lose
+    edits. While open and unsaved, it renders the leave guard (§7.3
+    *Saving*), so leaving the page from under it asks.
+  - Escape closes it at once, unsaved or not.
+  - **Android's Back:** Chrome sends an open modal dialog a `cancel` event
+    for the system Back gesture (its close watcher), before any navigation,
+    so the page guard never sees it. A `cancel` with no Escape keydown just
+    before it is Back. While the sheet, or a guarded form inside it (an
+    ingredient form), is unsaved, it asks "Leave without saving?" once:
+    *Stay* keeps the sheet, the form and their edits, with focus back;
+    *Leave* closes it.
+  - The sheet finds the guards inside it through a Svelte context
+    (`collectGuards()` in `unsaved-guards.ts`), so an unsaved guard
+    elsewhere on the page doesn't make Back ask. It asks through its own
+    guard when its own fields are unsaved, since closing loses those and the
+    form's, so the question names the sheet's item; else through the inner
+    form's guard, naming the ingredient.
 - **History** (`/stock/[ingredientId]`): the ingredient's timeline from
   `plan.stock`, in order, with assumed trip entries marked *planned*.
   - Each entry shows the time, what it was (*Added*, *Removed*, the meal's
@@ -1722,6 +1822,8 @@ ingredient lines and note tick-boxes are kept only on this device.
     the API counts them) shows "Use at most 500 characters." under the box
     and doesn't save; typing clears the message. The markdown help line sits
     under the box (§7.1, *Notes' markdown*).
+  - Leaving with the edit form's name, initials or note changed, as they'd
+    save, asks first (§7.3 *Saving*).
   - A stored note shows as muted text under the attendee's name, formatted,
     line breaks kept and long words wrapped, its tick-boxes display-only; an
     attendee without one shows nothing.
@@ -1729,7 +1831,8 @@ ingredient lines and note tick-boxes are kept only on this device.
     **Remove**. **Add away dates** opens a From and To date form (a
     fieldset named "Away dates for Ann"); the To date follows the From date
     until it's set later. Escape or Cancel closes it, back on the button.
-    Adding and removing are attendee `PUT`s at the version shown.
+    Leaving with a date typed asks first (§7.3 *Saving*). Adding and
+    removing are attendee `PUT`s at the version shown.
   - Each attendee has a checkbox per dietary need ("Vegetarian", "Lactose
     intolerant", in a fieldset named "Dietary needs for Ann"). Ticking or
     unticking one is an attendee `PUT` at the version shown.

@@ -143,7 +143,7 @@ on the branch `todo-unsaved-edits`.
   without asking.
   - Files: `tests/e2e/catalogue.test.ts`, `trips.test.ts`, `holidays.test.ts`
     or a new `unsaved.test.ts`, `tests/e2e/mock-api.ts` if needed.
-- [ ] **9. Docs.**
+- [x] **9. Docs.**
   - DESIGN.md: the new §7.3 *Saving* subsection; the meal editor's leave
     warning points to it; the recipe editor, each sheet and inline form say
     they're guarded; `Sheet`'s Android Back handling.
