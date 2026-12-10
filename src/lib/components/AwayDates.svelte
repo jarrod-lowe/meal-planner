@@ -2,6 +2,7 @@
   import { tick } from 'svelte';
   import { formatShortDateRange } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
+  import UnsavedGuard from './UnsavedGuard.svelte';
   import {
     addAwayDates,
     awayRangeErrors,
@@ -32,6 +33,8 @@
   let addButton = $state<HTMLButtonElement>();
   let fromField = $state<HTMLInputElement>();
   let toField = $state<HTMLInputElement>();
+  /** The add form is open with dates typed: it opens empty. */
+  const unsaved = $derived(adding && (from !== '' || to !== ''));
 
   const dates = (range: DateRange) => formatShortDateRange(range.from, range.to);
 
@@ -159,6 +162,11 @@
     >
       {t('people.attendees.away.add')}
     </button>
+  {/if}
+
+  <!-- Outside the form, so an Escape in its question doesn't reach the form's fields. -->
+  {#if unsaved}
+    <UnsavedGuard {unsaved} message={t('people.attendees.away.leaveMessage', { name })} />
   {/if}
 </div>
 

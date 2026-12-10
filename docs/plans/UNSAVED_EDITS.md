@@ -109,7 +109,7 @@ on the branch `todo-unsaved-edits`.
     edit then Escape or Cancel closes without asking; after Save, a link
     doesn't ask.
   - Files: the three sheets and their tests.
-- [ ] **5. Inline forms.** The attendee edit form (name, initials, note),
+- [x] **5. Inline forms.** The attendee edit form (name, initials, note),
   `AwayDates` and `IngredientForm`, in each place they're used, render the
   guard while open with edits.
   - Tests first (`AttendeeList.svelte.test.ts`, which covers `AwayDates`,
