@@ -159,12 +159,12 @@ branch `todo-recipe-search`, in two PRs, in order: PR 1 on
     the filter message, not an empty quote; it works from the keyboard.
   - Files: `src/lib/components/RecipeList.svelte`, its test,
     `src/lib/i18n/en.ts`.
-- [ ] **4. End-to-end.** In Playwright, on a phone-sized viewport and on
+- [x] **4. End-to-end.** In Playwright, on a phone-sized viewport and on
   desktop: filter the recipes list to vegetarian *Suits*, then *Suits or
   adaptable*, with and without a query.
   - Files: `tests/e2e/diet.test.ts` (or `catalogue.test.ts`),
     `tests/e2e/mock-api.ts` fixtures with suitabilities.
-- [ ] **5. Docs.**
+- [x] **5. Docs.**
   - DESIGN.md §7.4: a *Recipes list* entry (search, *Show hidden*, the
     suitability filter); §7.1 *Search* noting the filter shares
     `searchRecipes`.

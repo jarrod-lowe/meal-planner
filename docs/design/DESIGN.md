@@ -802,7 +802,10 @@ backend/
 - **Svelte:** Svelte 5 runes throughout.
 - **Auth:** Amplify v6 `aws-amplify/auth` only, for sign-in, session refresh
   and tokens.
-- **Search:** Fuse.js for fuzzy matching in pickers.
+- **Search:** Fuse.js for fuzzy matching in pickers, in
+  `src/lib/catalogue/search.ts`. `searchRecipes` also takes the recipes
+  list's suitability filter (§7.4, *Recipes list*); the MCP server's
+  `search_catalogue` calls the same function, so the two always agree.
 - **Strings:** all user-facing strings live in `src/lib/i18n/en.ts` (a typed
   message object) and are accessed through a `t()` helper. There's no runtime
   locale switching, but no hard-coded strings in components either.
@@ -1240,6 +1243,32 @@ ingredient lines are kept only on this device.
   whenever the page becomes visible (the browser drops it when hidden), and
   releases it on leaving. Where the API is missing or the request is refused
   it does nothing; there's no toggle and no message.
+
+#### Recipes list (`/recipes`)
+
+- **Search:** a search box over recipe names, fuzzy as in the pickers
+  (`searchRecipes`). An empty search lists every recipe by name.
+- **Rows:** each recipe's name, linking to its editor; its servings and
+  ingredient count; its diet symbols (see the Recipe editor); and, if it's
+  hidden, a badge.
+- **Show hidden:** off by default. On, hidden recipes join the list, each
+  with a badge and a *Show again* button.
+- **Suitability filter:** under the search box, a group "Filter by dietary
+  needs" with a select per dietary need, in `DIETARY_NEEDS` order, labelled
+  with the need ("Vegetarian"), offering *Any*, *Suits* and *Suits or
+  adaptable*.
+  - *Any* doesn't filter. *Suits* keeps recipes that suit the need; *Suits or
+    adaptable* adds those adaptable for it. A recipe must match every need
+    filtered, and the filter combines with the search and *Show hidden*.
+  - It's the `filter` of `searchRecipes`, so the list and `search_catalogue`
+    agree: the search ranks or sorts first, then the filter drops what
+    doesn't match.
+  - The choices are component state only: not in the URL and not kept
+    between visits.
+  - The row wraps on a phone, and each select is at least 2.75 rem tall,
+    like the search box.
+- **No match:** "No recipes match “tomato”." with a search, else "No recipes
+  match the dietary needs chosen."
 
 #### Recipe editor
 

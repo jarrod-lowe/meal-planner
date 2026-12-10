@@ -148,7 +148,7 @@ terms exactly.
 | `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
 | `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
 | `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
-| `search_catalogue`     | Recipes and ingredients by fuzzy name; hidden too with `includeHidden` |
+| `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability too      |
 | `get_recipe`           | One recipe: name, servings, notes, and its lines with their units      |
 | `list_attendees`       | A holiday's attendees: ID, name, initials, diet, away dates; members   |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
@@ -505,6 +505,20 @@ Last come the catalogue tidy-ups and a lighter read of the meals:
   the names of anyone eating on a day they're away. A `to` before `from`, a
   malformed date or an unknown slot is refused before anything is read.
   Without them, `get_meals` answers as before
+- `search_catalogue` by suitability — `query` is optional; leaving it out
+  is the same as `""`, listing everything by name. An optional
+  `suitability`, such as `{ "vegetarian": ["suits", "adaptable"] }`, keeps
+  the recipes whose suitability for each dietary need named is one of those
+  listed, from `suits`, `adaptable`, `unsuitable` and `notSet` (the need left
+  out of the recipe's `suitability`); a recipe must match every need named,
+  and a need not named doesn't filter. An unknown need or value, an empty
+  list or a non-object is refused, naming the allowed values. It's the
+  recipes list's filter, through the same `searchRecipes` (DESIGN §7.1), so
+  the query ranks or sorts first, then the filter, then `limit`. Given a
+  filter, the answer has recipes only, with no `ingredients` key. Recipe
+  results carry their `suitability`, as `get_recipe` shows it. `limit`
+  keeps its default (10) and maximum (50); when more recipes match than
+  the limit, the answer has `moreRecipes: true`, and otherwise leaves it out
 
 A meal's recipe is shown by name, so the meal view (`views.ts`, used by
 `get_meals` and the meal writes) adds `recipeHidden: true` when that recipe
