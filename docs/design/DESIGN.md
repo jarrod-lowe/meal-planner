@@ -893,6 +893,9 @@ src/lib/stores/
   now.svelte.ts         # holiday-local "now", ticking every minute
 ```
 
+The cooking view's ticks aren't in a store: they're kept only on the device,
+in `localStorage` (`cook-ticks.ts`, §7.4).
+
 **Writes** all go through a single `mutate()` helper in `holiday.svelte.ts` and
 `catalogue.svelte.ts`:
 
@@ -1173,8 +1176,9 @@ exception, below); only a nameless meal gets the fallbacks below.
 
 #### Cooking view (`/meals/[mealId]/cook/[mealtimeId]`, mobile-first)
 
-One mealtime of a stored meal with a recipe, for the cook. It's read-only:
-to change the headcount or the recipe, change the meal.
+One mealtime of a stored meal with a recipe, for the cook. It changes nothing
+in the plan: to change the headcount or the recipe, change the meal. Ticks on
+ingredient lines are kept only on this device.
 
 - **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
   as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
@@ -1203,6 +1207,27 @@ to change the headcount or the recipe, change the meal.
     text, "2 can short", in `--color-warning`, with a warning-coloured bar
     down its side. Other mealtimes' shortfalls aren't shown.
   - A recipe with no lines says "The recipe has no ingredients."
+  - Each line is a `<label>` wrapping a visible native checkbox and the line's
+    text, so the whole line is the tap target and the checkbox is named by the
+    full line, shortfall included.
+  - A ticked line is struck through and muted, and stays in place. A short
+    line keeps its warning bar, and its shortfall text keeps
+    `--color-warning`.
+- **Ticks:** kept only on this device, in `localStorage` (`cook-ticks.ts`),
+  per mealtime, not per meal: each day's cook of a meal starts with nothing
+  ticked. Nothing goes to the server, and ticks don't change stock.
+  - One entry per mealtime, under `meal-planner:cook-ticks:<mealtimeId>`:
+    `{ touched, keys }`, when the ticks last changed (epoch milliseconds) and
+    the ticked keys. The keys are plain strings, each an ingredient ID, so a
+    changed headcount keeps the tick.
+  - A key for an ingredient no longer in the recipe is ignored.
+  - Whenever a cooking view opens, entries untouched for over 48 hours, or
+    unreadable, are deleted.
+  - Storage failures are quiet: with no `localStorage` or a full quota, ticks
+    last for the page's lifetime, and an unreadable entry reads as no ticks.
+  - **Clear ticks**, a button just below the list, shown only when a line is
+    ticked, unticks them all straight away, with no confirmation. Focus then
+    moves to the first line's checkbox, as the button goes.
 - **Notes:** the recipe's notes, if any, as written: line breaks kept and long
   lines wrapped. Numbers in them aren't scaled, so when the headcount isn't
   the recipe's servings a line under them says "Numbers in the notes aren't

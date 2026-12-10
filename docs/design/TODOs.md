@@ -51,20 +51,9 @@ Open question: where else it shows. Recommended: the cooking view, beside the
 eaters' diet note badges, and the attendee icon's tooltip in the meal editor.
 The smaller option is the People page and MCP only.
 
-## Tick off ingredients in the cooking view
+## Support markdown in recipe notes
 
-Goal: the cook can tick each ingredient as it's measured out, so they don't
-lose their place with a phone propped up on the bench.
+Specifically, so we can have `[ ]` tick-boxes supported. We'd also want them to
+use the storage the same as the ingredients ticking does.
 
-- Each ingredient line in the cooking view (DESIGN §7.4) becomes a checkbox,
-  labelled with the line as shown now ("1.5 can Tomatoes"). A ticked line is
-  struck through and muted, and stays in place, so the recipe's order holds.
-- The ticks are kept only on the device (`localStorage`, keyed by the
-  mealtime's ID), so they survive the screen locking or a reload, but nothing
-  is stored on the server, and they don't change stock.
-- A **Clear ticks** button, shown once something is ticked, starts again.
-- Keyboard and screen reader friendly as native checkboxes; the shortfall text
-  ("2 can short") stays part of the line's label.
-
-Open question: should ticks expire, e.g. cleared after the mealtime's day, so
-storage doesn't build up over a holiday?
+We should _only_ do this, if we can handle the markdown safely.

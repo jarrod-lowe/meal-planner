@@ -189,6 +189,35 @@ test.describe('on a phone', () => {
     await expect(page).toHaveURL(`/holidays/${holidayId}/meals/${chilliNight.id}`);
     await expect(heading(page, 'Chilli night')).toBeVisible();
   });
+
+  test('tick off a line, keep it across a reload, then clear the ticks', async ({ page }) => {
+    await page.goto(cookPath(chilliNight.id, chilliNight.mealtimes[0]!.id));
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    const boxes = page.getByRole('list', { name: en.cook.ingredients }).getByRole('checkbox');
+    await expect(boxes).toHaveCount(3);
+    const tomatoes = page.getByRole('checkbox', { name: '1.5 can Tomatoes', exact: true });
+    const clear = page.getByRole('button', { name: en.cook.clearTicks });
+    // Nothing ticked yet, so there's nothing to clear.
+    await expect(clear).toHaveCount(0);
+
+    // Tapping the line's text ticks it.
+    await ingredients(page).nth(0).getByText('Tomatoes').tap();
+    await expect(tomatoes).toBeChecked();
+    await expect(boxes.nth(1)).not.toBeChecked();
+    await expect(boxes.nth(2)).not.toBeChecked();
+    await expect(clear).toBeVisible();
+
+    // The tick is kept on the device.
+    await page.reload();
+    await expect(heading(page, 'Chilli night')).toBeVisible();
+    await expect(tomatoes).toBeChecked();
+    await expect(boxes.nth(1)).not.toBeChecked();
+
+    await clear.tap();
+    for (const box of await boxes.all()) await expect(box).not.toBeChecked();
+    await expect(clear).toHaveCount(0);
+    await expectNoAxeViolations(page);
+  });
 });
 
 test('the Cook link is reached and followed by keyboard', async ({ page }) => {

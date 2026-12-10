@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/svelte';
-import { describe, expect, it } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { plan as planOf } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
@@ -318,5 +319,158 @@ describe('CookingView diet badges', () => {
         .getAllByRole('listitem')
         .map((item) => item.textContent?.trim())
     ).toEqual(['Ann (vegetarian): Bolognese doesn’t suit']);
+  });
+});
+
+describe('CookingView ticks', () => {
+  const storageKey = (id: string) => `meal-planner:cook-ticks:${id}`;
+  const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+  const store = (id: string, keys: string[], touched = Date.now()) => {
+    localStorage.setItem(storageKey(id), JSON.stringify({ touched, keys }));
+  };
+  const clearButton = () => screen.queryByRole('button', { name: t('cook.clearTicks') });
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('makes each line a checkbox named by its full text, shortfall included', () => {
+    show({ stock: [stockAdd(sauce, 100, 1), stockAdd(pasta, 500, 2), stockAdd(cheese, 1000, 3)] });
+
+    const boxes = within(ingredientList()).getAllByRole('checkbox');
+    expect(boxes).toHaveLength(3);
+    expect(box('3.5 jar Sauce').checked).toBe(false);
+    expect(box('700 g Pasta 200 g short')).toBeTruthy();
+    expect(box('175 g Cheese')).toBeTruthy();
+  });
+
+  it('ticks and unticks a line when clicked, saving it for the mealtime', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(box('700 g Pasta'));
+
+    expect(box('700 g Pasta').checked).toBe(true);
+    expect(box('700 g Pasta').closest('li')?.classList.contains('ticked')).toBe(true);
+    expect(
+      (JSON.parse(localStorage.getItem(storageKey(dinnerId)) ?? '{}') as { keys?: unknown }).keys
+    ).toEqual([pasta.id]);
+
+    await user.click(box('700 g Pasta'));
+
+    expect(box('700 g Pasta').checked).toBe(false);
+    expect(box('700 g Pasta').closest('li')?.classList.contains('ticked')).toBe(false);
+    expect(localStorage.getItem(storageKey(dinnerId))).toBeNull();
+  });
+
+  it('ticks a line by tapping its text', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(within(ingredientList()).getByText('Pasta'));
+
+    expect(box('700 g Pasta').checked).toBe(true);
+  });
+
+  it('ticks a line from the keyboard', async () => {
+    const user = userEvent.setup();
+    show();
+
+    box('3.5 jar Sauce').focus();
+    await user.keyboard(' ');
+
+    expect(box('3.5 jar Sauce').checked).toBe(true);
+  });
+
+  it('shows the ticks saved for the mealtime on a fresh render', () => {
+    store(dinnerId, [sauce.id, cheese.id]);
+    show();
+
+    expect(box('3.5 jar Sauce').checked).toBe(true);
+    expect(box('700 g Pasta').checked).toBe(false);
+    expect(box('175 g Cheese').checked).toBe(true);
+  });
+
+  it('doesn’t show one mealtime’s ticks on another mealtime of the same meal', () => {
+    store(dinnerId, [sauce.id]);
+    show({ mealtimeId: lunchId });
+
+    expect(box('2 jar Sauce').checked).toBe(false);
+  });
+
+  it('loads the other mealtime’s ticks when the mealtime changes', async () => {
+    store(lunchId, [pasta.id]);
+    const { rerender } = show();
+
+    expect(box('700 g Pasta').checked).toBe(false);
+
+    await rerender({ mealtimeId: lunchId });
+
+    expect(box('400 g Pasta').checked).toBe(true);
+  });
+
+  it('ignores a tick for an ingredient no longer in the recipe', () => {
+    store(dinnerId, ['0190a0b0-0000-7000-8000-9999999999ff']);
+    show();
+
+    expect(lines()).toEqual(['3.5 jar Sauce', '700 g Pasta', '175 g Cheese']);
+    expect(
+      within(ingredientList())
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .some((each) => each.checked)
+    ).toBe(false);
+    expect(clearButton()).toBeNull();
+  });
+
+  it('prunes ticks untouched for over 48 hours when it opens', () => {
+    store(lunchId, [sauce.id], Date.now() - 49 * 60 * 60 * 1000);
+    show();
+
+    expect(localStorage.getItem(storageKey(lunchId))).toBeNull();
+  });
+
+  it('hides Clear ticks when nothing is ticked', () => {
+    show();
+
+    expect(clearButton()).toBeNull();
+  });
+
+  it('shows Clear ticks after a tick', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(box('175 g Cheese'));
+
+    expect(clearButton()).toBeTruthy();
+  });
+
+  it('unticks every line with Clear ticks, removing the stored entry', async () => {
+    const user = userEvent.setup();
+    store(dinnerId, [sauce.id, pasta.id]);
+    show();
+
+    const button = clearButton();
+    if (!button) throw new Error('No Clear ticks button');
+    await user.click(button);
+
+    expect(
+      within(ingredientList())
+        .getAllByRole<HTMLInputElement>('checkbox')
+        .map((each) => each.checked)
+    ).toEqual([false, false, false]);
+    expect(localStorage.getItem(storageKey(dinnerId))).toBeNull();
+    expect(clearButton()).toBeNull();
+  });
+
+  it('moves focus to the first line’s checkbox after Clear ticks', async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(box('175 g Cheese'));
+    const button = clearButton();
+    if (!button) throw new Error('No Clear ticks button');
+    await user.click(button);
+
+    expect(document.activeElement).toBe(box('3.5 jar Sauce'));
   });
 });
