@@ -101,7 +101,7 @@ This is not a numbered phase in
     trip; copying announces "List copied"; a failure announces and shows
     "Couldn't copy the list"; the ✓ appears and goes; it works from the
     keyboard.
-- [ ] **4. The trip page.** `TripPage.svelte` shows the text button by the
+- [x] **4. The trip page.** `TripPage.svelte` shows the text button by the
   **Shopping list** heading when the trip is planned and has something left.
   - Tests first (`TripPage.svelte.test.ts`): shown on a planned trip with
     lines left; hidden on a done trip and when everything's got; pressing it

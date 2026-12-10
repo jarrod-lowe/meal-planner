@@ -1,10 +1,12 @@
 import '#lib/test/dialog.js';
 import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
+import { shoppingListGroups, shoppingListText } from '#lib/plan/shopping-list.js';
+import type { NavigatorLike } from './share-list.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { Users } from '#lib/stores/users.svelte.js';
 import {
@@ -71,6 +73,8 @@ async function setup(
     extraIngredients?: Schemas['Ingredient'][];
   } = {}
 ) {
+  const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+  const nav: NavigatorLike = { clipboard: { writeText } };
   const holiday = await loadedHoliday(
     facts({
       attendees: [ann],
@@ -92,11 +96,12 @@ async function setup(
     catalogue: catalogue.store,
     plan,
     now,
-    users
+    users,
+    nav
   });
   const user = userEvent.setup();
   const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
-  return { ...holiday, user, writes };
+  return { ...holiday, user, writes, writeText, plan, catalogue };
 }
 
 const text = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
@@ -289,6 +294,62 @@ describe('TripPage, shopping mode', () => {
     expect(text(line('pantry', 'Beans'))).toBe('Beans 2 can ✓ Got 2 can');
     expect(within(line('pantry', 'Beans')).queryByRole('button')).toBeNull();
     expect(text(line('bakery', 'Flour'))).toBe(`Flour 0.33 kg ${t('purchase.notBought')}`);
+  });
+});
+
+describe('TripPage, copy the list', () => {
+  const copy = () => screen.queryByRole('button', { name: t('shopping.copyList') });
+
+  it('shows Copy list by the Shopping list heading on a planned trip with unrecorded lines', async () => {
+    await setup();
+
+    expect(screen.getByRole('heading', { level: 2, name: t('trip.listHeading') })).toBeTruthy();
+    expect(copy()).toBeTruthy();
+  });
+
+  it('shows it when the only line left is short', async () => {
+    await setup({
+      trips: [trip({ sections: ['dairy'] })],
+      stockChanges: [purchaseOf(milk.id, 0.2)]
+    });
+
+    expect(copy()).toBeTruthy();
+  });
+
+  it('hides it on a done trip', async () => {
+    await setup({ trips: [trip({ status: 'done' })] });
+
+    expect(copy()).toBeNull();
+  });
+
+  it('hides it when every line is got', async () => {
+    await setup({
+      trips: [trip({ sections: ['dairy'] })],
+      stockChanges: [purchaseOf(milk.id, 0.5)]
+    });
+
+    expect(copy()).toBeNull();
+  });
+
+  it('copies exactly the list’s text: what’s left to buy, by section', async () => {
+    const shop = trip({ sections: ['dairy', 'bakery'] });
+    const { user, writeText, plan, catalogue } = await setup({
+      trips: [shop],
+      stockChanges: [purchaseOf(milk.id, 0.2)]
+    });
+
+    await user.click(button(t('shopping.copyList')));
+
+    const groups = shoppingListGroups(
+      plan.plan?.shoppingLists.get(shop.id) ?? [],
+      catalogue.store.ingredients,
+      { tripId: shop.id, status: 'planned', stockChanges: [purchaseOf(milk.id, 0.2)] }
+    );
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(shoppingListText(shop, groups));
+    expect(writeText.mock.calls[0]?.[0]).toBe(
+      'Big shop · Fri 1 Jan 10:00\n\nBakery\n- Flour, 0.33 kg\n\nDairy\n- Milk, 0.3 l'
+    );
   });
 });
 
