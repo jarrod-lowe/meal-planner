@@ -283,7 +283,7 @@ on the branch `todo-cooks`.
     who both eats and cooks gets both lines; unticking the cook clears the
     flag; a series flags per day; *Help yourself* is never flagged.
   - Files: `MealEditor.svelte`, its test, `en.ts` (`meal.away.cookFlag`).
-- [ ] **7. Display.** A `CookList` component ("Cooking: Ann, Bob", with
+- [x] **7. Display.** A `CookList` component ("Cooking: Ann, Bob", with
   optional person icons, nothing when empty), and its use on the planner
   chip (text only), Next 48 hours (with icons) and the cooking view header
   (with icons). The chip's and next-48-hours item's data gain `cooks` from
