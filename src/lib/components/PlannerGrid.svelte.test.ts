@@ -903,17 +903,87 @@ describe('the Highlight cook control', () => {
     ).toEqual([t('plan.highlight.helpYourself'), 'Bob']);
   });
 
-  it('isn’t shown when no one cooks and nothing is help yourself', () => {
-    setup();
+  it('isn’t shown without a mealtime within the holiday’s dates', () => {
+    setup([]);
 
     expect(screen.queryByRole('group', { name: t('plan.highlight.cookLabel') })).toBeNull();
   });
 
   it('counts only the mealtimes within the holiday’s dates', () => {
     // Early lunch is before the holiday: it's listed outside the dates, not as a chip.
-    setup([dinnerB, dinnerA, withCooks(early, [bob.id], true)]);
+    setup([withCooks(early, [bob.id], true)]);
 
     expect(screen.queryByRole('group', { name: t('plan.highlight.cookLabel') })).toBeNull();
+  });
+
+  describe('No cook', () => {
+    const NONE = t('plan.highlight.noCook');
+    const noCookButton = () => within(cookGroup()).queryByRole('button', { name: NONE });
+    // Dinner B has no cooks; Dinner A is cooked by Bob; Picnic is help yourself.
+    const picnic = withCooks(meal('c4', 'Picnic', 'lunch', '2027-01-01T12:30'), [], true);
+
+    it('sits after help yourself, before the cooks', () => {
+      setup([picnic, dinnerB, cooked]);
+
+      expect(
+        within(cookGroup())
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label'))
+      ).toEqual([t('plan.highlight.helpYourself'), NONE, 'Bob']);
+    });
+
+    it('is the whole group when no mealtime has a cook or is help yourself', () => {
+      setup();
+
+      expect(
+        within(cookGroup())
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label'))
+      ).toEqual([NONE]);
+    });
+
+    it('fades, in both layouts, the chips with a cook or help yourself', async () => {
+      const { user } = setup([picnic, dinnerB, cooked]);
+
+      await user.click(noCookButton() ?? document.body);
+
+      for (const scope of [table(), phone()]) {
+        expect(fadedIn(scope)).toEqual([chip(scope, /Picnic/), chip(scope, /Dinner A/)]);
+      }
+    });
+
+    it('doesn’t fade a chip whose only cook was deleted', async () => {
+      const { user } = setup([withCooks(dinnerB, [gone]), cooked]);
+
+      await user.click(noCookButton() ?? document.body);
+
+      expect(fadedIn(table())).toEqual([chip(table(), /Dinner A/)]);
+    });
+
+    it('isn’t shown for a mealtime outside the holiday’s dates', () => {
+      setup([helped, cooked, early]);
+
+      expect(noCookButton()).toBeNull();
+    });
+
+    it('goes, and its selection clears, when the last unassigned mealtime gets a cook', async () => {
+      const { user, input, rerender } = setup([picnic, dinnerB, cooked]);
+      await user.click(noCookButton() ?? document.body);
+      expect(fadedIn(table())).not.toEqual([]);
+
+      await rerender({
+        facts: { ...input, meals: [picnic, withCooks(dinnerB, [ann.id]), cooked] }
+      });
+      expect(noCookButton()).toBeNull();
+      expect(fadedIn(table())).toEqual([]);
+      expect(fadedIn(phone())).toEqual([]);
+      expect(screen.queryByRole('button', { name: t('plan.highlight.clear') })).toBeNull();
+
+      // Still cleared if a mealtime loses its cook again.
+      await rerender({ facts: input });
+      expect(noCookButton()?.getAttribute('aria-pressed')).toBe('false');
+      expect(fadedIn(table())).toEqual([]);
+    });
   });
 
   it('fades, in both layouts, the chips the selected cook isn’t cooking', async () => {

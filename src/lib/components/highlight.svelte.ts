@@ -1,21 +1,27 @@
 // What the planner highlights (COOK_HIGHLIGHT.md): a person, whose mealtimes
 // are the ones they eat at and whose icons are ringed; a cook, whose mealtimes
 // are the ones they cook; or help yourself, whose mealtimes are the help
-// yourself ones. Chips that aren't the target's fade. It holds two targets
-// (PERSON_HIGHLIGHT_CONTROL.md): the selection, chosen in the planner's
-// highlight control and kept until changed, and the hover, set while a mouse is
-// over a person icon (PERSON_ICON_HIGHLIGHT.md). A hover shows over the
-// selection; once it ends, the selection shows again. PlannerGrid provides it;
-// outside the planner there's no provider, so icons leave it alone.
+// yourself ones; or no cook, whose mealtimes are the ones nobody cooks and that
+// aren't help yourself (UNASSIGNED_HIGHLIGHT.md). Chips that aren't the target's
+// fade. It holds two targets (PERSON_HIGHLIGHT_CONTROL.md): the selection,
+// chosen in the planner's highlight control and kept until changed, and the
+// hover, set while a mouse is over a person icon (PERSON_ICON_HIGHLIGHT.md). A
+// hover shows over the selection; once it ends, the selection shows again.
+// PlannerGrid provides it; outside the planner there's no provider, so icons
+// leave it alone.
 import { getContext, setContext } from 'svelte';
 
 const KEY = Symbol('highlight');
 
-/** What can be highlighted: a person (by attendee ID), a cook (by attendee ID), or help yourself. */
+/**
+ * What can be highlighted: a person (by attendee ID), a cook (by attendee ID),
+ * help yourself, or no cook.
+ */
 export type HighlightTarget =
   | { readonly kind: 'person'; readonly id: string }
   | { readonly kind: 'cook'; readonly id: string }
-  | { readonly kind: 'helpYourself' };
+  | { readonly kind: 'helpYourself' }
+  | { readonly kind: 'noCook' };
 
 /** A person target: the mealtimes this attendee eats at. */
 export function personTarget(id: string): HighlightTarget {
@@ -30,11 +36,14 @@ export function cookTarget(id: string): HighlightTarget {
 /** The help yourself target: the mealtimes marked help yourself. */
 export const HELP_YOURSELF: HighlightTarget = Object.freeze({ kind: 'helpYourself' });
 
+/** The no cook target: the mealtimes with no cooks that aren't help yourself. */
+export const NO_COOK: HighlightTarget = Object.freeze({ kind: 'noCook' });
+
 /** Whether two targets (or no target) are the same, by value. */
 export function sameTarget(a: HighlightTarget | null, b: HighlightTarget | null): boolean {
   if (a === null || b === null) return a === b;
-  if (a.kind === 'helpYourself' || b.kind === 'helpYourself') return a.kind === b.kind;
-  return a.kind === b.kind && a.id === b.id;
+  if (a.kind !== b.kind) return false;
+  return 'id' in a && 'id' in b ? a.id === b.id : true;
 }
 
 /** What a chip says about a highlight: who eats, who cooks, and whether it's help yourself. */
@@ -46,7 +55,8 @@ export interface HighlightChip {
 
 /**
  * Whether a chip is the target's: a person among its eaters (all of them,
- * including any its "+N" hides), a cook among its cooks, or a help yourself chip.
+ * including any its "+N" hides), a cook among its cooks, a help yourself chip, or
+ * a chip with no cooks that isn't help yourself (even one with no eaters).
  */
 export function matchesTarget(target: HighlightTarget, chip: HighlightChip): boolean {
   switch (target.kind) {
@@ -56,6 +66,8 @@ export function matchesTarget(target: HighlightTarget, chip: HighlightChip): boo
       return chip.cooks.some(({ attendee }) => attendee.id === target.id);
     case 'helpYourself':
       return chip.helpYourself;
+    case 'noCook':
+      return chip.cooks.length === 0 && !chip.helpYourself;
   }
 }
 
@@ -74,8 +86,8 @@ export class Highlight {
 
   /**
    * The attendee whose icons are ringed: the shown target's, when it's a
-   * person. A cook or help yourself rings nothing, as a ringed eater icon
-   * would mean "eating".
+   * person. A cook, help yourself or no cook rings nothing, as a ringed eater
+   * icon would mean "eating".
    */
   get ringed(): string | null {
     const shown = this.shown;

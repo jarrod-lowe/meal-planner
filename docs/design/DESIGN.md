@@ -1156,15 +1156,18 @@ exception, below); only a nameless meal gets the fallbacks below.
     desktop table and the phone cards look the same. Next 48 hours uses the
     same row; the cooking view shows it uncapped (`cap={null}`).
   - Highlighting: the planner highlights one target at a time, a person, a
-    cook or help yourself, and fades every chip that doesn't match it to
+    cook, help yourself or no cook, and fades every chip that doesn't match it to
     opacity 0.4 (still a link). A person target matches the chips whose
     eaters include them, and rings their icon in every chip (a 2px
     `--color-text` outline, 1px offset, so nothing moves). A chip whose "+N"
     hides them counts as theirs: it doesn't fade, and its "+N" is ringed. A
     cook target matches the chips whose cooks include them, whether or not
     they're eating; a help yourself target matches the chips that are help
-    yourself. Neither rings anything in chips, as a chip shows cooks as text
-    only and a ringed eater icon means "eating". Each chip of a joined bar
+    yourself; a no cook target (`NO_COOK`) matches the chips whose mealtime
+    has no current cooks (deleted cooks don't count, as in `cooksOf`) and
+    isn't help yourself, even with no eaters. None of these rings anything
+    in chips, as a chip shows cooks as text only and a ringed eater icon
+    means "eating". Each chip of a joined bar
     fades on its own, so the bar shows gaps on the days that don't match.
     Opacity and outline change over 120ms, with no transition under
     `prefers-reduced-motion: reduce`. The state is a Svelte context
@@ -1194,25 +1197,31 @@ exception, below); only a nameless meal gets the fallbacks below.
       line, a group labelled by its visible text "Highlight cook". First, a
       help yourself button holding a decorative `HelpYourselfIcon`, named and
       titled "Help yourself", shown only while some mealtime within the
-      holiday's dates is help yourself. Then a button per attendee who cooks
+      holiday's dates is help yourself. Next, a "No cook" button holding a
+      decorative `NoCookIcon` (as `HelpYourselfIcon`, but an outlined
+      circle with a diagonal slash in `--color-text`), named and titled "No
+      cook", shown only while some mealtime within the holiday's dates has
+      no cooks and isn't help yourself. Then a button per attendee who cooks
       at least one mealtime within the holiday's dates, in holiday order,
       holding their decorative `PersonIcon` and named and titled with their
       name. Its buttons behave as the person buttons do, selecting and
-      previewing a cook or help yourself target. It's hidden when it would
+      previewing a cook, help yourself or no cook target. It's hidden when it would
       have no buttons, whatever the person group shows.
     - **Shared:** the selection is one target across both groups, so picking
       a cook clears a selected person and the reverse. Beside the row, a
       status in a polite live region names what's shown now, the hover else
       the selection: "Highlighting Alice Smith", "Highlighting Alice Smith's
-      cooking" or "Highlighting help yourself". One "Clear" button shows only
-      while something is selected; it moves focus to the cleared target's
-      button as it goes. Each group keeps its label and
-      buttons together, and on a phone the cook group wraps onto the next
-      line whole; the buttons are at least 44px. The selection is page
-      state, reset on leaving the planner, and clears when its button goes
-      away: the attendee leaves the holiday, a cook no longer cooks any
-      mealtime, or no mealtime is help yourself any more. Icons in chips
-      stay inside the chip's link, so tapping one still opens the meal.
+      cooking", "Highlighting help yourself" or "Highlighting mealtimes with
+      no cook". One "Clear" button shows only while something is selected;
+      it moves focus to the cleared target's button as it goes. Each group
+      keeps its label and buttons together, and on a phone the cook group
+      wraps onto the next line whole; the buttons are at least 44px. The
+      selection is page state, reset on leaving the planner, and clears when
+      its button goes away: the attendee leaves the holiday, a cook no longer
+      cooks any mealtime, no mealtime is help yourself any more, or every
+      mealtime has a cook or is help yourself. An unassigned mealtime is
+      normal, so "No cook" uses no warning colour. Icons in chips stay inside
+      the chip's link, so tapping one still opens the meal.
   - After the servings, a chip whose mealtime has cooks or is help yourself
     (§2.3) says so in words, through the shared `CookList` component: text
     only, as the chip has no room for icons. "Cooking: Ann, Bob" (names in
@@ -1222,8 +1231,8 @@ exception, below); only a nameless meal gets the fallbacks below.
     Overview's *Next 48 hours* and the cooking view's header show the same
     words with icons. The text is in `en.ts` (`cooks.*`). Every chip
     of a joined bar shows its own day's. The "Highlight cook" control
-    fades by these cooks and help yourself; the "away" text below stays
-    about eaters only.
+    fades by these cooks and help yourself, or their absence ("No cook");
+    the "away" text below stays about eaters only.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1990,11 +1999,14 @@ device.
     from doesn't suit.
 - **Planner grid:** a `table` with row and column headers. Chips and **+** are
   links to the meal editor, so they keep the tab order; arrow keys move between
-  cells. Highlighting an attendee's mealtimes works by mouse hover or with the
-  "Highlight person" control, whose native toggle buttons (`aria-pressed`)
-  work by touch and keyboard. The fade and ring are visual only: screen
-  readers hear the selection through the control's "Highlighting Alice Smith"
-  live region, and each chip's eaters are already in its link's name.
+  cells. Highlighting works by mouse hover or with the "Highlight person" and
+  "Highlight cook" controls (the cook group's help yourself, "No cook" and
+  cook buttons), whose native toggle buttons (`aria-pressed`) work by touch
+  and keyboard. The fade and ring are visual only: screen readers hear the
+  selection through the controls' live region ("Highlighting Alice Smith",
+  "Highlighting Alice Smith's cooking", "Highlighting help yourself",
+  "Highlighting mealtimes with no cook"), and each chip's eaters and cooks
+  are already in its link's name.
 - **Checks:** every E2E flow runs `expectNoAxeViolations` on each view and on
   each sheet or dialog it opens, at every Playwright project.
 - **Keyboard:** each view was worked through with the keyboard alone at both
