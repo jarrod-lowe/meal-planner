@@ -23,32 +23,50 @@
   removing the hovered icon ends the hover, so the selection shows again.
   Touch and pen do nothing. Elsewhere there's no highlight, so it does
   neither.
+
+  Set `target` where the icon stands for something other than its attendee as
+  a person, such as a cook in the "Highlight cook" control (COOK_HIGHLIGHT.md):
+  the icon is then ringed while that target is highlighted instead. Set
+  `hoverable={false}` where something around the icon, such as its button,
+  handles the hover.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { Schemas } from '#lib/api/client.js';
   import DietBadge from './DietBadge.svelte';
   import { iconNotesLabel, worstSuitability, type IconNote } from './diet-notes.js';
-  import { personTarget, readHighlight } from './highlight.svelte.js';
+  import {
+    personTarget,
+    readHighlight,
+    sameTarget,
+    type HighlightTarget
+  } from './highlight.svelte.js';
   import { initialsOf, personColour } from './initials.js';
 
   let {
     attendee,
     index,
     decorative = false,
-    notes = []
+    notes = [],
+    target,
+    hoverable = true
   }: {
     attendee: Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>;
     index: number;
     decorative?: boolean;
     /** The attendee's diet notes at this mealtime, with their text. */
     notes?: readonly IconNote[];
+    /** What the icon stands for in the highlight: by default its attendee, as a person. */
+    target?: HighlightTarget;
+    /** Whether a mouse over the icon highlights its target; false where its container does. */
+    hoverable?: boolean;
   } = $props();
 
   const highlight = readHighlight();
   const initials = $derived(initialsOf(attendee));
   const colour = $derived(personColour(index));
-  const highlighted = $derived(highlight?.ringed === attendee.id);
+  const ownTarget = $derived(target ?? personTarget(attendee.id));
+  const highlighted = $derived(sameTarget(highlight?.shown ?? null, ownTarget));
   const badge = $derived(worstSuitability(notes));
   const label = $derived(notes.length > 0 ? iconNotesLabel(notes) : attendee.name);
 
@@ -57,13 +75,13 @@
 
   // A mouse only: touch and pen have no hover that ends.
   function onpointerenter(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return;
+    if (!hoverable || event.pointerType !== 'mouse') return;
     hovered = true;
-    highlight?.hover(personTarget(attendee.id));
+    highlight?.hover(ownTarget);
   }
 
   function onpointerleave(event: PointerEvent) {
-    if (event.pointerType !== 'mouse') return;
+    if (!hoverable || event.pointerType !== 'mouse') return;
     hovered = false;
     highlight?.unhover();
   }

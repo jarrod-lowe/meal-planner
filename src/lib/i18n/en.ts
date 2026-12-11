@@ -431,6 +431,10 @@ export const en = {
     highlight: {
       label: 'Highlight person',
       status: 'Highlighting {name}',
+      cookLabel: 'Highlight cook',
+      cookStatus: 'Highlighting {name}’s cooking',
+      helpYourself: 'Help yourself',
+      helpYourselfStatus: 'Highlighting help yourself',
       clear: 'Clear'
     },
     outside: {

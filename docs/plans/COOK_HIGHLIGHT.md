@@ -87,7 +87,7 @@ This is not a numbered phase in
     without them as cook, even one they eat at, and not one they cook; a help
     yourself target fades chips that aren't help yourself; neither rings an
     eater icon.
-- [ ] **3. The cook group.** `HighlightPicker.svelte` takes the chips' cooks
+- [x] **3. The cook group.** `HighlightPicker.svelte` takes the chips' cooks
   and help yourself (or the cooking attendees and a help yourself flag from
   `PlannerGrid`) and renders the group, the shared status and Clear, with its
   strings in `en.ts`.
@@ -99,7 +99,7 @@ This is not a numbered phase in
     to false; the status wording for each kind; Clear focuses the cleared
     button; mouse hover on a cook button previews a cook target; Enter and
     Space work; the cook group shows with one attendee.
-- [ ] **4. In the planner.** `PlannerGrid.svelte` passes the cooking
+- [x] **4. In the planner.** `PlannerGrid.svelte` passes the cooking
   attendees and help yourself to the picker, and clears the selection when
   its button goes away.
   - Tests first (`PlannerGrid.svelte.test.ts`): pressing a cook fades the

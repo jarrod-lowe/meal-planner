@@ -5,7 +5,13 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { meta } from '#lib/test/holiday.js';
-import { Highlight, highlightContext, personTarget } from './highlight.svelte.js';
+import {
+  cookTarget,
+  Highlight,
+  HELP_YOURSELF,
+  highlightContext,
+  personTarget
+} from './highlight.svelte.js';
 import HighlightPicker from './HighlightPicker.svelte';
 
 const NAMES = ['Alice Smith', 'Bob Jones', 'Cat Brown'];
@@ -216,5 +222,264 @@ describe('HighlightPicker', () => {
 
     expect(screen.queryByRole('group')).toBeNull();
     expect(container.textContent?.trim()).toBe('');
+  });
+});
+
+describe('HighlightPicker’s Highlight cook group', () => {
+  const cat = people[2] as Schemas['Attendee'];
+  const HELP = t('plan.highlight.helpYourself');
+
+  function setupCooks(
+    cookIds: readonly string[],
+    helpYourself: boolean,
+    attendees: Schemas['Attendee'][] = people,
+    highlight = new Highlight()
+  ) {
+    const { container } = render(HighlightPicker, {
+      props: { attendees, cookIds: new Set(cookIds), helpYourself },
+      context: highlightContext(highlight)
+    });
+    return { highlight, container };
+  }
+
+  const cooks = () => screen.getByRole('group', { name: t('plan.highlight.cookLabel') });
+  const cookButton = (name: string) => within(cooks()).getByRole('button', { name });
+  const pressedIn = (scope: HTMLElement) =>
+    within(scope)
+      .getAllByRole('button')
+      .filter((b) => b.getAttribute('aria-pressed') === 'true')
+      .map((b) => b.getAttribute('title'));
+
+  it('is a group labelled by its visible text, with help yourself first, then the cooks in holiday order', () => {
+    // Given out of order, and Bob doesn't cook.
+    setupCooks([cat.id, alice.id], true);
+
+    expect(screen.getByText('Highlight cook')).not.toBeNull();
+    const buttons = within(cooks()).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('title'))).toEqual([
+      'Help yourself',
+      'Alice Smith',
+      'Cat Brown'
+    ]);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Help yourself',
+      'Alice Smith',
+      'Cat Brown'
+    ]);
+    for (const b of buttons) {
+      expect(b.getAttribute('type')).toBe('button');
+      expect(b.getAttribute('aria-pressed')).toBe('false');
+      expect(within(b).queryByRole('img')).toBeNull();
+    }
+    // Colours follow holiday order, not the cooks' order.
+    expect(cookButton('Cat Brown').querySelector('.icon')?.classList).toContain('person-3');
+    // The person group is still there, whole.
+    expect(within(group()).getAllByRole('button')).toHaveLength(3);
+  });
+
+  it('has no help yourself button without a help yourself mealtime', () => {
+    setupCooks([bob.id], false);
+
+    expect(
+      within(cooks())
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('title'))
+    ).toEqual(['Bob Jones']);
+    expect(within(cooks()).queryByRole('button', { name: HELP })).toBeNull();
+  });
+
+  it('has only help yourself without cooks', () => {
+    setupCooks([], true);
+
+    expect(
+      within(cooks())
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('title'))
+    ).toEqual(['Help yourself']);
+  });
+
+  it('isn’t shown with neither cooks nor help yourself', () => {
+    setupCooks([], false);
+
+    expect(screen.queryByRole('group', { name: t('plan.highlight.cookLabel') })).toBeNull();
+    expect(screen.queryByText('Highlight cook')).toBeNull();
+    expect(group()).not.toBeNull();
+  });
+
+  it('shows with one attendee, without the person group', () => {
+    setupCooks([alice.id], false, [alice]);
+
+    expect(
+      within(cooks())
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('title'))
+    ).toEqual(['Alice Smith']);
+    expect(screen.queryByRole('group', { name: t('plan.highlight.label') })).toBeNull();
+  });
+
+  it('selects a cook when pressed, and clears them when pressed again', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([alice.id, bob.id], true);
+
+    await user.click(cookButton('Bob Jones'));
+    expect(highlight.selected).toEqual(cookTarget(bob.id));
+    expect(pressedIn(cooks())).toEqual(['Bob Jones']);
+    expect(pressedIn(group())).toEqual([]);
+
+    await user.click(cookButton('Bob Jones'));
+    expect(highlight.selected).toBeNull();
+    expect(pressedIn(cooks())).toEqual([]);
+  });
+
+  it('selects help yourself when pressed, and clears it when pressed again', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([alice.id], true);
+
+    await user.click(cookButton(HELP));
+    expect(highlight.selected).toEqual(HELP_YOURSELF);
+    expect(pressedIn(cooks())).toEqual(['Help yourself']);
+
+    await user.click(cookButton(HELP));
+    expect(highlight.selected).toBeNull();
+    expect(pressedIn(cooks())).toEqual([]);
+  });
+
+  it('replaces a selected person with a cook, and the reverse', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([alice.id], true);
+
+    await user.click(button('Alice Smith'));
+    expect(pressedIn(group())).toEqual(['Alice Smith']);
+
+    await user.click(cookButton('Alice Smith'));
+    expect(highlight.selected).toEqual(cookTarget(alice.id));
+    expect(button('Alice Smith').getAttribute('aria-pressed')).toBe('false');
+    expect(pressedIn(cooks())).toEqual(['Alice Smith']);
+
+    await user.click(button('Bob Jones'));
+    expect(highlight.selected).toEqual(personTarget(bob.id));
+    expect(cookButton('Alice Smith').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('rings only the selected cook-group button, not the same attendee’s person button', async () => {
+    const user = userEvent.setup();
+    setupCooks([alice.id], true);
+
+    await user.click(cookButton('Alice Smith'));
+    expect(cookButton('Alice Smith').querySelector('.highlighted')).not.toBeNull();
+    expect(button('Alice Smith').querySelector('.highlighted')).toBeNull();
+
+    await user.click(cookButton(HELP));
+    expect(cookButton(HELP).querySelector('.highlighted')).not.toBeNull();
+    expect(cookButton('Alice Smith').querySelector('.highlighted')).toBeNull();
+
+    await user.click(button('Alice Smith'));
+    expect(button('Alice Smith').querySelector('.highlighted')).not.toBeNull();
+    expect(cookButton('Alice Smith').querySelector('.highlighted')).toBeNull();
+    expect(cookButton(HELP).querySelector('.highlighted')).toBeNull();
+  });
+
+  it('words the status for each kind of target', async () => {
+    const user = userEvent.setup();
+    setupCooks([alice.id], true);
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent?.trim();
+
+    await user.click(button('Alice Smith'));
+    expect(live()).toBe('Highlighting Alice Smith');
+
+    await user.click(cookButton('Alice Smith'));
+    expect(live()).toBe(t('plan.highlight.cookStatus', { name: 'Alice Smith' }));
+    expect(live()).toBe('Highlighting Alice Smith’s cooking');
+
+    await user.click(cookButton(HELP));
+    expect(live()).toBe(t('plan.highlight.helpYourselfStatus'));
+    expect(live()).toBe('Highlighting help yourself');
+    // One status and one Clear for both groups.
+    expect(document.querySelectorAll('[aria-live]')).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: t('plan.highlight.clear') })).toHaveLength(1);
+  });
+
+  it.each([
+    ['a cook', 'Bob Jones'],
+    ['help yourself', 'Help yourself']
+  ])('moves focus to the cleared button for %s, as Clear goes away', async (_, name) => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([bob.id], true);
+
+    await user.click(cookButton(name));
+    await user.click(clear() ?? document.body);
+
+    expect(highlight.selected).toBeNull();
+    expect(clear()).toBeNull();
+    expect(document.activeElement).toBe(cookButton(name));
+  });
+
+  it('works with Enter and Space from the keyboard', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([alice.id], true, [alice]);
+
+    await user.tab();
+    expect(document.activeElement).toBe(cookButton(HELP));
+    await user.keyboard('{Enter}');
+    expect(highlight.selected).toEqual(HELP_YOURSELF);
+
+    await user.tab();
+    expect(document.activeElement).toBe(cookButton('Alice Smith'));
+    await user.keyboard(' ');
+    expect(highlight.selected).toEqual(cookTarget(alice.id));
+
+    await user.keyboard(' ');
+    expect(highlight.selected).toBeNull();
+  });
+
+  it('previews a cook target, not a person, while a mouse is over a cook button', async () => {
+    const { highlight } = setupCooks([alice.id], true);
+    const icon = cookButton('Alice Smith').querySelector<HTMLElement>('.icon');
+    if (!icon) throw new Error('no icon');
+
+    // Entering the button, then its icon, as a mouse does.
+    await fireEvent.pointerEnter(cookButton('Alice Smith'), { pointerType: 'mouse' });
+    await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(cookTarget(alice.id));
+    expect(highlight.selected).toBeNull();
+
+    await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
+    await fireEvent.pointerLeave(cookButton('Alice Smith'), { pointerType: 'mouse' });
+    expect(highlight.shown).toBeNull();
+
+    await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(HELP_YOURSELF);
+    await fireEvent.pointerLeave(cookButton(HELP), { pointerType: 'mouse' });
+    expect(highlight.shown).toBeNull();
+
+    // Touch does nothing.
+    await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'touch' });
+    expect(highlight.shown).toBeNull();
+  });
+
+  it('ends the hover of a clicked cook button, so deselecting shows at once', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupCooks([alice.id], true);
+
+    await user.click(cookButton('Alice Smith'));
+    await fireEvent.pointerEnter(cookButton('Alice Smith'), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(cookTarget(alice.id));
+
+    await fireEvent.click(cookButton('Alice Smith'));
+    expect(highlight.selected).toBeNull();
+    expect(highlight.shown).toBeNull();
+  });
+
+  it('ends a help yourself hover when its button goes away', async () => {
+    const highlight = new Highlight();
+    const { rerender } = render(HighlightPicker, {
+      props: { attendees: people, cookIds: new Set<string>(), helpYourself: true },
+      context: highlightContext(highlight)
+    });
+    await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(HELP_YOURSELF);
+
+    await rerender({ attendees: people, cookIds: new Set<string>(), helpYourself: false });
+    expect(highlight.shown).toBeNull();
   });
 });

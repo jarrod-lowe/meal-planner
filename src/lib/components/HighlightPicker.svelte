@@ -1,85 +1,200 @@
 <!--
   @component
-  The planner's "Highlight person" control (PERSON_HIGHLIGHT_CONTROL.md): a
-  row of the holiday's attendees, in holiday order, as `PersonIcon` buttons.
-  Pressing one selects that attendee in the planner's highlight; pressing the
-  selected one again clears it. The selected button is pressed
-  (`aria-pressed`), and while someone is selected, "Highlighting {name}" and a
-  "Clear" button show beside the row. Hovering an icon with a mouse previews
-  its attendee over the selection, without pressing its button. Clicking a
-  button ends its own icon's hover, so the change shows at once; the next
-  pointerenter hovers again. Clear moves focus to the cleared attendee's
+  The planner's highlight control (PERSON_HIGHLIGHT_CONTROL.md,
+  COOK_HIGHLIGHT.md): two groups of buttons on one line, each kept whole with
+  its label.
+
+  - "Highlight person": the holiday's attendees, in holiday order, as
+    `PersonIcon` buttons. Shown with two or more attendees.
+  - "Highlight cook": a help yourself button, while some mealtime is help
+    yourself, then the attendees who cook some mealtime, in holiday order.
+    Shown while it has a button.
+
+  Pressing a button selects its target (a person, a cook or help yourself) in
+  the planner's highlight, replacing any other; pressing the selected one again
+  clears it. The selected button is pressed (`aria-pressed`) and ringed. While
+  something is selected, a status ("Highlighting {name}", "Highlighting
+  {name}'s cooking" or "Highlighting help yourself") and one "Clear" show after
+  the groups. Hovering with a mouse previews over the selection, without
+  pressing a button: a person icon its attendee, a cook-group button its
+  target. Clicking a button ends its own hover, so the change shows at once;
+  the next pointerenter hovers again. Clear moves focus to the cleared target's
   button, as Clear itself goes away.
 
-  Renders nothing with fewer than two attendees, or outside a highlight
-  (there's nothing for it to set).
+  Renders nothing when neither group shows, or outside a highlight (there's
+  nothing for it to set).
 -->
 <script lang="ts">
+  import type { Attachment } from 'svelte/attachments';
   import type { Schemas } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
-  import { personTarget, readHighlight, sameTarget } from './highlight.svelte.js';
+  import HelpYourselfIcon from './HelpYourselfIcon.svelte';
+  import {
+    cookTarget,
+    HELP_YOURSELF,
+    personTarget,
+    readHighlight,
+    sameTarget,
+    type HighlightTarget
+  } from './highlight.svelte.js';
   import PersonIcon from './PersonIcon.svelte';
 
+  type Attendee = Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>;
+
   let {
-    attendees
+    attendees,
+    cookIds = new Set(),
+    helpYourself = false
   }: {
     /** The holiday's attendees, in holiday order, which sets their colours. */
-    attendees: readonly Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>[];
+    attendees: readonly Attendee[];
+    /** The attendees who cook some mealtime; listed in holiday order whatever this order. */
+    cookIds?: ReadonlySet<string>;
+    /** Whether some mealtime is help yourself. */
+    helpYourself?: boolean;
   } = $props();
 
   const highlight = readHighlight();
-  const labelId = $props.id();
+  const peopleLabelId = $props.id();
+  const cooksLabelId = `${peopleLabelId}-cooks`;
 
-  /** The selected person, if one is selected and among these attendees. */
+  /** Each attendee with their place in holiday order, which sets their colour. */
+  const indexed = $derived(attendees.map((attendee, index) => ({ attendee, index })));
+  const cooks = $derived(indexed.filter(({ attendee }) => cookIds.has(attendee.id)));
+  const showPeople = $derived(attendees.length >= 2);
+  const showCooks = $derived(helpYourself || cooks.length > 0);
+
+  /** The key of a target's button, to move focus to it. */
+  function keyOf(target: HighlightTarget): string {
+    return target.kind === 'helpYourself' ? target.kind : `${target.kind}:${target.id}`;
+  }
+
+  /** The selected target and its status, if it has a button here. */
   const selected = $derived.by(() => {
     const target = highlight?.selected;
-    return target?.kind === 'person'
-      ? attendees.find((attendee) => attendee.id === target.id)
-      : undefined;
+    if (!target) return undefined;
+    if (target.kind === 'helpYourself') {
+      return helpYourself ? { target, status: t('plan.highlight.helpYourselfStatus') } : undefined;
+    }
+    const among = target.kind === 'person' ? (showPeople ? indexed : []) : cooks;
+    const found = among.find(({ attendee }) => attendee.id === target.id)?.attendee;
+    if (!found) return undefined;
+    const key = target.kind === 'person' ? 'plan.highlight.status' : 'plan.highlight.cookStatus';
+    return { target, status: t(key, { name: found.name }) };
   });
 
-  /** Each attendee's button, by attendee ID, to move focus to. */
+  /** Each button, by its target's key, to move focus to. */
   const buttons: Record<string, HTMLButtonElement> = $state({});
 
-  /** Selects or deselects an attendee, ending their icon's hover so the change shows. */
-  function press(id: string) {
+  /** Selects or deselects a target, ending its hover so the change shows. */
+  function press(target: HighlightTarget) {
     if (!highlight) return;
-    const target = personTarget(id);
     if (sameTarget(highlight.hovered, target)) highlight.unhover();
     highlight.toggle(target);
   }
 
-  /** Clears the selection, moving focus to the cleared attendee's button before Clear goes. */
+  /** Clears the selection, moving focus to the cleared target's button before Clear goes. */
   function clearSelection() {
     if (!highlight || !selected) return;
-    buttons[selected.id]?.focus();
+    buttons[keyOf(selected.target)]?.focus();
     highlight.clearSelection();
   }
+
+  /**
+   * Previews a target while a mouse is over the button (touch and pen do
+   * nothing). Removed while hovered, the button gets no pointerleave, so it
+   * ends the hover itself.
+   */
+  function hovers(target: HighlightTarget): Attachment<HTMLElement> {
+    return (node) => {
+      let over = false;
+      const enter = (event: PointerEvent) => {
+        if (event.pointerType !== 'mouse') return;
+        over = true;
+        highlight?.hover(target);
+      };
+      const leave = (event: PointerEvent) => {
+        if (event.pointerType !== 'mouse') return;
+        over = false;
+        highlight?.unhover();
+      };
+      node.addEventListener('pointerenter', enter);
+      node.addEventListener('pointerleave', leave);
+      return () => {
+        node.removeEventListener('pointerenter', enter);
+        node.removeEventListener('pointerleave', leave);
+        if (over) highlight?.unhover();
+      };
+    };
+  }
+
+  const isPressed = (target: HighlightTarget) =>
+    sameTarget(highlight?.selected ?? null, target) ? 'true' : 'false';
 </script>
 
-{#if highlight && attendees.length >= 2}
+{#if highlight && (showPeople || showCooks)}
   <div class="picker">
-    <span id={labelId} class="label">{t('plan.highlight.label')}</span>
-    <div class="people" role="group" aria-labelledby={labelId}>
-      {#each attendees as attendee, index (attendee.id)}
-        <button
-          bind:this={buttons[attendee.id]}
-          type="button"
-          class="person"
-          aria-label={attendee.name}
-          title={attendee.name}
-          aria-pressed={sameTarget(highlight.selected, personTarget(attendee.id))
-            ? 'true'
-            : 'false'}
-          onclick={() => press(attendee.id)}
-        >
-          <PersonIcon {attendee} {index} decorative />
-        </button>
-      {/each}
-    </div>
+    {#if showPeople}
+      <div class="section">
+        <span id={peopleLabelId} class="label">{t('plan.highlight.label')}</span>
+        <div class="buttons" role="group" aria-labelledby={peopleLabelId}>
+          {#each indexed as { attendee, index } (attendee.id)}
+            {@const target = personTarget(attendee.id)}
+            <button
+              bind:this={buttons[keyOf(target)]}
+              type="button"
+              class="target"
+              aria-label={attendee.name}
+              title={attendee.name}
+              aria-pressed={isPressed(target)}
+              onclick={() => press(target)}
+            >
+              <PersonIcon {attendee} {index} decorative />
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+    {#if showCooks}
+      <div class="section">
+        <span id={cooksLabelId} class="label">{t('plan.highlight.cookLabel')}</span>
+        <div class="buttons" role="group" aria-labelledby={cooksLabelId}>
+          {#if helpYourself}
+            <button
+              bind:this={buttons[keyOf(HELP_YOURSELF)]}
+              type="button"
+              class="target"
+              aria-label={t('plan.highlight.helpYourself')}
+              title={t('plan.highlight.helpYourself')}
+              aria-pressed={isPressed(HELP_YOURSELF)}
+              onclick={() => press(HELP_YOURSELF)}
+              {@attach hovers(HELP_YOURSELF)}
+            >
+              <HelpYourselfIcon highlighted={sameTarget(highlight.shown, HELP_YOURSELF)} />
+            </button>
+          {/if}
+          {#each cooks as { attendee, index } (attendee.id)}
+            {@const target = cookTarget(attendee.id)}
+            <button
+              bind:this={buttons[keyOf(target)]}
+              type="button"
+              class="target"
+              aria-label={attendee.name}
+              title={attendee.name}
+              aria-pressed={isPressed(target)}
+              onclick={() => press(target)}
+              {@attach hovers(target)}
+            >
+              <!-- The button previews the cook; the icon would preview the person. -->
+              <PersonIcon {attendee} {index} {target} hoverable={false} decorative />
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
     <!-- Always there, so screen readers hear the status change. -->
     <p class="status" aria-live="polite">
-      {#if selected}{t('plan.highlight.status', { name: selected.name })}{/if}
+      {#if selected}{selected.status}{/if}
     </p>
     {#if selected}
       <button type="button" class="clear" onclick={clearSelection}>
@@ -90,28 +205,40 @@
 {/if}
 
 <style>
-  /* Phone first: the label, icons, status and Clear wrap onto as many lines as they need. */
+  /*
+   * Phone first: the groups, status and Clear wrap onto as many lines as they
+   * need. Each group wraps whole, keeping its label with its buttons.
+   */
   .picker {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--space-1) var(--space-2);
+    gap: var(--space-1) var(--space-3);
     color: var(--color-text);
     font-size: var(--font-size-sm);
   }
 
+  .section {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-inline-size: 0;
+  }
+
   .label {
+    flex: none;
     font-weight: var(--font-weight-bold);
   }
 
-  .people {
+  .buttons {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-1);
+    min-inline-size: 0;
   }
 
   /* No button chrome: the icon is the button. At least 44px to tap. */
-  .person {
+  .target {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -127,7 +254,7 @@
     cursor: pointer;
   }
 
-  .person:focus-visible,
+  .target:focus-visible,
   .clear:focus-visible {
     outline: var(--focus-ring-width) solid var(--color-focus-ring);
     outline-offset: var(--focus-ring-offset);
