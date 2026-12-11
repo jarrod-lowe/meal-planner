@@ -250,7 +250,7 @@ on the branch `todo-cooks`.
     `src/lib/components/meal-draft.ts`, `src/lib/stores/meal-drafts.ts`,
     `backend/mcp/src/meals.ts` (builders only), the fixtures and builders
     above, and the tests named.
-- [ ] **5. Editor: *Who's cooking*.** The fieldset below *Who's eating*: the
+- [x] **5. Editor: *Who's cooking*.** The fieldset below *Who's eating*: the
   one-day checkbox list with *No one*, and the series grid through
   `WhoIsEating` with a `field` prop. Cook changes mark the draft edited.
   *Help yourself* is the list's first row, in the same style, and the grid's
@@ -275,7 +275,7 @@ on the branch `todo-cooks`.
     their tests, `src/lib/i18n/en.ts` (`meal.cooking`, `meal.cookGrid.*`,
     `meal.helpYourself`), and the icon's component if the person-icon family
     lacks a two-people or plate icon.
-- [ ] **6. Editor: away cooks.** The *Away that day* list moves below *Who's
+- [x] **6. Editor: away cooks.** The *Away that day* list moves below *Who's
   cooking* and adds a flag per away cook, worded with "(cooking)", with no
   Remove button.
   - Tests first (`MealEditor.svelte.test.ts`): an away cook is flagged with
