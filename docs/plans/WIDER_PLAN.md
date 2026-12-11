@@ -100,7 +100,7 @@ This is not a numbered phase in
   - TODOs.md: remove "Wider Plan page", and add "Sticky day column": keep
     the day column and header in place while the wide grid scrolls sideways.
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`.
   Add a second dinner on one day of the seeded holiday with the test
   environment's MCP tools. Then check the "You can" list on desktop at a few
   widths, on a phone-sized viewport, and in light and dark mode.
