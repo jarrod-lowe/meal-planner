@@ -281,7 +281,8 @@ describe('AttendeeList, deleting someone who eats meals', () => {
     mealtimes: eaters.map((attendeeIds, day) => ({
       id: `0190a0b0-0000-7000-8000-000000000${n}d${day}`,
       at: `2027-01-0${day + 1}T18:30`,
-      attendeeIds
+      attendeeIds,
+      cookIds: []
     })),
     version: n + 1,
     ...meta
@@ -402,7 +403,8 @@ describe('AttendeeList, deleting someone who eats nameless meals', () => {
     mealtimes: days.map((day) => ({
       id: `0190a0b0-0000-7000-8000-000000000${n}d${day}`,
       at: `2027-01-0${day}T08:00`,
-      attendeeIds: [annId]
+      attendeeIds: [annId],
+      cookIds: []
     })),
     version: 1,
     ...meta

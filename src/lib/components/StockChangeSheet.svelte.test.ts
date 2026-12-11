@@ -77,7 +77,12 @@ const dinner: Schemas['Meal'] = {
   slot: 'dinner',
   recipeId: beanStew.id,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2026-12-26T18:00', attendeeIds: [ann.id] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2026-12-26T18:00',
+      attendeeIds: [ann.id],
+      cookIds: []
+    }
   ],
   version: 1,
   ...meta

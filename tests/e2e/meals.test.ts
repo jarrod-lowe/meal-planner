@@ -28,7 +28,8 @@ const picnic = {
     {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2026-12-26T12:30',
-      attendeeIds: [ann.id, bob.id]
+      attendeeIds: [ann.id, bob.id],
+      cookIds: []
     }
   ]
 };

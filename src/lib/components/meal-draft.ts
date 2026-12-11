@@ -193,7 +193,8 @@ export function mealFields(
       return {
         id: mealtime.id,
         at: mealtime.at,
-        attendeeIds: attendees.map((a) => a.id).filter((id) => ticked.has(id))
+        attendeeIds: attendees.map((a) => a.id).filter((id) => ticked.has(id)),
+        cookIds: [...mealtime.cookIds]
       };
     })
   };

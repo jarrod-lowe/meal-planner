@@ -53,7 +53,9 @@ const saved = (overrides: Partial<Schemas['Meal']> = {}): Schemas['Meal'] => ({
   name: 'Feast',
   slot: 'lunch',
   recipeId: bolognese.id,
-  mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+  mealtimes: [
+    { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2), cookIds: [] }
+  ],
   version: 3,
   ...meta,
   ...overrides
@@ -166,7 +168,8 @@ const series = (dates: string[], attendeeIds = everyone): Schemas['Meal']['mealt
   dates.map((date, n) => ({
     id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
     at: `${date}T12:30`,
-    attendeeIds
+    attendeeIds,
+    cookIds: []
   }));
 
 async function chooseRecipe(user: ReturnType<typeof userEvent.setup>, query: string) {
@@ -313,7 +316,8 @@ describe('MealEditor', () => {
         {
           id: body.mealtimes[0]?.id,
           at: '2027-01-01T18:30',
-          attendeeIds: everyone.filter((person) => person !== everyone[1])
+          attendeeIds: everyone.filter((person) => person !== everyone[1]),
+          cookIds: []
         }
       ],
       version: 0
@@ -362,7 +366,7 @@ describe('MealEditor', () => {
       name: '',
       slot: 'breakfast',
       recipeId: curry.id,
-      mealtimes: [{ id: mealtimeId, at: '2027-01-02T08:00', attendeeIds: [] }]
+      mealtimes: [{ id: mealtimeId, at: '2027-01-02T08:00', attendeeIds: [], cookIds: [] }]
     });
     const { user } = await setup({ mealId, meals: [nameless] });
     const label = 'Curry · Breakfast, Sat 2 Jan';
@@ -413,7 +417,7 @@ describe('MealEditor', () => {
         date: '2027-01-01',
         to: '2027-01-01',
         time: '18:30',
-        mealtimes: [{ id: mealtimeId, at: '2027-01-01T18:30', attendeeIds: everyone }],
+        mealtimes: [{ id: mealtimeId, at: '2027-01-01T18:30', attendeeIds: everyone, cookIds: [] }],
         removedDays: []
       },
       nameEdited: false,
@@ -450,7 +454,9 @@ describe('MealEditor', () => {
       name: 'Feast',
       slot: 'dinner',
       recipeId: bolognese.id,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+      mealtimes: [
+        { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2), cookIds: [] }
+      ],
       version: 3
     });
     expect(await screen.findByText(t('meal.saved'))).toBeTruthy();
@@ -729,7 +735,8 @@ describe('MealEditor, creating a recipe on the way', () => {
         {
           id: stash?.draft.mealtimes[0]?.id,
           at: '2027-01-01T19:15',
-          attendeeIds: everyone.filter((person) => person !== everyone[1])
+          attendeeIds: everyone.filter((person) => person !== everyone[1]),
+          cookIds: []
         }
       ],
       version: 0
@@ -756,7 +763,9 @@ describe('MealEditor, creating a recipe on the way', () => {
       name: 'Mine',
       slot: 'lunch',
       recipeId: curry.id,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+      mealtimes: [
+        { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2), cookIds: [] }
+      ],
       version: 3
     });
   });
@@ -841,7 +850,7 @@ describe('MealEditor, several days', () => {
     expect(grid()).toEqual([['Ann', 'Bob']]);
     await user.click(button(t('meal.save')));
     expect(body(writes()[0]).mealtimes).toEqual([
-      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2), cookIds: [] }
     ]);
 
     // Nothing to remove, so no confirm.
@@ -850,7 +859,7 @@ describe('MealEditor, several days', () => {
     expect(dateField().value).toBe('2026-12-27');
     await user.click(button(t('meal.save')));
     expect(body(writes()[1]).mealtimes).toEqual([
-      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2), cookIds: [] }
     ]);
   });
 
@@ -1263,7 +1272,9 @@ describe('MealEditor, shortfalls and links in the preview', () => {
   });
 
   it('marks a past shortfall too', async () => {
-    const mealtimes = [{ id: mealtimeId, at: '2026-12-26T08:00', attendeeIds: everyone }];
+    const mealtimes = [
+      { id: mealtimeId, at: '2026-12-26T08:00', attendeeIds: everyone, cookIds: [] }
+    ];
     await setup({ mealId, meals: [saved({ mealtimes })], stockChanges: [] });
 
     expect(
@@ -1614,7 +1625,7 @@ describe('MealEditor, diet notes', () => {
   const bobOnly = (recipeId: string) =>
     saved({
       recipeId,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: [bobId] }]
+      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: [bobId], cookIds: [] }]
     });
   const notesList = () => screen.queryByRole('list', { name: t('dietNotes.label') });
   const eating = () => screen.getByRole('group', { name: t('meal.eating') });
@@ -1799,7 +1810,8 @@ describe('MealEditor, cook links', () => {
             {
               id: mealtimeId,
               at: '2026-12-27T13:00',
-              attendeeIds: ['0190a0b0-0000-7000-8000-0000000000ff']
+              attendeeIds: ['0190a0b0-0000-7000-8000-0000000000ff'],
+              cookIds: []
             }
           ]
         })

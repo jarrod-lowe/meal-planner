@@ -65,7 +65,8 @@ const meal = (n: number, name: string, at: string, eaters: (typeof ann)[]) => ({
     {
       id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
       at,
-      attendeeIds: eaters.map((eater) => eater.id)
+      attendeeIds: eaters.map((eater) => eater.id),
+      cookIds: []
     }
   ]
 });

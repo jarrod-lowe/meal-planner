@@ -33,7 +33,12 @@ const chilliNight = {
   slot: 'dinner' as const,
   recipeId: chilliId,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2026-12-26T18:30', attendeeIds: eating(6) }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2026-12-26T18:30',
+      attendeeIds: eating(6),
+      cookIds: []
+    }
   ]
 };
 // A series: six on Sunday, two on Monday.
@@ -43,8 +48,18 @@ const chilliRun = {
   slot: 'lunch' as const,
   recipeId: chilliId,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d2', at: '2027-01-03T12:00', attendeeIds: eating(6) },
-    { id: '0190a0b0-0000-7000-8000-0000000000d3', at: '2027-01-04T12:30', attendeeIds: eating(2) }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d2',
+      at: '2027-01-03T12:00',
+      attendeeIds: eating(6),
+      cookIds: []
+    },
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d3',
+      at: '2027-01-04T12:30',
+      attendeeIds: eating(2),
+      cookIds: []
+    }
   ]
 };
 

@@ -9,6 +9,7 @@ export interface Mealtime {
   /** `LocalDateTime`, `"YYYY-MM-DDTHH:mm"`. */
   at: string;
   attendeeIds: string[];
+  cookIds: string[];
 }
 
 export interface MealtimeRange {
@@ -84,17 +85,24 @@ export function regenerate(
   if (Object.keys(rangeErrors(range)).length > 0) {
     return [...mealtimes]
       .sort((a, b) => a.at.localeCompare(b.at))
-      .map((mealtime) => ({ ...mealtime, attendeeIds: [...mealtime.attendeeIds] }));
+      .map((mealtime) => ({
+        ...mealtime,
+        attendeeIds: [...mealtime.attendeeIds],
+        cookIds: [...mealtime.cookIds]
+      }));
   }
   const byDate = new Map(existing.map((mealtime) => [dateOf(mealtime), mealtime]));
   return datesFrom(range.from, range.to).map((date) => {
     const at = `${date}T${range.time}`;
     const kept = byDate.get(date);
-    if (kept) return { id: kept.id, at, attendeeIds: [...kept.attendeeIds] };
+    if (kept) {
+      return { id: kept.id, at, attendeeIds: [...kept.attendeeIds], cookIds: [...kept.cookIds] };
+    }
     return {
       id: newId(),
       at,
-      attendeeIds: leaveOutAway(nearest(existing, date)?.attendeeIds ?? everyone, attendees, date)
+      attendeeIds: leaveOutAway(nearest(existing, date)?.attendeeIds ?? everyone, attendees, date),
+      cookIds: []
     };
   });
 }

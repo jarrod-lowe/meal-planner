@@ -50,9 +50,14 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
     recipeId: bolognese.id,
     mealtimes: [
       // A duplicate id and a deleted attendee don't count.
-      { id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(1, 2, 3, 4, 5, 6, 7, 1), 'gone'] },
-      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2) },
-      { id: 'mt-nobody', at: '2026-12-28T18:00', attendeeIds: ['gone'] }
+      {
+        id: 'mt-dinner',
+        at: dinnerAt,
+        attendeeIds: [...ids(1, 2, 3, 4, 5, 6, 7, 1), 'gone'],
+        cookIds: []
+      },
+      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2), cookIds: [] },
+      { id: 'mt-nobody', at: '2026-12-28T18:00', attendeeIds: ['gone'], cookIds: [] }
     ],
     version: 1,
     ...meta,
@@ -110,7 +115,9 @@ describe('cookingView', () => {
 
   it("lists the mealtime's eaters once each, in attendee order, with their indexes", () => {
     const meal = dinner({
-      mealtimes: [{ id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(5, 2, 7, 2), 'gone'] }]
+      mealtimes: [
+        { id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(5, 2, 7, 2), 'gone'], cookIds: [] }
+      ]
     });
 
     const view = cook('mt-dinner', { meal });

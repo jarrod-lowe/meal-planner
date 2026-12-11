@@ -371,7 +371,8 @@ describe('get_meals filters', () => {
             mealtimes: ['2027-01-01', '2027-01-02', '2027-01-03'].map((date, index) => ({
               id: `0193a000-0000-7000-8000-00000000c00${index}`,
               at: `${date}T18:30`,
-              attendeeIds: [ids.ann, ids.bob, ids.cat]
+              attendeeIds: [ids.ann, ids.bob, ids.cat],
+              cookIds: []
             }))
           }
         : meal

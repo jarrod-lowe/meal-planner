@@ -113,7 +113,8 @@
 
   const copy = (mealtime: Mealtime): Mealtime => ({
     ...mealtime,
-    attendeeIds: [...mealtime.attendeeIds]
+    attendeeIds: [...mealtime.attendeeIds],
+    cookIds: [...mealtime.cookIds]
   });
 
   /** The draft for a stored meal, in Several days when it has more than one mealtime, or for a new one. */
@@ -131,7 +132,7 @@
         date,
         to: date,
         time: first?.at.slice(11, 16) ?? '',
-        mealtimes: [first ? copy(first) : { id: uuidv7(), at: '', attendeeIds: [] }]
+        mealtimes: [first ? copy(first) : { id: uuidv7(), at: '', attendeeIds: [], cookIds: [] }]
       };
     }
     const slot: MealSlot = isSlot(querySlot) ? querySlot : 'dinner';
@@ -150,7 +151,8 @@
         {
           id: uuidv7(),
           at: `${date}T${time}`,
-          attendeeIds: leaveOutAway(everyone(), attendees, date)
+          attendeeIds: leaveOutAway(everyone(), attendees, date),
+          cookIds: []
         }
       ],
       removedDays: []

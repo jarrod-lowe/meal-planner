@@ -36,7 +36,8 @@ const dinner = (n: number, name: string, recipeId: string, at: string, eaters: n
     {
       id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
       at,
-      attendeeIds: people.slice(0, eaters).map((person) => person.id)
+      attendeeIds: people.slice(0, eaters).map((person) => person.id),
+      cookIds: []
     }
   ]
 });

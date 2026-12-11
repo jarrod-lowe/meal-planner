@@ -266,11 +266,19 @@ run "meal_schemas_follow_design" {
 
   assert {
     condition = [
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.Mealtime.properties.cookIds.maxItems,
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.Mealtime.properties.cookIds.items["$ref"],
+    ] == [100, "#/components/schemas/Uuid"]
+    error_message = "A mealtime may have at most 100 cooks, each a UUID"
+  }
+
+  assert {
+    condition = [
       for s in ["Meal", "MealInput", "Mealtime"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
       ] == [
       sort(["id", "name", "slot", "recipeId", "mealtimes", "version", "updatedAt", "updatedBy"]),
       sort(["name", "slot", "recipeId", "mealtimes", "version"]),
-      sort(["id", "at", "attendeeIds"]),
+      sort(["id", "at", "attendeeIds", "cookIds"]),
     ]
     error_message = "Meal, MealInput and Mealtime must require all their fields, recipeId included"
   }

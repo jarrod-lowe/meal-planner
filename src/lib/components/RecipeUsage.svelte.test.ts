@@ -20,7 +20,12 @@ function meal(name: string, recipe: string | null, at: string): Schemas['Meal'] 
     slot: 'dinner',
     recipeId: recipe,
     mealtimes: [
-      { id: `0190a0b0-0000-7000-8000-1${String(n).padStart(11, '0')}`, at, attendeeIds: [] }
+      {
+        id: `0190a0b0-0000-7000-8000-1${String(n).padStart(11, '0')}`,
+        at,
+        attendeeIds: [],
+        cookIds: []
+      }
     ],
     version: 1,
     ...meta
@@ -70,8 +75,18 @@ describe('RecipeUsage', () => {
     const several: Schemas['Meal'] = {
       ...meal('', recipeId, '2026-12-27T18:00'),
       mealtimes: [
-        { id: '0190a0b0-0000-7000-8000-2000000000a1', at: '2026-12-27T18:00', attendeeIds: [] },
-        { id: '0190a0b0-0000-7000-8000-2000000000a2', at: '2026-12-29T18:00', attendeeIds: [] }
+        {
+          id: '0190a0b0-0000-7000-8000-2000000000a1',
+          at: '2026-12-27T18:00',
+          attendeeIds: [],
+          cookIds: []
+        },
+        {
+          id: '0190a0b0-0000-7000-8000-2000000000a2',
+          at: '2026-12-29T18:00',
+          attendeeIds: [],
+          cookIds: []
+        }
       ]
     };
     const { store } = await loadedHoliday(facts({ meals: [one, several] }));

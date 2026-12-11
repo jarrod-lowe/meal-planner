@@ -9,11 +9,11 @@ function ids() {
 }
 
 const five: Mealtime[] = [
-  { id: 'm1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob'] },
-  { id: 'm2', at: '2027-01-02T12:00', attendeeIds: ['ann'] },
-  { id: 'm3', at: '2027-01-03T12:00', attendeeIds: ['bob'] },
-  { id: 'm4', at: '2027-01-04T12:00', attendeeIds: ['cat'] },
-  { id: 'm5', at: '2027-01-05T12:00', attendeeIds: ['ann', 'cat'] }
+  { id: 'm1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob'], cookIds: [] },
+  { id: 'm2', at: '2027-01-02T12:00', attendeeIds: ['ann'], cookIds: [] },
+  { id: 'm3', at: '2027-01-03T12:00', attendeeIds: ['bob'], cookIds: [] },
+  { id: 'm4', at: '2027-01-04T12:00', attendeeIds: ['cat'], cookIds: [] },
+  { id: 'm5', at: '2027-01-05T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] }
 ];
 
 describe('regenerate', () => {
@@ -32,8 +32,8 @@ describe('regenerate', () => {
     );
     expect(result.slice(0, 5)).toEqual(five);
     expect(result.slice(5)).toEqual([
-      { id: 'new1', at: '2027-01-06T12:00', attendeeIds: ['ann', 'cat'] },
-      { id: 'new2', at: '2027-01-07T12:00', attendeeIds: ['ann', 'cat'] }
+      { id: 'new1', at: '2027-01-06T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] },
+      { id: 'new2', at: '2027-01-07T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] }
     ]);
   });
 
@@ -53,7 +53,12 @@ describe('regenerate', () => {
       '2027-01-04T12:00',
       '2027-01-05T12:00'
     ]);
-    expect(result[0]).toEqual({ id: 'new1', at: '2026-12-30T12:00', attendeeIds: ['ann', 'bob'] });
+    expect(result[0]).toEqual({
+      id: 'new1',
+      at: '2026-12-30T12:00',
+      attendeeIds: ['ann', 'bob'],
+      cookIds: []
+    });
     expect(result[1]?.attendeeIds).toEqual(['ann', 'bob']);
     expect(result.slice(2)).toEqual(five);
   });
@@ -66,8 +71,8 @@ describe('regenerate', () => {
 
   it('copies the nearest day, the earlier one on a tie', () => {
     const gap: Mealtime[] = [
-      { id: 'a', at: '2027-01-01T12:00', attendeeIds: ['ann'] },
-      { id: 'b', at: '2027-01-05T12:00', attendeeIds: ['bob'] }
+      { id: 'a', at: '2027-01-01T12:00', attendeeIds: ['ann'], cookIds: [] },
+      { id: 'b', at: '2027-01-05T12:00', attendeeIds: ['bob'], cookIds: [] }
     ];
     const result = regenerate(
       gap,
@@ -86,8 +91,8 @@ describe('regenerate', () => {
       ids()
     );
     expect(result).toEqual([
-      { id: 'new1', at: '2027-01-08T12:00', attendeeIds: ['ann', 'cat'] },
-      { id: 'new2', at: '2027-01-09T12:00', attendeeIds: ['ann', 'cat'] }
+      { id: 'new1', at: '2027-01-08T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] },
+      { id: 'new2', at: '2027-01-09T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] }
     ]);
   });
 
@@ -95,8 +100,8 @@ describe('regenerate', () => {
     expect(
       regenerate([], { from: '2027-01-01', to: '2027-01-02', time: '08:00' }, everyone, ids())
     ).toEqual([
-      { id: 'new1', at: '2027-01-01T08:00', attendeeIds: everyone },
-      { id: 'new2', at: '2027-01-02T08:00', attendeeIds: everyone }
+      { id: 'new1', at: '2027-01-01T08:00', attendeeIds: everyone, cookIds: [] },
+      { id: 'new2', at: '2027-01-02T08:00', attendeeIds: everyone, cookIds: [] }
     ]);
   });
 
@@ -112,15 +117,15 @@ describe('regenerate', () => {
 
   it('keeps the first mealtime per date of an uneven meal', () => {
     const uneven: Mealtime[] = [
-      { id: 'late', at: '2027-01-01T18:00', attendeeIds: ['cat'] },
-      { id: 'early', at: '2027-01-01T12:00', attendeeIds: ['ann'] },
-      { id: 'next', at: '2027-01-02T13:00', attendeeIds: ['bob'] }
+      { id: 'late', at: '2027-01-01T18:00', attendeeIds: ['cat'], cookIds: [] },
+      { id: 'early', at: '2027-01-01T12:00', attendeeIds: ['ann'], cookIds: [] },
+      { id: 'next', at: '2027-01-02T13:00', attendeeIds: ['bob'], cookIds: [] }
     ];
     expect(
       regenerate(uneven, { from: '2027-01-01', to: '2027-01-02', time: '12:00' }, everyone, ids())
     ).toEqual([
-      { id: 'early', at: '2027-01-01T12:00', attendeeIds: ['ann'] },
-      { id: 'next', at: '2027-01-02T12:00', attendeeIds: ['bob'] }
+      { id: 'early', at: '2027-01-01T12:00', attendeeIds: ['ann'], cookIds: [] },
+      { id: 'next', at: '2027-01-02T12:00', attendeeIds: ['bob'], cookIds: [] }
     ]);
   });
 
@@ -155,9 +160,9 @@ describe('rangeOf', () => {
   it('uses the first mealtime’s time for an uneven meal', () => {
     expect(
       rangeOf([
-        { id: 'b', at: '2027-01-02T13:00', attendeeIds: [] },
-        { id: 'a', at: '2027-01-01T18:00', attendeeIds: [] },
-        { id: 'c', at: '2027-01-01T12:00', attendeeIds: [] }
+        { id: 'b', at: '2027-01-02T13:00', attendeeIds: [], cookIds: [] },
+        { id: 'a', at: '2027-01-01T18:00', attendeeIds: [], cookIds: [] },
+        { id: 'c', at: '2027-01-01T12:00', attendeeIds: [], cookIds: [] }
       ])
     ).toEqual({ from: '2027-01-01', to: '2027-01-02', time: '12:00' });
   });
@@ -207,15 +212,17 @@ describe('regenerate, with away dates', () => {
         attendees
       )
     ).toEqual([
-      { id: 'new1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob', 'cat'] },
-      { id: 'new2', at: '2027-01-02T12:00', attendeeIds: ['ann', 'cat'] },
-      { id: 'new3', at: '2027-01-03T12:00', attendeeIds: ['ann', 'cat'] },
-      { id: 'new4', at: '2027-01-04T12:00', attendeeIds: ['ann', 'bob', 'cat'] }
+      { id: 'new1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob', 'cat'], cookIds: [] },
+      { id: 'new2', at: '2027-01-02T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] },
+      { id: 'new3', at: '2027-01-03T12:00', attendeeIds: ['ann', 'cat'], cookIds: [] },
+      { id: 'new4', at: '2027-01-04T12:00', attendeeIds: ['ann', 'bob', 'cat'], cookIds: [] }
     ]);
   });
 
   it('leaves them out of a new day copied from the nearest', () => {
-    const one: Mealtime[] = [{ id: 'm1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob'] }];
+    const one: Mealtime[] = [
+      { id: 'm1', at: '2027-01-01T12:00', attendeeIds: ['ann', 'bob'], cookIds: [] }
+    ];
     expect(
       regenerate(
         one,
@@ -224,11 +231,13 @@ describe('regenerate, with away dates', () => {
         ids(),
         attendees
       )
-    ).toEqual([one[0], { id: 'new1', at: '2027-01-02T12:00', attendeeIds: ['ann'] }]);
+    ).toEqual([one[0], { id: 'new1', at: '2027-01-02T12:00', attendeeIds: ['ann'], cookIds: [] }]);
   });
 
   it('doesn’t change a day that already exists', () => {
-    const kept: Mealtime[] = [{ id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['ann', 'bob'] }];
+    const kept: Mealtime[] = [
+      { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['ann', 'bob'], cookIds: [] }
+    ];
     expect(
       regenerate(
         kept,

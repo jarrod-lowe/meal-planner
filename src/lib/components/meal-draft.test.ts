@@ -17,7 +17,7 @@ const draft: MealDraft = {
   to: '2027-01-01',
   time: '18:30',
   recipeId: null,
-  mealtimes: [{ id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['b', 'gone', 'a'] }],
+  mealtimes: [{ id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['b', 'gone', 'a'], cookIds: [] }],
   removedDays: []
 };
 
@@ -27,9 +27,9 @@ const series: MealDraft = {
   several: true,
   to: '2027-01-03',
   mealtimes: [
-    { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'] },
-    { id: 'm2', at: '2027-01-02T18:30', attendeeIds: ['a'] },
-    { id: 'm3', at: '2027-01-03T18:30', attendeeIds: ['b'] }
+    { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'], cookIds: [] },
+    { id: 'm2', at: '2027-01-02T18:30', attendeeIds: ['a'], cookIds: [] },
+    { id: 'm3', at: '2027-01-03T18:30', attendeeIds: ['b'], cookIds: [] }
   ]
 };
 
@@ -39,9 +39,9 @@ const newId = () => `new-${String(++n)}`;
 describe('severalDays', () => {
   it('takes a stored series’ range, its first mealtime per date and the first time', () => {
     const mealtimes = [
-      { id: 'b', at: '2027-01-03T12:00', attendeeIds: ['x'] },
-      { id: 'a', at: '2027-01-01T12:30', attendeeIds: ['y'] },
-      { id: 'a2', at: '2027-01-01T13:00', attendeeIds: [] }
+      { id: 'b', at: '2027-01-03T12:00', attendeeIds: ['x'], cookIds: [] },
+      { id: 'a', at: '2027-01-01T12:30', attendeeIds: ['y'], cookIds: [] },
+      { id: 'a2', at: '2027-01-01T13:00', attendeeIds: [], cookIds: [] }
     ];
     // Uneven: a gap day is filled from the nearest day, the earlier on a tie.
     expect(severalDays(mealtimes, ['x', 'y'], newId)).toEqual({
@@ -50,13 +50,14 @@ describe('severalDays', () => {
       to: '2027-01-03',
       time: '12:30',
       mealtimes: [
-        { id: 'a', at: '2027-01-01T12:30', attendeeIds: ['y'] },
+        { id: 'a', at: '2027-01-01T12:30', attendeeIds: ['y'], cookIds: [] },
         {
           id: expect.stringMatching(/^new-/u) as string,
           at: '2027-01-02T12:30',
-          attendeeIds: ['y']
+          attendeeIds: ['y'],
+          cookIds: []
         },
-        { id: 'b', at: '2027-01-03T12:30', attendeeIds: ['x'] }
+        { id: 'b', at: '2027-01-03T12:30', attendeeIds: ['x'], cookIds: [] }
       ]
     });
   });
@@ -137,7 +138,7 @@ describe('mealFields', () => {
       name: 'Feast',
       slot: 'dinner',
       recipeId: null,
-      mealtimes: [{ id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'] }]
+      mealtimes: [{ id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'], cookIds: [] }]
     });
   });
 
@@ -148,16 +149,16 @@ describe('mealFields', () => {
 
   it('sends every mealtime in Several days', () => {
     expect(mealFields(series, [{ id: 'a' }, { id: 'b' }]).mealtimes).toEqual([
-      { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'] },
-      { id: 'm2', at: '2027-01-02T18:30', attendeeIds: ['a'] },
-      { id: 'm3', at: '2027-01-03T18:30', attendeeIds: ['b'] }
+      { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'], cookIds: [] },
+      { id: 'm2', at: '2027-01-02T18:30', attendeeIds: ['a'], cookIds: [] },
+      { id: 'm3', at: '2027-01-03T18:30', attendeeIds: ['b'], cookIds: [] }
     ]);
   });
 
   it('sends only the first mealtime in One day, at its date and time', () => {
     const one = { ...series, several: false, date: '2027-01-02', time: '12:00' };
     expect(mealFields(one, [{ id: 'a' }, { id: 'b' }]).mealtimes).toEqual([
-      { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['a', 'b'] }
+      { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['a', 'b'], cookIds: [] }
     ]);
   });
 });
@@ -199,7 +200,9 @@ describe('toSeveralDays', () => {
     expect(toSeveralDays({ ...draft, date: '2027-01-02', time: '12:00' })).toEqual({
       several: true,
       to: '2027-01-02',
-      mealtimes: [{ id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['b', 'gone', 'a'] }]
+      mealtimes: [
+        { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['b', 'gone', 'a'], cookIds: [] }
+      ]
     });
   });
 
@@ -218,7 +221,11 @@ describe('toSeveralDays', () => {
   });
 
   it('has no mealtimes while neither the date nor the mealtime has a valid one', () => {
-    const never = { ...draft, date: '', mealtimes: [{ id: 'm1', at: '', attendeeIds: ['a'] }] };
+    const never = {
+      ...draft,
+      date: '',
+      mealtimes: [{ id: 'm1', at: '', attendeeIds: ['a'], cookIds: [] }]
+    };
     expect(toSeveralDays(never).mealtimes).toEqual([]);
   });
 });
@@ -239,8 +246,8 @@ describe('away dates', () => {
 
   it('severalDays leaves them out of a gap day it fills', () => {
     const mealtimes = [
-      { id: 'x', at: '2027-01-03T12:00', attendeeIds: ['a', 'b'] },
-      { id: 'y', at: '2027-01-05T12:00', attendeeIds: ['a', 'b'] }
+      { id: 'x', at: '2027-01-03T12:00', attendeeIds: ['a', 'b'], cookIds: [] },
+      { id: 'y', at: '2027-01-05T12:00', attendeeIds: ['a', 'b'], cookIds: [] }
     ];
     expect(severalDays(mealtimes, ['a', 'b'], newId, attendees).mealtimes[1]?.attendeeIds).toEqual([
       'a'

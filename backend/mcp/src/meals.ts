@@ -175,10 +175,11 @@ const editorFields = (meal: MealContent, attendees: readonly Schemas['Attendee']
       date: '',
       to: '',
       time: '',
-      mealtimes: meal.mealtimes.map(({ id, at, attendeeIds }) => ({
+      mealtimes: meal.mealtimes.map(({ id, at, attendeeIds, cookIds }) => ({
         id,
         at,
-        attendeeIds: [...attendeeIds]
+        attendeeIds: [...attendeeIds],
+        cookIds: [...cookIds]
       })),
       removedDays: []
     },
@@ -509,7 +510,8 @@ export function createMeal(replay: Replay): Tool {
             mealtimes: datesFrom(date, to).map((day) => ({
               id: derivedId(id, day),
               at: `${day}T${time}`,
-              attendeeIds: leaveOutAway(eating, facts.attendees, day)
+              attendeeIds: leaveOutAway(eating, facts.attendees, day),
+              cookIds: []
             }))
           },
           facts.attendees
@@ -633,7 +635,8 @@ function addedMealtime(
   return {
     id,
     at: `${date}T${range.time}`,
-    attendeeIds: [...(given ?? day?.attendeeIds ?? [])]
+    attendeeIds: [...(given ?? day?.attendeeIds ?? [])],
+    cookIds: []
   };
 }
 

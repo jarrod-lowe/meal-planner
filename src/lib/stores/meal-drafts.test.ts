@@ -12,8 +12,8 @@ const stash: MealStash = {
     time: '19:00',
     recipeId: null,
     mealtimes: [
-      { id: 'mealtime-1', at: '2027-01-01T19:00', attendeeIds: ['a'] },
-      { id: 'mealtime-2', at: '2027-01-02T19:00', attendeeIds: [] }
+      { id: 'mealtime-1', at: '2027-01-01T19:00', attendeeIds: ['a'], cookIds: [] },
+      { id: 'mealtime-2', at: '2027-01-02T19:00', attendeeIds: [], cookIds: [] }
     ],
     removedDays: []
   },

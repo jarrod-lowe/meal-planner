@@ -31,7 +31,8 @@ const ann = {
 const mealtime = (id: string, at: string): Schemas['Mealtime'] => ({
   id,
   at,
-  attendeeIds: [ann.id]
+  attendeeIds: [ann.id],
+  cookIds: []
 });
 const meal = (overrides: Partial<Schemas['Meal']> = {}): Schemas['Meal'] => ({
   id: '0190a0b0-0000-7000-8000-0000000000c1',

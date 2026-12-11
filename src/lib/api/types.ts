@@ -398,6 +398,8 @@ export interface components {
       at: components['schemas']['LocalDateTime'];
       /** @description Unique within the mealtime (the Lambda checks) */
       attendeeIds: components['schemas']['Uuid'][];
+      /** @description Unique within the mealtime (the Lambda checks); only a label */
+      cookIds: components['schemas']['Uuid'][];
     };
     /** @description Mealtime IDs are unique within the meal (the Lambda checks) */
     Mealtimes: components['schemas']['Mealtime'][];

@@ -156,7 +156,12 @@ export function factsBuilder(options: HolidayOptions = {}) {
         name: options.name ?? `${ats[0]} ${options.slot}`,
         slot: options.slot,
         recipeId: options.recipe ?? null,
-        mealtimes: ats.map((at) => ({ id: id(), at, attendeeIds: [...(options.eaters ?? [])] })),
+        mealtimes: ats.map((at) => ({
+          id: id(),
+          at,
+          attendeeIds: [...(options.eaters ?? [])],
+          cookIds: []
+        })),
         ...meta
       };
       meals.push(meal);

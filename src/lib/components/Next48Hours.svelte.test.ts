@@ -32,7 +32,14 @@ const meal = (id: string, name: string, at: string, recipeId: string | null): Sc
   name,
   slot: 'dinner',
   recipeId,
-  mealtimes: [{ id: `0190a0b0-0000-7000-8000-0000000d00${id}`, at, attendeeIds: [ann.id, bob.id] }],
+  mealtimes: [
+    {
+      id: `0190a0b0-0000-7000-8000-0000000d00${id}`,
+      at,
+      attendeeIds: [ann.id, bob.id],
+      cookIds: []
+    }
+  ],
   version: 1,
   ...meta
 });

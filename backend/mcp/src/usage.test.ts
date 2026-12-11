@@ -80,7 +80,12 @@ const meal = (
     slot,
     name,
     recipeId,
-    mealtimes: ats.map((at, index) => ({ id: `${id.slice(0, -2)}${index}9`, at, attendeeIds: [] })),
+    mealtimes: ats.map((at, index) => ({
+      id: `${id.slice(0, -2)}${index}9`,
+      at,
+      attendeeIds: [],
+      cookIds: []
+    })),
     ...stamp
   };
 };

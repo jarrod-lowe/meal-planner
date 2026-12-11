@@ -39,7 +39,12 @@ const dinner: Schemas['Meal'] = {
   slot: 'dinner',
   recipeId: beanStew.id,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2027-01-03T18:30', attendeeIds: [ann.id] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2027-01-03T18:30',
+      attendeeIds: [ann.id],
+      cookIds: []
+    }
   ],
   version: 1,
   ...meta
@@ -50,7 +55,12 @@ const breakfast: Schemas['Meal'] = {
   slot: 'breakfast',
   recipeId: mixedCereal.id,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d2', at: '2027-01-03T08:00', attendeeIds: [ann.id] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d2',
+      at: '2027-01-03T08:00',
+      attendeeIds: [ann.id],
+      cookIds: []
+    }
   ],
   version: 1,
   ...meta

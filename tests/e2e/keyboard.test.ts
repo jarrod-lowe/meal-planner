@@ -32,7 +32,8 @@ const chilliNight = {
     {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2026-12-26T18:30',
-      attendeeIds: [ann.id, bob.id]
+      attendeeIds: [ann.id, bob.id],
+      cookIds: []
     }
   ]
 };
@@ -151,7 +152,7 @@ test('adds a meal from the planner, then deletes it', async ({ page, api }, test
   const lunch = () => api.facts(holidayId)?.meals.find((meal) => meal.slot === 'lunch');
   await expect.poll(lunch).toMatchObject({
     recipeId: chilliId,
-    mealtimes: [{ at: '2026-12-27T12:30', attendeeIds: [ann.id] }]
+    mealtimes: [{ at: '2026-12-27T12:30', attendeeIds: [ann.id], cookIds: [] }]
   });
 
   await tabTo(page, page.getByRole('button', { name: en.meal.delete }));

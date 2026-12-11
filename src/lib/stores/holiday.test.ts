@@ -1003,7 +1003,12 @@ describe('HolidayStore.mutate with meals', () => {
     slot: 'dinner' as const,
     recipeId: null,
     mealtimes: [
-      { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2027-01-01T18:30', attendeeIds: [annId] }
+      {
+        id: '0190a0b0-0000-7000-8000-0000000000d1',
+        at: '2027-01-01T18:30',
+        attendeeIds: [annId],
+        cookIds: []
+      }
     ]
   };
   const storedMeal = (version: number, name = fields.name) => ({
