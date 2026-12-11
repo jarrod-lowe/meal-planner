@@ -7,7 +7,7 @@
   import { MEAL_SLOTS } from '#lib/model/slots.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
   import HighlightPicker from './HighlightPicker.svelte';
-  import { provideHighlight } from './highlight.svelte.js';
+  import { matchesTarget, NO_COOK, provideHighlight } from './highlight.svelte.js';
   import PlannerCell from './PlannerCell.svelte';
   import { plannerGrid } from './planner-grid.js';
 
@@ -38,24 +38,29 @@
 
   // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
   // holiday's dates), as those are what it fades: the attendees who cook one (the
-  // picker lists them in holiday order), and help yourself while one is.
+  // picker lists them in holiday order), help yourself while one is, and no cook while
+  // one has no cooks and isn't help yourself (UNASSIGNED_HIGHLIGHT.md).
   const chips = $derived(grid.days.flatMap((day) => MEAL_SLOTS.flatMap((slot) => day.cells[slot])));
   const cookIds = $derived(
     new Set(chips.flatMap((chip) => chip.cooks.map(({ attendee }) => attendee.id)))
   );
   const helpYourself = $derived(chips.some((chip) => chip.helpYourself));
+  const noCook = $derived(chips.some((chip) => matchesTarget(NO_COOK, chip)));
 
   // The selection clears when its button goes away, and stays cleared if it comes
   // back: a person who has left the holiday, a cook who no longer cooks any
-  // chip's mealtime, or help yourself once no chip is.
+  // chip's mealtime, help yourself once no chip is, or no cook once every chip
+  // has a cook or is help yourself.
   $effect(() => {
     const selected = highlight.selected;
     if (!selected) return;
     const gone =
-      selected.kind === 'helpYourself'
-        ? !helpYourself
-        : !facts.attendees.some((attendee) => attendee.id === selected.id) ||
-          (selected.kind === 'cook' && !cookIds.has(selected.id));
+      selected.kind === 'noCook'
+        ? !noCook
+        : selected.kind === 'helpYourself'
+          ? !helpYourself
+          : !facts.attendees.some((attendee) => attendee.id === selected.id) ||
+            (selected.kind === 'cook' && !cookIds.has(selected.id));
     if (gone) highlight.clearSelection();
   });
 
@@ -117,7 +122,7 @@
 
 <div class={['planner', { wide }]}>
   <!-- Above both layouts; its colours follow the holiday's attendee order, as the chips' do. -->
-  <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} />
+  <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} {noCook} />
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">

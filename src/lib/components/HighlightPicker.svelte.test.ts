@@ -10,6 +10,7 @@ import {
   Highlight,
   HELP_YOURSELF,
   highlightContext,
+  NO_COOK,
   personTarget
 } from './highlight.svelte.js';
 import HighlightPicker from './HighlightPicker.svelte';
@@ -536,6 +537,166 @@ describe('HighlightPicker’s Highlight cook group', () => {
     expect(highlight.shown).toEqual(HELP_YOURSELF);
 
     await rerender({ attendees: people, cookIds: new Set<string>(), helpYourself: false });
+    expect(highlight.shown).toBeNull();
+  });
+});
+
+describe('HighlightPicker’s No cook button', () => {
+  const HELP = t('plan.highlight.helpYourself');
+  const NONE = t('plan.highlight.noCook');
+
+  function setupNoCook(
+    props: { cookIds?: readonly string[]; helpYourself?: boolean; noCook?: boolean },
+    attendees: Schemas['Attendee'][] = people,
+    highlight = new Highlight()
+  ) {
+    const { container } = render(HighlightPicker, {
+      props: {
+        attendees,
+        cookIds: new Set(props.cookIds ?? []),
+        helpYourself: props.helpYourself ?? false,
+        noCook: props.noCook ?? false
+      },
+      context: highlightContext(highlight)
+    });
+    return { highlight, container };
+  }
+
+  const cooks = () => screen.getByRole('group', { name: t('plan.highlight.cookLabel') });
+  const cookButton = (name: string) => within(cooks()).getByRole('button', { name });
+  const live = () => document.querySelector('[aria-live="polite"]')?.textContent?.trim();
+
+  it('sits after help yourself and before the cooks, named and titled No cook', () => {
+    setupNoCook({ cookIds: [alice.id], helpYourself: true, noCook: true });
+
+    const buttons = within(cooks()).getAllByRole('button');
+    expect(buttons.map((b) => b.getAttribute('title'))).toEqual([
+      'Help yourself',
+      'No cook',
+      'Alice Smith'
+    ]);
+    const none = cookButton('No cook');
+    expect(none.getAttribute('aria-label')).toBe('No cook');
+    expect(none.getAttribute('type')).toBe('button');
+    expect(none.getAttribute('aria-pressed')).toBe('false');
+    expect(none.querySelector('svg')).not.toBeNull();
+    expect(within(none).queryByRole('img')).toBeNull();
+  });
+
+  it('has no No cook button without noCook', () => {
+    setupNoCook({ cookIds: [alice.id], helpYourself: true });
+
+    expect(within(cooks()).queryByRole('button', { name: NONE })).toBeNull();
+  });
+
+  it('shows the group with only noCook', () => {
+    setupNoCook({ noCook: true });
+
+    expect(
+      within(cooks())
+        .getAllByRole('button')
+        .map((b) => b.getAttribute('title'))
+    ).toEqual(['No cook']);
+  });
+
+  it('selects No cook when pressed, and clears it when pressed again', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupNoCook({ cookIds: [alice.id], noCook: true });
+
+    await user.click(cookButton(NONE));
+    expect(highlight.selected).toEqual(NO_COOK);
+    expect(cookButton(NONE).getAttribute('aria-pressed')).toBe('true');
+    expect(cookButton(NONE).querySelector('.highlighted')).not.toBeNull();
+
+    await user.click(cookButton(NONE));
+    expect(highlight.selected).toBeNull();
+    expect(cookButton(NONE).getAttribute('aria-pressed')).toBe('false');
+    expect(cookButton(NONE).querySelector('.highlighted')).toBeNull();
+  });
+
+  it('is replaced by a person or a cook, and replaces them', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupNoCook({ cookIds: [alice.id], noCook: true });
+
+    await user.click(cookButton(NONE));
+    await user.click(button('Bob Jones'));
+    expect(highlight.selected).toEqual(personTarget(bob.id));
+    expect(cookButton(NONE).getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(cookButton(NONE));
+    expect(highlight.selected).toEqual(NO_COOK);
+    expect(button('Bob Jones').getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(cookButton('Alice Smith'));
+    expect(highlight.selected).toEqual(cookTarget(alice.id));
+    expect(cookButton(NONE).getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('words the status', async () => {
+    const user = userEvent.setup();
+    setupNoCook({ noCook: true });
+
+    await user.click(cookButton(NONE));
+    expect(live()).toBe(t('plan.highlight.noCookStatus'));
+    expect(live()).toBe('Highlighting mealtimes with no cook');
+    expect(clear()).not.toBeNull();
+  });
+
+  it('moves focus to the No cook button, as Clear goes away', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupNoCook({ cookIds: [bob.id], noCook: true });
+
+    await user.click(cookButton(NONE));
+    await user.click(clear() ?? document.body);
+
+    expect(highlight.selected).toBeNull();
+    expect(clear()).toBeNull();
+    expect(document.activeElement).toBe(cookButton(NONE));
+  });
+
+  it('previews No cook while a mouse is over it, and the selection again after', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupNoCook({ cookIds: [alice.id], noCook: true });
+
+    await user.click(cookButton('Alice Smith'));
+    await fireEvent.pointerEnter(cookButton(NONE), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(NO_COOK);
+    expect(live()).toBe('Highlighting mealtimes with no cook');
+    expect(cookButton(NONE).getAttribute('aria-pressed')).toBe('false');
+
+    await fireEvent.pointerLeave(cookButton(NONE), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(cookTarget(alice.id));
+    expect(live()).toBe('Highlighting Alice Smith’s cooking');
+
+    // Touch does nothing.
+    await fireEvent.pointerEnter(cookButton(NONE), { pointerType: 'touch' });
+    expect(highlight.shown).toEqual(cookTarget(alice.id));
+  });
+
+  it('works with Enter and Space from the keyboard', async () => {
+    const user = userEvent.setup();
+    const { highlight } = setupNoCook({ helpYourself: true, noCook: true }, [alice]);
+
+    await user.tab();
+    expect(document.activeElement).toBe(cookButton(HELP));
+    await user.tab();
+    expect(document.activeElement).toBe(cookButton(NONE));
+    await user.keyboard('{Enter}');
+    expect(highlight.selected).toEqual(NO_COOK);
+    await user.keyboard(' ');
+    expect(highlight.selected).toBeNull();
+  });
+
+  it('ends a No cook hover when its button goes away', async () => {
+    const highlight = new Highlight();
+    const { rerender } = render(HighlightPicker, {
+      props: { attendees: people, noCook: true },
+      context: highlightContext(highlight)
+    });
+    await fireEvent.pointerEnter(cookButton(NONE), { pointerType: 'mouse' });
+    expect(highlight.shown).toEqual(NO_COOK);
+
+    await rerender({ attendees: people, noCook: false });
     expect(highlight.shown).toBeNull();
   });
 });

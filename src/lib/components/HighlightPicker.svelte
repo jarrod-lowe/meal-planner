@@ -7,15 +7,17 @@
   - "Highlight person": the holiday's attendees, in holiday order, as
     `PersonIcon` buttons. Shown with two or more attendees.
   - "Highlight cook": a help yourself button, while some mealtime is help
-    yourself, then the attendees who cook some mealtime, in holiday order.
-    Shown while it has a button.
+    yourself, a "No cook" button, while some mealtime has no cooks and isn't
+    help yourself (UNASSIGNED_HIGHLIGHT.md), then the attendees who cook some
+    mealtime, in holiday order. Shown while it has a button.
 
-  Pressing a button selects its target (a person, a cook or help yourself) in
-  the planner's highlight, replacing any other; pressing the selected one again
-  clears it. The selected button is pressed (`aria-pressed`) and ringed. After
-  the groups, a status names what's shown now, the hover else the selection
-  ("Highlighting {name}", "Highlighting {name}'s cooking" or "Highlighting help
-  yourself"), and one "Clear" shows while something is selected. Hovering with
+  Pressing a button selects its target (a person, a cook, help yourself or no
+  cook) in the planner's highlight, replacing any other; pressing the selected
+  one again clears it. The selected button is pressed (`aria-pressed`) and
+  ringed. After the groups, a status names what's shown now, the hover else
+  the selection ("Highlighting {name}", "Highlighting {name}'s cooking",
+  "Highlighting help yourself" or "Highlighting mealtimes with no cook"), and
+  one "Clear" shows while something is selected. Hovering with
   a mouse previews over the selection, without pressing a button: a person
   icon its attendee, a cook-group button its target. Clicking a button ends
   its own hover, so the change shows at once; the next pointerenter hovers
@@ -33,11 +35,13 @@
   import {
     cookTarget,
     HELP_YOURSELF,
+    NO_COOK,
     personTarget,
     readHighlight,
     sameTarget,
     type HighlightTarget
   } from './highlight.svelte.js';
+  import NoCookIcon from './NoCookIcon.svelte';
   import PersonIcon from './PersonIcon.svelte';
 
   type Attendee = Pick<Schemas['Attendee'], 'id' | 'name' | 'initials'>;
@@ -45,7 +49,8 @@
   let {
     attendees,
     cookIds = new Set(),
-    helpYourself = false
+    helpYourself = false,
+    noCook = false
   }: {
     /** The holiday's attendees, in holiday order, which sets their colours. */
     attendees: readonly Attendee[];
@@ -53,6 +58,8 @@
     cookIds?: ReadonlySet<string>;
     /** Whether some mealtime is help yourself. */
     helpYourself?: boolean;
+    /** Whether some mealtime has no cooks and isn't help yourself. */
+    noCook?: boolean;
   } = $props();
 
   const highlight = readHighlight();
@@ -63,11 +70,11 @@
   const indexed = $derived(attendees.map((attendee, index) => ({ attendee, index })));
   const cooks = $derived(indexed.filter(({ attendee }) => cookIds.has(attendee.id)));
   const showPeople = $derived(attendees.length >= 2);
-  const showCooks = $derived(helpYourself || cooks.length > 0);
+  const showCooks = $derived(helpYourself || noCook || cooks.length > 0);
 
   /** The key of a target's button, to move focus to it. */
   function keyOf(target: HighlightTarget): string {
-    return target.kind === 'helpYourself' ? target.kind : `${target.kind}:${target.id}`;
+    return 'id' in target ? `${target.kind}:${target.id}` : target.kind;
   }
 
   /** The selected target, if it has a button here: Clear clears it. */
@@ -75,6 +82,7 @@
     const target = highlight?.selected;
     if (!target) return undefined;
     if (target.kind === 'helpYourself') return helpYourself ? target : undefined;
+    if (target.kind === 'noCook') return noCook ? target : undefined;
     const among = target.kind === 'person' ? (showPeople ? indexed : []) : cooks;
     return among.some(({ attendee }) => attendee.id === target.id) ? target : undefined;
   });
@@ -87,6 +95,7 @@
     const target = highlight?.hovered ?? selected;
     if (!target) return '';
     if (target.kind === 'helpYourself') return t('plan.highlight.helpYourselfStatus');
+    if (target.kind === 'noCook') return t('plan.highlight.noCookStatus');
     const found = attendees.find((attendee) => attendee.id === target.id);
     if (!found) return '';
     const key = target.kind === 'person' ? 'plan.highlight.status' : 'plan.highlight.cookStatus';
@@ -181,6 +190,20 @@
               {@attach hovers(HELP_YOURSELF)}
             >
               <HelpYourselfIcon highlighted={sameTarget(highlight.shown, HELP_YOURSELF)} />
+            </button>
+          {/if}
+          {#if noCook}
+            <button
+              bind:this={buttons[keyOf(NO_COOK)]}
+              type="button"
+              class="target"
+              aria-label={t('plan.highlight.noCook')}
+              title={t('plan.highlight.noCook')}
+              aria-pressed={isPressed(NO_COOK)}
+              onclick={() => press(NO_COOK)}
+              {@attach hovers(NO_COOK)}
+            >
+              <NoCookIcon highlighted={sameTarget(highlight.shown, NO_COOK)} />
             </button>
           {/if}
           {#each cooks as { attendee, index } (attendee.id)}

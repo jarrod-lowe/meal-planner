@@ -6,6 +6,7 @@ import {
   cookTarget,
   HELP_YOURSELF,
   matchesTarget,
+  NO_COOK,
   personTarget,
   sameTarget,
   type Highlight,
@@ -56,7 +57,8 @@ describe('highlight context', () => {
 
     it.each<[string, HighlightTarget]>([
       ['a cook', cookTarget(A)],
-      ['help yourself', HELP_YOURSELF]
+      ['help yourself', HELP_YOURSELF],
+      ['no cook', NO_COOK]
     ])('shows %s when selected', (_, target) => {
       const highlight = provided();
 
@@ -81,6 +83,19 @@ describe('highlight context', () => {
       highlight.toggle(HELP_YOURSELF);
       flushSync();
       expect(highlight.shown).toEqual(HELP_YOURSELF);
+
+      highlight.toggle(NO_COOK);
+      flushSync();
+      expect(highlight.shown).toEqual(NO_COOK);
+
+      highlight.toggle(cookTarget(B));
+      flushSync();
+      expect(highlight.shown).toEqual(cookTarget(B));
+
+      highlight.select(NO_COOK);
+      highlight.toggle(personTarget(C));
+      flushSync();
+      expect(highlight.shown).toEqual(personTarget(C));
     });
 
     it('clears the selection on toggling the selected person', () => {
@@ -98,7 +113,8 @@ describe('highlight context', () => {
 
     it.each<[string, () => HighlightTarget]>([
       ['a cook', () => cookTarget(A)],
-      ['help yourself', () => ({ kind: 'helpYourself' })]
+      ['help yourself', () => ({ kind: 'helpYourself' })],
+      ['no cook', () => ({ kind: 'noCook' })]
     ])('clears the selection on toggling %s, compared by value', (_, target) => {
       const highlight = provided();
 
@@ -168,6 +184,10 @@ describe('highlight context', () => {
       flushSync();
       expect(highlight.ringed).toBeNull();
 
+      highlight.select(NO_COOK);
+      flushSync();
+      expect(highlight.ringed).toBeNull();
+
       highlight.hover(personTarget(B));
       flushSync();
       expect(highlight.ringed).toBe(B);
@@ -206,6 +226,11 @@ describe('sameTarget', () => {
     expect(sameTarget(cookTarget(A), { kind: 'cook', id: A })).toBe(true);
     expect(sameTarget(HELP_YOURSELF, { kind: 'helpYourself' })).toBe(true);
     expect(sameTarget(HELP_YOURSELF, null)).toBe(false);
+    expect(sameTarget(NO_COOK, { kind: 'noCook' })).toBe(true);
+    expect(sameTarget(NO_COOK, HELP_YOURSELF)).toBe(false);
+    expect(sameTarget(HELP_YOURSELF, NO_COOK)).toBe(false);
+    expect(sameTarget(NO_COOK, cookTarget(A))).toBe(false);
+    expect(sameTarget(NO_COOK, null)).toBe(false);
     expect(sameTarget(null, null)).toBe(true);
   });
 });
@@ -230,5 +255,28 @@ describe('matchesTarget', () => {
   it('matches help yourself only on a help yourself chip', () => {
     expect(matchesTarget(HELP_YOURSELF, chip)).toBe(false);
     expect(matchesTarget(HELP_YOURSELF, { ...chip, helpYourself: true })).toBe(true);
+  });
+});
+
+describe('matchesTarget with no cook', () => {
+  const unassigned = { eaters: [eater(A)], cooks: [], helpYourself: false };
+
+  it('matches a chip with no cooks that isn’t help yourself', () => {
+    expect(matchesTarget(NO_COOK, unassigned)).toBe(true);
+  });
+
+  it('matches a chip with no cooks and no eaters', () => {
+    expect(matchesTarget(NO_COOK, { ...unassigned, eaters: [] })).toBe(true);
+  });
+
+  it('doesn’t match a chip with a cook', () => {
+    expect(matchesTarget(NO_COOK, { ...unassigned, cooks: [eater(B)] })).toBe(false);
+  });
+
+  it('doesn’t match a help yourself chip, with or without cooks', () => {
+    expect(matchesTarget(NO_COOK, { ...unassigned, helpYourself: true })).toBe(false);
+    expect(matchesTarget(NO_COOK, { ...unassigned, cooks: [eater(B)], helpYourself: true })).toBe(
+      false
+    );
   });
 });

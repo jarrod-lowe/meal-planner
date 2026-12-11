@@ -436,6 +436,8 @@ export const en = {
       cookStatus: 'Highlighting {name}’s cooking',
       helpYourself: 'Help yourself',
       helpYourselfStatus: 'Highlighting help yourself',
+      noCook: 'No cook',
+      noCookStatus: 'Highlighting mealtimes with no cook',
       clear: 'Clear'
     },
     outside: {

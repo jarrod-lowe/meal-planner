@@ -11,6 +11,7 @@ import {
   HELP_YOURSELF,
   Highlight,
   highlightContext,
+  NO_COOK,
   personTarget
 } from './highlight.svelte.js';
 import type { Chip } from './planner-grid.js';
@@ -311,6 +312,23 @@ describe('PlannerCell highlight', () => {
     highlight.select(HELP_YOURSELF);
     flushSync();
     expect(faded()).toEqual(['d1', 'd4']);
+    expect(ringed()).toEqual([]);
+  });
+
+  it('fades the chips with a cook or help yourself while no cook is highlighted', () => {
+    // plannerGrid leaves deleted cooks out, so d3, whose only cook was deleted, has none.
+    const base = cooked('d3', [0], []);
+    const highlight = setupHighlight([
+      cooked('d1', [0, 1], [1]),
+      cooked('d2', [1], [], true),
+      { ...base, mealtime: { ...base.mealtime, cookIds: ['gone'] } },
+      cooked('d4', [], []),
+      cooked('d5', [2], [0], true)
+    ]);
+
+    highlight.select(NO_COOK);
+    flushSync();
+    expect(faded()).toEqual(['d1', 'd2', 'd5']);
     expect(ringed()).toEqual([]);
   });
 
