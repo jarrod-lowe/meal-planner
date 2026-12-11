@@ -51,6 +51,8 @@ This is not a numbered phase in
   meals change, with no animation.
 - **Unchanged:** the phone list of days, the chips' contents, joined bars, and
   the engine.
+- **Top bar:** the app header keeps its 64rem centred measure on every page,
+  even while the plan fills the window below it.
 
 ## Checklist
 
