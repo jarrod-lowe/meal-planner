@@ -245,7 +245,11 @@ test.describe('wide view', () => {
     recipeId: recipe,
     mealtimes: [mealtime(40 + n, at)]
   });
-  /** Two parallel dinners on day 2, long enough to wrap in normal view; the other days sparse. */
+  /**
+   * Two parallel dinners on day 2, long enough to wrap in normal view; a
+   * breakfast run over days 1–3, whose first day (with its name) is wider than
+   * the rest; the other days sparse.
+   */
   const parallel = [
     dinner(1, 'Grandma’s slow-roasted celebration dinner', longRecipeId, `${days[1]!}T18:00`),
     dinner(2, 'The cousins’ curry night by the barbecue', wideRecipeId, `${days[1]!}T18:30`),
@@ -255,6 +259,13 @@ test.describe('wide view', () => {
       slot: 'breakfast' as const,
       recipeId: null,
       mealtimes: [mealtime(90, `${days[3]!}T08:00`)]
+    },
+    {
+      id: '0190a0b0-0000-7000-8000-0000000002f1',
+      name: 'Big cooked breakfast out on the deck',
+      slot: 'breakfast' as const,
+      recipeId: null,
+      mealtimes: [0, 1, 2].map((day) => mealtime(91 + day, `${days[day]!}T08:00`))
     }
   ];
   /** So many long parallel dinners that the grid is wider than the window. */
@@ -300,13 +311,19 @@ test.describe('wide view', () => {
   const pageScrolls = (page: Page) =>
     page.evaluate(() => document.scrollingElement!.scrollWidth > window.innerWidth);
 
+  /** The widths of a joined bar's chips, day by day. */
+  const runWidths = (page: Page) =>
+    page
+      .locator('table a.chip[data-run]')
+      .evaluateAll((chips) => chips.map((chip) => chip.getBoundingClientRect().width));
+
   /**
-   * How many lines each visible line of each chip in the table's dinner column
-   * takes, from its text's client rects: a rect starts a new line when it sits
-   * wholly below the line before.
+   * How many lines each visible line of each chip in the table takes, from its
+   * text's client rects: a rect starts a new line when it sits wholly below the
+   * line before.
    */
-  const dinnerChipLines = (page: Page) =>
-    page.locator('table td[data-col="2"] a.chip').evaluateAll((chips) =>
+  const chipLines = (page: Page) =>
+    page.locator('table a.chip').evaluateAll((chips) =>
       chips.flatMap((chip) =>
         [...chip.querySelectorAll(':scope > span:not(.visually-hidden, .dot)')].map((line) => {
           const range = document.createRange();
@@ -340,7 +357,7 @@ test.describe('wide view', () => {
       // Normal view: the roomy frame's 84rem cap, and the long chips wrap.
       const normalWidth = await frameWidth(page);
       expect(normalWidth).toBeCloseTo(84 * 16, 0);
-      const wrapped = await dinnerChipLines(page);
+      const wrapped = await chipLines(page);
       expect(wrapped.length).toBeGreaterThan(0);
       expect(
         wrapped.some(({ lines }) => lines > 1),
@@ -359,8 +376,15 @@ test.describe('wide view', () => {
       expect(wideWidth, 'no wider than the window').toBeLessThanOrEqual(innerWidth);
       // Capped at the window, short of the page's own padding.
       expect(wideWidth, 'as wide as the window allows').toBeGreaterThan(innerWidth - 64);
-      for (const { text, lines } of await dinnerChipLines(page))
+      for (const { text, lines } of await chipLines(page))
         expect(lines, `"${text}" on one line`).toBe(1);
+      // The breakfast run's days line up as one bar, though its first is widest.
+      const widths = await runWidths(page);
+      expect(widths).toHaveLength(3);
+      for (const [n, width] of widths.entries())
+        expect(Math.abs(width - widths[0]!), `day ${String(n + 1)} as wide as day 1`).toBeLessThan(
+          1
+        );
       expect(await pageScrolls(page), 'the page does not scroll sideways').toBe(false);
       await expectNoAxeViolations(page);
 
@@ -393,7 +417,7 @@ test.describe('wide view', () => {
       const wrap = await wrapScroll(page);
       expect(wrap.scroll, 'the grid scrolls').toBeGreaterThan(wrap.client);
       expect(await pageScrolls(page), 'the page does not scroll sideways').toBe(false);
-      for (const { text, lines } of await dinnerChipLines(page))
+      for (const { text, lines } of await chipLines(page))
         expect(lines, `"${text}" on one line`).toBe(1);
     });
   });
@@ -421,7 +445,7 @@ test.describe('wide view', () => {
       const wrap = await wrapScroll(page);
       expect(wrap.scroll, 'the grid does not scroll').toBeLessThanOrEqual(wrap.client);
       expect(await pageScrolls(page), 'the page does not scroll sideways').toBe(false);
-      for (const { text, lines } of await dinnerChipLines(page))
+      for (const { text, lines } of await chipLines(page))
         expect(lines, `"${text}" on one line`).toBe(1);
       // Centred.
       const box = await page.locator('.frame').evaluate((el) => el.getBoundingClientRect());

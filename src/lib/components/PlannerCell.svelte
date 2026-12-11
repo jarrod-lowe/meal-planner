@@ -25,7 +25,7 @@
     recipes: ReadonlyMap<string, Schemas['Recipe']>;
     /** Draw runs as joined bars across rows (the desktop table). */
     joined?: boolean;
-    /** Wide view (WIDER_PLAN.md): each chip line stays on one line, at its natural width. */
+    /** Wide view (WIDER_PLAN.md): each chip line stays on one line, and chips fill the cell, never narrower than their natural width. */
     wide?: boolean;
   } = $props();
 
@@ -185,12 +185,14 @@
   }
 
   /*
-   * Wide view (WIDER_PLAN.md): parallel meals take their natural widths, and
-   * each of a chip's lines stays on one line, still stacked, with the eater
-   * icons in one row. The table's column grows to fit.
+   * Wide view (WIDER_PLAN.md): each of a chip's lines stays on one line, still
+   * stacked, with the eater icons in one row, and the table's column grows to
+   * fit the widest cell. Chips grow to fill their cell but never shrink below
+   * their natural width, so a run's days line up as one bar and parallel meals
+   * share any spare width.
    */
   .wide .chips > li {
-    flex: none;
+    flex: 1 0 auto;
   }
 
   .wide .chip {

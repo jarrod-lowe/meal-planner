@@ -1165,8 +1165,9 @@ exception, below); only a nameless meal gets the fallbacks below.
     outside the dates get `contain: inline-size`, so only the table sets the
     width.
   - *Chips:* each line stays on one line (`white-space: nowrap`), and the
-    lines stay stacked. The eater icons stay in one row, and parallel meals
-    each take their natural width.
+    lines stay stacked. The eater icons stay in one row. Chips grow to fill
+    their cell but never shrink below their natural width, so a run's days
+    line up as one bar and parallel meals share any spare width.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), who's eating, servings, and a red dot if it has a shortfall.
   - A nameless meal's chip has no name line: the recipe line (or *No recipe
@@ -1298,7 +1299,7 @@ exception, below); only a nameless meal gets the fallbacks below.
   The phone list of days draws no bar: each day's card stands alone, with the
   name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
-  side by side in the cell, sharing its width (in wide view, each at its
+  side by side in the cell, sharing its width (in wide view, each at least its
   natural width). A day where a bar's cell also
   holds another meal breaks the bar: that day's chip stands alone beside the
   other meal, with the name, recipe and its "day 4 of 5", and the next days

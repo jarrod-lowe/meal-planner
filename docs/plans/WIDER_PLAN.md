@@ -11,7 +11,8 @@ You can:
 - press "Wide view" at the right of the planner's heading and see the grid
   widen to fit its meals, up to the width of the window
 - see each chip's name, recipe, eaters and other lines each on one line, with
-  parallel meals side by side at their natural widths
+  parallel meals side by side, each at least its natural width, and a run's
+  days lined up as one bar
 - scroll the grid sideways when even the whole window isn't wide enough
 - press the button again to return to the normal view, which is unchanged
 - reload, or open another holiday, and find wide view still on or off as you
@@ -48,8 +49,10 @@ This is not a numbered phase in
   sideways.
 - **Chips:** in wide view, `PlannerCell`'s chips use `white-space: nowrap`
   and drop `overflow-wrap: anywhere`. Each line stays on one line, and the
-  lines stay stacked. The eater icons stay on one row. Parallel meals use
-  `flex: none`, so each chip takes its natural width.
+  lines stay stacked. The eater icons stay on one row. Chips use
+  `flex: 1 0 auto`: they grow to fill the cell but never shrink below their
+  natural width, so a run's days line up as one bar and parallel meals share
+  any spare width.
 - **Normal view:** unchanged, including the 64rem frame, 84rem from 90rem, the
   equal columns and the wrapping.
 - **Unchanged:** the engine, `planner-grid.ts`, every screen outside the
