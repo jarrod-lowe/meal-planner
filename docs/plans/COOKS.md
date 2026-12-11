@@ -4,7 +4,9 @@
 none or more of the holiday's attendees, set per mealtime, so each day of a
 series can differ. Like dietary needs and person notes, it's only a label:
 it never changes servings, shopping lists or shortfalls, gives no warnings,
-and an empty list is normal.
+and an empty list is normal. A mealtime can also be marked *Help yourself*:
+the eaters make their own. That's a label too, independent of the cooks, so
+a mealtime can have cooks, help yourself, both or neither.
 
 You can:
 
@@ -23,8 +25,17 @@ You can:
   cooks
 - delete an attendee who cooks a mealtime, and see the mealtime show the
   other cooks only; the next save drops the deleted one
-- read each mealtime's cooks with `get_meals`, compact or not, and set them
-  with `create_mealtime` and `update_mealtime`, through MCP
+- tick *Help yourself*, the first entry in *Who's cooking*, alone or with a
+  cook, and see the eaters, the cooks and the servings unchanged; clear it
+  with *No one*
+- tick *Help yourself* on one day of a series in the grid's first column,
+  add a day next to it, and see the new day start with help yourself and
+  no cooks
+- see "Help yourself" or "Cooking: Ann, help yourself" wherever cooks are
+  shown
+- read each mealtime's cooks and help yourself with `get_meals`, compact or
+  not, and set them with `create_mealtime` and `update_mealtime`, through
+  MCP
 
 This is not a numbered phase in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It's one feature, in one PR,
@@ -98,8 +109,47 @@ on the branch `todo-cooks`.
     through; `create_meal` makes mealtimes with none.
   - The server instructions' *Terms* say a mealtime can have cooks, only a
     label, and the "only for the cook" wording matches the brief.
+- **Help yourself:** a mealtime marked *Help yourself* is one the eaters
+  make themselves (make-it-yourself meals).
+  - **Term:** *help yourself* in PROJECT_BRIEF.md, next to *cooks*: "a
+    mealtime marked help yourself is one its eaters make themselves; it's
+    only a label". In code, `helpYourself`; in the UI, "Help yourself".
+  - **Only a label,** like cooks: no change to servings, shopping lists or
+    shortfalls, and no warnings.
+  - **The field:** `Mealtime.helpYourself: boolean`, its own field, not a
+    special ID in `cookIds`. It's independent of `cookIds`: either, both or
+    neither.
+  - **Storage and API:** `Mealtime` in `openapi.yaml` requires
+    `helpYourself`, as it does `cookIds`, so a `PUT` that leaves it out
+    can't clear it by accident. In Go, `HelpYourself bool` with
+    `json:"helpYourself"` and `dynamodbav:"helpYourself,omitempty"`: stored
+    only when true, so a mealtime stored before reads back `false`. No
+    migration. Old drafts in `meal-drafts.ts` load with `false`; the
+    engine's test builders default to `false`.
+  - **Editor:** one more entry in *Who's cooking*, presented like an
+    attendee, not a separate control: the **first** row of the one-day
+    checkbox list, in the same row style, and the **first** column of the
+    series grid, one cell per day. Its icon is a distinct one from the
+    person-icon family (two people or a plate), not initials. Ticking it
+    leaves the attendee entries alone, and the reverse. *No one* clears it
+    as well as the cooks. Changing it is an edit (`mealFields` carries it).
+    It's never flagged in *Away that day*.
+  - **New series day:** a new day copies `helpYourself` from the nearest
+    existing day, as its eaters are copied in `regenerate` (`false` when
+    there's none), while its cooks start empty. A kept or brought-back day
+    keeps its own value.
+  - **Display,** through `CookList` wherever cooks are shown: cooks only,
+    "Cooking: Ann, Bob"; help yourself only, "Help yourself"; both,
+    "Cooking: Ann, help yourself"; neither, nothing. All text in `en.ts`.
+  - **MCP:** `get_meals`, full and compact, gives `helpYourself: true`
+    alongside `cooks` when set; `create_mealtime` takes optional
+    `helpYourself` (default `false`) and `update_mealtime` takes it to set
+    or clear, independent of `cookIds`; `helpYourself` alone is a change,
+    and a retried `create_mealtime` compares it. Every mealtime rewrite
+    carries it through. The tool descriptions and the server instructions'
+    *Terms* say so.
 - **Seed:** `make seed-test` gives a few sample mealtimes cooks, one of them
-  a cook who isn't eating.
+  a cook who isn't eating, and marks one help yourself.
 - **Follow-up, not built:** a "my cooking" view or filter, which needs a
   link between a user and an attendee that doesn't exist yet. It goes in
   TODOs.md.
@@ -156,9 +206,56 @@ on the branch `todo-cooks`.
     ID counted once, and a series range change bringing back a removed day
     with its cooks.
   - Files: those modules and tests.
+- [ ] **4a. Help yourself: data and pure helpers.** The shape of tasks 1, 2
+  and 4 for `helpYourself`.
+  - Schema and types: `helpYourself` on `Mealtime` in `openapi.yaml`
+    (required, `type: boolean`, "the eaters make their own; only a label,
+    independent of cookIds"); run `make api-types`. Add
+    `helpYourself: false` wherever task 1 added `cookIds: []`:
+    `src/lib/model/mealtimes.ts`'s `Mealtime`, the meal editor's seeds,
+    `meal-draft.ts`, the engine's test builders
+    (`src/lib/engine/test/facts-builder.ts`, a `helpYourself` option,
+    default `false`), MCP's mealtime builders (`meals.ts`' `editorFields`,
+    `createMeal`, `addedMealtime`), and `tests/e2e/mock-api.ts` and
+    `fixtures.ts`.
+  - Go: `Mealtime.HelpYourself` (`json:"helpYourself"`,
+    `dynamodbav:"helpYourself,omitempty"`); no validation beyond the JSON
+    type; `putMeal` stores a missing value as `false`.
+  - Helpers: `regenerate` gives a new day the nearest existing day's
+    `helpYourself` (`false` with none) and `cookIds: []`, keeps a kept or
+    brought-back day's, and copies it on the invalid-range path;
+    `mealFields` sends it; `meal-drafts.ts` loads an old draft's mealtimes
+    and removed days with `helpYourself: false`.
+  - Tests first:
+    - `src/lib/api/openapi.test.ts` and `api_routes.tftest.hcl`: `Mealtime`
+      requires `helpYourself`, a boolean.
+    - `backend/internal/model/model_test.go`,
+      `backend/internal/store/dynamodb_test.go`,
+      `backend/cmd/holidays/handler_test.go`: `true` survives a DynamoDB
+      round trip; `false` has no attribute; a mealtime stored without one
+      reads back `"helpYourself":false`; a non-boolean is a `400`;
+      help yourself with cooks, and with no eaters, is accepted.
+    - `src/lib/engine/properties.test.ts`: the plan is the same with random
+      `helpYourself` as without.
+    - `src/lib/model/mealtimes.test.ts`: a new day copies a neighbour's
+      `true` and starts with no cooks; a kept day keeps its own; a brought
+      back day keeps its own.
+    - `src/lib/components/meal-draft.test.ts`: `mealFields` sends it, with
+      and without cooks.
+    - `src/lib/stores/meal-drafts.test.ts`: an old draft loads with
+      `false`.
+  - Files: `terraform/module/meal-planner/openapi.yaml`,
+    `src/lib/api/types.ts` (generated), `backend/internal/model/model.go`,
+    `backend/cmd/holidays/handler.go`, `src/lib/model/mealtimes.ts`,
+    `src/lib/components/meal-draft.ts`, `src/lib/stores/meal-drafts.ts`,
+    `backend/mcp/src/meals.ts` (builders only), the fixtures and builders
+    above, and the tests named.
 - [ ] **5. Editor: *Who's cooking*.** The fieldset below *Who's eating*: the
   one-day checkbox list with *No one*, and the series grid through
   `WhoIsEating` with a `field` prop. Cook changes mark the draft edited.
+  *Help yourself* is the list's first row, in the same style, and the grid's
+  first column, with a distinct non-initials icon; *No one* clears it too;
+  changing it marks the draft edited.
   - Tests first (`src/lib/components/MealEditor.svelte.test.ts`,
     `WhoIsEating.svelte.test.ts`): ticking a cook saves `cookIds` and leaves
     `attendeeIds` and servings alone; *No one* clears cooks only; there's no
@@ -167,22 +264,32 @@ on the branch `todo-cooks`.
     changing only cooks shows "Unsaved changes" and the leave guard asks,
     and undoing it doesn't; a deleted attendee's cook ID is dropped on save;
     the fieldset and grid are labelled ("Who's cooking", the grid's caption)
-    and work from the keyboard.
+    and work from the keyboard. *Help yourself*: it's the first checkbox and
+    the first grid column; ticking it saves `helpYourself: true` and leaves
+    `cookIds`, `attendeeIds` and servings alone, and ticking a cook leaves it
+    alone; it saves with a cook; *No one* clears it and the cooks; the grid
+    sets it per day and by whole column; a new series day copies it from its
+    neighbour with no cooks; changing only it shows "Unsaved changes"; its
+    icon isn't initials and is decorative.
   - Files: `src/lib/components/MealEditor.svelte`, `WhoIsEating.svelte`,
-    their tests, `src/lib/i18n/en.ts` (`meal.cooking`, `meal.cookGrid.*`).
+    their tests, `src/lib/i18n/en.ts` (`meal.cooking`, `meal.cookGrid.*`,
+    `meal.helpYourself`), and the icon's component if the person-icon family
+    lacks a two-people or plate icon.
 - [ ] **6. Editor: away cooks.** The *Away that day* list moves below *Who's
   cooking* and adds a flag per away cook, worded with "(cooking)", with no
   Remove button.
   - Tests first (`MealEditor.svelte.test.ts`): an away cook is flagged with
     "(cooking)" and has no button; an away eater keeps Remove; someone away
     who both eats and cooks gets both lines; unticking the cook clears the
-    flag; a series flags per day.
+    flag; a series flags per day; *Help yourself* is never flagged.
   - Files: `MealEditor.svelte`, its test, `en.ts` (`meal.away.cookFlag`).
 - [ ] **7. Display.** A `CookList` component ("Cooking: Ann, Bob", with
   optional person icons, nothing when empty), and its use on the planner
   chip (text only), Next 48 hours (with icons) and the cooking view header
   (with icons). The chip's and next-48-hours item's data gain `cooks` from
-  `cooksOf`.
+  `cooksOf` and the mealtime's `helpYourself`, and `CookList` takes both:
+  "Cooking: Ann, Bob", "Help yourself", "Cooking: Ann, help yourself", or
+  nothing.
   - Tests first (`src/lib/components/CookList.svelte.test.ts`,
     `planner-grid.test.ts`, `PlannerCell.svelte.test.ts`,
     `next-48-hours.test.ts`, `Next48Hours.svelte.test.ts`,
@@ -190,14 +297,18 @@ on the branch `todo-cooks`.
     attendee order; icons only where asked; nothing with no cooks or only
     deleted ones; a cook who isn't eating is shown but not in the eaters
     row or servings; the "Cook" link is unchanged; colours come from theme
-    variables.
+    variables. Help yourself alone, with cooks, and with only deleted cooks
+    ("Help yourself") each show the right wording on the chip, Next 48 hours
+    and the cooking view header.
   - Files: `src/lib/components/CookList.svelte` and its test,
     `planner-grid.ts`, `PlannerCell.svelte`, `next-48-hours.ts`,
     `Next48Hours.svelte`, `src/lib/plan/cooking.ts`, `CookingView.svelte`,
-    their tests, `en.ts` (`cooks.label`).
-- [ ] **8. MCP.** `get_meals`' `cooks` (full and compact);
-  `create_mealtime`'s and `update_mealtime`'s `cookIds`; every mealtime
-  rewrite carries `cookIds`; tool descriptions and server instructions.
+    their tests, `en.ts` (`cooks.label`, `cooks.helpYourself`,
+    `cooks.withHelpYourself`).
+- [ ] **8. MCP.** `get_meals`' `cooks` and `helpYourself` (full and
+  compact); `create_mealtime`'s and `update_mealtime`'s `cookIds` and
+  `helpYourself`; every mealtime rewrite carries both; tool descriptions and
+  the server instructions' *Terms*.
   - Tests first (`backend/mcp/src/views.test.ts`, `meals.test.ts`,
     `reads.test.ts`): `cooks` lists id and name in attendee order with
     `away: true` when away, and is left out when empty or all dangling;
@@ -206,31 +317,43 @@ on the branch `todo-cooks`.
     tool error before any write; `create_mealtime` defaults to none and
     takes `cookIds`; `update_meal`'s time move and `delete_mealtime` keep the
     other mealtimes' cooks; a retried `create_mealtime` with other cooks is
-    an error.
+    an error. Help yourself: `get_meals` gives `helpYourself: true`, full
+    and compact, and leaves it out when false; `update_mealtime` with
+    `helpYourself` alone sets or clears it and keeps the cooks and eaters,
+    and `cookIds` alone keeps it; `create_mealtime` defaults it to `false`
+    and takes it with or without `cookIds`; every rewrite keeps it; a
+    retried `create_mealtime` with another value is an error.
   - Files: `backend/mcp/src/views.ts`, `meals.ts`, `reads.ts` (the
     `get_meals` description), `instructions.ts`, their tests.
-- [ ] **9. Seed.** Cooks on a few sample mealtimes, one not eating.
+- [ ] **9. Seed.** Cooks on a few sample mealtimes, one not eating, and one
+  mealtime marked help yourself.
   - Tests first: extend the seed check if `make validate` has one; otherwise
-    run the jq locally and check each `cookIds` is an `L` of `S`.
+    run the jq locally and check each `cookIds` is an `L` of `S` and each
+    `helpYourself` a `BOOL` that's `true`.
   - Files: `scripts/seed-test.jq`.
 - [ ] **10. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: set a one-day meal's cooks, save, and see "Cooking: …" on the
   planner chip and in the cooking view; set a series' cooks in the grid by
   keyboard; an away cook's "(cooking)" flag; changing only cooks then Back
-  asks.
+  asks. Help yourself: tick it alone, save, and see "Help yourself"; tick it
+  with a cook and see "Cooking: Ann, help yourself"; tick it on a series
+  day, add a day next to it, and see the new day ticked with no cooks.
   - Files: `tests/e2e/meals.test.ts`, `multi-day.test.ts`,
     `cooking.test.ts`, `away.test.ts` or a new `cooks.test.ts`,
     `tests/e2e/mock-api.ts`.
 - [ ] **11. Docs.**
-  - PROJECT_BRIEF.md: *cooks* under *Mealtime*; the loose uses of "the cook"
-    reworded.
-  - DESIGN.md: §2.2 `Mealtime.cookIds`; §2.3 cooks are only a label, and the
-    dangling rule; §4 the nested attribute; §5.2 the schema limit, the
-    Lambda's check and `Mealtime` requiring `cookIds`; §7.4 the meal
-    editor's *Who's cooking* and away-cook flags, the planner chip, the
-    cooking view and the Overview; the loose "the cook" wording.
-  - MCP.md: `get_meals`' `cooks`, and `cookIds` on `create_mealtime` and
-    `update_mealtime`.
+  - PROJECT_BRIEF.md: *cooks* under *Mealtime*, and *help yourself* next to
+    it; the loose uses of "the cook" reworded.
+  - DESIGN.md: §2.2 `Mealtime.cookIds` and `Mealtime.helpYourself`; §2.3
+    cooks and help yourself are only labels, and the dangling rule; §4 the
+    nested attributes (`helpYourself` only when true); §5.2 the schema
+    limit, the Lambda's check and `Mealtime` requiring `cookIds` and
+    `helpYourself`; §7.4 the meal editor's *Who's cooking* with its *Help
+    yourself* entry and the series copy rule, away-cook flags, the display
+    wordings on the planner chip, the cooking view and the Overview; the
+    loose "the cook" wording.
+  - MCP.md: `get_meals`' `cooks` and `helpYourself`, and `cookIds` and
+    `helpYourself` on `create_mealtime` and `update_mealtime`.
   - TODOs.md: remove "Whose the cook?"; add "My cooking", a view or filter
     of the mealtimes the signed-in user cooks, which first needs a link
     between a user and an attendee.
@@ -239,6 +362,7 @@ on the branch `todo-cooks`.
   and `make seed-test`. Check the "You can" items in the test environment:
   the editor, planner, Overview and cooking view through Playwright on
   desktop and a phone-sized viewport, in light and dark mode, including a
-  meal stored before cooks; the tools through the `meal-planner-test` MCP
-  server (`update_mealtime` and `create_mealtime` with `cookIds`, then
-  `get_meals`, compact and not). Then open the PR.
+  meal stored before cooks and help yourself; the tools through the
+  `meal-planner-test` MCP server (`update_mealtime` and `create_mealtime`
+  with `cookIds` and `helpYourself`, then `get_meals`, compact and not).
+  Then open the PR.
