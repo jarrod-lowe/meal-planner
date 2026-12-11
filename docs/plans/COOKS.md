@@ -341,7 +341,7 @@ on the branch `todo-cooks`.
   - Files: `tests/e2e/meals.test.ts`, `multi-day.test.ts`,
     `cooking.test.ts`, `away.test.ts` or a new `cooks.test.ts`,
     `tests/e2e/mock-api.ts`.
-- [ ] **11. Docs.**
+- [x] **11. Docs.**
   - PROJECT_BRIEF.md: *cooks* under *Mealtime*, and *help yourself* next to
     it; the loose uses of "the cook" reworded.
   - DESIGN.md: §2.2 `Mealtime.cookIds` and `Mealtime.helpYourself`; §2.3
