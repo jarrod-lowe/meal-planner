@@ -404,3 +404,52 @@ describe('plannerGrid eaters', () => {
     ]);
   });
 });
+
+describe('plannerGrid cooks', () => {
+  const bob = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a2', name: 'Bob' };
+  const cat = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Cat' };
+  const gone = '0190a0b0-0000-7000-8000-0000000000a9';
+
+  const withMealtime = (fields: Partial<Schemas['Mealtime']>) => {
+    const dinner = meal('dinner', ['2026-12-31T18:30']);
+    return plannerGrid({
+      ...holiday([
+        {
+          ...dinner,
+          mealtimes: dinner.mealtimes.map((mealtime) => ({ ...mealtime, ...fields }))
+        }
+      ]),
+      attendees: [ann, bob, cat]
+    }).days[0]?.cells.dinner[0];
+  };
+
+  it('gives each chip its cooks in attendee order, with their indexes, skipping unknown IDs', () => {
+    const chip = withMealtime({ cookIds: [cat.id, gone, ann.id, cat.id] });
+
+    expect(chip?.cooks).toEqual([
+      { attendee: ann, index: 0 },
+      { attendee: cat, index: 2 }
+    ]);
+    expect(chip?.helpYourself).toBe(false);
+  });
+
+  it('shows a cook who isn’t eating, without adding them to the eaters or servings', () => {
+    const chip = withMealtime({ attendeeIds: [ann.id], cookIds: [bob.id] });
+
+    expect(chip?.cooks).toEqual([{ attendee: bob, index: 1 }]);
+    expect(chip?.eaters).toEqual([{ attendee: ann, index: 0 }]);
+    expect(chip?.servings).toBe(1);
+  });
+
+  it('gives no cooks when there are none, or only deleted ones', () => {
+    expect(withMealtime({ cookIds: [] })?.cooks).toEqual([]);
+    expect(withMealtime({ cookIds: [gone] })?.cooks).toEqual([]);
+  });
+
+  it('gives each chip its mealtime’s help yourself', () => {
+    const chip = withMealtime({ cookIds: [gone], helpYourself: true });
+
+    expect(chip?.helpYourself).toBe(true);
+    expect(chip?.cooks).toEqual([]);
+  });
+});

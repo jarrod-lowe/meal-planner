@@ -542,6 +542,12 @@ export const en = {
       tooManyDays: 'Choose 100 days or fewer.'
     }
   },
+  /** A mealtime's cooks and help yourself, wherever they're shown (COOKS.md). */
+  cooks: {
+    label: 'Cooking: {names}',
+    helpYourself: 'Help yourself',
+    withHelpYourself: 'Cooking: {names}, help yourself'
+  },
   cook: {
     title: 'Cook {name} · {holiday}',
     back: 'Back to the meal',

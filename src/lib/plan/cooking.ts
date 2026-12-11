@@ -2,7 +2,7 @@
 // ingredients, scaled by the plan, with that mealtime's shortfalls.
 import type { Schemas } from '#lib/api/client.js';
 import type { Plan } from '#lib/engine/index.js';
-import { eatersOf, type Eater } from '#lib/model/eaters.js';
+import { cooksOf, eatersOf, type Eater } from '#lib/model/eaters.js';
 
 type Attendee = Schemas['Attendee'];
 type Ingredient = Schemas['Ingredient'];
@@ -22,6 +22,10 @@ export interface CookingView {
   readonly servings: number;
   /** Those attendees, in the holiday's attendee order. */
   readonly eaters: readonly Eater[];
+  /** Who's cooking (COOKS.md), in the holiday's attendee order; only a label, not among the eaters. */
+  readonly cooks: readonly Eater[];
+  /** Whether the mealtime is marked help yourself (COOKS.md). */
+  readonly helpYourself: boolean;
   /** The recipe's `servings`. */
   readonly recipeServes: number;
   /** In the recipe's line order, each ingredient once. */
@@ -72,6 +76,8 @@ export function cookingView(
   return {
     servings: eaters.length,
     eaters,
+    cooks: cooksOf(mealtime, attendees),
+    helpYourself: mealtime.helpYourself,
     recipeServes: recipe.servings,
     lines
   };

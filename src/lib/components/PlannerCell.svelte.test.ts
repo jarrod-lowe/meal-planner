@@ -46,6 +46,8 @@ function chip(count: number, overrides: Partial<Chip> = {}): Chip {
     away: [],
     diet: [],
     eaters,
+    cooks: [],
+    helpYourself: false,
     ...overrides
   };
 }
@@ -250,5 +252,59 @@ describe('PlannerCell highlight', () => {
     highlight.select(people[8]?.id ?? '');
     flushSync();
     expect(faded()).toEqual(['d2']);
+  });
+});
+
+describe('PlannerCell cooks', () => {
+  const cook = (n: number) => ({ attendee: people[n] as Schemas['Attendee'], index: n });
+
+  it('says who’s cooking in text, after the servings, in the chip’s link', () => {
+    setup(chip(2, { cooks: [cook(0), cook(2)] }));
+
+    expect(screen.getByText(t('cooks.label', { names: 'Ann, Cat' }))).toBeTruthy();
+    expect(
+      screen.getByRole('link', {
+        name: `Dinner, ${t('plan.noRecipe')}, Ann, Bob, ${t('plan.servings', { count: 2 })}, ${t('cooks.label', { names: 'Ann, Cat' })}`
+      })
+    ).toBeTruthy();
+  });
+
+  it('shows a cook who isn’t eating without an icon, and without changing the servings', () => {
+    setup(chip(1, { cooks: [cook(2)] }));
+
+    expect(screen.getByText('Cooking: Cat')).toBeTruthy();
+    // Only the eater's icon: the cook line is text only.
+    expect(icons().map((icon) => icon.getAttribute('aria-label'))).toEqual(['Ann']);
+    expect(document.querySelector('.help-yourself-icon')).toBeNull();
+    expect(screen.getByText(t('plan.servings', { count: 1 }))).toBeTruthy();
+  });
+
+  it('shows nothing about cooks with none', () => {
+    setup(chip(2));
+
+    expect(screen.queryByText(/^Cooking:/)).toBeNull();
+    expect(screen.queryByText(t('cooks.helpYourself'))).toBeNull();
+  });
+
+  it('says help yourself alone, in text only', () => {
+    setup(chip(2, { helpYourself: true }));
+
+    expect(screen.getByText('Help yourself')).toBeTruthy();
+    expect(document.querySelector('.help-yourself-icon')).toBeNull();
+  });
+
+  it('says cooks and help yourself together', () => {
+    setup(chip(2, { cooks: [cook(0)], helpYourself: true }));
+
+    expect(screen.getByText('Cooking: Ann, help yourself')).toBeTruthy();
+  });
+
+  it('says help yourself when its only cooks were deleted', () => {
+    // plannerGrid leaves deleted cooks out, so the chip has none.
+    const data = chip(2, { helpYourself: true });
+    setup({ ...data, mealtime: { ...data.mealtime, cookIds: ['gone'], helpYourself: true } });
+
+    expect(screen.getByText('Help yourself')).toBeTruthy();
+    expect(screen.queryByText(/^Cooking:/)).toBeNull();
   });
 });

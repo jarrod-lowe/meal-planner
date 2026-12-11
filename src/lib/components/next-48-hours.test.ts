@@ -249,3 +249,51 @@ describe('next48Hours diet notes', () => {
     ]);
   });
 });
+
+describe('next48Hours cooks', () => {
+  const cat = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Cat' };
+
+  const itemWith = (fields: Partial<Schemas['Mealtime']>) => {
+    const dinner = meal('01', 'Dinner', ['2026-12-30T18:00']);
+    const mealtime = dinner.mealtimes[0];
+    if (!mealtime) throw new Error('no mealtime');
+    const [item] = next48Hours(
+      {
+        meals: [{ ...dinner, mealtimes: [{ ...mealtime, ...fields }] }],
+        trips: [],
+        attendees: [ann, bob, cat],
+        shortfalls: []
+      },
+      '2026-12-30T12:00'
+    );
+    if (item?.kind !== 'mealtime') throw new Error('no mealtime item');
+    return item;
+  };
+
+  it('lists a mealtime’s cooks once each, in attendee order, skipping unknown IDs', () => {
+    const item = itemWith({ cookIds: [bob.id, 'not-an-attendee', ann.id, bob.id] });
+
+    expect(item.cooks).toEqual([
+      { attendee: ann, index: 0 },
+      { attendee: bob, index: 1 }
+    ]);
+    expect(item.helpYourself).toBe(false);
+  });
+
+  it('shows a cook who isn’t eating, without adding them to the eaters or servings', () => {
+    const item = itemWith({ attendeeIds: [ann.id], cookIds: [cat.id] });
+
+    expect(item.cooks).toEqual([{ attendee: cat, index: 2 }]);
+    expect(item.eaters).toEqual([{ attendee: ann, index: 0 }]);
+    expect(item.servings).toBe(1);
+  });
+
+  it('gives no cooks when there are none, or only deleted ones', () => {
+    expect(itemWith({ cookIds: [] }).cooks).toEqual([]);
+    expect(itemWith({ cookIds: ['not-an-attendee'] }).cooks).toEqual([]);
+  });
+
+  it('gives the mealtime’s help yourself', () => {
+    expect(itemWith({ helpYourself: true }).helpYourself).toBe(true);
+  });
+});

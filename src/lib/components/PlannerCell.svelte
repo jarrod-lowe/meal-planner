@@ -4,6 +4,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
   import type { MealSlot } from '#lib/model/slots.js';
+  import CookList from './CookList.svelte';
   import EaterIcons from './EaterIcons.svelte';
   import { readHighlight } from './highlight.svelte.js';
   import type { Chip } from './planner-grid.js';
@@ -66,7 +67,7 @@
   {#if chips.length > 0}
     <ul class="chips">
       {#each chips as chip (chip.mealtime.id)}
-        {@const { meal, servings, run, shortCount, away, diet, eaters } = chip}
+        {@const { meal, servings, run, shortCount, away, diet, eaters, cooks, helpYourself } = chip}
         <!-- Only the table draws bars; the phone list's cards each stand alone. -->
         {@const join = joined ? chip.join : 'none'}
         {@const continued = join === 'middle' || join === 'end'}
@@ -116,7 +117,11 @@
             {/if}
             <span class="servings">
               {t('plan.servings', { count: servings })}
-            </span>{#if away.length > 0}<span class="visually-hidden">, </span>
+            </span>{#if cooks.length > 0 || helpYourself}<span class="visually-hidden">, </span>
+              <!-- Who's cooking (COOKS.md): words only, as the chip has no room for icons. -->
+              <span class="cook-line">
+                <CookList {cooks} {helpYourself} />
+              </span>{/if}{#if away.length > 0}<span class="visually-hidden">, </span>
               <span class="away">{awayText(away)}</span>{/if}{#if shortCount > 0}<span
                 class="visually-hidden"
               >
@@ -281,7 +286,8 @@
 
   .day,
   .recipe,
-  .servings {
+  .servings,
+  .cook-line {
     font-size: var(--font-size-sm);
   }
 

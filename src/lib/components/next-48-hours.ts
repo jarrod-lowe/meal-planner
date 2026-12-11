@@ -9,7 +9,7 @@ import {
   type DietNote,
   type RecipeSuitability
 } from '#lib/model/diet.js';
-import { eatersOf, type Eater } from '#lib/model/eaters.js';
+import { cooksOf, eatersOf, type Eater } from '#lib/model/eaters.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS } from '#lib/model/slots.js';
 import { compareTrips } from '#lib/plan/upcoming-trips.js';
@@ -31,6 +31,10 @@ export type Next48Item<A extends DietAttendee = DietAttendee> =
       readonly diet: readonly DietNote<A>[];
       /** Who's eating, each once, in the holiday's attendee order. */
       readonly eaters: readonly Eater<A>[];
+      /** Who's cooking (COOKS.md), each once, in the holiday's attendee order. */
+      readonly cooks: readonly Eater<A>[];
+      /** Whether the mealtime is marked help yourself (COOKS.md). */
+      readonly helpYourself: boolean;
     };
 
 interface Facts<A extends DietAttendee> {
@@ -89,7 +93,9 @@ export function next48Hours<A extends DietAttendee>(
         servings: servings(mealtime, facts.attendees),
         shortCount: short.get(mealtime.id)?.size ?? 0,
         diet: dietNotes(mealtime, facts.attendees, recipe),
-        eaters: eatersOf(mealtime, facts.attendees)
+        eaters: eatersOf(mealtime, facts.attendees),
+        cooks: cooksOf(mealtime, facts.attendees),
+        helpYourself: mealtime.helpYourself
       });
     }
   }

@@ -6,6 +6,7 @@
   import { t } from '#lib/i18n/en.js';
   import { next48Hours } from './next-48-hours.js';
   import { listSizeText } from '#lib/plan/shopping-list.js';
+  import CookList from './CookList.svelte';
   import EaterIcons from './EaterIcons.svelte';
 
   let {
@@ -93,6 +94,8 @@
               recipeName={recipeText(item.meal.recipeId)}
             />
             <span class="servings">{t('overview.next48.servings', { count: item.servings })}</span>
+            <!-- Who's cooking (COOKS.md), with icons; only a label. -->
+            <CookList cooks={item.cooks} helpYourself={item.helpYourself} icons />
             {#if item.shortCount > 0}
               <span class="visually-hidden">{shortText(item.shortCount)}</span>
               <span class="mark" aria-hidden="true">{t('overview.next48.shortMark')}</span>
