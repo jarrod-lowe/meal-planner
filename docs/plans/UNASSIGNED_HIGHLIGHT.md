@@ -93,7 +93,7 @@ This is not a numbered phase in
     cook was deleted doesn't fade; a mealtime outside the holiday's dates
     doesn't show the button; giving the last unassigned mealtime a cook
     removes the button and clears the selection.
-- [ ] **6. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
+- [x] **6. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
   viewport, tap "No cook" and check a chip with a cook fades and one without
   doesn't, then tap "Clear" and check nothing is faded, with
   `expectNoAxeViolations`.
