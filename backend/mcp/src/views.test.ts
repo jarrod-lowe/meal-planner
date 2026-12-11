@@ -100,6 +100,92 @@ describe('mealView', () => {
   });
 });
 
+describe('cooks and help yourself', () => {
+  /** Ann, Bob and Cat; a two-day dinner eaten by Ann only, with `cooks` and `helpYourself`. */
+  function cooking(cooks: (ids: string[]) => string[], helpYourself = false) {
+    const b = factsBuilder();
+    const ids = b.attendees('Ann', 'Bob', 'Cat');
+    const gone = b.id();
+    const meal = b.meal({
+      slot: 'dinner',
+      name: 'Tea',
+      ats: ['2027-01-01T18:30', '2027-01-02T18:30'],
+      eaters: [ids[0] ?? ''],
+      cooks: cooks([...ids, gone]),
+      helpYourself
+    });
+    const built = b.build();
+    const [ann, bob, cat] = ids;
+    // Cat is away on the 2nd.
+    built.facts.attendees = built.facts.attendees.map((attendee) =>
+      attendee.id === cat
+        ? { ...attendee, awayDates: [{ from: '2027-01-02', to: '2027-01-02' }] }
+        : attendee
+    );
+    return { meal, attendees: built.facts.attendees, ann, bob, cat };
+  }
+
+  it('gives each mealtime’s cooks, in attendee order, with away when away that day, and leaves out dangling IDs', () => {
+    const { meal, attendees, ann, bob, cat } = cooking(([, bob, cat, gone]) => [
+      gone ?? '',
+      cat ?? '',
+      bob ?? ''
+    ]);
+    const view = mealView(meal, attendees, new Map());
+    expect(view.mealtimes.map((each) => each.cooks)).toEqual([
+      [
+        { id: bob, name: 'Bob' },
+        { id: cat, name: 'Cat' }
+      ],
+      [
+        { id: bob, name: 'Bob' },
+        { id: cat, name: 'Cat', away: true }
+      ]
+    ]);
+    // A cook who isn't eating isn't counted as an eater.
+    expect(view.mealtimes[0]).toMatchObject({ eating: 1, attendees: [{ id: ann, name: 'Ann' }] });
+    expect(view.mealtimes[0]).not.toHaveProperty('helpYourself');
+  });
+
+  it('leaves cooks out when there are none, or only dangling ones', () => {
+    for (const pick of [() => [], (ids: string[]) => [ids[3] ?? '']]) {
+      const { meal, attendees } = cooking(pick);
+      for (const view of [mealView, compactMealView]) {
+        for (const mealtime of view(meal, attendees, new Map()).mealtimes) {
+          expect(mealtime).not.toHaveProperty('cooks');
+          expect(mealtime).not.toHaveProperty('helpYourself');
+        }
+      }
+    }
+  });
+
+  it('gives helpYourself: true when set, with or without cooks, full and compact', () => {
+    const alone = cooking(() => [], true);
+    const withCook = cooking(([ann]) => [ann ?? ''], true);
+    expect(mealView(alone.meal, alone.attendees, new Map()).mealtimes[0]).toMatchObject({
+      helpYourself: true
+    });
+    expect(mealView(alone.meal, alone.attendees, new Map()).mealtimes[0]).not.toHaveProperty(
+      'cooks'
+    );
+    expect(compactMealView(alone.meal, alone.attendees, new Map()).mealtimes[0]).toMatchObject({
+      helpYourself: true
+    });
+    expect(mealView(withCook.meal, withCook.attendees, new Map()).mealtimes[0]).toMatchObject({
+      helpYourself: true,
+      cooks: [{ id: withCook.ann, name: 'Ann' }]
+    });
+  });
+
+  it('compact keeps cooks as names only', () => {
+    const { meal, attendees } = cooking(([, bob, cat]) => [cat ?? '', bob ?? ''], true);
+    expect(compactMealView(meal, attendees, new Map()).mealtimes).toEqual([
+      expect.objectContaining({ cooks: ['Bob', 'Cat'], helpYourself: true }),
+      expect.objectContaining({ cooks: ['Bob', 'Cat'], helpYourself: true })
+    ]);
+  });
+});
+
 describe('tripView', () => {
   it('renders one trip as get_trips shows it: sections, status, notFinished and item count', () => {
     const b = factsBuilder();

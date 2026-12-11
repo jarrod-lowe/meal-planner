@@ -406,6 +406,46 @@ describe('get_meals filters', () => {
     expect(tool.description).toMatch(/recipeHidden: true[^.]*hidden/);
   });
 
+  it('describes cooks and helpYourself, full and compact, as only labels', () => {
+    const tool = getMeals(replaying(factsBuilder().build()), evening);
+    expect(tool.description).toMatch(/cooks/);
+    expect(tool.description).toMatch(/helpYourself: true/);
+    expect(tool.description).toMatch(/only labels/);
+    expect(JSON.stringify(tool.inputSchema.properties.compact)).toMatch(/cooks/);
+  });
+
+  it('gives cooks and helpYourself, full and compact', async () => {
+    const { built, ids, meals } = threeDayWelcome();
+    built.facts.meals = built.facts.meals.map((meal) =>
+      meal.id === meals.welcome.id
+        ? {
+            ...meal,
+            mealtimes: meal.mealtimes.map((mealtime, index) =>
+              index === 0
+                ? { ...mealtime, cookIds: [ids.cat, ids.ann], helpYourself: true }
+                : mealtime
+            )
+          }
+        : meal
+    );
+    const full = await shown(built, { to: '2027-01-02' });
+    const welcome = full.meals.find((meal) => meal.id === meals.welcome.id);
+    expect(welcome?.mealtimes[0]).toMatchObject({
+      cooks: [
+        { id: ids.ann, name: 'Ann' },
+        { id: ids.cat, name: 'Cat' }
+      ],
+      helpYourself: true
+    });
+    expect(welcome?.mealtimes[1]).not.toHaveProperty('cooks');
+    expect(welcome?.mealtimes[1]).not.toHaveProperty('helpYourself');
+    const compact = await shown(built, { to: '2027-01-02', compact: true });
+    expect(compact.meals.find((meal) => meal.id === meals.welcome.id)?.mealtimes[0]).toMatchObject({
+      cooks: ['Ann', 'Cat'],
+      helpYourself: true
+    });
+  });
+
   it('keeps only the mealtimes from and to the dates given, inclusive, leaving out meals with none', async () => {
     const { built, meals } = threeDayWelcome();
     const { meals: listed } = await shown(built, { from: '2027-01-02', to: '2027-01-02' });

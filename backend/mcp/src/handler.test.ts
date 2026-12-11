@@ -129,6 +129,17 @@ describe('initialize', () => {
     expect(instructions).toMatch(/not warnings/);
   });
 
+  it('explains cooks and help yourself as only labels, and doesn’t say “the cook” loosely', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    expect(instructions).toMatch(/cooks[^.]*only a label/i);
+    expect(instructions).toMatch(/help yourself[^.]*make[^.]*themselves/i);
+    expect(instructions).toContain('cookIds');
+    expect(instructions).toContain('helpYourself');
+    expect(instructions).not.toMatch(/the cook’s|for the cook\b/);
+  });
+
   it('says notes may use a small markdown subset, with tick-boxes ticked only in the app', async () => {
     const { handler } = setup();
     const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));

@@ -6,6 +6,7 @@ import { compareIds } from '#lib/engine/events.js';
 import type { Plan } from '#lib/engine/index.js';
 import { isAwayOn } from '#lib/model/away.js';
 import { DIETARY_NEEDS, dietNotes } from '#lib/model/diet.js';
+import { cooksOf } from '#lib/model/eaters.js';
 import { eaters, servings } from '#lib/model/meals.js';
 import { mealLabel, mealLabelOn } from '#lib/plan/meal-label.js';
 import { tripSectionsText } from '#lib/plan/shopping-list.js';
@@ -24,8 +25,8 @@ export const compareByTime = (a: Schemas['Mealtime'], b: Schemas['Mealtime']): n
  * A meal as `get_meals` shows it: its label, slot, recipe's name (null
  * without one, with `recipeHidden` when the recipe is hidden) and its
  * mealtimes by time, each with its label, who's eating (in the holiday's
- * attendee order, with their dietary needs and whether they're away that day)
- * and its diet notes.
+ * attendee order, with their dietary needs and whether they're away that day),
+ * its cooks and help yourself when set (only labels), and its diet notes.
  */
 export function mealView(
   meal: Schemas['Meal'],
@@ -51,6 +52,13 @@ export function mealView(
           suitability
         })
       );
+      const day = mealtime.at.slice(0, 10);
+      // COOKS.md: cooks and help yourself are only labels, shown when set.
+      const cooks = cooksOf(mealtime, attendees).map(({ attendee }) => ({
+        id: attendee.id,
+        name: attendee.name,
+        ...(isAwayOn(attendee, day) ? { away: true } : {})
+      }));
       return {
         id: mealtime.id,
         at: mealtime.at,
@@ -64,8 +72,10 @@ export function mealView(
                 dietaryNeeds: DIETARY_NEEDS.filter((need) => attendee.dietaryNeeds.includes(need))
               }
             : {}),
-          ...(isAwayOn(attendee, mealtime.at.slice(0, 10)) ? { away: true } : {})
+          ...(isAwayOn(attendee, day) ? { away: true } : {})
         })),
+        ...(cooks.length > 0 ? { cooks } : {}),
+        ...(mealtime.helpYourself ? { helpYourself: true as const } : {}),
         ...(notes.length > 0 ? { dietNotes: notes } : {})
       };
     })
@@ -75,6 +85,7 @@ export function mealView(
 /**
  * A meal as `get_meals` shows it with `compact`: each mealtime without its
  * attendees, but with `away`, the names of anyone eating on a day they're away.
+ * Cooks are kept as names only.
  */
 export function compactMealView(
   meal: Schemas['Meal'],
@@ -84,14 +95,18 @@ export function compactMealView(
   const full = mealView(meal, attendees, recipes);
   return {
     ...full,
-    mealtimes: full.mealtimes.map(({ attendees: eating, dietNotes: notes, ...rest }) => {
-      const away = eating.filter((each) => each.away).map((each) => each.name);
-      return {
-        ...rest,
-        ...(away.length > 0 ? { away } : {}),
-        ...(notes ? { dietNotes: notes } : {})
-      };
-    })
+    mealtimes: full.mealtimes.map(
+      ({ attendees: eating, cooks, helpYourself, dietNotes: notes, ...rest }) => {
+        const away = eating.filter((each) => each.away).map((each) => each.name);
+        return {
+          ...rest,
+          ...(away.length > 0 ? { away } : {}),
+          ...(cooks ? { cooks: cooks.map((cook) => cook.name) } : {}),
+          ...(helpYourself ? { helpYourself } : {}),
+          ...(notes ? { dietNotes: notes } : {})
+        };
+      }
+    )
   };
 }
 
