@@ -136,7 +136,7 @@ on the branch `todo-cooks`.
     `backend/internal/store/dynamodb_test.go`,
     `backend/cmd/holidays/handler.go` (if it needs to default the list),
     `handler_test.go`.
-- [ ] **3. Engine ignores cooks.** No engine code should change; this pins
+- [x] **3. Engine ignores cooks.** No engine code should change; this pins
   it.
   - Tests first (`src/lib/engine/properties.test.ts`, or
     `consumption.test.ts`): a random holiday's plan is the same with random
@@ -144,7 +144,7 @@ on the branch `todo-cooks`.
     servings.
   - Files: those tests, `src/lib/engine/test/facts-builder.ts` (a `cookIds`
     option, default `[]`).
-- [ ] **4. Pure helpers.** `cooksOf(mealtime, attendees)` in
+- [x] **4. Pure helpers.** `cooksOf(mealtime, attendees)` in
   `src/lib/model/eaters.ts`, like `eatersOf` (attendee order, indexes,
   dangling IDs left out); `awayCooks` in `src/lib/model/away.ts`, like
   `awayEaters`; `regenerate` gives a new day `cookIds: []` and keeps a kept
