@@ -13,8 +13,8 @@ You can:
 
 This is not a numbered phase in
 [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). It's one PR on the branch
-`sticky-day-column`, stacked on `wide-plan-toggle` (#83): it's based on that
-branch until #83 merges, then retargeted to `main`.
+`sticky-day-column`, stacked on `wide-plan-toggle` (#83), which has since
+merged, so it targets `main`.
 
 ## Decisions
 
@@ -46,6 +46,6 @@ branch until #83 merges, then retargeted to `main`.
   - DESIGN.md §"Planner grid (`/plan`)": describe the sticky day column.
   - TODOs.md: remove "Sticky day column".
   - Check markdownlint and cSpell.
-- [ ] **3. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **3. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment at 1280px in wide
   view, in light and dark mode.
