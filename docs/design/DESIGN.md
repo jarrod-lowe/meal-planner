@@ -1201,11 +1201,12 @@ exception, below); only a nameless meal gets the fallbacks below.
       previewing a cook or help yourself target. It's hidden when it would
       have no buttons, whatever the person group shows.
     - **Shared:** the selection is one target across both groups, so picking
-      a cook clears a selected person and the reverse. While one is
-      selected, "Highlighting Alice Smith", "Highlighting Alice Smith's
-      cooking" or "Highlighting help yourself", in a polite live region, and
-      one "Clear" button show beside the row; "Clear" moves focus to the
-      cleared target's button as it goes. Each group keeps its label and
+      a cook clears a selected person and the reverse. Beside the row, a
+      status in a polite live region names what's shown now, the hover else
+      the selection: "Highlighting Alice Smith", "Highlighting Alice Smith's
+      cooking" or "Highlighting help yourself". One "Clear" button shows only
+      while something is selected; it moves focus to the cleared target's
+      button as it goes. Each group keeps its label and
       buttons together, and on a phone the cook group wraps onto the next
       line whole; the buttons are at least 44px. The selection is page
       state, reset on leaving the planner, and clears when its button goes

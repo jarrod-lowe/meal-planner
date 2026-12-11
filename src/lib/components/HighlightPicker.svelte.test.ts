@@ -198,7 +198,31 @@ describe('HighlightPicker', () => {
 
     expect(highlight.shown).toEqual(personTarget(bob.id));
     expect(pressed()).toEqual(['Alice Smith']);
+    // The status names what's shown; Clear stays for the selection.
+    expect(screen.getByText(status('Bob Jones'))).not.toBeNull();
+    expect(screen.queryByText(status('Alice Smith'))).toBeNull();
+    expect(clear()).not.toBeNull();
+
+    await fireEvent.pointerLeave(bobIcon, { pointerType: 'mouse' });
     expect(screen.getByText(status('Alice Smith'))).not.toBeNull();
+  });
+
+  it('names a hovered attendee with nothing selected, without a Clear', () => {
+    const { highlight } = setup();
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent?.trim();
+
+    // As when the mouse is over their icon in a chip.
+    highlight.hover(personTarget(bob.id));
+    flushSync();
+    expect(live()).toBe('Highlighting Bob Jones');
+    expect(clear()).toBeNull();
+    expect(pressed()).toEqual([]);
+
+    highlight.unhover();
+    flushSync();
+    expect(live()).toBe('');
+    // The live region stays in the DOM.
+    expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
   });
 
   it('follows a selection made elsewhere', () => {
@@ -455,6 +479,38 @@ describe('HighlightPicker’s Highlight cook group', () => {
     // Touch does nothing.
     await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'touch' });
     expect(highlight.shown).toBeNull();
+  });
+
+  it('names the hovered cook-group target in the status, and the selection again after', async () => {
+    const user = userEvent.setup();
+    setupCooks([alice.id, bob.id], true);
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent?.trim();
+
+    await user.click(cookButton('Alice Smith'));
+    expect(live()).toBe('Highlighting Alice Smith’s cooking');
+
+    await fireEvent.pointerEnter(cookButton('Bob Jones'), { pointerType: 'mouse' });
+    expect(live()).toBe('Highlighting Bob Jones’s cooking');
+    expect(pressedIn(cooks())).toEqual(['Alice Smith']);
+    expect(clear()).not.toBeNull();
+    await fireEvent.pointerLeave(cookButton('Bob Jones'), { pointerType: 'mouse' });
+    expect(live()).toBe('Highlighting Alice Smith’s cooking');
+
+    await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'mouse' });
+    expect(live()).toBe('Highlighting help yourself');
+    await fireEvent.pointerLeave(cookButton(HELP), { pointerType: 'mouse' });
+    expect(live()).toBe('Highlighting Alice Smith’s cooking');
+  });
+
+  it('names a hovered help yourself with nothing selected, without a Clear', async () => {
+    setupCooks([alice.id], true);
+    const live = () => document.querySelector('[aria-live="polite"]')?.textContent?.trim();
+
+    await fireEvent.pointerEnter(cookButton(HELP), { pointerType: 'mouse' });
+    expect(live()).toBe('Highlighting help yourself');
+    expect(clear()).toBeNull();
+    await fireEvent.pointerLeave(cookButton(HELP), { pointerType: 'mouse' });
+    expect(live()).toBe('');
   });
 
   it('ends the hover of a clicked cook button, so deselecting shows at once', async () => {

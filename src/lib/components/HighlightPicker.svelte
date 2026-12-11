@@ -12,14 +12,15 @@
 
   Pressing a button selects its target (a person, a cook or help yourself) in
   the planner's highlight, replacing any other; pressing the selected one again
-  clears it. The selected button is pressed (`aria-pressed`) and ringed. While
-  something is selected, a status ("Highlighting {name}", "Highlighting
-  {name}'s cooking" or "Highlighting help yourself") and one "Clear" show after
-  the groups. Hovering with a mouse previews over the selection, without
-  pressing a button: a person icon its attendee, a cook-group button its
-  target. Clicking a button ends its own hover, so the change shows at once;
-  the next pointerenter hovers again. Clear moves focus to the cleared target's
-  button, as Clear itself goes away.
+  clears it. The selected button is pressed (`aria-pressed`) and ringed. After
+  the groups, a status names what's shown now, the hover else the selection
+  ("Highlighting {name}", "Highlighting {name}'s cooking" or "Highlighting help
+  yourself"), and one "Clear" shows while something is selected. Hovering with
+  a mouse previews over the selection, without pressing a button: a person
+  icon its attendee, a cook-group button its target. Clicking a button ends
+  its own hover, so the change shows at once; the next pointerenter hovers
+  again. Clear moves focus to the cleared target's button, as Clear itself
+  goes away.
 
   Renders nothing when neither group shows, or outside a highlight (there's
   nothing for it to set).
@@ -69,18 +70,27 @@
     return target.kind === 'helpYourself' ? target.kind : `${target.kind}:${target.id}`;
   }
 
-  /** The selected target and its status, if it has a button here. */
+  /** The selected target, if it has a button here: Clear clears it. */
   const selected = $derived.by(() => {
     const target = highlight?.selected;
     if (!target) return undefined;
-    if (target.kind === 'helpYourself') {
-      return helpYourself ? { target, status: t('plan.highlight.helpYourselfStatus') } : undefined;
-    }
+    if (target.kind === 'helpYourself') return helpYourself ? target : undefined;
     const among = target.kind === 'person' ? (showPeople ? indexed : []) : cooks;
-    const found = among.find(({ attendee }) => attendee.id === target.id)?.attendee;
-    if (!found) return undefined;
+    return among.some(({ attendee }) => attendee.id === target.id) ? target : undefined;
+  });
+
+  /**
+   * The status: what's shown now, the hover else the selection, worded for
+   * its kind. Empty when nothing is shown.
+   */
+  const status = $derived.by(() => {
+    const target = highlight?.hovered ?? selected;
+    if (!target) return '';
+    if (target.kind === 'helpYourself') return t('plan.highlight.helpYourselfStatus');
+    const found = attendees.find((attendee) => attendee.id === target.id);
+    if (!found) return '';
     const key = target.kind === 'person' ? 'plan.highlight.status' : 'plan.highlight.cookStatus';
-    return { target, status: t(key, { name: found.name }) };
+    return t(key, { name: found.name });
   });
 
   /** Each button, by its target's key, to move focus to. */
@@ -96,7 +106,7 @@
   /** Clears the selection, moving focus to the cleared target's button before Clear goes. */
   function clearSelection() {
     if (!highlight || !selected) return;
-    buttons[keyOf(selected.target)]?.focus();
+    buttons[keyOf(selected)]?.focus();
     highlight.clearSelection();
   }
 
@@ -194,7 +204,7 @@
     {/if}
     <!-- Always there, so screen readers hear the status change. -->
     <p class="status" aria-live="polite">
-      {#if selected}{selected.status}{/if}
+      {status}
     </p>
     {#if selected}
       <button type="button" class="clear" onclick={clearSelection}>

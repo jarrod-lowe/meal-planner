@@ -54,9 +54,11 @@ This is not a numbered phase in
     person group (which still needs two or more attendees).
   - Each group keeps its label and buttons together; on a phone the cook group
     wraps onto the next line whole.
-- **Status and Clear:** shared by both groups: "Highlighting Alice Smith",
-  "Highlighting Alice Smith's cooking" or "Highlighting help yourself", and
-  one "Clear", which moves focus to the cleared target's button.
+- **Status and Clear:** shared by both groups. The status names what's shown
+  now, the hover else the selection: "Highlighting Alice Smith",
+  "Highlighting Alice Smith's cooking" or "Highlighting help yourself". One
+  "Clear" shows only while something is selected, and moves focus to the
+  cleared target's button.
 - **Lifetime:** page state only, as now. The selection clears when its button
   goes away: the attendee leaves the holiday, a cook no longer cooks any
   mealtime, or no mealtime is help yourself any more.

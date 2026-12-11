@@ -829,9 +829,25 @@ describe('the Highlight person control', () => {
     const ann = within(dinnerBChip).getByRole('img', { name: 'Ann' });
     await fireEvent.pointerEnter(ann, mouse);
     expect(fadedIn(table())).toEqual([]);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Ann' }))).not.toBeNull();
 
     await fireEvent.pointerLeave(ann, mouse);
     expect(fadedIn(table())).toEqual([dinnerBChip]);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Bob' }))).not.toBeNull();
+  });
+
+  it('names an attendee hovered in a chip with nothing selected, without a Clear', async () => {
+    setup();
+    const clear = () => screen.queryByRole('button', { name: t('plan.highlight.clear') });
+
+    const dinnerAChip = within(table()).getByRole('link', { name: /Dinner A/ });
+    const bobIcon = within(dinnerAChip).getByRole('img', { name: 'Bob' });
+    await fireEvent.pointerEnter(bobIcon, mouse);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Bob' }))).not.toBeNull();
+    expect(clear()).toBeNull();
+
+    await fireEvent.pointerLeave(bobIcon, mouse);
+    expect(screen.queryByText(t('plan.highlight.status', { name: 'Bob' }))).toBeNull();
   });
 
   it('clears the selection when its attendee leaves the holiday', async () => {
