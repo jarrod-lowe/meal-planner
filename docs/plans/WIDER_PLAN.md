@@ -40,12 +40,13 @@ This is not a numbered phase in
   extra × w / W, where W is the sum of the weights. The widths change
   smoothly with the window, with no jump at any breakpoint.
 - **Technique:** `.table-wrap` is a size container, and each `col` has a pure
-  length width using `100cqi`, its width:
-  `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * w / W)`.
+  length width:
+  `calc((min(S, 71rem) - 6.5rem) / 5 + max(0px, S - 71rem) * w / W)`, where S
+  is `100cqi - 1px`: its width less the 1px the collapsed outer borders take.
   A column treats a `calc()` mixing a percentage and a length as auto, but
   `cqi` is a length. Checked in Chromium, Firefox and WebKit.
-- **No sideways scroll:** the table has no minimum width; its columns always
-  sum to its container's width.
+- **No sideways scroll:** the table has no minimum width; its columns and
+  borders always sum to its container's width.
 - **Changes:** the weights come from the grid, so they re-balance as soon as
   meals change, with no animation.
 - **Unchanged:** the phone list of days, the chips' contents, joined bars, and

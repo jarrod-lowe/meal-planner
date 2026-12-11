@@ -993,10 +993,11 @@ describe('column widths', () => {
   };
   const widths = () => [...table().querySelectorAll('col')].map((col) => col.style.inlineSize);
   // Up to 71rem (main's table at its 84rem frame) the slots share the width
-  // equally; past it, each gets the extra by its weight w of the total W.
+  // equally; past it, each gets the extra by its weight w of the total W. The
+  // collapsed outer borders take 1px of the wrapper's width.
   const slot = (w: number, total: number) => {
     const width = css(
-      `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * ${String(w)} / ${String(total)})`
+      `calc((min(100cqi - 1px, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 1px - 71rem) * ${String(w)} / ${String(total)})`
     );
     expect(width).not.toBe('');
     return width;

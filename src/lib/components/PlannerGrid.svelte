@@ -43,12 +43,16 @@
   // width is shared by weight, the most chips one day has in a slot's cell. The
   // widths sum to the table's, so it always fits and never scrolls sideways.
   // `100cqi` is `.table-wrap`'s width: a column treats a `calc()` that mixes a
-  // percentage with a length as auto, but a container unit is a length.
+  // percentage with a length as auto, but a container unit is a length. The
+  // collapsed 1px borders put half a pixel outside the columns on each side, so
+  // the columns share the wrapper's width less 1px, or the table would overflow
+  // it by 1px and clip its right border.
+  const SPACE = '100cqi - 1px';
   const weights = $derived(slotWeights(grid));
   const totalWeight = $derived(MEAL_SLOTS.reduce((sum, slot) => sum + weights[slot], 0));
   const colWidth = (slot: MealSlot) =>
-    `calc((min(100cqi, ${BASE_WIDTH}) - ${DATE_WIDTH}) / ${String(MEAL_SLOTS.length)}` +
-    ` + max(0px, 100cqi - ${BASE_WIDTH}) * ${String(weights[slot])} / ${String(totalWeight)})`;
+    `calc((min(${SPACE}, ${BASE_WIDTH}) - ${DATE_WIDTH}) / ${String(MEAL_SLOTS.length)}` +
+    ` + max(0px, ${SPACE} - ${BASE_WIDTH}) * ${String(weights[slot])} / ${String(totalWeight)})`;
 
   // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
   // holiday's dates), as those are what it fades: the attendees who cook one (the

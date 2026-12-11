@@ -1150,13 +1150,14 @@ exception, below); only a nameless meal gets the fallbacks below.
     smoothly with the window.
   - **Technique:** `.table-wrap` is a size container
     (`container-type: inline-size`), and each slot `col`'s width is a pure
-    length in `100cqi`, the wrapper's width:
-    `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * w / W)`.
+    length: `calc((min(S, 71rem) - 6.5rem) / 5 + max(0px, S - 71rem) * w / W)`,
+    where S is `100cqi - 1px`: the wrapper's width, less the 1px the
+    collapsed outer borders take (half a pixel on each side).
     (A `calc()` mixing a percentage and a length is treated as auto on a
     column, in Chromium, Firefox and WebKit alike; `cqi` is a length.)
   - **No sideways scroll:** the table has no minimum width, and its columns
-    always sum to its wrapper's width, so neither it nor the page scrolls
-    sideways.
+    and borders always sum to its wrapper's width, so neither it nor the
+    page scrolls sideways.
   - The weights come from the grid, so the columns re-balance as soon as
     meals change, with no animation.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name

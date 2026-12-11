@@ -232,7 +232,8 @@ const geometry = (page: Page) =>
       columns: [...table.querySelectorAll('thead th')].map(
         (th) => th.getBoundingClientRect().width
       ),
-      wrapScrolls: wrap.scrollWidth > wrap.clientWidth + 1,
+      // Strictly: a collapsed border's 1px overflow clips the table's right edge.
+      wrapScrolls: wrap.scrollWidth > wrap.clientWidth,
       pageScrolls: root.scrollWidth > root.clientWidth + 1
     };
   });
@@ -278,7 +279,7 @@ for (const width of [1440, 2560])
     expect(slots[0]!).toBeGreaterThan(slots[2]!);
   });
 
-for (const width of [1024, 1920])
+for (const width of [1024, 1280, 1440, 1920, 2560])
   test(`desktop: at ${String(width)}px neither the page nor the table scrolls sideways`, async ({
     page
   }, testInfo) => {
