@@ -48,6 +48,8 @@ export interface MealOptions {
   recipe?: string | null;
   /** Attendee ids for every mealtime. */
   eaters?: string[];
+  /** Attendee ids cooking every mealtime; none by default. */
+  cooks?: string[];
 }
 
 export function factsBuilder(options: HolidayOptions = {}) {
@@ -160,7 +162,7 @@ export function factsBuilder(options: HolidayOptions = {}) {
           id: id(),
           at,
           attendeeIds: [...(options.eaters ?? [])],
-          cookIds: []
+          cookIds: [...(options.cooks ?? [])]
         })),
         ...meta
       };

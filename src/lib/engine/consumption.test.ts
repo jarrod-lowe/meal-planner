@@ -56,6 +56,19 @@ describe('plan: consumption', () => {
     expect(plan(facts, catalogue, NOW).consumption.has(mealtimeId)).toBe(false);
   });
 
+  it("adds no servings for a cook who isn't eating", () => {
+    const b = factsBuilder();
+    const [ann, bob] = b.attendees('Ann', 'Bob');
+    const mince = b.ingredient('Mince', 'g');
+    const recipe = b.recipe('Bolognese', 4, [[mince, 400]]);
+    const meal = b.meal({ slot: 'dinner', at: AT, recipe, eaters: [ann], cooks: [ann, bob] });
+    const { facts, catalogue } = b.build();
+    expect(meal.mealtimes[0]!.cookIds).toEqual([ann, bob]);
+    expect(plan(facts, catalogue, NOW).consumption.get(meal.mealtimes[0]!.id)).toEqual([
+      { ingredientId: mince, quantity: 100 }
+    ]);
+  });
+
   it("doesn't count a deleted attendee", () => {
     const b = factsBuilder();
     const [ann] = b.attendees('Ann');
