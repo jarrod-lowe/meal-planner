@@ -103,7 +103,7 @@ This is not a numbered phase in
     group and its "No cook" button alongside "Highlight person".
   - TODOs.md: remove "Unassigned mealtimes".
   - Check markdownlint and cSpell.
-- [ ] **8. Verify.** Run `make test` and `make test-e2e`, then
+- [x] **8. Verify.** Run `make test` and `make test-e2e`, then
   `make deploy-test`, coordinating the test deployment with the other
   session. Check the "You can" list in the test environment, on desktop and a
   phone-sized viewport, in light and dark mode, using the test environment's
