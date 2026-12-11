@@ -75,8 +75,8 @@ on the branch `todo-cooks`.
     and a *No one* shortcut; no *Everyone*
   - several days: the `WhoIsEating` grid, made to edit either list (a
     `field` prop, `attendeeIds` or `cookIds`, with its own caption), with
-    the same keyboard and phone behaviour and the same whole-row and
-    whole-column toggles
+    the same keyboard and phone behaviour and the same whole-column
+    toggles, but no whole-row (per-day *Everyone*) toggle
   - a day added to a series starts with no cooks (`regenerate`); eaters
     keep their copy-from-the-nearest-day rule. A day kept or brought back
     keeps its cooks

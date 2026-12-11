@@ -497,7 +497,6 @@ export const en = {
     cookGrid: {
       caption: 'Who’s cooking each day',
       cell: '{name} cooking, {day}',
-      everyoneLabel: 'Everyone cooking, {day}',
       everyDayLabel: '{name} cooking, every day',
       helpYourself: 'Help yourself, {day}',
       helpYourselfEveryDay: 'Help yourself, every day'

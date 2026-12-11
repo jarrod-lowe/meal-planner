@@ -12,7 +12,8 @@
   //
   // For cooks, a *Help yourself* column comes first, one cell per day, with
   // its own whole-column toggle. It's independent of the cooks: ticking it
-  // leaves them alone, and a day's whole-row toggle leaves it alone.
+  // leaves them alone. Only the eaters' grid has a whole-row toggle per day
+  // ("Everyone"); the cooks' day rows are just the day.
   //
   // Given `notes`, each attendee's diet notes for the meal's recipe
   // (PERSON_EMBLEMS_MORE.md), an attendee's column header badges their
@@ -47,13 +48,11 @@
       ? {
           caption: t('meal.cookGrid.caption'),
           cell: (name: string, day: string) => t('meal.cookGrid.cell', { name, day }),
-          everyoneLabel: (day: string) => t('meal.cookGrid.everyoneLabel', { day }),
           everyDayLabel: (name: string) => t('meal.cookGrid.everyDayLabel', { name })
         }
       : {
           caption: t('meal.grid.caption'),
           cell: (name: string, day: string) => t('meal.grid.cell', { name, day }),
-          everyoneLabel: (day: string) => t('meal.grid.everyoneLabel', { day }),
           everyDayLabel: (name: string) => t('meal.grid.everyDayLabel', { name })
         }
   );
@@ -148,14 +147,16 @@
         <tr>
           <th scope="row" class="day">
             <span class="name">{day}</span>
-            <button
-              type="button"
-              aria-pressed={wholeDay(mealtime)}
-              aria-label={text.everyoneLabel(day)}
-              onclick={() => toggleDay(mealtime)}
-            >
-              {t('meal.grid.everyone')}
-            </button>
+            {#if !cooks}
+              <button
+                type="button"
+                aria-pressed={wholeDay(mealtime)}
+                aria-label={t('meal.grid.everyoneLabel', { day })}
+                onclick={() => toggleDay(mealtime)}
+              >
+                {t('meal.grid.everyone')}
+              </button>
+            {/if}
           </th>
           {#if cooks}
             <td>

@@ -1337,12 +1337,11 @@ exception, below); only a nameless meal gets the fallbacks below.
     attendee, with their decorative person icon before the name
   - for several days, the *Who's eating* grid (`WhoIsEating` with
     `field="cookIds"`), captioned "Who's cooking each day", with the same
-    keyboard and phone behaviour and the same whole-column ("Ann cooking,
-    every day") and whole-row ("Everyone cooking, Sat 26 Dec") toggles. Its
-    first column is *Help yourself*, one cell per day ("Help yourself, Sat 26
-    Dec"), with its own whole-column toggle ("Help yourself, every day"). A
-    day's whole-row toggle sets that day's cooks only, and doesn't change
-    *Help yourself*
+    keyboard and phone behaviour and the same whole-column toggles ("Ann
+    cooking, every day"), but no whole-row (per-day *Everyone*) toggle: a
+    day's row header is just the day. Its first column is *Help yourself*,
+    one cell per day ("Help yourself, Sat 26 Dec"), with its own whole-column
+    toggle ("Help yourself, every day")
   - *Help yourself* and the cooks are independent: ticking one leaves the
     others alone. *No one* clears every mealtime's cooks and *Help yourself*
   - a new series day starts with no cooks, and copies *Help yourself* from

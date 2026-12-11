@@ -332,15 +332,27 @@ describe('WhoIsEating, for cooks', () => {
     expect(cookingOn()).toEqual([['Bob'], []]);
   });
 
-  it('sets every attendee cooking on a day with the row toggle, leaving Help yourself alone', async () => {
-    const { user, cookingOn } = cooks(cooking([[], []], [true, false]));
-    const row = toggle(t('meal.cookGrid.everyoneLabel', { day: 'Fri 1 Jan' }));
+  it('has no per-day row toggle, unlike the eaters’ grid', () => {
+    cooks(cooking([[], []]));
 
-    await user.click(row);
-    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Ann', 'Bob', 'Cat'], []]);
-    expect(row.getAttribute('aria-pressed')).toBe('true');
-    await user.click(row);
-    expect(cookingOn()).toEqual([[t('meal.helpYourself')], []]);
+    for (const day of ['Fri 1 Jan', 'Sat 2 Jan']) {
+      expect(screen.getByRole('rowheader', { name: day })).toBeTruthy();
+    }
+    expect(within(screen.getByRole('table')).getAllByRole('rowheader')).toHaveLength(2);
+    for (const row of screen.getAllByRole('rowheader')) {
+      expect(within(row).queryByRole('button')).toBeNull();
+    }
+  });
+
+  it('keeps the eaters’ per-day row toggle', () => {
+    setup(days(everyone, everyone));
+
+    for (const day of ['Fri 1 Jan', 'Sat 2 Jan']) {
+      const row = screen.getByRole('rowheader', { name: new RegExp(`^${day}`, 'u') });
+      expect(
+        within(row).getByRole('button', { name: t('meal.grid.everyoneLabel', { day }) })
+      ).toBeTruthy();
+    }
   });
 
   it('works from the keyboard', async () => {
