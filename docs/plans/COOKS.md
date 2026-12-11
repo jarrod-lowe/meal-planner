@@ -305,7 +305,7 @@ on the branch `todo-cooks`.
     `Next48Hours.svelte`, `src/lib/plan/cooking.ts`, `CookingView.svelte`,
     their tests, `en.ts` (`cooks.label`, `cooks.helpYourself`,
     `cooks.withHelpYourself`).
-- [ ] **8. MCP.** `get_meals`' `cooks` and `helpYourself` (full and
+- [x] **8. MCP.** `get_meals`' `cooks` and `helpYourself` (full and
   compact); `create_mealtime`'s and `update_mealtime`'s `cookIds` and
   `helpYourself`; every mealtime rewrite carries both; tool descriptions and
   the server instructions' *Terms*.
@@ -325,7 +325,7 @@ on the branch `todo-cooks`.
     retried `create_mealtime` with another value is an error.
   - Files: `backend/mcp/src/views.ts`, `meals.ts`, `reads.ts` (the
     `get_meals` description), `instructions.ts`, their tests.
-- [ ] **9. Seed.** Cooks on a few sample mealtimes, one not eating, and one
+- [x] **9. Seed.** Cooks on a few sample mealtimes, one not eating, and one
   mealtime marked help yourself.
   - Tests first: extend the seed check if `make validate` has one; otherwise
     run the jq locally and check each `cookIds` is an `L` of `S` and each
