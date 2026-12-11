@@ -16,7 +16,7 @@
     holidayId,
     current,
     children,
-    wide = false,
+    measure = 'normal',
     store = appHoliday,
     catalogue = appCatalogue,
     now = appNow,
@@ -25,8 +25,12 @@
     holidayId: string;
     current: HolidaySection;
     children: Snippet;
-    /** A width-hungry page (the plan's grid) spreads wider on wide viewports. */
-    wide?: boolean;
+    /**
+     * How wide the content may grow: `normal` (64rem); `roomy`, for a
+     * width-hungry page (the plan's grid), 84rem on wide viewports; or `fit`,
+     * the plan's wide view, as wide as its content up to the window.
+     */
+    measure?: 'normal' | 'roomy' | 'fit';
     store?: HolidayStore;
     catalogue?: CatalogueStore;
     now?: NowStore;
@@ -81,7 +85,7 @@
 </svelte:head>
 
 {#if facts}
-  <div class={['frame', wide && 'wide']}>
+  <div class={['frame', { roomy: measure === 'roomy', fit: measure === 'fit' }]}>
     <!-- Not a <header>: the app header is the page's one banner landmark. -->
     <!-- Phones only: desktop refreshes from the nav sidebar, and the app
          header's Holidays link covers "All holidays". -->
@@ -164,8 +168,31 @@
   /* The plan's grid is the one width-hungry screen; on a wide viewport it
      spreads past the usual measure (still centred, with real margins). */
   @media (min-width: 90rem) {
-    .frame.wide {
+    .frame.roomy {
       max-inline-size: 84rem;
+    }
+  }
+
+  /*
+   * The plan's wide view (WIDER_PLAN.md): no cap, the frame as wide as its
+   * content up to the window, still centred. The content column (still
+   * `minmax(0, 1fr)`) takes its content's natural width, or fills the
+   * minimum below; past the window it shrinks, and the grid's wrapper scrolls
+   * sideways rather than the page.
+   */
+  @media (min-width: 48rem) {
+    .frame.fit {
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      /* Never narrower than the normal view, even with few meals. */
+      min-inline-size: min(64rem, 100%);
+    }
+  }
+
+  /* As wide as roomy, at least, where roomy grows to 84rem. */
+  @media (min-width: 90rem) {
+    .frame.fit {
+      min-inline-size: min(84rem, 100%);
     }
   }
 

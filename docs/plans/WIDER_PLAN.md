@@ -77,7 +77,7 @@ This is not a numbered phase in
   table and chip CSS above.
   - Tests first (`PlannerGrid.svelte.test.ts`): with `wide` the table has the
     wide class, and without it, it doesn't. Real layout is checked in task 5.
-- [ ] **4. On the page.** `plan/+page.svelte` puts the toggle in the heading
+- [x] **4. On the page.** `plan/+page.svelte` puts the toggle in the heading
   row, loads and saves the preference, and passes `wide` to the grid. The
   holiday `+layout.svelte` and `HolidayFrame.svelte` get the frame change,
   through shared state rather than prop drilling if the page can't reach the

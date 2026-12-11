@@ -1013,6 +1013,16 @@ describe('PlannerGrid wide view', () => {
     expect(table().querySelectorAll('.cell.wide')).toHaveLength(0);
   });
 
+  it('marks the planner wide only when wide, so only the table sets the frame’s width', () => {
+    renderGrid(true);
+    expect(document.querySelector('.planner')?.classList.contains('wide')).toBe(true);
+  });
+
+  it('leaves the planner normal when not wide', () => {
+    renderGrid(false);
+    expect(document.querySelector('.planner')?.classList.contains('wide')).toBe(false);
+  });
+
   it('leaves the phone list normal when wide', () => {
     renderGrid(true);
 

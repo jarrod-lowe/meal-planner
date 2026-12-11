@@ -320,3 +320,31 @@ describe('HolidayFrame’s alerts badge', () => {
     await vi.waitFor(() => expect(overview('Overview, 1 alert')).toBeTruthy());
   });
 });
+
+describe('HolidayFrame’s measure', () => {
+  const frame = () => document.querySelector('.frame');
+
+  it('is the normal measure by default', async () => {
+    setup(json(200, facts()));
+    await screen.findByText('Page content');
+
+    expect(frame()?.classList.contains('roomy')).toBe(false);
+    expect(frame()?.classList.contains('fit')).toBe(false);
+  });
+
+  it('is roomy for the plan, and fits its content in wide view', async () => {
+    const { rerender } = setup(json(200, facts()));
+    await screen.findByText('Page content');
+
+    await rerender({ measure: 'roomy' });
+    expect(frame()?.classList.contains('roomy')).toBe(true);
+    expect(frame()?.classList.contains('fit')).toBe(false);
+
+    await rerender({ measure: 'fit' });
+    expect(frame()?.classList.contains('fit')).toBe(true);
+    expect(frame()?.classList.contains('roomy')).toBe(false);
+
+    await rerender({ measure: 'normal' });
+    expect(frame()?.classList.contains('fit')).toBe(false);
+  });
+});

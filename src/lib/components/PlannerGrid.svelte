@@ -115,7 +115,7 @@
   {/if}
 {/snippet}
 
-<div class="planner">
+<div class={['planner', { wide }]}>
   <!-- Above both layouts; its colours follow the holiday's attendee order, as the chips' do. -->
   <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} />
 
@@ -221,6 +221,17 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-6);
+  }
+
+  /*
+   * In wide view the holiday frame fits its content (HolidayFrame's `fit`), so
+   * only the table may set the width: the picker and the "outside" section
+   * wrap within it, rather than stretching the frame to their text's length.
+   */
+  @media (min-width: 48rem) {
+    .planner.wide > :global(:not(.table-wrap)) {
+      contain: inline-size;
+    }
   }
 
   .table-wrap {
