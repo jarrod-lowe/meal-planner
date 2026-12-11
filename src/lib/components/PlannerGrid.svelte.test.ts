@@ -983,3 +983,39 @@ describe('the Highlight cook control', () => {
     expect(fadedIn(table())).toEqual([chip(table(), /Dinner B/)]);
   });
 });
+
+describe('PlannerGrid wide view', () => {
+  const renderGrid = (wide?: boolean) =>
+    render(PlannerGrid, {
+      holidayId,
+      facts: facts({
+        holiday: { ...facts().holiday, startDate: '2026-12-31', endDate: '2027-01-02' },
+        attendees: [ann, bob],
+        meals: [dinnerB, dinnerA]
+      }),
+      recipes: [bolognese],
+      ...(wide === undefined ? {} : { wide })
+    });
+
+  it('marks the table and its cells wide when wide', () => {
+    renderGrid(true);
+
+    expect(table().classList.contains('wide')).toBe(true);
+    const cells = table().querySelectorAll('.cell');
+    expect(cells.length).toBeGreaterThan(0);
+    expect([...cells].every((cell) => cell.classList.contains('wide'))).toBe(true);
+  });
+
+  it.each([undefined, false])('leaves the table and its cells normal when wide is %s', (wide) => {
+    renderGrid(wide);
+
+    expect(table().classList.contains('wide')).toBe(false);
+    expect(table().querySelectorAll('.cell.wide')).toHaveLength(0);
+  });
+
+  it('leaves the phone list normal when wide', () => {
+    renderGrid(true);
+
+    expect(phone().querySelectorAll('.cell.wide')).toHaveLength(0);
+  });
+});

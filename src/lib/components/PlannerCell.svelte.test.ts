@@ -380,3 +380,27 @@ describe('PlannerCell cooks', () => {
     expect(screen.queryByText(/^Cooking:/)).toBeNull();
   });
 });
+
+describe('PlannerCell wide', () => {
+  const cell = () => document.querySelector('.cell');
+
+  it('is marked wide when wide', () => {
+    render(PlannerCell, {
+      holidayId,
+      date: '2027-01-01',
+      slot: 'dinner',
+      chips: [chip(2)],
+      recipes: new Map(),
+      joined: true,
+      wide: true
+    });
+
+    expect(cell()?.classList.contains('wide')).toBe(true);
+  });
+
+  it('is not marked wide by default', () => {
+    setup(chip(2), true);
+
+    expect(cell()?.classList.contains('wide')).toBe(false);
+  });
+});

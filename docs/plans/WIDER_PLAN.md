@@ -72,7 +72,7 @@ This is not a numbered phase in
   - Tests first (`WideViewToggle.svelte.test.ts`): it's named "Wide view";
     `aria-pressed` follows `wide`; pressing it, Enter or Space toggles; the
     icon is hidden from assistive technology.
-- [ ] **3. Wide grid and chips.** `PlannerGrid.svelte` and
+- [x] **3. Wide grid and chips.** `PlannerGrid.svelte` and
   `PlannerCell.svelte` take a `wide` flag that sets a class switching the
   table and chip CSS above.
   - Tests first (`PlannerGrid.svelte.test.ts`): with `wide` the table has the
