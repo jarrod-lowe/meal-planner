@@ -358,7 +358,7 @@ on the branch `todo-cooks`.
     of the mealtimes the signed-in user cooks, which first needs a link
     between a user and an attendee.
   - Check markdownlint and cSpell.
-- [ ] **12. Verify.** Run `make test`, `make test-e2e`, `make deploy-test`
+- [x] **12. Verify.** Run `make test`, `make test-e2e`, `make deploy-test`
   and `make seed-test`. Check the "You can" items in the test environment:
   the editor, planner, Overview and cooking view through Playwright on
   desktop and a phone-sized viewport, in light and dark mode, including a
