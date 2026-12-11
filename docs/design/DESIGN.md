@@ -1135,22 +1135,28 @@ exception, below); only a nameless meal gets the fallbacks below.
 #### Planner grid (`/plan`)
 
 - **Layout:** rows are days from `startDate` to `endDate`; columns are the
-  meal slots. Holiday pages sit in a 64rem frame, but from 48rem up, where
-  the table shows, the planner's frame has no cap: it fills the window beside
-  the 12rem nav sidebar, inside the page's padding, and the highlight control
-  and the list of meals outside the dates spread with it.
+  meal slots. Holiday pages sit in a 64rem frame. On viewports of 90rem and
+  up, the planner's frame has no cap: it fills the window beside the 12rem
+  nav sidebar, inside the page's padding, and the highlight control and the
+  list of meals outside the dates spread with it.
   - **Columns:** the table has `table-layout: fixed` and a `<colgroup>`. The
-    date column is 6.5rem. Each slot has a weight, the most chips any one day
-    has in its cell and at least 1 (`slotWeights` in `planner-grid.ts`), and
-    takes a share of the rest in proportion to it, so parallel chips stay
-    about as wide as single chips elsewhere. Each slot column's width is its
-    share as a percentage; the percentages sum to 100%, and the fixed layout
-    scales them into the width the date column leaves. (A `calc()` mixing a
-    percentage and a length is treated as auto on a column, in Chromium,
-    Firefox and WebKit alike.)
-  - **Minimum:** the table is at least 6.5rem plus 10rem (a chip's minimum)
-    per unit of weight. In a narrower window it keeps that width and scrolls
-    sideways inside its `.table-wrap`; the page itself never does.
+    date column is 6.5rem. The base width T0 is 71rem, the table's width in
+    an 84rem frame (less the nav column and the 1rem gap). Up to T0, the five
+    slot columns are equal. Past it, only the extra width (the table's width
+    less T0) is shared by weight: a slot's weight is the most chips any one
+    day has in its cell, and at least 1 (`slotWeights` in
+    `planner-grid.ts`). So each slot column is (T0 − 6.5rem) / 5 plus
+    extra × w / W, where W is the sum of the weights, and the widths change
+    smoothly with the window.
+  - **Technique:** `.table-wrap` is a size container
+    (`container-type: inline-size`), and each slot `col`'s width is a pure
+    length in `100cqi`, the wrapper's width:
+    `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * w / W)`.
+    (A `calc()` mixing a percentage and a length is treated as auto on a
+    column, in Chromium, Firefox and WebKit alike; `cqi` is a length.)
+  - **No sideways scroll:** the table has no minimum width, and its columns
+    always sum to its wrapper's width, so neither it nor the page scrolls
+    sideways.
   - The weights come from the grid, so the columns re-balance as soon as
     meals change, with no animation.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
@@ -1284,9 +1290,10 @@ exception, below); only a nameless meal gets the fallbacks below.
   The phone list of days draws no bar: each day's card stands alone, with the
   name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
-  side by side in the cell, sharing its width, and widen their column: a slot
-  with two meals on one day gets about twice the width of a slot with one
-  (see **Layout**). A day where a bar's cell also
+  side by side in the cell, sharing its width. Past the base width they widen
+  their column: a slot with two meals on one day gets twice the share of the
+  extra width that a slot with one gets (see **Layout**). A day where a bar's
+  cell also
   holds another meal breaks the bar: that day's chip stands alone beside the
   other meal, with the name, recipe and its "day 4 of 5", and the next days
   start a new piece of the bar, named again. The day count is always of the

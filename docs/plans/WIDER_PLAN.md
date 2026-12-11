@@ -1,19 +1,21 @@
 # Wider Plan page
 
-**Goal:** the planner uses the whole window on desktop. Its slot columns get
-width where they need it, so a slot with parallel meals (Dinner A and Dinner
-B) has room for them. It replaces the "Wider Plan page" TODO.
+**Goal:** on a wide screen the planner uses the whole window. The extra width
+goes where it's needed, so a slot with parallel meals (Dinner A and Dinner B)
+gets more room. It replaces the "Wider Plan page" TODO.
 
 You can:
 
-- open the plan on a wide screen and see it fill the window beside the
-  sidebar, apart from the page padding, while the other holiday pages keep
+- open the plan in a window narrower than 90rem and see it exactly as before:
+  a 64rem frame with equal slot columns
+- open the plan on a window of 90rem or more and see it fill the window beside
+  the sidebar, apart from the page padding, while the other holiday pages keep
   their 64rem measure
-- see a slot with two meals on one day get about twice the width of a slot
-  with one, with each chip at least 10rem wide
+- see a slot with two meals on one day get twice the share of the extra width
+  that a slot with one gets
 - add or delete a parallel meal and see the columns re-balance
-- narrow the window until the columns don't fit and scroll the table sideways
-  inside its own scroller, with the page itself never wider than the window
+- resize the window at any width and never see the table or the page scroll
+  sideways
 - use the phone list of days below 48rem, unchanged
 
 This is not a numbered phase in
@@ -22,21 +24,28 @@ This is not a numbered phase in
 
 ## Decisions
 
-- **Frame:** from 48rem up (where the table shows), `HolidayFrame`'s `wide`
-  frame has no `max-inline-size`: it fills the window, inside the page's usual
-  padding. The 90rem / 84rem rule goes. Other holiday pages keep 64rem.
+- **Frame:** below 90rem, `HolidayFrame` is unchanged: every holiday page,
+  the plan included, sits in a 64rem frame. From 90rem up, the `wide` frame
+  has no `max-inline-size` (it was 84rem): it fills the window, inside the
+  page's usual padding. Other holiday pages keep 64rem.
 - **Sidebar and other content:** the 12rem nav sidebar stays. The highlight
   picker and the list of meals outside the holiday's dates spread with the
   grid.
-- **Column minimums:** the date column stays 6.5rem. A slot's weight is the
-  most chips any one day has in that slot's cell, and at least 1 (so a slot
-  with no meals still gets one chip's width). Its minimum width is weight ×
-  10rem, the chip minimum.
-- **Spare width:** shared in proportion to the weights, so parallel chips stay
-  about as wide as single chips elsewhere.
-- **Overflow:** when the window is narrower than the date column plus the
-  minimums, the table keeps its minimum width and scrolls sideways in its
-  existing `.table-wrap`. The page doesn't scroll sideways.
+- **Base width:** T0 is the table's width in the old 84rem frame: 84rem less
+  the 12rem nav column and the 1rem grid gap, so 71rem. Up to T0, the date
+  column is 6.5rem and the five slot columns are equal, as before.
+- **Extra width:** past T0, only the extra (the table's width less T0) is
+  shared by weight. A slot's weight is the most chips any one day has in that
+  slot's cell, and at least 1. Each slot column is (T0 − 6.5rem) / 5 plus
+  extra × w / W, where W is the sum of the weights. The widths change
+  smoothly with the window, with no jump at any breakpoint.
+- **Technique:** `.table-wrap` is a size container, and each `col` has a pure
+  length width using `100cqi`, its width:
+  `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * w / W)`.
+  A column treats a `calc()` mixing a percentage and a length as auto, but
+  `cqi` is a length. Checked in Chromium, Firefox and WebKit.
+- **No sideways scroll:** the table has no minimum width; its columns always
+  sum to its container's width.
 - **Changes:** the weights come from the grid, so they re-balance as soon as
   meals change, with no animation.
 - **Unchanged:** the phone list of days, the chips' contents, joined bars, and
@@ -79,3 +88,18 @@ This is not a numbered phase in
   window, a narrow desktop window and a phone-sized viewport, in light and
   dark mode. Tune the 10rem chip minimum if chips look cramped or loose. Use
   the test environment's MCP tools to set up parallel meals.
+- [x] **6. Rework: no sideways scroll; unchanged below the old size; extra
+  width weighted.** The first take (items 2 and 3) was rejected: it uncapped
+  the frame from 48rem, weighted every width and scrolled the table sideways.
+  - `PlannerGrid.svelte`: drop the table's minimum width and the 10rem chip
+    minimum; `.table-wrap` becomes a size container and each slot `col` gets
+    the length width in **Technique**.
+  - `HolidayFrame.svelte`: back to 64rem below 90rem; from 90rem the `wide`
+    frame has no cap.
+  - Tests first: `PlannerGrid.svelte.test.ts` checks each `col`'s width
+    against the formula and that the table has no minimum width;
+    `planner-layout.test.ts` checks a 64rem frame and equal slot columns at
+    1280px, the formula at 1440px and 2560px, no sideways scroll at 1024px
+    and 1920px, and other holiday pages at 64rem. No uncapped viewport has
+    equal columns: at 90rem (1440px) the table is already 75rem, past T0.
+  - DESIGN.md's **Layout** and **Parallel meals** bullets follow.
