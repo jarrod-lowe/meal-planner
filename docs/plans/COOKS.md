@@ -106,7 +106,7 @@ on the branch `todo-cooks`.
 
 ## Checklist
 
-- [ ] **1. Schema and types.** `cookIds` on `Mealtime` in `openapi.yaml`
+- [x] **1. Schema and types.** `cookIds` on `Mealtime` in `openapi.yaml`
   (required, `maxItems: 100`, UUID items, "unique within the mealtime (the
   Lambda checks); only a label"); run `make api-types`. Add `cookIds: []` to
   every fixture and caller that builds a mealtime, so the typecheck passes:
@@ -119,7 +119,7 @@ on the branch `todo-cooks`.
     entries fail.
   - Files: `terraform/module/meal-planner/openapi.yaml`,
     `src/lib/api/types.ts` (generated), the fixtures and builders above.
-- [ ] **2. Go model, validation and storing.** `Mealtime.CookIDs`
+- [x] **2. Go model, validation and storing.** `Mealtime.CookIDs`
   (`json:"cookIds"`, `dynamodbav:"cookIds,omitempty"`), written as `[]` when
   nil by `MarshalJSON`; `validate.MealInput` checks each mealtime's
   `cookIds` with the same rule as `attendeeIds` (`MaxMealtimeCooks = 100`).
