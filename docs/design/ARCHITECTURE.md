@@ -209,16 +209,16 @@ Every item carries a `version` number:
 A single DynamoDB table (`PK`, `SK`) with one GSI. The details are in
 [DESIGN.md §4](DESIGN.md#4-dynamodb-storage); the layout is:
 
-| PK             | SK                 | Item                                                                                                  |
-| -------------- | ------------------ | ----------------------------------------------------------------------------------------------------- |
-| `HOLIDAY#<id>` | `META`             | Holiday name, time zone, date range                                                                   |
-| `HOLIDAY#<id>` | `MEMBER#<userSub>` | Membership; `GSI1PK=USER#<userSub>` lists a user's holidays                                           |
-| `HOLIDAY#<id>` | `ATTENDEE#<id>`    | Attendee name                                                                                         |
-| `HOLIDAY#<id>` | `MEAL#<id>`        | Meal name, recipe ID (optional), and its **mealtimes** embedded (each with ID, time and attendee IDs) |
-| `HOLIDAY#<id>` | `TRIP#<id>`        | Shopping trip time, shop sections covered, status                                                     |
-| `HOLIDAY#<id>` | `STOCK#<id>`       | Stock change: time, ingredient, quantity (±), source (`manual` or trip ID)                            |
-| `CATALOGUE`    | `RECIPE#<id>`      | Recipe name, servings, ingredient lines, notes                                                        |
-| `CATALOGUE`    | `INGREDIENT#<id>`  | Ingredient name, unit, shop section                                                                   |
+| PK             | SK                 | Item                                                                                                                           |
+| -------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| `HOLIDAY#<id>` | `META`             | Holiday name, time zone, date range                                                                                            |
+| `HOLIDAY#<id>` | `MEMBER#<userSub>` | Membership; `GSI1PK=USER#<userSub>` lists a user's holidays                                                                    |
+| `HOLIDAY#<id>` | `ATTENDEE#<id>`    | Attendee name                                                                                                                  |
+| `HOLIDAY#<id>` | `MEAL#<id>`        | Meal name, recipe ID (optional), and its **mealtimes** embedded (each with ID, time, attendee IDs, cook IDs and help yourself) |
+| `HOLIDAY#<id>` | `TRIP#<id>`        | Shopping trip time, shop sections covered, status                                                                              |
+| `HOLIDAY#<id>` | `STOCK#<id>`       | Stock change: time, ingredient, quantity (±), source (`manual` or trip ID)                                                     |
+| `CATALOGUE`    | `RECIPE#<id>`      | Recipe name, servings, ingredient lines, notes                                                                                 |
+| `CATALOGUE`    | `INGREDIENT#<id>`  | Ingredient name, unit, shop section                                                                                            |
 
 Design points:
 

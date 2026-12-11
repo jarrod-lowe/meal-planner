@@ -117,6 +117,8 @@ interface Mealtime {
   id: string;
   at: LocalDateTime;
   attendeeIds: string[];  // servings = number of these that still exist
+  cookIds: string[];      // who's cooking: attendee IDs, each once, in attendee order; [] for none; only a label (§2.3)
+  helpYourself: boolean;  // the eaters make their own; only a label, independent of cookIds (§2.3)
 }
 
 interface ShoppingTrip extends Versioned {
@@ -215,8 +217,24 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   eaters' person icons; the cooking view also lists them in full (§7.4). The
   engine ignores dietary needs: they don't change servings, shopping lists or
   shortfalls, and the recipe picker doesn't filter by them.
+- **Cooks and help yourself are only labels.** A mealtime's `cookIds` are
+  the attendees cooking it, set per mealtime, so each day of a series can
+  differ; `helpYourself` marks one its eaters make themselves. They're
+  independent: a mealtime can have cooks, help yourself, both or neither, and
+  none is normal, with no nag. A cook need not be an eater and is never added
+  to the eaters. The engine ignores both: they don't change servings,
+  shopping lists or shortfalls, and are never warnings. A cook ID that isn't
+  an attendee any more is a dangling reference: it's left out wherever cooks
+  are shown (`cooksOf` in `src/lib/model/eaters.ts`, like `eatersOf`), and
+  the meal editor's next save drops it (`mealFields`), as it does for eaters.
+  The People page's delete flow lists and strips eaters only, and leaves
+  cooks to this rule. A cook away on their mealtime's day is flagged in the
+  meal editor (`awayCooks` in `src/lib/model/away.ts`); help yourself is
+  never flagged. There's no link between a user and an attendee, so there's
+  no "my cooking" view.
 - **A person note is only a note.** An attendee's `note` is free text for
-  the planners, an MCP client and the cook, such as "hates mushrooms". It
+  the planners, an MCP client and whoever is cooking, such as "hates
+  mushrooms". It
   belongs to that holiday's attendee, so nothing carries between holidays.
   The engine ignores it: it never changes servings, shopping lists or
   shortfalls, and it's never a warning. In the app, only the People page and
@@ -536,6 +554,13 @@ and the app and the MCP server filter by tag after loading
 (`searchRecipes`, [§7.1](#71-setup)). A recipe stored before tags has no
 `tags` attribute, and reads back with none, needing no migration.
 
+**Mealtime cooks and help yourself** are nested in each mealtime map of the
+meal item's `mealtimes` list. `cookIds` (an `L` of `S`) is stored only when
+there are cooks, and `helpYourself` (a `BOOL`) only when true
+(`omitempty`). A mealtime stored before them has neither attribute, and
+reads back with `cookIds: []` and `helpYourself: false`, needing no
+migration.
+
 ### Access patterns
 
 | Pattern                           | Operation                                                             |
@@ -664,9 +689,9 @@ would have pushed the SPA onto the OAuth code flow.
   a recipe's `suitability` having no keys but dietary needs
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
   UUID pattern on IDs
-- array limits: 1–100 mealtimes per meal; ≤ 200 recipe lines; ≤ 50 away
-  date ranges per attendee; ≤ 10 recipe tags, each 1–30 characters
-  (`RecipeTags`)
+- array limits: 1–100 mealtimes per meal; ≤ 100 attendees and ≤ 100 cooks
+  per mealtime; ≤ 200 recipe lines; ≤ 50 away date ranges per attendee; ≤ 10
+  recipe tags, each 1–30 characters (`RecipeTags`)
 
 #### The Lambda additionally checks
 
@@ -720,6 +745,14 @@ would have pushed the SPA onto the OAuth code flow.
 - **Last member:** removing a holiday's last member returns `409 last-member`.
 - **Unique IDs within a meal:** mealtime IDs must be unique, as must attendee
   IDs within each mealtime.
+- **Cooks:** each mealtime's `cookIds` are checked as its `attendeeIds` are:
+  UUIDs, at most 100 (`MaxMealtimeCooks`), none repeated, with a `400` naming
+  the field (`mealtimes[0].cookIds[1] repeats a cook`). A cook need not be in
+  `attendeeIds`. `Mealtime` requires `cookIds` and `helpYourself` in the
+  schema, like `attendeeIds`, so every meal `PUT` sends them back and a
+  client that leaves them out can't clear them by accident; the Lambda
+  itself stores a missing list as none and a missing `helpYourself` as
+  `false`. `helpYourself` has no check beyond being a boolean.
 - **Unique ingredients within a recipe:** each ingredient may appear in only
   one line.
 - **Stock changes, by kind:**
@@ -1158,6 +1191,16 @@ exception, below); only a nameless meal gets the fallbacks below.
       reset on leaving the planner, and clears when that attendee leaves the
       holiday. Icons in chips stay inside the chip's link, so tapping one
       still opens the meal.
+  - After the servings, a chip whose mealtime has cooks or is help yourself
+    (§2.3) says so in words, through the shared `CookList` component: text
+    only, as the chip has no room for icons. "Cooking: Ann, Bob" (names in
+    attendee order, from `cooksOf`), "Help yourself", or "Cooking: Ann, help
+    yourself"; nothing with neither, or with only deleted cooks and no help
+    yourself. It's part of the link's name, after a hidden comma. The
+    Overview's *Next 48 hours* and the cooking view's header show the same
+    words with icons. The text is in `en.ts` (`cooks.*`). Every chip
+    of a joined bar shows its own day's. Highlighting still fades by eaters
+    only, and the "away" text below stays about eaters only.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
@@ -1246,9 +1289,11 @@ exception, below); only a nameless meal gets the fallbacks below.
   - *Several days:* from date, to date and time. One mealtime is created per
     day.
 - **Changing dates:** mealtimes for dates still in range are kept, with their
-  IDs and attendees. New dates copy attendees from the nearest existing
-  mealtime, or everyone if there are none. Either way, a new date leaves out
-  the attendees away on it (§2.3), as does a new meal's one mealtime. A day
+  IDs, attendees, cooks and help yourself. New dates copy attendees and help
+  yourself from the nearest existing mealtime (the earlier one on a tie), or
+  everyone and not help yourself if there are none, and start with no cooks
+  (`regenerate`). Either way, a new date leaves out the attendees away on it
+  (§2.3), as does a new meal's one mealtime. A day
   removed by a range change and brought back before saving (as typing a date
   can do) returns as it was. The editor forgets removed days once a save
   succeeds, so a day brought back after that is a new date, as above. While a
@@ -1267,12 +1312,7 @@ exception, below); only a nameless meal gets the fallbacks below.
   - on a phone the grid scrolls sideways in its own box, which is
     `position: relative` so the cells' visually hidden text stays inside it
     and can't widen the page
-  - below the checkboxes or grid, a list labelled "Away that day" flags each
-    eater who is away on their mealtime's day: "Bob is away on Sat 26 Dec",
-    in `--color-warning`, with **Remove** ("Remove Bob from Sat 26 Dec"),
-    which unticks them on that mealtime and focuses their checkbox. It's
-    derived from the draft, so ticking someone back in flags them. *Everyone*
-    ticks everyone, away or not.
+  - *Everyone* ticks everyone, away or not.
   - diet notes (§2.3) show as badges, not as a list. Every attendee with a
     need the draft's recipe is adaptable for or doesn't suit gets a badge on
     their icon, ticked or not, so the planner sees it before ticking them in
@@ -1286,6 +1326,44 @@ exception, below); only a nameless meal gets the fallbacks below.
       text, joined with "; ", so a screen reader hears "Ann. Ann
       (vegetarian): Lasagne doesn't suit". The visible name doesn't change.
     - They're notes, not warnings: no action, and they don't stop a save.
+- **Who's cooking:** a fieldset below *Who's eating*, built the same way.
+  It's only a label (§2.3): it never changes the eaters or the servings, and
+  a cook who isn't eating isn't added to them.
+  - for one day, a checkbox list with a *No one* shortcut (named "No one
+    cooking") and no *Everyone*. Its first row is **Help yourself**, in the
+    same row style as the attendees, with the decorative *Help yourself* icon
+    (`HelpYourselfIcon`: a plate between a fork and a knife in a neutral
+    circle the size of a person icon, not initials). Then one row per
+    attendee, with their decorative person icon before the name
+  - for several days, the *Who's eating* grid (`WhoIsEating` with
+    `field="cookIds"`), captioned "Who's cooking each day", with the same
+    keyboard and phone behaviour and the same whole-column ("Ann cooking,
+    every day") and whole-row ("Everyone cooking, Sat 26 Dec") toggles. Its
+    first column is *Help yourself*, one cell per day ("Help yourself, Sat 26
+    Dec"), with its own whole-column toggle ("Help yourself, every day"). A
+    day's whole-row toggle sets that day's cooks only, and doesn't change
+    *Help yourself*
+  - *Help yourself* and the cooks are independent: ticking one leaves the
+    others alone. *No one* clears every mealtime's cooks and *Help yourself*
+  - a new series day starts with no cooks, and copies *Help yourself* from
+    its nearest day (*Changing dates*, above)
+  - changes are edits: `mealFields` carries `cookIds` and `helpYourself`, so
+    the unsaved status and the leave guard follow them. A kept draft from
+    before cooks loads with `cookIds: []` and `helpYourself: false`
+    (`meal-drafts.ts`)
+  - a cook who isn't an attendee any more isn't shown, and is dropped on the
+    next save (§2.3)
+- **Away that day:** below *Who's cooking*, so it covers both lists, a list
+  labelled "Away that day" flags, per mealtime, each eater and then each cook
+  who is away on their mealtime's day, in `--color-warning`.
+  - An eater: "Bob is away on Sat 26 Dec", with **Remove** ("Remove Bob from
+    Sat 26 Dec"), which unticks them on that mealtime and focuses their
+    checkbox.
+  - A cook: "Bob is away on Sat 26 Dec (cooking)" (`awayCooks`), with no
+    Remove button. Someone away who both eats and cooks gets both lines.
+  - *Help yourself* is no one, so it's never flagged.
+  - It's derived from the draft, so ticking someone back in, as an eater or
+    a cook, flags them, and unticking them clears it.
 - **Preview:** the scaled ingredients from `plan.consumption` for the first
   mealtime, or a per-day table for a series. It updates live while editing.
   - It plans the draft in place of the stored meal, so its consumption and
@@ -1322,26 +1400,32 @@ exception, below); only a nameless meal gets the fallbacks below.
 
 #### Cooking view (`/meals/[mealId]/cook/[mealtimeId]`, mobile-first)
 
-One mealtime of a stored meal with a recipe, for the cook. It changes nothing
-in the plan: to change the headcount or the recipe, change the meal. Ticks on
-ingredient lines and note tick-boxes are kept only on this device.
+One mealtime of a stored meal with a recipe, for whoever is cooking it. It
+changes nothing in the plan: to change the headcount or the recipe, change
+the meal. Ticks on ingredient lines and note tick-boxes are kept only on this
+device.
 
 - **Header:** a *Back to the meal* link, then the meal's label (`mealLabel`)
   as the `h1`, the mealtime's day and time ("Sat 26 Dec 18:30"), and "For 6 ·
   recipe serves 4". The count is the mealtime's attendees who still exist.
   Under the servings line, a person icon for everyone eating, in attendee
-  order: the planner's eaters row with no cap and no "+N", since the cook
-  needs to see exactly who. There are no visible names; each icon keeps its
-  accessible name and `title`. An eater with diet notes gets the planner's
-  badge, and is named by their notes, as on planner chips. Under that, on
-  its own line and outside the `h1`, the recipe's suitability symbols (as in
-  the recipes list; see the Recipe editor), a size up; none when the recipe
-  has no need set.
+  order: the planner's eaters row with no cap and no "+N", since whoever is
+  cooking needs to see exactly who. There are no visible names; each icon
+  keeps its accessible name and `title`. An eater with diet notes gets the
+  planner's badge, and is named by their notes, as on planner chips. Under
+  that, the mealtime's cooks and *Help yourself* through `CookList`, with
+  icons: a decorative person icon per cook and the *Help yourself* icon,
+  then the words, as on the planner chip ("Cooking: Ann, help yourself").
+  It's a separate line, not part of the eaters row: a cook who isn't eating
+  isn't counted. Nothing shows with no cooks and no help yourself. Under
+  that, on its own line and outside the `h1`, the recipe's suitability
+  symbols (as in the recipes list; see the Recipe editor), a size up; none
+  when the recipe has no need set.
 - **Diet notes:** that mealtime's `dietNotes` (§2.3) in full, in a list
   labelled "Diet notes": "Ann (vegetarian): Lasagne doesn't suit", or "Ann
   (vegetarian): Lasagne is adaptable, see notes". Plain text: they're notes,
-  not warnings. The list stays alongside the badges, as the cook acts on it
-  and a phone has no hover to show an icon's `title`.
+  not warnings. The list stays alongside the badges, as whoever is cooking
+  acts on it and a phone has no hover to show an icon's `title`.
 - **Person notes:** after the diet notes, a separate list labelled "About
   the eaters", with one item per eater who has a person note, in attendee
   order. Each item is the eater's name in bold, then their note below it,
@@ -1370,7 +1454,7 @@ ingredient lines and note tick-boxes are kept only on this device.
     line keeps its warning bar, and its shortfall text keeps
     `--color-warning`.
 - **Ticks:** kept only on this device, in `localStorage` (`cook-ticks.ts`),
-  per mealtime, not per meal: each day's cook of a meal starts with nothing
+  per mealtime, not per meal: each day of a meal starts with nothing
   ticked. Nothing goes to the server, and ticks don't change stock.
   - One entry per mealtime, under `meal-planner:cook-ticks:<mealtimeId>`:
     `{ touched, keys }`, when the ticks last changed (epoch milliseconds) and
@@ -1385,7 +1469,7 @@ ingredient lines and note tick-boxes are kept only on this device.
     can't clash.
   - A stored note key flips the item's written state (`isTicked`): an item
     written `[ ]` shows ticked, and one written `[x]` starts ticked and
-    shows unticked, so the cook can untick it.
+    shows unticked, so it can be unticked.
   - A key for an ingredient no longer in the recipe, or for a tick-box no
     longer in a note shown (`allNoteTickKeys`), is ignored.
   - Whenever a cooking view opens, entries untouched for over 48 hours, or
@@ -1799,6 +1883,11 @@ ingredient lines and note tick-boxes are kept only on this device.
     rule. There's no list under the row; the cooking view keeps the full
     "Diet notes" list. They're never warnings, and don't
     count toward the alerts badge.
+  - After the servings, a mealtime row with cooks or help yourself shows
+    them through `CookList`, with icons: a decorative person icon per cook
+    and the *Help yourself* icon, then the words, as on planner chips
+    ("Cooking: Ann, Bob", "Help yourself", "Cooking: Ann, help yourself").
+    Nothing with neither.
   - A trip row shows the day and time, the name (linking to the trip page)
     and the list size.
   - With none, it says "Nothing in the next 48 hours". *Upcoming trips* stays
