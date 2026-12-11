@@ -91,7 +91,7 @@ This is not a numbered phase in
   - it's still on after a reload
   - turning it off restores today's frame width
   - the button is hidden on a phone-sized viewport
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md §"Planner grid (`/plan`)": update the Layout bullet, and
     describe the toggle and the wide view.
   - TODOs.md: remove "Wider Plan page", and add "Sticky day column": keep
