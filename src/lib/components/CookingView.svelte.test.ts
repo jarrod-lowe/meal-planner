@@ -56,9 +56,21 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
     slot: 'dinner',
     recipeId: bolognese.id,
     mealtimes: [
-      { id: dinnerId, at: '2026-12-27T18:30', attendeeIds: ids(1, 2, 3, 4, 5, 6, 7), cookIds: [] },
-      { id: lunchId, at: '2026-12-28T12:00', attendeeIds: ids(2, 3, 4, 5), cookIds: [] },
-      { id: emptyId, at: '2026-12-29T18:00', attendeeIds: [], cookIds: [] }
+      {
+        id: dinnerId,
+        at: '2026-12-27T18:30',
+        attendeeIds: ids(1, 2, 3, 4, 5, 6, 7),
+        cookIds: [],
+        helpYourself: false
+      },
+      {
+        id: lunchId,
+        at: '2026-12-28T12:00',
+        attendeeIds: ids(2, 3, 4, 5),
+        cookIds: [],
+        helpYourself: false
+      },
+      { id: emptyId, at: '2026-12-29T18:00', attendeeIds: [], cookIds: [], helpYourself: false }
     ],
     version: 1,
     ...meta,
@@ -162,7 +174,8 @@ describe('CookingView', () => {
           id: dinnerId,
           at: '2026-12-27T18:30',
           attendeeIds: nine.map((each) => each.id),
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         }
       ]
     });

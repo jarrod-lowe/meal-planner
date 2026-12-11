@@ -30,7 +30,8 @@ function meal(
       id: `0190a0b0-0000-7000-8000-000000${String(next).padStart(4, '0')}d${n}`.padEnd(36, '0'),
       at,
       attendeeIds: [ann.id],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     })),
     version: 1,
     ...meta,

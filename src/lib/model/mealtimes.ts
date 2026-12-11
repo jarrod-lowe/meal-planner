@@ -10,6 +10,7 @@ export interface Mealtime {
   at: string;
   attendeeIds: string[];
   cookIds: string[];
+  helpYourself: boolean;
 }
 
 export interface MealtimeRange {
@@ -69,10 +70,11 @@ export function rangeOf(mealtimes: readonly Mealtime[]): MealtimeRange | null {
 
 /**
  * One mealtime per day of `range`, sorted by date. A day already in range
- * keeps its mealtime ID and attendees and takes the new time. A new day copies
- * the attendees of the nearest existing day (the earlier one on a tie), or
- * `everyone` when there are none, less the `attendees` away on its date (DESIGN
- * §2.2). A range with errors leaves the mealtimes as they are, sorted.
+ * keeps its mealtime ID, attendees, cooks and help yourself, and takes the new
+ * time. A new day copies the attendees and help yourself of the nearest
+ * existing day (the earlier one on a tie), or `everyone` and `false` when
+ * there are none, less the `attendees` away on its date (DESIGN §2.2); it has
+ * no cooks. A range with errors leaves the mealtimes as they are, sorted.
  */
 export function regenerate(
   mealtimes: readonly Mealtime[],
@@ -96,13 +98,21 @@ export function regenerate(
     const at = `${date}T${range.time}`;
     const kept = byDate.get(date);
     if (kept) {
-      return { id: kept.id, at, attendeeIds: [...kept.attendeeIds], cookIds: [...kept.cookIds] };
+      return {
+        id: kept.id,
+        at,
+        attendeeIds: [...kept.attendeeIds],
+        cookIds: [...kept.cookIds],
+        helpYourself: kept.helpYourself
+      };
     }
+    const near = nearest(existing, date);
     return {
       id: newId(),
       at,
-      attendeeIds: leaveOutAway(nearest(existing, date)?.attendeeIds ?? everyone, attendees, date),
-      cookIds: []
+      attendeeIds: leaveOutAway(near?.attendeeIds ?? everyone, attendees, date),
+      cookIds: [],
+      helpYourself: near?.helpYourself ?? false
     };
   });
 }

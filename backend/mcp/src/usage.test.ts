@@ -84,7 +84,8 @@ const meal = (
       id: `${id.slice(0, -2)}${index}9`,
       at,
       attendeeIds: [],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     })),
     ...stamp
   };

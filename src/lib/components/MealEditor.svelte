@@ -132,7 +132,11 @@
         date,
         to: date,
         time: first?.at.slice(11, 16) ?? '',
-        mealtimes: [first ? copy(first) : { id: uuidv7(), at: '', attendeeIds: [], cookIds: [] }]
+        mealtimes: [
+          first
+            ? copy(first)
+            : { id: uuidv7(), at: '', attendeeIds: [], cookIds: [], helpYourself: false }
+        ]
       };
     }
     const slot: MealSlot = isSlot(querySlot) ? querySlot : 'dinner';
@@ -152,7 +156,8 @@
           id: uuidv7(),
           at: `${date}T${time}`,
           attendeeIds: leaveOutAway(everyone(), attendees, date),
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         }
       ],
       removedDays: []

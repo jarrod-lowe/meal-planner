@@ -372,7 +372,8 @@ describe('get_meals filters', () => {
               id: `0193a000-0000-7000-8000-00000000c00${index}`,
               at: `${date}T18:30`,
               attendeeIds: [ids.ann, ids.bob, ids.cat],
-              cookIds: []
+              cookIds: [],
+              helpYourself: false
             }))
           }
         : meal

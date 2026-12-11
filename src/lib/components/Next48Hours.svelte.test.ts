@@ -37,7 +37,8 @@ const meal = (id: string, name: string, at: string, recipeId: string | null): Sc
       id: `0190a0b0-0000-7000-8000-0000000d00${id}`,
       at,
       attendeeIds: [ann.id, bob.id],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ],
   version: 1,

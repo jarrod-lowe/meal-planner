@@ -36,7 +36,8 @@ function chip(count: number, overrides: Partial<Chip> = {}): Chip {
       id: '0190a0b0-0000-7000-8000-0000000001c1',
       at: '2027-01-01T18:30',
       attendeeIds: eaters.map(({ attendee }) => attendee.id),
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     },
     servings: count,
     run: { index: 1, length: 1 },
@@ -199,7 +200,8 @@ describe('PlannerCell highlight', () => {
         id: `0190a0b0-0000-7000-8000-0000000001${id}`,
         at: '2027-01-01T18:30',
         attendeeIds: eaters.map(({ attendee }) => attendee.id),
-        cookIds: []
+        cookIds: [],
+        helpYourself: false
       },
       servings: eaters.length,
       eaters

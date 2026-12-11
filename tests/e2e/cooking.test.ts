@@ -37,7 +37,8 @@ const chilliNight = {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2026-12-26T18:30',
       attendeeIds: eating(6),
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ]
 };
@@ -52,13 +53,15 @@ const chilliRun = {
       id: '0190a0b0-0000-7000-8000-0000000000d2',
       at: '2027-01-03T12:00',
       attendeeIds: eating(6),
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     },
     {
       id: '0190a0b0-0000-7000-8000-0000000000d3',
       at: '2027-01-04T12:30',
       attendeeIds: eating(2),
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ]
 };

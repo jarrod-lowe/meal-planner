@@ -196,7 +196,8 @@ export function mealFields(
       id: mealtime.id,
       at: mealtime.at,
       attendeeIds: known(mealtime.attendeeIds),
-      cookIds: known(mealtime.cookIds)
+      cookIds: known(mealtime.cookIds),
+      helpYourself: mealtime.helpYourself
     }))
   };
 }

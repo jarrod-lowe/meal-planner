@@ -54,7 +54,8 @@ const meal: Schemas['Meal'] = {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2027-01-02T08:00',
       attendeeIds: [ann.id],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ],
   version: 1,

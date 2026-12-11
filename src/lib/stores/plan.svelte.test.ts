@@ -35,7 +35,13 @@ const dinner = (attendeeIds: string[], version = 1): Schemas['Meal'] => ({
   slot: 'dinner',
   recipeId: bolognese.id,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2027-01-01T18:30', attendeeIds, cookIds: [] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2027-01-01T18:30',
+      attendeeIds,
+      cookIds: [],
+      helpYourself: false
+    }
   ],
   version,
   ...meta

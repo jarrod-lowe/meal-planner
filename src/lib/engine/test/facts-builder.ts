@@ -50,6 +50,8 @@ export interface MealOptions {
   eaters?: string[];
   /** Attendee ids cooking every mealtime; none by default. */
   cooks?: string[];
+  /** Whether every mealtime is help yourself; `false` by default. */
+  helpYourself?: boolean;
 }
 
 export function factsBuilder(options: HolidayOptions = {}) {
@@ -162,7 +164,8 @@ export function factsBuilder(options: HolidayOptions = {}) {
           id: id(),
           at,
           attendeeIds: [...(options.eaters ?? [])],
-          cookIds: [...(options.cooks ?? [])]
+          cookIds: [...(options.cooks ?? [])],
+          helpYourself: options.helpYourself ?? false
         })),
         ...meta
       };

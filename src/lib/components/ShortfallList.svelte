@@ -38,7 +38,13 @@
     const meal = mealsById.get(card.mealId);
     if (!meal) return t('overview.shortfalls.unknownMeal');
     if (!meal.name) {
-      const at = { id: card.mealtimeId, at: card.at, attendeeIds: [], cookIds: [] };
+      const at = {
+        id: card.mealtimeId,
+        at: card.at,
+        attendeeIds: [],
+        cookIds: [],
+        helpYourself: false
+      };
       return mealLabelOn(meal, at, recipesById);
     }
     if (meal.mealtimes.length < 2) return meal.name;

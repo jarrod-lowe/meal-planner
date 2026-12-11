@@ -37,7 +37,8 @@ export class MealDrafts {
 
   /**
    * The stash, which is then gone: the editor that takes it owns the draft. A
-   * draft kept from before cooks gets none on each mealtime.
+   * draft kept from before cooks or help yourself gets no cooks and
+   * `helpYourself: false` on each mealtime.
    */
   take(key: string): MealStash | undefined {
     const stash = this.#stashes.get(key);
@@ -45,7 +46,8 @@ export class MealDrafts {
     if (!stash) return undefined;
     const withCooks = (mealtime: Mealtime): Mealtime => ({
       ...mealtime,
-      cookIds: (mealtime as Partial<Mealtime>).cookIds ?? []
+      cookIds: (mealtime as Partial<Mealtime>).cookIds ?? [],
+      helpYourself: (mealtime as Partial<Mealtime>).helpYourself ?? false
     });
     return {
       ...stash,

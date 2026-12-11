@@ -51,7 +51,8 @@ const holidaySpec = ({ recorded }: Options) =>
           { freq: 5 }
         ),
         eaters: fc.subarray([0, 1, 2]),
-        cooks: fc.subarray([0, 1, 2])
+        cooks: fc.subarray([0, 1, 2]),
+        helpYourself: fc.boolean()
       }),
       { maxLength: 8 }
     ),
@@ -95,7 +96,8 @@ function build(spec: HolidaySpec) {
       ats: meal.ats,
       recipe,
       eaters: pick(meal.eaters),
-      cooks: pick(meal.cooks)
+      cooks: pick(meal.cooks),
+      helpYourself: meal.helpYourself
     });
   }
   const trips = spec.trips.map((trip, i) =>
@@ -300,6 +302,22 @@ describe('plan: properties', () => {
           }))
         };
         expect(plan(facts, catalogue, now)).toEqual(plan(withoutCooks, catalogue, now));
+      }),
+      RUNS
+    );
+  });
+
+  it('gives the same plan with or without help yourself, since it is only a label', () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ facts, catalogue }, now) => {
+        const without = {
+          ...facts,
+          meals: facts.meals.map((meal) => ({
+            ...meal,
+            mealtimes: meal.mealtimes.map((m) => ({ ...m, helpYourself: false }))
+          }))
+        };
+        expect(plan(facts, catalogue, now)).toEqual(plan(without, catalogue, now));
       }),
       RUNS
     );

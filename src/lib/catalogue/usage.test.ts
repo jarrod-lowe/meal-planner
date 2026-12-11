@@ -13,7 +13,13 @@ function meal(name: string, recipe: string | null, ats: string[]): Schemas['Meal
     name,
     slot: 'dinner',
     recipeId: recipe,
-    mealtimes: ats.map((at, i) => ({ id: `${n}-${i}`, at, attendeeIds: [], cookIds: [] })),
+    mealtimes: ats.map((at, i) => ({
+      id: `${n}-${i}`,
+      at,
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    })),
     version: 1,
     updatedAt: '2026-11-01T00:00:00Z',
     updatedBy: 'someone'

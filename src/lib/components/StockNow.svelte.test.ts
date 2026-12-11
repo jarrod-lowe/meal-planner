@@ -43,7 +43,8 @@ const dinner: Schemas['Meal'] = {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2027-01-03T18:30',
       attendeeIds: [ann.id],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ],
   version: 1,
@@ -59,7 +60,8 @@ const breakfast: Schemas['Meal'] = {
       id: '0190a0b0-0000-7000-8000-0000000000d2',
       at: '2027-01-03T08:00',
       attendeeIds: [ann.id],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     }
   ],
   version: 1,

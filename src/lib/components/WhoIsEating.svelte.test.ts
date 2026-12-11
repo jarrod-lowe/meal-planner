@@ -26,7 +26,8 @@ const days = (...attendeeIds: string[][]): Mealtime[] =>
     id: `m${String(n + 1)}`,
     at: `2027-01-0${String(n + 1)}T12:30`,
     attendeeIds: ids,
-    cookIds: []
+    cookIds: [],
+    helpYourself: false
   }));
 
 const box = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });

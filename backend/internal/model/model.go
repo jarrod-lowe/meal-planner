@@ -183,6 +183,10 @@ type Mealtime struct {
 	// CookIDs are the attendees cooking it: only a label. Stored only when
 	// there are any, so a mealtime stored before cooks reads back with none.
 	CookIDs []string `json:"cookIds" dynamodbav:"cookIds,omitempty"`
+	// HelpYourself marks a mealtime its eaters make themselves: only a label,
+	// independent of CookIDs. Stored only when true, so a mealtime stored
+	// before it reads back false.
+	HelpYourself bool `json:"helpYourself" dynamodbav:"helpYourself,omitempty"`
 }
 
 // MarshalJSON writes nil attendee and cook IDs as empty arrays, never null.

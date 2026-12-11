@@ -100,3 +100,16 @@ describe('openapi.yaml mealtime cooks', () => {
     expect(cooks).toMatch(/^ {10}items:\n {12}\$ref: '#\/components\/schemas\/Uuid'$/m);
   });
 });
+
+describe('openapi.yaml mealtime help yourself', () => {
+  // A mealtime without `helpYourself` fails: Mealtime requires it.
+  it('Mealtime requires helpYourself', () => {
+    expect(schemaRequired(openapiSchema('Mealtime'))).toContain('helpYourself');
+  });
+
+  it('makes helpYourself a boolean', () => {
+    const block = openapiSchema('Mealtime');
+    const help = /^ {8}helpYourself:\n((?:^ {10}.*\n)+)/m.exec(block)?.[1] ?? '';
+    expect(help).toMatch(/^ {10}type: boolean$/m);
+  });
+});

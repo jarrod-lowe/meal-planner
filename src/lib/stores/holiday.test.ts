@@ -1007,7 +1007,8 @@ describe('HolidayStore.mutate with meals', () => {
         id: '0190a0b0-0000-7000-8000-0000000000d1',
         at: '2027-01-01T18:30',
         attendeeIds: [annId],
-        cookIds: []
+        cookIds: [],
+        helpYourself: false
       }
     ]
   };

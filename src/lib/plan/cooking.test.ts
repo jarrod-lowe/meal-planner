@@ -54,10 +54,17 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
         id: 'mt-dinner',
         at: dinnerAt,
         attendeeIds: [...ids(1, 2, 3, 4, 5, 6, 7, 1), 'gone'],
-        cookIds: []
+        cookIds: [],
+        helpYourself: false
       },
-      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2), cookIds: [] },
-      { id: 'mt-nobody', at: '2026-12-28T18:00', attendeeIds: ['gone'], cookIds: [] }
+      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2), cookIds: [], helpYourself: false },
+      {
+        id: 'mt-nobody',
+        at: '2026-12-28T18:00',
+        attendeeIds: ['gone'],
+        cookIds: [],
+        helpYourself: false
+      }
     ],
     version: 1,
     ...meta,
@@ -116,7 +123,13 @@ describe('cookingView', () => {
   it("lists the mealtime's eaters once each, in attendee order, with their indexes", () => {
     const meal = dinner({
       mealtimes: [
-        { id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(5, 2, 7, 2), 'gone'], cookIds: [] }
+        {
+          id: 'mt-dinner',
+          at: dinnerAt,
+          attendeeIds: [...ids(5, 2, 7, 2), 'gone'],
+          cookIds: [],
+          helpYourself: false
+        }
       ]
     });
 

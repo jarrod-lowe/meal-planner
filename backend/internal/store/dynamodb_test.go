@@ -608,7 +608,7 @@ func TestLoadHolidayMeals(t *testing.T) {
 	recipeID := newID()
 	withRecipe := &model.Meal{ID: newID(), Name: "Dinner", Slot: model.MealSlotDinner, RecipeID: &recipeID,
 		Mealtimes: []model.Mealtime{
-			{ID: newID(), At: "2026-12-24T18:00", AttendeeIDs: []string{att.ID}, CookIDs: []string{cook.ID, att.ID}},
+			{ID: newID(), At: "2026-12-24T18:00", AttendeeIDs: []string{att.ID}, CookIDs: []string{cook.ID, att.ID}, HelpYourself: true},
 			{ID: newID(), At: "2026-12-25T18:00", AttendeeIDs: []string{}},
 		}}
 	withRecipe.SetKeys(h.ID)
@@ -634,6 +634,10 @@ func TestLoadHolidayMeals(t *testing.T) {
 		len(got.Mealtimes) != 2 || got.Mealtimes[0].AttendeeIDs[0] != att.ID || got.Mealtimes[1].At != "2026-12-25T18:00" {
 		t.Errorf("meal with recipe = %+v", got)
 	}
+	// Help yourself survives the round trip; a mealtime without it reads back false.
+	if !got.Mealtimes[0].HelpYourself || got.Mealtimes[1].HelpYourself {
+		t.Errorf("help yourself = %v, %v", got.Mealtimes[0].HelpYourself, got.Mealtimes[1].HelpYourself)
+	}
 	// Cooks survive the round trip; a mealtime without any reads back with none.
 	if !slices.Equal(got.Mealtimes[0].CookIDs, []string{cook.ID, att.ID}) || len(got.Mealtimes[1].CookIDs) != 0 {
 		t.Errorf("cooks = %v, %v", got.Mealtimes[0].CookIDs, got.Mealtimes[1].CookIDs)
@@ -647,7 +651,7 @@ func TestLoadHolidayMeals(t *testing.T) {
 		t.Fatalf("Marshal() error = %v", err)
 	}
 	if !strings.Contains(string(b), `"recipeId":null`) || strings.Contains(string(b), `"attendeeIds":null`) ||
-		!strings.Contains(string(b), `"attendeeIds":[],"cookIds":[]`) {
+		!strings.Contains(string(b), `"attendeeIds":[],"cookIds":[],"helpYourself":false`) {
 		t.Errorf("JSON = %s", b)
 	}
 }

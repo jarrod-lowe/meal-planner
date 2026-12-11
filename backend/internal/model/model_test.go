@@ -292,7 +292,7 @@ func TestMealJSON(t *testing.T) {
 		t.Errorf("meal keys = %+v", m.StorageKeys)
 	}
 	got := jsonRoundTrip(t, m,
-		`{"id":"m1","name":"1 Jan Dinner","slot":"dinner","recipeId":"r1","mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1","a2"],"cookIds":["a3"]}],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"m1","name":"1 Jan Dinner","slot":"dinner","recipeId":"r1","mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1","a2"],"cookIds":["a3"],"helpYourself":false}],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	m.StorageKeys = StorageKeys{}
 	if !reflect.DeepEqual(got, m) {
 		t.Errorf("round trip = %+v, want %+v", got, m)
@@ -301,12 +301,12 @@ func TestMealJSON(t *testing.T) {
 	// No recipe is written as null, and no attendees as an empty array.
 	none := Meal{ID: "m2", Name: "Snacks", Slot: MealSlotSnacks, Mealtimes: []Mealtime{{ID: "t2", At: "2027-01-02T15:00"}}}
 	got = jsonRoundTrip(t, none,
-		`{"id":"m2","name":"Snacks","slot":"snacks","recipeId":null,"mealtimes":[{"id":"t2","at":"2027-01-02T15:00","attendeeIds":[],"cookIds":[]}],"version":0,"updatedAt":"","updatedBy":""}`)
+		`{"id":"m2","name":"Snacks","slot":"snacks","recipeId":null,"mealtimes":[{"id":"t2","at":"2027-01-02T15:00","attendeeIds":[],"cookIds":[],"helpYourself":false}],"version":0,"updatedAt":"","updatedBy":""}`)
 	if got.RecipeID != nil || got.Mealtimes[0].AttendeeIDs == nil || got.Mealtimes[0].CookIDs == nil {
 		t.Errorf("round trip = %+v", got)
 	}
 	var p = &none
-	if b, _ := json.Marshal(p); !strings.Contains(string(b), `"attendeeIds":[],"cookIds":[]`) || !strings.Contains(string(b), `"recipeId":null`) {
+	if b, _ := json.Marshal(p); !strings.Contains(string(b), `"attendeeIds":[],"cookIds":[],"helpYourself":false`) || !strings.Contains(string(b), `"recipeId":null`) {
 		t.Errorf("pointer JSON = %s", b)
 	}
 }
@@ -362,7 +362,7 @@ func TestHolidayFactsJSONWithMeals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	if !strings.Contains(string(b), `"meals":[{"id":"m1","name":"","slot":"other","recipeId":null,"mealtimes":[{"id":"t1","at":"","attendeeIds":[],"cookIds":[]}]`) {
+	if !strings.Contains(string(b), `"meals":[{"id":"m1","name":"","slot":"other","recipeId":null,"mealtimes":[{"id":"t1","at":"","attendeeIds":[],"cookIds":[],"helpYourself":false}]`) {
 		t.Errorf("JSON = %s", b)
 	}
 	var got HolidayFacts
@@ -763,5 +763,43 @@ func TestMealtimeCooksDynamoDB(t *testing.T) {
 	}
 	if b, _ := json.Marshal(before); !strings.Contains(string(b), `"cookIds":[]`) {
 		t.Errorf("JSON = %s, want an empty cookIds", b)
+	}
+}
+
+// Help yourself is stored as a BOOL when true and no attribute when false; a
+// mealtime stored before it reads back false.
+func TestMealtimeHelpYourselfDynamoDB(t *testing.T) {
+	marked := Mealtime{ID: "t1", At: "2027-01-01T18:00", AttendeeIDs: []string{}, HelpYourself: true}
+	av, err := attributevalue.Marshal(marked)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if b, ok := av.(*types.AttributeValueMemberM).Value["helpYourself"].(*types.AttributeValueMemberBOOL); !ok || !b.Value {
+		t.Fatalf("helpYourself attribute = %#v, want BOOL true", av)
+	}
+	var back Mealtime
+	if err := attributevalue.Unmarshal(av, &back); err != nil || !reflect.DeepEqual(back, marked) {
+		t.Errorf("round trip = %+v (%v), want %+v", back, err, marked)
+	}
+
+	av, err = attributevalue.Marshal(Mealtime{ID: "t2", At: "2027-01-01T12:00", AttendeeIDs: []string{}})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if _, has := av.(*types.AttributeValueMemberM).Value["helpYourself"]; has {
+		t.Errorf("stored a helpYourself attribute in %#v", av)
+	}
+
+	old := &types.AttributeValueMemberM{Value: map[string]types.AttributeValue{
+		"id":          &types.AttributeValueMemberS{Value: "t3"},
+		"at":          &types.AttributeValueMemberS{Value: "2027-01-01T08:00"},
+		"attendeeIds": &types.AttributeValueMemberL{Value: []types.AttributeValue{}},
+	}}
+	var before Mealtime
+	if err := attributevalue.Unmarshal(old, &before); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	if b, _ := json.Marshal(before); !strings.Contains(string(b), `"helpYourself":false`) {
+		t.Errorf("JSON = %s, want helpYourself false", b)
 	}
 }

@@ -23,7 +23,8 @@ const chilliSeries = {
     id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
     at: `${date}T18:30`,
     attendeeIds: everyone,
-    cookIds: []
+    cookIds: [],
+    helpYourself: false
   }))
 };
 

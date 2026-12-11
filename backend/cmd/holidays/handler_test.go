@@ -1093,6 +1093,7 @@ func TestValidation(t *testing.T) {
 			`[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":["`+att+`","`+att+`"]}]`))},
 		{name: "meal: bad cook id", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":["sam"]}]`))},
 		{name: "meal: 101 cooks", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":`+cookList(101)+`}]`))},
+		{name: "meal: non-boolean help yourself", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":[],"helpYourself":"yes"}]`))},
 		{name: "meal: negative version", req: putMeal(newMeal, mealBody("version", `-1`))},
 		{name: "stock change: bad id", req: putStock(badID, validStockChange)},
 		{name: "stock change: bad holiday id", req: request{method: "PUT", resource: stockResource, body: validStockChange, sub: me, params: mealParams(badID, newStock)}},
@@ -1484,6 +1485,35 @@ func TestMealCooksAreStored(t *testing.T) {
 	for i, want := range []bool{true, false, false} {
 		if _, has := raw[i].(*types.AttributeValueMemberM).Value["cookIds"]; has != want {
 			t.Errorf("mealtime %d: cookIds attribute = %v, want %v", i, has, want)
+		}
+	}
+}
+
+// Help yourself is only a label: it's accepted with cooks and with no eaters,
+// and stored only when true. A mealtime that leaves it out is stored as false.
+func TestMealHelpYourselfIsStored(t *testing.T) {
+	f := seeded()
+	body := `{"name":"Dinner","slot":"dinner","recipeId":null,"mealtimes":[` +
+		`{"id":"` + mt1 + `","at":"2027-01-01T18:00","attendeeIds":["` + att + `"],"cookIds":["` + newAtt + `"],"helpYourself":true},` +
+		`{"id":"` + mt2 + `","at":"2027-01-02T18:00","attendeeIds":[],"cookIds":[],"helpYourself":true},` +
+		`{"id":"` + mt3 + `","at":"2027-01-03T18:00","attendeeIds":["` + att + `"],"cookIds":[]}],"version":0}`
+	res := run(t, f, request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me, body: body, params: mealParams(hol, newMeal)})
+	if res.status != 200 {
+		t.Fatalf("got %d %s, want 200", res.status, res.body)
+	}
+	if !strings.Contains(res.body, `"cookIds":["`+newAtt+`"],"helpYourself":true`) ||
+		!strings.Contains(res.body, `"attendeeIds":[],"cookIds":[],"helpYourself":true`) ||
+		!strings.Contains(res.body, `"id":"`+mt3+`","at":"2027-01-03T18:00","attendeeIds":["`+att+`"],"cookIds":[],"helpYourself":false`) {
+		t.Errorf("body = %s", res.body)
+	}
+	stored, ok := f.meal(hol, newMeal)
+	if !ok || !stored.Mealtimes[0].HelpYourself || !stored.Mealtimes[1].HelpYourself || stored.Mealtimes[2].HelpYourself {
+		t.Errorf("stored = %+v (%v)", stored, ok)
+	}
+	raw := f.items[model.Key{PK: model.HolidayPK(hol), SK: model.MealPrefix + newMeal}]["mealtimes"].(*types.AttributeValueMemberL).Value
+	for i, want := range []bool{true, true, false} {
+		if _, has := raw[i].(*types.AttributeValueMemberM).Value["helpYourself"]; has != want {
+			t.Errorf("mealtime %d: helpYourself attribute = %v, want %v", i, has, want)
 		}
 	}
 }

@@ -273,12 +273,17 @@ run "meal_schemas_follow_design" {
   }
 
   assert {
+    condition     = yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.Mealtime.properties.helpYourself.type == "boolean"
+    error_message = "A mealtime's helpYourself must be a boolean"
+  }
+
+  assert {
     condition = [
       for s in ["Meal", "MealInput", "Mealtime"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
       ] == [
       sort(["id", "name", "slot", "recipeId", "mealtimes", "version", "updatedAt", "updatedBy"]),
       sort(["name", "slot", "recipeId", "mealtimes", "version"]),
-      sort(["id", "at", "attendeeIds", "cookIds"]),
+      sort(["id", "at", "attendeeIds", "cookIds", "helpYourself"]),
     ]
     error_message = "Meal, MealInput and Mealtime must require all their fields, recipeId included"
   }

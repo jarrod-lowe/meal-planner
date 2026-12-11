@@ -135,7 +135,8 @@ describe('update_meal', () => {
       id,
       at,
       attendeeIds: [sample.ids.cat, sample.ids.bob],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     })),
     version: 1
   });
@@ -393,14 +394,15 @@ describe('update_mealtime', () => {
         slot: 'dinner',
         recipeId: sample.ids.stew,
         mealtimes: [
-          { id: first?.id, at: first?.at, attendeeIds: stored, cookIds: [] },
+          { id: first?.id, at: first?.at, attendeeIds: stored, cookIds: [], helpYourself: false },
           {
             id: second?.id,
             at: second?.at,
             attendeeIds: eating.map((name) => sample.ids[name]),
-            cookIds: []
+            cookIds: [],
+            helpYourself: false
           },
-          { id: third?.id, at: third?.at, attendeeIds: stored, cookIds: [] }
+          { id: third?.id, at: third?.at, attendeeIds: stored, cookIds: [], helpYourself: false }
         ],
         version: 1
       });
@@ -570,7 +572,8 @@ describe('create_meal', () => {
             id: derivedId(mealId, '2027-01-03'),
             at: '2027-01-03T12:30',
             attendeeIds: [cat, ann, bob],
-            cookIds: []
+            cookIds: [],
+            helpYourself: false
           }
         ],
         version: 0
@@ -629,19 +632,22 @@ describe('create_meal', () => {
           id: derivedId(mealId, '2027-01-04'),
           at: '2027-01-04T19:00',
           attendeeIds: [ann, bob],
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         },
         {
           id: derivedId(mealId, '2027-01-05'),
           at: '2027-01-05T19:00',
           attendeeIds: [bob],
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         },
         {
           id: derivedId(mealId, '2027-01-06'),
           at: '2027-01-06T19:00',
           attendeeIds: [ann, bob],
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         }
       ],
       version: 0
@@ -818,7 +824,8 @@ describe('delete_meal', () => {
           id,
           at,
           attendeeIds: [cat, bob],
-          cookIds: []
+          cookIds: [],
+          helpYourself: false
         }))
       }
     });
@@ -881,13 +888,15 @@ describe('create_mealtime', () => {
         id: mealtimeId,
         at: `${date}T18:30`,
         attendeeIds: eating.map((name) => sample.ids[name]),
-        cookIds: []
+        cookIds: [],
+        helpYourself: false
       };
       const kept = sample.dinner.mealtimes.map(({ id, at }) => ({
         id,
         at,
         attendeeIds: stored,
-        cookIds: []
+        cookIds: [],
+        helpYourself: false
       }));
       expect(replay.puts).toHaveBeenCalledTimes(1);
       expect(replay.puts).toHaveBeenCalledWith(
@@ -987,7 +996,8 @@ describe('create_mealtime', () => {
       id: mealtimeId,
       at: '2027-01-05T18:30',
       attendeeIds: [sample.ids.bob, sample.ids.cat],
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     });
     return sample;
   }
@@ -1097,7 +1107,7 @@ describe('delete_mealtime', () => {
       recipeId: sample.ids.stew,
       mealtimes: sample.dinner.mealtimes
         .filter((mealtime) => mealtime !== removed)
-        .map(({ id, at }) => ({ id, at, attendeeIds: stored, cookIds: [] })),
+        .map(({ id, at }) => ({ id, at, attendeeIds: stored, cookIds: [], helpYourself: false })),
       version: 1
     });
     const answer = body(result);
@@ -1105,7 +1115,8 @@ describe('delete_mealtime', () => {
       id: removed?.id,
       at: removed?.at,
       attendeeIds: stored,
-      cookIds: []
+      cookIds: [],
+      helpYourself: false
     });
     expect((answer.meal as { mealtimes: unknown[] }).mealtimes).toHaveLength(2);
   });
