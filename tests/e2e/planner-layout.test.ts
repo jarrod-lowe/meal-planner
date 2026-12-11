@@ -210,3 +210,78 @@ test('phone: each day lists its chips, with the run’s day labels', async ({ pa
     }
   await expectNoAxeViolations(page);
 });
+
+const rem = 16;
+
+/** The table's column header widths, date column first, and its scroller's and the page's overflow. */
+const geometry = (page: Page) =>
+  page.evaluate(() => {
+    const frame = document.querySelector('.frame')!.getBoundingClientRect();
+    const table = document.querySelector('table')!;
+    const wrap = table.closest('.table-wrap')!;
+    const root = document.documentElement;
+    return {
+      frame: { left: frame.left, right: frame.right, width: frame.width },
+      window: root.clientWidth,
+      table: table.getBoundingClientRect().width,
+      columns: [...table.querySelectorAll('thead th')].map(
+        (th) => th.getBoundingClientRect().width
+      ),
+      wrapScrolls: wrap.scrollWidth > wrap.clientWidth + 1,
+      pageScrolls: root.scrollWidth > root.clientWidth + 1
+    };
+  });
+
+test('desktop: the plan fills a wide window, and other holiday pages keep their measure', async ({
+  page
+}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
+
+  const plan = await geometry(page);
+  expect(plan.table).toBeGreaterThan(84 * rem);
+  // Only the body's padding lies between the frame and the window's edge.
+  expect(plan.frame.right).toBeGreaterThanOrEqual(plan.window - rem - 1);
+  expect(plan.frame.left).toBeLessThanOrEqual(rem + 1);
+  expect(plan.pageScrolls).toBe(false);
+
+  await page.goto(`/holidays/${holidayId}`);
+  await expect(page.locator('.frame')).toBeVisible();
+  const overview = await page.locator('.frame').boundingBox();
+  expect(overview?.width).toBeCloseTo(64 * rem, 0);
+});
+
+test('desktop: a slot with parallel meals gets a chip’s width for each', async ({
+  page
+}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
+
+  // Breakfast (Pancakes and Porridge on day 3) and lunch (the picnic beside the
+  // series on day 4) each have two meals on one day; dinner has one.
+  const [date, breakfast, lunch, dinner, snacks, other] = (await geometry(page)).columns;
+  expect(date).toBeCloseTo(6.5 * rem, 0);
+  expect(lunch! / dinner!).toBeCloseTo(2, 1);
+  expect(breakfast! / dinner!).toBeCloseTo(2, 1);
+  expect(snacks).toBeCloseTo(dinner!, 0);
+  expect(other).toBeCloseTo(dinner!, 0);
+});
+
+test('desktop: a narrow window scrolls the table sideways, not the page', async ({
+  page
+}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
+
+  const narrow = await geometry(page);
+  expect(narrow.wrapScrolls).toBe(true);
+  expect(narrow.pageScrolls).toBe(false);
+  // Each slot keeps 10rem per chip: weights 2, 2, 1, 1, 1.
+  const [, ...slots] = narrow.columns;
+  [2, 2, 1, 1, 1].forEach((weight, n) =>
+    expect(slots[n]).toBeGreaterThanOrEqual(weight * 10 * rem - 1)
+  );
+});

@@ -985,15 +985,14 @@ describe('the Highlight cook control', () => {
 });
 
 describe('column widths', () => {
-  /** A width as the CSSOM serialises it, which may simplify a `calc()`. */
+  /** A width as the CSSOM serialises it, which may round or simplify it. */
   const css = (value: string) => {
     const probe = document.createElement('col');
     probe.style.inlineSize = value;
     return probe.style.inlineSize;
   };
   const widths = () => [...table().querySelectorAll('col')].map((col) => col.style.inlineSize);
-  const share = (w: number, total: number) =>
-    css(`calc((100% - 6.5rem) * ${String(w)} / ${String(total)})`);
+  const share = (w: number, total: number) => css(`${String((100 * w) / total)}%`);
   const minWidth = (total: number) => {
     const probe = document.createElement('table');
     probe.style.minInlineSize = `calc(6.5rem + ${String(total * 10)}rem)`;

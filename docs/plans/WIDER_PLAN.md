@@ -60,7 +60,7 @@ This is not a numbered phase in
   - Tests first (`PlannerGrid.svelte.test.ts`): the `col` elements' widths and
     the table's minimum width follow the weights, and change when a parallel
     meal is added.
-- [ ] **3. Full-width frame.** `HolidayFrame.svelte`: the `wide` frame drops
+- [x] **3. Full-width frame.** `HolidayFrame.svelte`: the `wide` frame drops
   its cap from 48rem up; remove the 90rem rule.
   - Tests first (`tests/e2e/planner-layout.test.ts`): at 1920×1080 the planner
     table is wider than 84rem and the frame's right edge sits within the

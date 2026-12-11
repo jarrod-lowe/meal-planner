@@ -40,10 +40,13 @@
   // Column widths (WIDER_PLAN.md): the date column is fixed, and each slot gets a
   // share of the rest by its weight, the most chips one day has in its cell. Each
   // chip's share is at least 10rem; below that the table scrolls in its wrapper.
+  // The slots' percentages sum to 100%, which with the date column overflows the
+  // table; the fixed layout then scales them down to the rest, keeping their
+  // proportions. (A `calc()` mixing a percentage with a length would say the same
+  // thing directly, but Chromium, Firefox and WebKit all treat it as auto on a column.)
   const weights = $derived(slotWeights(grid));
   const totalWeight = $derived(MEAL_SLOTS.reduce((sum, slot) => sum + weights[slot], 0));
-  const colWidth = (slot: MealSlot) =>
-    `calc((100% - ${DATE_WIDTH}) * ${String(weights[slot])} / ${String(totalWeight)})`;
+  const colWidth = (slot: MealSlot) => `${String((100 * weights[slot]) / totalWeight)}%`;
   const minWidth = $derived(`calc(${DATE_WIDTH} + ${String(totalWeight * CHIP_MIN_REM)}rem)`);
 
   // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
