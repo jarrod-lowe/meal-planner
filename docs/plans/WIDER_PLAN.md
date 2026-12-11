@@ -68,7 +68,7 @@ This is not a numbered phase in
     two dinners on one day, the dinner column is about twice as wide as
     lunch; at 1024px wide with enough parallel meals, `.table-wrap` scrolls
     sideways and the document doesn't.
-- [ ] **4. Docs.**
+- [x] **4. Docs.**
   - DESIGN.md "Planner grid (`/plan`)": rewrite the **Layout** bullet for the
     full-width frame and the weighted columns. Update the **Parallel meals**
     bullet to say parallel meals widen their column.
