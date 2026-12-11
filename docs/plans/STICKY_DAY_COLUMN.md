@@ -42,7 +42,7 @@ branch until #83 merges, then retargeted to `main`.
     the top-left cell are still at the wrap's left edge, and that the point
     at the day cell's centre hits the day cell (nothing drawn over it). In
     normal view the day cell starts where it does today.
-- [ ] **2. Docs.**
+- [x] **2. Docs.**
   - DESIGN.md §"Planner grid (`/plan`)": describe the sticky day column.
   - TODOs.md: remove "Sticky day column".
   - Check markdownlint and cSpell.
