@@ -11,7 +11,7 @@
   margin.
 
   Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md), it's ringed while
-  one of its attendees is highlighted. Hovering it highlights no one.
+  one of its attendees is the highlighted person. Hovering it highlights no one.
 -->
 <script lang="ts">
   import type { Schemas } from '#lib/api/client.js';
@@ -38,7 +38,7 @@
       ...(notes.length > 0 ? [iconNotesLabel(notes)] : [])
     ].join(t('dietNotes.separator'))
   );
-  const highlighted = $derived(attendees.some((a) => a.id === highlight?.id));
+  const highlighted = $derived(attendees.some((a) => a.id === highlight?.ringed));
 </script>
 
 <span

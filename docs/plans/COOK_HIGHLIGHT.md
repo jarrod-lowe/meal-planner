@@ -69,7 +69,7 @@ This is not a numbered phase in
 
 ### PR: "Highlight cook"
 
-- [ ] **1. Targets in the highlight.**
+- [x] **1. Targets in the highlight.**
   `src/lib/components/highlight.svelte.ts`: `selected` and `hovered` hold a
   target (person, cook or help yourself), with a helper that says whether a
   chip's eaters, cooks and help yourself match the shown target, and one
@@ -81,7 +81,7 @@ This is not a numbered phase in
     reverse; toggling the selected target clears it; a hover overrides the
     selection; matching for each kind of target; only a person target names
     an attendee to ring. Existing tests still pass.
-- [ ] **2. Fading by cook and help yourself.** `PlannerCell.svelte` fades by
+- [x] **2. Fading by cook and help yourself.** `PlannerCell.svelte` fades by
   the target's kind.
   - Tests first (`PlannerCell.svelte.test.ts`): a cook target fades a chip
     without them as cook, even one they eat at, and not one they cook; a help

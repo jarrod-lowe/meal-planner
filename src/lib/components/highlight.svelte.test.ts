@@ -2,7 +2,15 @@ import { render } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import HighlightProbe from '#lib/test/HighlightProbe.svelte';
-import type { Highlight } from './highlight.svelte.js';
+import {
+  cookTarget,
+  HELP_YOURSELF,
+  matchesTarget,
+  personTarget,
+  sameTarget,
+  type Highlight,
+  type HighlightTarget
+} from './highlight.svelte.js';
 
 function probe(provide: boolean): Highlight | undefined {
   let read: Highlight | undefined;
@@ -15,90 +23,212 @@ function probe(provide: boolean): Highlight | undefined {
   return read;
 }
 
+const A = '0190a0b0-0000-7000-8000-0000000000a1';
+const B = '0190a0b0-0000-7000-8000-0000000000a2';
+const C = '0190a0b0-0000-7000-8000-0000000000a3';
+
 describe('highlight context', () => {
   it('reads as undefined without a provider', () => {
     expect(probe(false)).toBeUndefined();
   });
 
-  it('starts with no one highlighted', () => {
-    expect(probe(true)?.id).toBeNull();
+  it('starts with nothing highlighted', () => {
+    const highlight = probe(true);
+    expect(highlight?.shown).toBeNull();
+    expect(highlight?.ringed).toBeNull();
   });
 
   describe('selection and hover', () => {
-    const A = '0190a0b0-0000-7000-8000-0000000000a1';
-    const B = '0190a0b0-0000-7000-8000-0000000000a2';
-
     function provided(): Highlight {
       const highlight = probe(true);
       if (!highlight) throw new Error('no highlight context');
       return highlight;
     }
 
-    it('shows a selected ID to readers', () => {
+    it('shows a selected person to readers', () => {
       const highlight = provided();
 
-      highlight.select(A);
+      highlight.select(personTarget(A));
       flushSync();
-      expect(highlight.selected).toBe(A);
-      expect(highlight.id).toBe(A);
+      expect(highlight.selected).toEqual(personTarget(A));
+      expect(highlight.shown).toEqual(personTarget(A));
     });
 
-    it('clears the selection on toggling the selected ID', () => {
+    it.each<[string, HighlightTarget]>([
+      ['a cook', cookTarget(A)],
+      ['help yourself', HELP_YOURSELF]
+    ])('shows %s when selected', (_, target) => {
       const highlight = provided();
 
-      highlight.toggle(A);
+      highlight.select(target);
       flushSync();
-      expect(highlight.id).toBe(A);
+      expect(highlight.selected).toEqual(target);
+      expect(highlight.shown).toEqual(target);
+    });
 
-      highlight.toggle(A);
+    it('replaces a selected person with a cook, and the reverse', () => {
+      const highlight = provided();
+
+      highlight.select(personTarget(A));
+      highlight.toggle(cookTarget(A));
+      flushSync();
+      expect(highlight.shown).toEqual(cookTarget(A));
+
+      highlight.toggle(personTarget(B));
+      flushSync();
+      expect(highlight.shown).toEqual(personTarget(B));
+
+      highlight.toggle(HELP_YOURSELF);
+      flushSync();
+      expect(highlight.shown).toEqual(HELP_YOURSELF);
+    });
+
+    it('clears the selection on toggling the selected person', () => {
+      const highlight = provided();
+
+      highlight.toggle(personTarget(A));
+      flushSync();
+      expect(highlight.shown).toEqual(personTarget(A));
+
+      highlight.toggle(personTarget(A));
       flushSync();
       expect(highlight.selected).toBeNull();
-      expect(highlight.id).toBeNull();
+      expect(highlight.shown).toBeNull();
     });
 
-    it('switches the selection on toggling another ID', () => {
+    it.each<[string, () => HighlightTarget]>([
+      ['a cook', () => cookTarget(A)],
+      ['help yourself', () => ({ kind: 'helpYourself' })]
+    ])('clears the selection on toggling %s, compared by value', (_, target) => {
       const highlight = provided();
 
-      highlight.select(A);
-      highlight.toggle(B);
+      highlight.toggle(target());
+      highlight.toggle(target());
       flushSync();
-      expect(highlight.id).toBe(B);
+      expect(highlight.selected).toBeNull();
+    });
+
+    it('switches the selection on toggling another person', () => {
+      const highlight = provided();
+
+      highlight.select(personTarget(A));
+      highlight.toggle(personTarget(B));
+      flushSync();
+      expect(highlight.shown).toEqual(personTarget(B));
     });
 
     it('clears the selection', () => {
       const highlight = provided();
 
-      highlight.select(A);
+      highlight.select(cookTarget(A));
       highlight.clearSelection();
       flushSync();
-      expect(highlight.id).toBeNull();
+      expect(highlight.shown).toBeNull();
     });
 
     it('shows a hover over the selection, and the selection again once unhovered', () => {
       const highlight = provided();
 
-      highlight.select(A);
-      highlight.hover(B);
+      highlight.select(cookTarget(A));
+      highlight.hover(personTarget(B));
       flushSync();
-      expect(highlight.hovered).toBe(B);
-      expect(highlight.id).toBe(B);
+      expect(highlight.hovered).toEqual(personTarget(B));
+      expect(highlight.shown).toEqual(personTarget(B));
 
       highlight.unhover();
       flushSync();
       expect(highlight.hovered).toBeNull();
-      expect(highlight.id).toBe(A);
+      expect(highlight.shown).toEqual(cookTarget(A));
     });
 
-    it('shows a hover with no selection, and no one once unhovered', () => {
+    it('shows a hover with no selection, and nothing once unhovered', () => {
       const highlight = provided();
 
-      highlight.hover(B);
+      highlight.hover(personTarget(B));
       flushSync();
-      expect(highlight.id).toBe(B);
+      expect(highlight.shown).toEqual(personTarget(B));
 
       highlight.unhover();
       flushSync();
-      expect(highlight.id).toBeNull();
+      expect(highlight.shown).toBeNull();
     });
+
+    it('rings only a person target’s attendee', () => {
+      const highlight = provided();
+
+      highlight.select(personTarget(A));
+      flushSync();
+      expect(highlight.ringed).toBe(A);
+
+      highlight.select(cookTarget(A));
+      flushSync();
+      expect(highlight.ringed).toBeNull();
+
+      highlight.select(HELP_YOURSELF);
+      flushSync();
+      expect(highlight.ringed).toBeNull();
+
+      highlight.hover(personTarget(B));
+      flushSync();
+      expect(highlight.ringed).toBe(B);
+    });
+
+    it('fades a chip that doesn’t match the shown target, and none with nothing shown', () => {
+      const highlight = provided();
+      const chip = { eaters: [eater(A)], cooks: [eater(B)], helpYourself: false };
+
+      expect(highlight.fades(chip)).toBe(false);
+
+      highlight.select(personTarget(A));
+      flushSync();
+      expect(highlight.fades(chip)).toBe(false);
+
+      highlight.select(cookTarget(A));
+      flushSync();
+      expect(highlight.fades(chip)).toBe(true);
+
+      highlight.hover(cookTarget(B));
+      flushSync();
+      expect(highlight.fades(chip)).toBe(false);
+    });
+  });
+});
+
+function eater(id: string) {
+  return { attendee: { id } };
+}
+
+describe('sameTarget', () => {
+  it('compares targets by value', () => {
+    expect(sameTarget(personTarget(A), personTarget(A))).toBe(true);
+    expect(sameTarget(personTarget(A), personTarget(B))).toBe(false);
+    expect(sameTarget(personTarget(A), cookTarget(A))).toBe(false);
+    expect(sameTarget(cookTarget(A), { kind: 'cook', id: A })).toBe(true);
+    expect(sameTarget(HELP_YOURSELF, { kind: 'helpYourself' })).toBe(true);
+    expect(sameTarget(HELP_YOURSELF, null)).toBe(false);
+    expect(sameTarget(null, null)).toBe(true);
+  });
+});
+
+describe('matchesTarget', () => {
+  const chip = {
+    eaters: [eater(A), eater(B)],
+    cooks: [eater(C)],
+    helpYourself: false
+  };
+
+  it('matches a person by the chip’s eaters', () => {
+    expect(matchesTarget(personTarget(A), chip)).toBe(true);
+    expect(matchesTarget(personTarget(C), chip)).toBe(false);
+  });
+
+  it('matches a cook by the chip’s cooks, not its eaters', () => {
+    expect(matchesTarget(cookTarget(C), chip)).toBe(true);
+    expect(matchesTarget(cookTarget(A), chip)).toBe(false);
+  });
+
+  it('matches help yourself only on a help yourself chip', () => {
+    expect(matchesTarget(HELP_YOURSELF, chip)).toBe(false);
+    expect(matchesTarget(HELP_YOURSELF, { ...chip, helpYourself: true })).toBe(true);
   });
 });

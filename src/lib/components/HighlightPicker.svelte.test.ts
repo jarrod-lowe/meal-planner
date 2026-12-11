@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { meta } from '#lib/test/holiday.js';
-import { Highlight, highlightContext } from './highlight.svelte.js';
+import { Highlight, highlightContext, personTarget } from './highlight.svelte.js';
 import HighlightPicker from './HighlightPicker.svelte';
 
 const NAMES = ['Alice Smith', 'Bob Jones', 'Cat Brown'];
@@ -67,7 +67,7 @@ describe('HighlightPicker', () => {
     const { highlight } = setup();
 
     await user.click(button('Alice Smith'));
-    expect(highlight.selected).toBe(alice.id);
+    expect(highlight.selected).toEqual(personTarget(alice.id));
     expect(pressed()).toEqual(['Alice Smith']);
 
     await user.click(button('Alice Smith'));
@@ -81,7 +81,7 @@ describe('HighlightPicker', () => {
 
     await user.click(button('Alice Smith'));
     await user.click(button('Bob Jones'));
-    expect(highlight.selected).toBe(bob.id);
+    expect(highlight.selected).toEqual(personTarget(bob.id));
     expect(pressed()).toEqual(['Bob Jones']);
   });
 
@@ -119,12 +119,12 @@ describe('HighlightPicker', () => {
     await user.tab();
     expect(document.activeElement).toBe(button('Alice Smith'));
     await user.keyboard('{Enter}');
-    expect(highlight.selected).toBe(alice.id);
+    expect(highlight.selected).toEqual(personTarget(alice.id));
 
     await user.tab();
     expect(document.activeElement).toBe(button('Bob Jones'));
     await user.keyboard(' ');
-    expect(highlight.selected).toBe(bob.id);
+    expect(highlight.selected).toEqual(personTarget(bob.id));
 
     await user.keyboard(' ');
     expect(highlight.selected).toBeNull();
@@ -138,7 +138,7 @@ describe('HighlightPicker', () => {
     await user.tab();
     expect(document.activeElement).toBe(button('Bob Jones'));
     await user.keyboard('{Enter}');
-    expect(highlight.selected).toBe(bob.id);
+    expect(highlight.selected).toEqual(personTarget(bob.id));
 
     await user.tab();
     await user.tab();
@@ -158,27 +158,27 @@ describe('HighlightPicker', () => {
     const aliceIcon = button('Alice Smith').querySelector<HTMLElement>('.icon');
     if (!aliceIcon) throw new Error('no icon');
     await fireEvent.pointerEnter(aliceIcon, { pointerType: 'mouse' });
-    expect(highlight.id).toBe(alice.id);
+    expect(highlight.shown).toEqual(personTarget(alice.id));
 
     await fireEvent.click(button('Alice Smith'));
     expect(highlight.selected).toBeNull();
-    expect(highlight.id).toBeNull();
+    expect(highlight.shown).toBeNull();
     expect(button('Alice Smith').getAttribute('aria-pressed')).toBe('false');
 
     // A later leave is harmless, and the next enter hovers again.
     await fireEvent.pointerLeave(aliceIcon, { pointerType: 'mouse' });
-    expect(highlight.id).toBeNull();
+    expect(highlight.shown).toBeNull();
     await fireEvent.pointerEnter(aliceIcon, { pointerType: 'mouse' });
-    expect(highlight.id).toBe(alice.id);
+    expect(highlight.shown).toEqual(personTarget(alice.id));
   });
 
   it('keeps another attendee’s hover when a button is clicked', async () => {
     const { highlight } = setup();
 
-    highlight.hover(bob.id);
+    highlight.hover(personTarget(bob.id));
     await fireEvent.click(button('Alice Smith'));
-    expect(highlight.selected).toBe(alice.id);
-    expect(highlight.hovered).toBe(bob.id);
+    expect(highlight.selected).toEqual(personTarget(alice.id));
+    expect(highlight.hovered).toEqual(personTarget(bob.id));
   });
 
   it('keeps the pressed button when another attendee’s icon is hovered', async () => {
@@ -190,7 +190,7 @@ describe('HighlightPicker', () => {
     if (!bobIcon) throw new Error('no icon');
     await fireEvent.pointerEnter(bobIcon, { pointerType: 'mouse' });
 
-    expect(highlight.id).toBe(bob.id);
+    expect(highlight.shown).toEqual(personTarget(bob.id));
     expect(pressed()).toEqual(['Alice Smith']);
     expect(screen.getByText(status('Alice Smith'))).not.toBeNull();
   });
@@ -198,7 +198,7 @@ describe('HighlightPicker', () => {
   it('follows a selection made elsewhere', () => {
     const { highlight } = setup();
 
-    highlight.select(bob.id);
+    highlight.select(personTarget(bob.id));
     flushSync();
     expect(pressed()).toEqual(['Bob Jones']);
   });

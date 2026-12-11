@@ -25,15 +25,18 @@
   } = $props();
 
   const uid = $props.id();
-  // The highlighted attendee's mealtimes stand out in both layouts: the one selected in
-  // the "Highlight person" control, or one whose icon the mouse is over
-  // (PERSON_HIGHLIGHT_CONTROL.md, PERSON_ICON_HIGHLIGHT.md).
+  // The highlighted target's mealtimes stand out in both layouts: the one selected in
+  // the highlight control, or the person whose icon the mouse is over
+  // (PERSON_HIGHLIGHT_CONTROL.md, PERSON_ICON_HIGHLIGHT.md, COOK_HIGHLIGHT.md).
   const highlight = provideHighlight();
 
-  // A selected attendee who has left the holiday stays unselected, even if they come back.
+  // A selected person who has left the holiday stays unselected, even if they come back.
   $effect(() => {
     const selected = highlight.selected;
-    if (selected !== null && !facts.attendees.some((attendee) => attendee.id === selected)) {
+    if (
+      selected?.kind === 'person' &&
+      !facts.attendees.some((attendee) => attendee.id === selected.id)
+    ) {
       highlight.clearSelection();
     }
   });

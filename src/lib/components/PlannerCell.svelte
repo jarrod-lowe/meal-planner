@@ -38,13 +38,14 @@
   const awayText = (away: readonly { readonly name: string }[]) =>
     t('plan.away', { names: names.format(away.map((attendee) => attendee.name)) });
 
-  /** The planner's highlighted attendee, if any (PERSON_ICON_HIGHLIGHT.md). */
+  /** The planner's highlight, if any (PERSON_ICON_HIGHLIGHT.md, COOK_HIGHLIGHT.md). */
   const highlight = readHighlight();
-  /** A chip fades while someone is highlighted who isn't among its eaters (those in its "+N" count). */
-  const fades = (eaters: Chip['eaters']) => {
-    const id = highlight?.id;
-    return id != null && !eaters.some(({ attendee }) => attendee.id === id);
-  };
+  /**
+   * A chip fades while something is highlighted that it isn't: a person not
+   * among its eaters (those in its "+N" count), a cook not among its cooks
+   * (even if they eat at it), or help yourself when it isn't help yourself.
+   */
+  const fades = (chip: Chip) => highlight?.fades(chip) ?? false;
 
   const shortText = (count: number) =>
     count === 1 ? t('plan.shortOne') : t('plan.short', { count });
@@ -85,7 +86,7 @@
               'chip',
               (join === 'start' || join === 'middle') && 'continues',
               shortCount > 0 && 'short',
-              fades(eaters) && 'faded'
+              fades(chip) && 'faded'
             ]}
             href={editor(meal.id)}
             data-run={join === 'none' ? undefined : continued ? 'continued' : 'start'}
@@ -181,8 +182,9 @@
   }
 
   /*
-   * Someone else's mealtime while an attendee is highlighted (PERSON_ICON_HIGHLIGHT.md):
-   * opacity only, so nothing moves. Still a link.
+   * Not the highlighted person's, cook's or help yourself mealtime
+   * (PERSON_ICON_HIGHLIGHT.md, COOK_HIGHLIGHT.md): opacity only, so nothing
+   * moves. Still a link.
    */
   .chip.faded {
     opacity: 0.4;

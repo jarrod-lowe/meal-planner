@@ -18,17 +18,18 @@
 
   Inside the planner's highlight (PERSON_ICON_HIGHLIGHT.md,
   PERSON_HIGHLIGHT_CONTROL.md), hovering the icon with a mouse highlights its
-  attendee over any selection, and the icon is ringed while they're
-  highlighted. Leaving or removing the hovered icon ends the hover, so the
-  selection shows again. Touch and pen do nothing. Elsewhere there's no
-  highlight, so it does neither.
+  attendee, as a person, over any selection, and the icon is ringed while
+  they're the highlighted person (not a highlighted cook). Leaving or
+  removing the hovered icon ends the hover, so the selection shows again.
+  Touch and pen do nothing. Elsewhere there's no highlight, so it does
+  neither.
 -->
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import type { Schemas } from '#lib/api/client.js';
   import DietBadge from './DietBadge.svelte';
   import { iconNotesLabel, worstSuitability, type IconNote } from './diet-notes.js';
-  import { readHighlight } from './highlight.svelte.js';
+  import { personTarget, readHighlight } from './highlight.svelte.js';
   import { initialsOf, personColour } from './initials.js';
 
   let {
@@ -47,7 +48,7 @@
   const highlight = readHighlight();
   const initials = $derived(initialsOf(attendee));
   const colour = $derived(personColour(index));
-  const highlighted = $derived(highlight?.id === attendee.id);
+  const highlighted = $derived(highlight?.ringed === attendee.id);
   const badge = $derived(worstSuitability(notes));
   const label = $derived(notes.length > 0 ? iconNotesLabel(notes) : attendee.name);
 
@@ -58,7 +59,7 @@
   function onpointerenter(event: PointerEvent) {
     if (event.pointerType !== 'mouse') return;
     hovered = true;
-    highlight?.hover(attendee.id);
+    highlight?.hover(personTarget(attendee.id));
   }
 
   function onpointerleave(event: PointerEvent) {

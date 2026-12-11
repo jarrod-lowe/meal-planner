@@ -17,7 +17,7 @@
 <script lang="ts">
   import type { Schemas } from '#lib/api/client.js';
   import { t } from '#lib/i18n/en.js';
-  import { readHighlight } from './highlight.svelte.js';
+  import { personTarget, readHighlight, sameTarget } from './highlight.svelte.js';
   import PersonIcon from './PersonIcon.svelte';
 
   let {
@@ -30,12 +30,13 @@
   const highlight = readHighlight();
   const labelId = $props.id();
 
-  /** The selected attendee, if they're among these attendees. */
-  const selected = $derived(
-    highlight?.selected == null
-      ? undefined
-      : attendees.find((attendee) => attendee.id === highlight.selected)
-  );
+  /** The selected person, if one is selected and among these attendees. */
+  const selected = $derived.by(() => {
+    const target = highlight?.selected;
+    return target?.kind === 'person'
+      ? attendees.find((attendee) => attendee.id === target.id)
+      : undefined;
+  });
 
   /** Each attendee's button, by attendee ID, to move focus to. */
   const buttons: Record<string, HTMLButtonElement> = $state({});
@@ -43,8 +44,9 @@
   /** Selects or deselects an attendee, ending their icon's hover so the change shows. */
   function press(id: string) {
     if (!highlight) return;
-    if (highlight.hovered === id) highlight.unhover();
-    highlight.toggle(id);
+    const target = personTarget(id);
+    if (sameTarget(highlight.hovered, target)) highlight.unhover();
+    highlight.toggle(target);
   }
 
   /** Clears the selection, moving focus to the cleared attendee's button before Clear goes. */
@@ -66,7 +68,9 @@
           class="person"
           aria-label={attendee.name}
           title={attendee.name}
-          aria-pressed={highlight.selected === attendee.id ? 'true' : 'false'}
+          aria-pressed={sameTarget(highlight.selected, personTarget(attendee.id))
+            ? 'true'
+            : 'false'}
           onclick={() => press(attendee.id)}
         >
           <PersonIcon {attendee} {index} decorative />

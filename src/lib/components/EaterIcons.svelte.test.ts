@@ -6,7 +6,7 @@ import { t } from '#lib/i18n/en.js';
 import { dietNoteText } from './diet-notes.js';
 import { meta } from '#lib/test/holiday.js';
 import EaterIcons from './EaterIcons.svelte';
-import { Highlight, highlightContext } from './highlight.svelte.js';
+import { Highlight, highlightContext, personTarget } from './highlight.svelte.js';
 
 const NAMES = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy'];
 const people: Schemas['Attendee'][] = NAMES.map((name, n) => ({
@@ -113,18 +113,18 @@ describe('EaterIcons highlight', () => {
     await fireEvent.pointerEnter(screen.getByRole('img', { name: 'Bob' }), {
       pointerType: 'mouse'
     });
-    expect(highlight.id).toBe(people[1]?.id);
+    expect(highlight.shown).toEqual(personTarget(people[1]?.id ?? ''));
     expect(ringed()).toEqual(['Bob']);
   });
 
   it('rings the +N when it hides the highlighted attendee, and only it', () => {
     const highlight = setup(9);
 
-    highlight.select(people[7]?.id ?? '');
+    highlight.select(personTarget(people[7]?.id ?? ''));
     flushSync();
     expect(ringed()).toEqual([t('people.icon.overflow', { names: 'Fay, Gus, Hal, Ivy' })]);
 
-    highlight.select(people[2]?.id ?? '');
+    highlight.select(personTarget(people[2]?.id ?? ''));
     flushSync();
     expect(ringed()).toEqual(['Cat']);
   });
