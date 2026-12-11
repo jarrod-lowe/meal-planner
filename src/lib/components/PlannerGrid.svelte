@@ -91,6 +91,27 @@
     return () => table.removeEventListener('keydown', onKeydown);
   }
 
+  /**
+   * Focus doesn't scroll a link that's already in the scrollport, even one
+   * beneath the sticky day column, so this slides the grid until the link and
+   * its focus ring clear the column. (A cell's "+" can be wider than the
+   * scrollport, so `scrollIntoView` would leave it be.)
+   */
+  function revealFocus(wrap: HTMLElement) {
+    const onFocusin = (event: FocusEvent) => {
+      if (!(event.target instanceof HTMLElement)) return;
+      const day = event.target.closest('tr')?.querySelector('th[scope="row"]');
+      if (!day || !event.target.closest('td')) return;
+      const style = getComputedStyle(event.target);
+      const reach = (parseFloat(style.outlineOffset) || 0) + (parseFloat(style.outlineWidth) || 0);
+      const hidden =
+        day.getBoundingClientRect().right + reach - event.target.getBoundingClientRect().left;
+      if (hidden > 0) wrap.scrollLeft -= hidden;
+    };
+    wrap.addEventListener('focusin', onFocusin);
+    return () => wrap.removeEventListener('focusin', onFocusin);
+  }
+
   const firstDate = (meal: Schemas['Meal']) => formatDate(meal.mealtimes[0]?.at.slice(0, 10) ?? '');
 
   const tripHref = (trip: Schemas['ShoppingTrip']) =>
@@ -125,7 +146,7 @@
   <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} {noCook} />
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
-  <div class="table-wrap">
+  <div class="table-wrap" {@attach revealFocus}>
     <table class={{ wide }} {@attach arrowKeys}>
       <caption class="visually-hidden">{t('plan.caption')}</caption>
       <thead>

@@ -501,6 +501,73 @@ test.describe('wide view', () => {
       });
       expect(ring, 'the focus ring clears the day column').toBeGreaterThanOrEqual(day - 0.5);
     });
+
+    // A link already inside the scrollport but beneath the day column isn't
+    // scrolled to by focus alone: the grid reserves the day column's width.
+    for (const { how, target, from, key } of [
+      // The first dinner chip, from the link before it (in the lunch column).
+      { how: 'Tab', target: 'td[data-row="1"][data-col="2"] a', from: -1, key: 'Tab' },
+      // The first dinner chip, from the one after it.
+      { how: 'Shift+Tab', target: 'td[data-row="1"][data-col="2"] a', from: 1, key: 'Shift+Tab' },
+      // The first dinner chip, from the snacks cell on its right.
+      {
+        how: 'an arrow key',
+        target: 'td[data-row="1"][data-col="2"] a',
+        from: 'td[data-row="1"][data-col="3"] a',
+        key: 'ArrowLeft'
+      },
+      // A "+" link, from the one on its right.
+      {
+        how: 'an arrow key to a "+"',
+        target: 'td[data-row="0"][data-col="2"] a',
+        from: 'td[data-row="0"][data-col="3"] a',
+        key: 'ArrowLeft'
+      }
+    ] as const)
+      test(`a link beneath the day column comes out when reached by ${how}`, async ({
+        page,
+        api
+      }, testInfo) => {
+        test.skip(testInfo.project.name !== 'desktop', 'wide view is a desktop layout');
+        await openPlan(page, api, crowded);
+        await toggle(page).click();
+        await expect(page.locator('table.wide')).toBeVisible();
+
+        const links = page.locator('table a');
+        const goal = page.locator(target).first();
+        const index = await goal.evaluate((el) =>
+          [...document.querySelectorAll('table a')].indexOf(el)
+        );
+        const start =
+          typeof from === 'number' ? links.nth(index + from) : page.locator(from).first();
+        await start.focus();
+
+        // Slide the goal partly beneath the day column, its centre still clear.
+        const scrolled = await goal.evaluate((el) => {
+          const wrap = el.closest('.table-wrap')!;
+          const day = el.closest('tr')!.querySelector('th')!.getBoundingClientRect().right;
+          wrap.scrollLeft += el.getBoundingClientRect().left - (day - 12);
+          return el.getBoundingClientRect().left < day;
+        });
+        expect(scrolled, 'the link starts beneath the day column').toBe(true);
+
+        await page.keyboard.press(key);
+        await expect(goal).toBeFocused();
+        const shown = await goal.evaluate((el) => {
+          const style = getComputedStyle(el);
+          const outset = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          const r = el.getBoundingClientRect();
+          const day = el.closest('tr')!.querySelector('th')!.getBoundingClientRect().right;
+          // The centre of its visible part: a "+" can be wider than the grid.
+          const end = Math.min(r.right, el.closest('.table-wrap')!.getBoundingClientRect().right);
+          const hit = document.elementFromPoint((r.left + end) / 2, r.top + r.height / 2);
+          return { ring: r.left - outset, day, hits: hit !== null && el.contains(hit) };
+        });
+        expect(shown.ring, 'the focus ring clears the day column').toBeGreaterThanOrEqual(
+          shown.day - 0.5
+        );
+        expect(shown.hits, 'the link is on top at its visible centre').toBe(true);
+      });
   });
 
   // On a wider window the same grid fits: the frame is as wide as its content,
