@@ -107,6 +107,26 @@ const errorText = (result: ToolResult) => {
   return result.content[0]?.text ?? '';
 };
 
+/**
+ * The sample with cooks and help yourself on the dinner: Ann and Bob cook the
+ * first day (stored Bob first), the second is help yourself with no cooks, and
+ * Cat cooks the third. Gives each day's cookIds and helpYourself as saved.
+ */
+function withCooks(sample: Sample) {
+  const { cat, ann, bob } = sample.ids;
+  const stored = [
+    { cookIds: [bob, ann], helpYourself: false },
+    { cookIds: [], helpYourself: true },
+    { cookIds: [cat], helpYourself: false }
+  ];
+  sample.dinner.mealtimes.forEach((mealtime, index) => Object.assign(mealtime, stored[index]));
+  return [
+    { cookIds: [ann, bob], helpYourself: false },
+    { cookIds: [], helpYourself: true },
+    { cookIds: [cat], helpYourself: false }
+  ];
+}
+
 describe('update_meal', () => {
   it('is a write taking the meal and the fields to change', () => {
     const tool = updateMeal(replaying(sampleHoliday()));
@@ -134,7 +154,9 @@ describe('update_meal', () => {
     mealtimes: sample.dinner.mealtimes.map(({ id, at }) => ({
       id,
       at,
-      attendeeIds: [sample.ids.cat, sample.ids.bob]
+      attendeeIds: [sample.ids.cat, sample.ids.bob],
+      cookIds: [],
+      helpYourself: false
     })),
     version: 1
   });
@@ -205,6 +227,22 @@ describe('update_meal', () => {
         at: `${mealtime.at.slice(0, 10)}T19:15`
       }))
     });
+  });
+
+  it('keeps each mealtime’s cooks and help yourself when moving the time', async () => {
+    const sample = sampleHoliday();
+    const cooks = withCooks(sample);
+    const replay = replaying(sample);
+    body(
+      await updateMeal(replay).run(
+        { holidayId: sample.holidayId, mealId: sample.dinner.id, time: '19:15' },
+        caller
+      )
+    );
+    const sent = replay.puts.mock.calls[0]?.[2] as Schemas['MealInput'];
+    expect(sent.mealtimes.map(({ cookIds, helpYourself }) => ({ cookIds, helpYourself }))).toEqual(
+      cooks
+    );
   });
 
   it('answers with the meal as get_meals shows it', async () => {
@@ -343,9 +381,13 @@ describe('update_mealtime', () => {
       'attendeeIds',
       'addAttendeeIds',
       'removeAttendeeIds',
+      'cookIds',
+      'helpYourself',
       'at'
     ]);
     expect(tool.description).toMatch(/update_meal/);
+    expect(tool.description).toMatch(/cookIds/);
+    expect(tool.description).toMatch(/helpYourself/);
   });
 
   /**
@@ -392,14 +434,119 @@ describe('update_mealtime', () => {
         slot: 'dinner',
         recipeId: sample.ids.stew,
         mealtimes: [
-          { id: first?.id, at: first?.at, attendeeIds: stored },
-          { id: second?.id, at: second?.at, attendeeIds: eating.map((name) => sample.ids[name]) },
-          { id: third?.id, at: third?.at, attendeeIds: stored }
+          { id: first?.id, at: first?.at, attendeeIds: stored, cookIds: [], helpYourself: false },
+          {
+            id: second?.id,
+            at: second?.at,
+            attendeeIds: eating.map((name) => sample.ids[name]),
+            cookIds: [],
+            helpYourself: false
+          },
+          { id: third?.id, at: third?.at, attendeeIds: stored, cookIds: [], helpYourself: false }
         ],
         version: 1
       });
     }
   );
+
+  /** Runs update_mealtime on the cooking sample's first dinner day with `change`. */
+  async function onCookedDinner(change: (ids: Sample['ids']) => Readonly<Record<string, unknown>>) {
+    const sample = sampleHoliday();
+    const cooks = withCooks(sample);
+    const replay = replaying(sample);
+    const result = await updateMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        mealtimeId: sample.dinner.mealtimes[0]?.id,
+        ...change(sample.ids)
+      },
+      caller
+    );
+    const sent = replay.puts.mock.calls[0]?.[2] as Schemas['MealInput'] | undefined;
+    return { sample, cooks, replay, result, sent };
+  }
+
+  const stored = (sample: Sample) => [sample.ids.cat, sample.ids.bob];
+
+  it.each([
+    ['sets', ({ cat, bob }: Sample['ids']) => [bob, cat], ['cat', 'bob']],
+    ['clears with []', () => [], []]
+  ] as const)(
+    '%s the cooks with cookIds alone, keeping the eaters, help yourself and the other days',
+    async (_, pick, expected) => {
+      const { sample, cooks, result, sent } = await onCookedDinner((ids) => ({
+        cookIds: pick(ids)
+      }));
+      body(result);
+      expect(sent?.mealtimes).toEqual(
+        sample.dinner.mealtimes.map(({ id, at }, index) => ({
+          id,
+          at,
+          attendeeIds: stored(sample),
+          ...cooks[index],
+          ...(index === 0 ? { cookIds: expected.map((name) => sample.ids[name]) } : {})
+        }))
+      );
+    }
+  );
+
+  it('takes a cook who isn’t eating without adding them to the eaters', async () => {
+    const { sample, result, sent } = await onCookedDinner(({ ann }) => ({ cookIds: [ann] }));
+    const answer = body(result) as {
+      meal: { mealtimes: { eating: number; cooks?: unknown[] }[] };
+    };
+    expect(sent?.mealtimes[0]).toMatchObject({
+      attendeeIds: stored(sample),
+      cookIds: [sample.ids.ann]
+    });
+    expect(answer.meal.mealtimes[0]).toMatchObject({
+      eating: 2,
+      cooks: [{ id: sample.ids.ann, name: 'Ann' }]
+    });
+  });
+
+  it.each([true, false])(
+    'sets helpYourself to %s alone, keeping the cooks and eaters',
+    async (helpYourself) => {
+      const { sample, cooks, result, sent } = await onCookedDinner(() => ({ helpYourself }));
+      body(result);
+      expect(sent?.mealtimes[0]).toEqual({
+        id: sample.dinner.mealtimes[0]?.id,
+        at: sample.dinner.mealtimes[0]?.at,
+        attendeeIds: stored(sample),
+        cookIds: cooks[0]?.cookIds,
+        helpYourself
+      });
+    }
+  );
+
+  it('changes who’s eating, keeping the cooks and help yourself', async () => {
+    const { sample, cooks, result, sent } = await onCookedDinner(({ ann }) => ({
+      addAttendeeIds: [ann]
+    }));
+    body(result);
+    expect(sent?.mealtimes[0]).toMatchObject({
+      attendeeIds: [sample.ids.cat, sample.ids.ann, sample.ids.bob],
+      ...cooks[0]
+    });
+  });
+
+  it('refuses an unknown cook, writing nothing', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await updateMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        mealtimeId: sample.dinner.mealtimes[0]?.id,
+        cookIds: [sample.ids.ann, sample.unknown]
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such attendee on this holiday: .*list_attendees/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
 
   it('moves the mealtime of a one-mealtime meal, and answers with the meal as get_meals shows it', async () => {
     const sample = sampleHoliday();
@@ -460,7 +607,20 @@ describe('update_mealtime', () => {
       /addAttendeeIds must be a list/
     ],
     ['a bad at', { at: 'tomorrow' }, /at must be a holiday-local time/],
-    ['an empty patch', {}, /Nothing to change/]
+    ['cookIds that aren’t a list', { cookIds: 'ann' }, /cookIds must be a list/],
+    [
+      'a repeated cook',
+      {
+        cookIds: ['0193b000-0000-7000-8000-0000000000aa', '0193b000-0000-7000-8000-0000000000aa']
+      },
+      /cookIds.*more than once/
+    ],
+    [
+      'a helpYourself that isn’t true or false',
+      { helpYourself: 'yes' },
+      /helpYourself must be true or false/
+    ],
+    ['an empty patch', {}, /Nothing to change.*cookIds.*helpYourself/]
   ])('refuses %s before reading anything', async (_, change, message) => {
     const sample = sampleHoliday();
     const replay = replaying(sample);
@@ -563,7 +723,9 @@ describe('create_meal', () => {
           {
             id: derivedId(mealId, '2027-01-03'),
             at: '2027-01-03T12:30',
-            attendeeIds: [cat, ann, bob]
+            attendeeIds: [cat, ann, bob],
+            cookIds: [],
+            helpYourself: false
           }
         ],
         version: 0
@@ -618,9 +780,27 @@ describe('create_meal', () => {
       slot: 'dinner',
       recipeId: pancakes,
       mealtimes: [
-        { id: derivedId(mealId, '2027-01-04'), at: '2027-01-04T19:00', attendeeIds: [ann, bob] },
-        { id: derivedId(mealId, '2027-01-05'), at: '2027-01-05T19:00', attendeeIds: [bob] },
-        { id: derivedId(mealId, '2027-01-06'), at: '2027-01-06T19:00', attendeeIds: [ann, bob] }
+        {
+          id: derivedId(mealId, '2027-01-04'),
+          at: '2027-01-04T19:00',
+          attendeeIds: [ann, bob],
+          cookIds: [],
+          helpYourself: false
+        },
+        {
+          id: derivedId(mealId, '2027-01-05'),
+          at: '2027-01-05T19:00',
+          attendeeIds: [bob],
+          cookIds: [],
+          helpYourself: false
+        },
+        {
+          id: derivedId(mealId, '2027-01-06'),
+          at: '2027-01-06T19:00',
+          attendeeIds: [ann, bob],
+          cookIds: [],
+          helpYourself: false
+        }
       ],
       version: 0
     });
@@ -795,7 +975,9 @@ describe('delete_meal', () => {
         mealtimes: sample.dinner.mealtimes.map(({ id, at }) => ({
           id,
           at,
-          attendeeIds: [cat, bob]
+          attendeeIds: [cat, bob],
+          cookIds: [],
+          helpYourself: false
         }))
       }
     });
@@ -837,8 +1019,61 @@ describe('create_mealtime', () => {
       'mealId',
       'date',
       'attendeeIds',
+      'cookIds',
+      'helpYourself',
       'id'
     ]);
+    expect(tool.description).toMatch(/cookIds/);
+    expect(tool.description).toMatch(/helpYourself/);
+  });
+
+  it.each([
+    ['cooks', { cookIds: ['bob', 'ann'] }, { cookIds: ['ann', 'bob'], helpYourself: false }],
+    ['help yourself', { helpYourself: true }, { cookIds: [], helpYourself: true }],
+    [
+      'cooks and help yourself',
+      { cookIds: ['cat'], helpYourself: true },
+      { cookIds: ['cat'], helpYourself: true }
+    ]
+  ] as const)('takes %s, keeping the other days’', async (_, given, expected) => {
+    const sample = sampleHoliday();
+    const cooks = withCooks(sample);
+    const replay = replaying(sample);
+    const names = (list: readonly string[]) =>
+      list.map((name) => sample.ids[name as keyof Sample['ids']]);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        date: '2027-01-05',
+        id: mealtimeId,
+        ...given,
+        ...('cookIds' in given ? { cookIds: names(given.cookIds) } : {})
+      },
+      caller
+    );
+    body(result);
+    const sent = replay.puts.mock.calls[0]?.[2] as Schemas['MealInput'];
+    expect(sent.mealtimes.map(({ cookIds, helpYourself }) => ({ cookIds, helpYourself }))).toEqual([
+      ...cooks,
+      { cookIds: names(expected.cookIds), helpYourself: expected.helpYourself }
+    ]);
+  });
+
+  it('refuses an unknown cook, writing nothing', async () => {
+    const sample = sampleHoliday();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        date: '2027-01-05',
+        cookIds: [sample.unknown]
+      },
+      caller
+    );
+    expect(errorText(result)).toMatch(/No such attendee on this holiday: .*list_attendees/);
+    expect(replay.puts).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -857,9 +1092,17 @@ describe('create_mealtime', () => {
       const added = {
         id: mealtimeId,
         at: `${date}T18:30`,
-        attendeeIds: eating.map((name) => sample.ids[name])
+        attendeeIds: eating.map((name) => sample.ids[name]),
+        cookIds: [],
+        helpYourself: false
       };
-      const kept = sample.dinner.mealtimes.map(({ id, at }) => ({ id, at, attendeeIds: stored }));
+      const kept = sample.dinner.mealtimes.map(({ id, at }) => ({
+        id,
+        at,
+        attendeeIds: stored,
+        cookIds: [],
+        helpYourself: false
+      }));
       expect(replay.puts).toHaveBeenCalledTimes(1);
       expect(replay.puts).toHaveBeenCalledWith(
         '/holidays/{holidayId}/meals/{id}',
@@ -920,6 +1163,19 @@ describe('create_mealtime', () => {
   it.each([
     ['a bad date', { date: 'tomorrow' }, /date must be a date/],
     ['attendeeIds that aren’t a list', { attendeeIds: 'all' }, /attendeeIds must be a list/],
+    ['cookIds that aren’t a list', { cookIds: 'all' }, /cookIds must be a list/],
+    [
+      'a repeated cook',
+      {
+        cookIds: ['0193b000-0000-7000-8000-0000000000aa', '0193b000-0000-7000-8000-0000000000aa']
+      },
+      /cookIds.*more than once/
+    ],
+    [
+      'a helpYourself that isn’t true or false',
+      { helpYourself: 1 },
+      /helpYourself must be true or false/
+    ],
     ['a bad id', { id: 'day-1' }, /id must be a UUID/]
   ])('refuses %s before reading anything', async (_, change, message) => {
     const sample = sampleHoliday();
@@ -957,7 +1213,9 @@ describe('create_mealtime', () => {
     sample.dinner.mealtimes.push({
       id: mealtimeId,
       at: '2027-01-05T18:30',
-      attendeeIds: [sample.ids.bob, sample.ids.cat]
+      attendeeIds: [sample.ids.bob, sample.ids.cat],
+      cookIds: [],
+      helpYourself: false
     });
     return sample;
   }
@@ -1014,6 +1272,45 @@ describe('create_mealtime', () => {
     expect(replay.puts).not.toHaveBeenCalled();
   });
 
+  /** The sample with the day after already added as `mealtimeId`, cooked by Bob then Ann, help yourself. */
+  function alreadyAddedCooked() {
+    const sample = alreadyAdded();
+    Object.assign(sample.dinner.mealtimes.at(-1) ?? {}, {
+      cookIds: [sample.ids.bob, sample.ids.ann],
+      helpYourself: true
+    });
+    return sample;
+  }
+
+  it.each([
+    ['the same cooks and help yourself', { cookIds: ['ann', 'bob'], helpYourself: true }, true],
+    ['the same cooks in another order', { cookIds: ['bob', 'ann'], helpYourself: true }, true],
+    ['other cooks', { cookIds: ['ann'], helpYourself: true }, false],
+    ['no cooks', { helpYourself: true }, false],
+    ['another help yourself', { cookIds: ['ann', 'bob'], helpYourself: false }, false],
+    ['help yourself left to its default', { cookIds: ['ann', 'bob'] }, false]
+  ] as const)('a retry with the same id and %s matches: %s', async (_, given, matches) => {
+    const sample = alreadyAddedCooked();
+    const replay = replaying(sample);
+    const result = await createMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        date: '2027-01-05',
+        id: mealtimeId,
+        ...given,
+        ...('cookIds' in given ? { cookIds: given.cookIds.map((name) => sample.ids[name]) } : {})
+      },
+      caller
+    );
+    if (matches) {
+      expect(body(result)).toMatchObject({ id: mealtimeId, created: false });
+    } else {
+      expect(errorText(result)).toMatch(/already holds a different mealtime.*Leave id out/);
+    }
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
   it('on a version conflict says nothing was saved and to call it again', async () => {
     const sample = sampleHoliday();
     const replay = replaying(sample, () =>
@@ -1067,12 +1364,38 @@ describe('delete_mealtime', () => {
       recipeId: sample.ids.stew,
       mealtimes: sample.dinner.mealtimes
         .filter((mealtime) => mealtime !== removed)
-        .map(({ id, at }) => ({ id, at, attendeeIds: stored })),
+        .map(({ id, at }) => ({ id, at, attendeeIds: stored, cookIds: [], helpYourself: false })),
       version: 1
     });
     const answer = body(result);
-    expect(answer.deleted).toEqual({ id: removed?.id, at: removed?.at, attendeeIds: stored });
+    expect(answer.deleted).toEqual({
+      id: removed?.id,
+      at: removed?.at,
+      attendeeIds: stored,
+      cookIds: [],
+      helpYourself: false
+    });
     expect((answer.meal as { mealtimes: unknown[] }).mealtimes).toHaveLength(2);
+  });
+
+  it('keeps the other days’ cooks and help yourself, answering with the removed day’s', async () => {
+    const sample = sampleHoliday();
+    const cooks = withCooks(sample);
+    const replay = replaying(sample);
+    const result = await deleteMealtime(replay).run(
+      {
+        holidayId: sample.holidayId,
+        mealId: sample.dinner.id,
+        mealtimeId: sample.dinner.mealtimes[0]?.id
+      },
+      caller
+    );
+    const answer = body(result);
+    const sent = replay.puts.mock.calls[0]?.[2] as Schemas['MealInput'];
+    expect(sent.mealtimes.map(({ cookIds, helpYourself }) => ({ cookIds, helpYourself }))).toEqual(
+      cooks.slice(1)
+    );
+    expect(answer.deleted).toMatchObject(cooks[0] ?? {});
   });
 
   it('refuses a middle day, saying it would split the meal, with nothing sent', async () => {

@@ -17,7 +17,13 @@ const feast: Schemas['Meal'] = {
   slot: 'dinner',
   recipeId: null,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d1', at: '2027-01-01T18:30', attendeeIds: [] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d1',
+      at: '2027-01-01T18:30',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    }
   ],
   version: 1,
   ...meta
@@ -28,8 +34,20 @@ const lunches: Schemas['Meal'] = {
   slot: 'lunch',
   recipeId: null,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d2', at: '2027-01-02T12:00', attendeeIds: [] },
-    { id: '0190a0b0-0000-7000-8000-0000000000d3', at: '2027-01-03T12:00', attendeeIds: [] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d2',
+      at: '2027-01-02T12:00',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    },
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d3',
+      at: '2027-01-03T12:00',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    }
   ],
   version: 1,
   ...meta
@@ -43,8 +61,20 @@ const brekkies: Schemas['Meal'] = {
   slot: 'breakfast',
   recipeId: pancakes.id,
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d4', at: '2027-01-02T08:00', attendeeIds: [] },
-    { id: '0190a0b0-0000-7000-8000-0000000000d5', at: '2027-01-03T08:00', attendeeIds: [] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d4',
+      at: '2027-01-02T08:00',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    },
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d5',
+      at: '2027-01-03T08:00',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    }
   ]
 };
 const supper: Schemas['Meal'] = {
@@ -52,7 +82,13 @@ const supper: Schemas['Meal'] = {
   id: '0190a0b0-0000-7000-8000-0000000000c4',
   name: '',
   mealtimes: [
-    { id: '0190a0b0-0000-7000-8000-0000000000d6', at: '2027-01-04T18:00', attendeeIds: [] }
+    {
+      id: '0190a0b0-0000-7000-8000-0000000000d6',
+      at: '2027-01-04T18:00',
+      attendeeIds: [],
+      cookIds: [],
+      helpYourself: false
+    }
   ]
 };
 

@@ -50,7 +50,9 @@ const holidaySpec = ({ recorded }: Options) =>
           }),
           { freq: 5 }
         ),
-        eaters: fc.subarray([0, 1, 2])
+        eaters: fc.subarray([0, 1, 2]),
+        cooks: fc.subarray([0, 1, 2]),
+        helpYourself: fc.boolean()
       }),
       { maxLength: 8 }
     ),
@@ -87,8 +89,16 @@ function build(spec: HolidaySpec) {
         meal.recipe.servings,
         meal.recipe.lines.map(([i, q]) => [ingredient(i), q])
       );
-    const eaters = meal.eaters.filter((i) => i < attendees.length).map((i) => attendees[i]!);
-    b.meal({ slot: meal.slot, ats: meal.ats, recipe, eaters });
+    const pick = (indexes: number[]) =>
+      indexes.filter((i) => i < attendees.length).map((i) => attendees[i]!);
+    b.meal({
+      slot: meal.slot,
+      ats: meal.ats,
+      recipe,
+      eaters: pick(meal.eaters),
+      cooks: pick(meal.cooks),
+      helpYourself: meal.helpYourself
+    });
   }
   const trips = spec.trips.map((trip, i) =>
     b.trip(`T${i}`, trip.at, trip.sections, { status: trip.done ? 'done' : 'planned' })
@@ -276,6 +286,38 @@ describe('plan: properties', () => {
             expect(moved.every((e) => e.source.type === 'trip' && !e.source.assumed)).toBe(true);
           }
         }
+      }),
+      RUNS
+    );
+  });
+
+  it('gives the same plan whoever is cooking, since cooks are only a label', () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ facts, catalogue }, now) => {
+        const withoutCooks = {
+          ...facts,
+          meals: facts.meals.map((meal) => ({
+            ...meal,
+            mealtimes: meal.mealtimes.map((m) => ({ ...m, cookIds: [] }))
+          }))
+        };
+        expect(plan(facts, catalogue, now)).toEqual(plan(withoutCooks, catalogue, now));
+      }),
+      RUNS
+    );
+  });
+
+  it('gives the same plan with or without help yourself, since it is only a label', () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ facts, catalogue }, now) => {
+        const without = {
+          ...facts,
+          meals: facts.meals.map((meal) => ({
+            ...meal,
+            mealtimes: meal.mealtimes.map((m) => ({ ...m, helpYourself: false }))
+          }))
+        };
+        expect(plan(facts, catalogue, now)).toEqual(plan(without, catalogue, now));
       }),
       RUNS
     );

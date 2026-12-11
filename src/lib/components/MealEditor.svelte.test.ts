@@ -53,7 +53,15 @@ const saved = (overrides: Partial<Schemas['Meal']> = {}): Schemas['Meal'] => ({
   name: 'Feast',
   slot: 'lunch',
   recipeId: bolognese.id,
-  mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+  mealtimes: [
+    {
+      id: mealtimeId,
+      at: '2026-12-27T13:00',
+      attendeeIds: everyone.slice(0, 2),
+      cookIds: [],
+      helpYourself: false
+    }
+  ],
   version: 3,
   ...meta,
   ...overrides
@@ -146,7 +154,11 @@ const dateField = () => field(t('meal.date'));
 const timeField = () => field(t('meal.time'));
 const button = (name: string) => screen.getByRole('button', { name });
 /** One day's checkbox for an attendee, by its accessible name: exactly their name. */
-const attendeeBox = (name: string) => screen.getByRole<HTMLInputElement>('checkbox', { name });
+const attendeeBox = (name: string) =>
+  within(screen.getByRole('group', { name: t('meal.eating') })).getByRole<HTMLInputElement>(
+    'checkbox',
+    { name }
+  );
 /** A checkbox's label text, leaving out the decorative initials icon. */
 const labelText = (box: HTMLInputElement) => {
   const label = box.labels?.[0]?.cloneNode(true);
@@ -166,7 +178,9 @@ const series = (dates: string[], attendeeIds = everyone): Schemas['Meal']['mealt
   dates.map((date, n) => ({
     id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
     at: `${date}T12:30`,
-    attendeeIds
+    attendeeIds,
+    cookIds: [],
+    helpYourself: false
   }));
 
 async function chooseRecipe(user: ReturnType<typeof userEvent.setup>, query: string) {
@@ -313,7 +327,9 @@ describe('MealEditor', () => {
         {
           id: body.mealtimes[0]?.id,
           at: '2027-01-01T18:30',
-          attendeeIds: everyone.filter((person) => person !== everyone[1])
+          attendeeIds: everyone.filter((person) => person !== everyone[1]),
+          cookIds: [],
+          helpYourself: false
         }
       ],
       version: 0
@@ -362,7 +378,15 @@ describe('MealEditor', () => {
       name: '',
       slot: 'breakfast',
       recipeId: curry.id,
-      mealtimes: [{ id: mealtimeId, at: '2027-01-02T08:00', attendeeIds: [] }]
+      mealtimes: [
+        {
+          id: mealtimeId,
+          at: '2027-01-02T08:00',
+          attendeeIds: [],
+          cookIds: [],
+          helpYourself: false
+        }
+      ]
     });
     const { user } = await setup({ mealId, meals: [nameless] });
     const label = 'Curry · Breakfast, Sat 2 Jan';
@@ -413,7 +437,15 @@ describe('MealEditor', () => {
         date: '2027-01-01',
         to: '2027-01-01',
         time: '18:30',
-        mealtimes: [{ id: mealtimeId, at: '2027-01-01T18:30', attendeeIds: everyone }],
+        mealtimes: [
+          {
+            id: mealtimeId,
+            at: '2027-01-01T18:30',
+            attendeeIds: everyone,
+            cookIds: [],
+            helpYourself: false
+          }
+        ],
         removedDays: []
       },
       nameEdited: false,
@@ -450,7 +482,15 @@ describe('MealEditor', () => {
       name: 'Feast',
       slot: 'dinner',
       recipeId: bolognese.id,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+      mealtimes: [
+        {
+          id: mealtimeId,
+          at: '2026-12-27T13:00',
+          attendeeIds: everyone.slice(0, 2),
+          cookIds: [],
+          helpYourself: false
+        }
+      ],
       version: 3
     });
     expect(await screen.findByText(t('meal.saved'))).toBeTruthy();
@@ -729,7 +769,9 @@ describe('MealEditor, creating a recipe on the way', () => {
         {
           id: stash?.draft.mealtimes[0]?.id,
           at: '2027-01-01T19:15',
-          attendeeIds: everyone.filter((person) => person !== everyone[1])
+          attendeeIds: everyone.filter((person) => person !== everyone[1]),
+          cookIds: [],
+          helpYourself: false
         }
       ],
       version: 0
@@ -756,7 +798,15 @@ describe('MealEditor, creating a recipe on the way', () => {
       name: 'Mine',
       slot: 'lunch',
       recipeId: curry.id,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }],
+      mealtimes: [
+        {
+          id: mealtimeId,
+          at: '2026-12-27T13:00',
+          attendeeIds: everyone.slice(0, 2),
+          cookIds: [],
+          helpYourself: false
+        }
+      ],
       version: 3
     });
   });
@@ -841,7 +891,13 @@ describe('MealEditor, several days', () => {
     expect(grid()).toEqual([['Ann', 'Bob']]);
     await user.click(button(t('meal.save')));
     expect(body(writes()[0]).mealtimes).toEqual([
-      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+      {
+        id: mealtimeId,
+        at: '2026-12-27T13:00',
+        attendeeIds: everyone.slice(0, 2),
+        cookIds: [],
+        helpYourself: false
+      }
     ]);
 
     // Nothing to remove, so no confirm.
@@ -850,7 +906,13 @@ describe('MealEditor, several days', () => {
     expect(dateField().value).toBe('2026-12-27');
     await user.click(button(t('meal.save')));
     expect(body(writes()[1]).mealtimes).toEqual([
-      { id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: everyone.slice(0, 2) }
+      {
+        id: mealtimeId,
+        at: '2026-12-27T13:00',
+        attendeeIds: everyone.slice(0, 2),
+        cookIds: [],
+        helpYourself: false
+      }
     ]);
   });
 
@@ -1263,7 +1325,15 @@ describe('MealEditor, shortfalls and links in the preview', () => {
   });
 
   it('marks a past shortfall too', async () => {
-    const mealtimes = [{ id: mealtimeId, at: '2026-12-26T08:00', attendeeIds: everyone }];
+    const mealtimes = [
+      {
+        id: mealtimeId,
+        at: '2026-12-26T08:00',
+        attendeeIds: everyone,
+        cookIds: [],
+        helpYourself: false
+      }
+    ];
     await setup({ mealId, meals: [saved({ mealtimes })], stockChanges: [] });
 
     expect(
@@ -1540,7 +1610,7 @@ describe('MealEditor, away dates', () => {
   it('flags someone ticked back in on a day they’re away', async () => {
     const { user } = await setup({ date: '2026-12-27', slot: 'dinner', attendees: withBobAway });
 
-    await user.click(screen.getByRole('checkbox', { name: 'Bob' }));
+    await user.click(attendeeBox('Bob'));
 
     expect(flags()).toEqual([t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' })]);
   });
@@ -1571,7 +1641,7 @@ describe('MealEditor, away dates', () => {
 
     expect(checked()).toEqual(['Ann']);
     expect(flags()).toEqual([]);
-    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Bob' }));
+    expect(document.activeElement).toBe(attendeeBox('Bob'));
     reply('PUT', stored);
     await user.click(button(t('meal.save')));
     expect(body(writes()[0]).mealtimes[0]?.attendeeIds).toEqual([everyone[0]]);
@@ -1588,6 +1658,88 @@ describe('MealEditor, away dates', () => {
       t('meal.away.flag', { name: 'Bob', day: 'Sun 27 Dec' }),
       t('meal.away.flag', { name: 'Bob', day: 'Mon 28 Dec' })
     ]);
+  });
+
+  describe('cooks', () => {
+    const bob = everyone[1] ?? '';
+    const cookFlag = (day: string) => t('meal.away.cookFlag', { name: 'Bob', day });
+    const eatFlag = (day: string) => t('meal.away.flag', { name: 'Bob', day });
+    const awayList = () => screen.getByRole('list', { name: t('meal.away.label') });
+    const oneDay = (attendeeIds: string[], cookIds: string[], helpYourself = false) =>
+      saved({
+        mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds, cookIds, helpYourself }]
+      });
+    const cookingBob = () =>
+      within(screen.getByRole('group', { name: t('meal.cooking') })).getByRole<HTMLInputElement>(
+        'checkbox',
+        { name: 'Bob' }
+      );
+
+    it('flags an away cook with “(cooking)”, with no Remove, below Who’s cooking', async () => {
+      await setup({ mealId, meals: [oneDay([everyone[0] ?? ''], [bob])], attendees: withBobAway });
+
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+      expect(within(awayList()).queryByRole('button')).toBeNull();
+      const cooking = screen.getByRole('group', { name: t('meal.cooking') });
+      expect(
+        cooking.compareDocumentPosition(awayList()) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(cooking.contains(awayList())).toBe(false);
+    });
+
+    it('gives someone away who eats and cooks both lines, with Remove only on the eater’s', async () => {
+      const { user } = await setup({
+        mealId,
+        meals: [oneDay(everyone.slice(0, 2), [bob])],
+        attendees: withBobAway
+      });
+
+      expect(flags()).toEqual([eatFlag('Sun 27 Dec'), cookFlag('Sun 27 Dec')]);
+      const buttons = within(awayList()).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+        t('meal.away.takeOffLabel', { name: 'Bob', day: 'Sun 27 Dec' })
+      ]);
+
+      await user.click(buttons[0] as HTMLElement);
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+      expect(cookingBob().checked).toBe(true);
+    });
+
+    it('clears the flag when the cook is unticked, and flags them ticked back in', async () => {
+      const { user } = await setup({
+        mealId,
+        meals: [oneDay([everyone[0] ?? ''], [bob])],
+        attendees: withBobAway
+      });
+
+      await user.click(cookingBob());
+      expect(flags()).toEqual([]);
+      await user.click(cookingBob());
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+    });
+
+    it('flags each day of a series an away cook cooks', async () => {
+      const mealtimes = series(['2026-12-26', '2026-12-27', '2026-12-28'], [everyone[0] ?? '']).map(
+        (mealtime) => ({ ...mealtime, cookIds: [bob] })
+      );
+      await setup({ mealId, meals: [saved({ mealtimes })], attendees: withBobAway });
+
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec'), cookFlag('Mon 28 Dec')]);
+      expect(within(awayList()).queryByRole('button')).toBeNull();
+    });
+
+    it('never flags Help yourself', async () => {
+      await setup({
+        mealId,
+        meals: [oneDay([everyone[0] ?? ''], [], true)],
+        attendees: people.map((person) => ({
+          ...person,
+          awayDates: [{ from: '2026-12-27', to: '2026-12-27' }]
+        }))
+      });
+
+      expect(flags()).toEqual([t('meal.away.flag', { name: 'Ann', day: 'Sun 27 Dec' })]);
+    });
   });
 });
 
@@ -1614,7 +1766,15 @@ describe('MealEditor, diet notes', () => {
   const bobOnly = (recipeId: string) =>
     saved({
       recipeId,
-      mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds: [bobId] }]
+      mealtimes: [
+        {
+          id: mealtimeId,
+          at: '2026-12-27T13:00',
+          attendeeIds: [bobId],
+          cookIds: [],
+          helpYourself: false
+        }
+      ]
     });
   const notesList = () => screen.queryByRole('list', { name: t('dietNotes.label') });
   const eating = () => screen.getByRole('group', { name: t('meal.eating') });
@@ -1634,10 +1794,10 @@ describe('MealEditor, diet notes', () => {
       recipes: [lasagne, salad]
     });
 
-    const ann = screen.getByRole('checkbox', { name: `Ann. ${annNote}` });
-    expect((ann as HTMLInputElement).checked).toBe(false);
-    const bob = screen.getByRole('checkbox', { name: `Bob. ${bobNotes}` });
-    expect((bob as HTMLInputElement).checked).toBe(true);
+    const ann = attendeeBox(`Ann. ${annNote}`);
+    expect(ann.checked).toBe(false);
+    const bob = attendeeBox(`Bob. ${bobNotes}`);
+    expect(bob.checked).toBe(true);
 
     const annLabel = ann.closest('li')?.querySelector('label') as HTMLElement;
     const bobLabel = bob.closest('li')?.querySelector('label') as HTMLElement;
@@ -1648,7 +1808,7 @@ describe('MealEditor, diet notes', () => {
     expect(hidden(annLabel)).toBe(t('dietNotes.afterName', { notes: annNote }).trim());
 
     // Cat has no needs: no badge, no hidden text, and her name alone.
-    const cat = screen.getByRole('checkbox', { name: 'Cat' });
+    const cat = attendeeBox('Cat');
     const catLabel = cat.closest('li')?.querySelector('label') as HTMLElement;
     expect(badge(catLabel)).toBeUndefined();
     expect(hidden(catLabel)).toBeUndefined();
@@ -1679,8 +1839,8 @@ describe('MealEditor, diet notes', () => {
 
     expect(eating().querySelectorAll('.diet-badge')).toHaveLength(0);
     expect(eating().querySelectorAll('.visually-hidden')).toHaveLength(0);
-    expect(screen.getByRole('checkbox', { name: 'Ann' })).toBeTruthy();
-    expect(screen.getByRole('checkbox', { name: 'Bob' })).toBeTruthy();
+    expect(attendeeBox('Ann')).toBeTruthy();
+    expect(attendeeBox('Bob')).toBeTruthy();
 
     reply('PUT', stored);
     await user.click(button(t('meal.save')));
@@ -1690,7 +1850,7 @@ describe('MealEditor, diet notes', () => {
   it('has no badges when there’s no recipe', async () => {
     await setup({ mealId, meals: [saved({ recipeId: null })], attendees: withNeeds });
     expect(eating().querySelectorAll('.diet-badge')).toHaveLength(0);
-    expect(screen.getByRole('checkbox', { name: 'Ann' })).toBeTruthy();
+    expect(attendeeBox('Ann')).toBeTruthy();
   });
 
   it('badges a series’ grid headers once per attendee, with no per-day list', async () => {
@@ -1799,7 +1959,9 @@ describe('MealEditor, cook links', () => {
             {
               id: mealtimeId,
               at: '2026-12-27T13:00',
-              attendeeIds: ['0190a0b0-0000-7000-8000-0000000000ff']
+              attendeeIds: ['0190a0b0-0000-7000-8000-0000000000ff'],
+              cookIds: [],
+              helpYourself: false
             }
           ]
         })
@@ -1857,5 +2019,327 @@ describe('MealEditor, the recipe’s suitability', () => {
     await setup({ mealId, meals: [saved()] });
 
     expect(symbols()).toEqual([]);
+  });
+});
+
+describe('MealEditor, who’s cooking', () => {
+  const cookingGroup = () => screen.getByRole('group', { name: t('meal.cooking') });
+  const cookBox = (name: string) =>
+    within(cookingGroup()).getByRole<HTMLInputElement>('checkbox', { name });
+  const helpBox = () => cookBox(t('meal.helpYourself'));
+  /** What's ticked in Who's cooking, one day: Help yourself first, then the cooks. */
+  const cooking = () =>
+    within(cookingGroup())
+      .getAllByRole<HTMLInputElement>('checkbox')
+      .filter((box) => box.checked)
+      .map(labelText);
+  const noOneCooking = () => button(t('meal.noOneCooking'));
+  const cookCell = (name: string, day: string) =>
+    screen.getByRole<HTMLInputElement>('checkbox', {
+      name: t('meal.cookGrid.cell', { name, day })
+    });
+  const helpCell = (day: string) =>
+    screen.getByRole<HTMLInputElement>('checkbox', {
+      name: t('meal.cookGrid.helpYourself', { day })
+    });
+  const unsavedLine = () => screen.queryByText(t('unsaved.status'));
+  /** Runs the editor's guard on a link to elsewhere, and says whether it was cancelled. */
+  async function leaving() {
+    const cancel = vi.fn();
+    const at = (path: string) => ({
+      url: new URL(path, 'http://localhost'),
+      params: {},
+      route: { id: null }
+    });
+    navigation.guards.at(-1)?.({
+      type: 'link',
+      from: at(`/holidays/${holidayId}/meals/${mealId}`),
+      to: at(`/holidays/${holidayId}/plan`),
+      willUnload: false,
+      complete: Promise.resolve(),
+      cancel
+    } as unknown as BeforeNavigate); // Only what the guard reads.
+    await tick();
+    const asked = cancel.mock.calls.length > 0;
+    const stay = screen.queryByRole('button', { name: t('unsaved.stay') });
+    if (stay) await userEvent.click(stay);
+    return asked;
+  }
+
+  it('is a labelled list below Who’s eating, Help yourself first, with no Everyone', async () => {
+    await setup();
+
+    const eating = screen.getByRole('group', { name: t('meal.eating') });
+    const group = cookingGroup();
+    expect(eating.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(group).getAllByRole<HTMLInputElement>('checkbox').map(labelText)).toEqual([
+      t('meal.helpYourself'),
+      'Ann',
+      'Bob',
+      'Cat',
+      'Dan',
+      'Eve',
+      'Fay'
+    ]);
+    expect(cooking()).toEqual([]);
+    expect(within(group).queryByRole('button', { name: /everyone/iu })).toBeNull();
+    expect(noOneCooking().textContent?.trim()).toBe(t('meal.noOne'));
+  });
+
+  it('gives Help yourself a decorative icon that isn’t initials, and attendees their person icons', async () => {
+    await setup();
+
+    const icon = helpBox().labels?.[0]?.querySelector('[aria-hidden="true"]');
+    expect(icon?.classList.contains('help-yourself-icon')).toBe(true);
+    expect(icon?.textContent?.trim()).toBe('');
+    expect(icon?.querySelector('svg')).not.toBeNull();
+    expect(icon?.className).not.toMatch(/person-\d/u);
+    const ann = cookBox('Ann').labels?.[0]?.querySelector('[aria-hidden="true"]');
+    expect(ann?.className).toMatch(/person-1/u);
+  });
+
+  it('saves a ticked cook without changing the eaters or the servings', async () => {
+    const { user, reply, writes } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored);
+
+    await user.click(cookBox('Cat'));
+    expect(cooking()).toEqual(['Cat']);
+    expect(checked()).toEqual(['Ann', 'Bob']);
+    expect(within(preview()).getByText('Serves 2 (recipe for 4, ×0.5)')).toBeTruthy();
+
+    await user.click(button(t('meal.save')));
+    const [sent] = body(writes()[0]).mealtimes;
+    expect(sent?.cookIds).toEqual([everyone[2]]);
+    expect(sent?.attendeeIds).toEqual(everyone.slice(0, 2));
+    expect(sent?.helpYourself).toBe(false);
+  });
+
+  it('saves Help yourself alone, leaving the cooks, eaters and servings alone, and with a cook', async () => {
+    const { user, reply, writes } = await setup({ mealId, meals: [saved()] });
+    reply('PUT', stored, stored);
+
+    await user.click(helpBox());
+    expect(cooking()).toEqual([t('meal.helpYourself')]);
+    expect(checked()).toEqual(['Ann', 'Bob']);
+    expect(within(preview()).getByText('Serves 2 (recipe for 4, ×0.5)')).toBeTruthy();
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[0]).mealtimes[0]).toMatchObject({
+      attendeeIds: everyone.slice(0, 2),
+      cookIds: [],
+      helpYourself: true
+    });
+
+    await user.click(cookBox('Ann'));
+    expect(cooking()).toEqual([t('meal.helpYourself'), 'Ann']);
+    await user.click(button(t('meal.save')));
+    expect(body(writes()[1]).mealtimes[0]).toMatchObject({
+      cookIds: [everyone[0]],
+      helpYourself: true
+    });
+  });
+
+  it('clears the cooks and Help yourself with No one, leaving the eaters', async () => {
+    const { user } = await setup({
+      mealId,
+      meals: [
+        saved({
+          mealtimes: [
+            {
+              id: mealtimeId,
+              at: '2026-12-27T13:00',
+              attendeeIds: everyone.slice(0, 2),
+              cookIds: [everyone[1] ?? '', everyone[3] ?? ''],
+              helpYourself: true
+            }
+          ]
+        })
+      ]
+    });
+    expect(cooking()).toEqual([t('meal.helpYourself'), 'Bob', 'Dan']);
+
+    await user.click(noOneCooking());
+
+    expect(cooking()).toEqual([]);
+    expect(checked()).toEqual(['Ann', 'Bob']);
+  });
+
+  it('shows “Unsaved changes” and asks before leaving after changing only the cooks, but not once undone', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+
+    await user.click(cookBox('Bob'));
+    expect(unsavedLine()).not.toBeNull();
+    expect(await leaving()).toBe(true);
+
+    await user.click(cookBox('Bob'));
+    expect(unsavedLine()).toBeNull();
+    expect(await leaving()).toBe(false);
+  });
+
+  it('shows “Unsaved changes” after changing only Help yourself', async () => {
+    const { user } = await setup({ mealId, meals: [saved()] });
+
+    await user.click(helpBox());
+    expect(unsavedLine()).not.toBeNull();
+    expect(await leaving()).toBe(true);
+    await user.click(helpBox());
+    expect(unsavedLine()).toBeNull();
+  });
+
+  it('drops a deleted attendee’s cook ID on save', async () => {
+    const gone = '0190a0b0-0000-7000-8000-0000000000ff';
+    const { user, reply, writes } = await setup({
+      mealId,
+      meals: [
+        saved({
+          mealtimes: [
+            {
+              id: mealtimeId,
+              at: '2026-12-27T13:00',
+              attendeeIds: everyone.slice(0, 2),
+              cookIds: [gone, everyone[0] ?? ''],
+              helpYourself: false
+            }
+          ]
+        })
+      ]
+    });
+    reply('PUT', stored);
+    expect(cooking()).toEqual(['Ann']);
+
+    await user.click(cookBox('Bob'));
+    await user.click(button(t('meal.save')));
+
+    expect(body(writes()[0]).mealtimes[0]?.cookIds).toEqual(everyone.slice(0, 2));
+  });
+
+  it('works from the keyboard', async () => {
+    const { user } = await setup();
+
+    helpBox().focus();
+    await user.keyboard(' ');
+    await user.tab();
+    expect(document.activeElement).toBe(cookBox('Ann'));
+    await user.keyboard(' ');
+    expect(cooking()).toEqual([t('meal.helpYourself'), 'Ann']);
+    await user.tab({ shift: true });
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(noOneCooking());
+    await user.keyboard('{Enter}');
+    expect(cooking()).toEqual([]);
+  });
+
+  describe('several days', () => {
+    const cookGrid = () => screen.getByRole('table', { name: t('meal.cookGrid.caption') });
+    /** What's ticked each day in the cooks' grid: Help yourself first, then the cooks. */
+    const cooksByDay = () =>
+      within(cookGrid())
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getAllByRole<HTMLInputElement>('checkbox')
+            .filter((box) => box.checked)
+            .map((box) =>
+              box
+                .getAttribute('aria-label')
+                ?.replace(/( cooking)?, [A-Z][a-z]{2} \d+ [A-Z][a-z]{2}$/u, '')
+            )
+        );
+
+    async function threeDays() {
+      const env = await setup({ date: '2027-01-01', slot: 'lunch' });
+      await env.user.click(severalDays());
+      await setTo('2027-01-03');
+      return env;
+    }
+
+    it('edits the cooks in a labelled grid inside Who’s cooking, Help yourself first', async () => {
+      await threeDays();
+
+      expect(within(cookingGroup()).getByRole('table')).toBe(cookGrid());
+      const first = within(cookGrid()).getAllByRole('row')[1] as HTMLElement;
+      expect(within(first).getAllByRole('checkbox')[0]).toBe(helpCell('Fri 1 Jan'));
+      expect(cooksByDay()).toEqual([[], [], []]);
+      expect(within(cookingGroup()).queryByRole('button', { name: t('meal.everyone') })).toBeNull();
+    });
+
+    it('sets one day’s cook and a whole column, leaving the eaters', async () => {
+      const { user, reply, writes } = await threeDays();
+      reply('PUT', stored);
+
+      await user.click(cookCell('Bob', 'Sat 2 Jan'));
+      expect(cooksByDay()).toEqual([[], ['Bob'], []]);
+      await user.click(button(t('meal.cookGrid.everyDayLabel', { name: 'Cat' })));
+      expect(cooksByDay()).toEqual([['Cat'], ['Bob', 'Cat'], ['Cat']]);
+      expect(grid().every((day) => day.length === 6)).toBe(true);
+
+      await user.click(button(t('meal.save')));
+      expect(body(writes()[0]).mealtimes.map((m) => m.cookIds)).toEqual([
+        [everyone[2]],
+        [everyone[1], everyone[2]],
+        [everyone[2]]
+      ]);
+    });
+
+    it('sets Help yourself per day and by whole column', async () => {
+      const { user, reply, writes } = await threeDays();
+      reply('PUT', stored);
+      const helpYourself = t('meal.helpYourself');
+
+      await user.click(helpCell('Sat 2 Jan'));
+      expect(cooksByDay()).toEqual([[], [helpYourself], []]);
+      await user.click(button(t('meal.cookGrid.helpYourselfEveryDay')));
+      expect(cooksByDay()).toEqual([[helpYourself], [helpYourself], [helpYourself]]);
+
+      await user.click(button(t('meal.save')));
+      expect(body(writes()[0]).mealtimes.map((m) => [m.helpYourself, m.cookIds])).toEqual([
+        [true, []],
+        [true, []],
+        [true, []]
+      ]);
+    });
+
+    it('starts a new day with no cooks, copying its eaters and Help yourself', async () => {
+      const { user } = await threeDays();
+      await user.click(cell('Bob', 'Sun 3 Jan'));
+      await user.click(cookCell('Ann', 'Sun 3 Jan'));
+      await user.click(helpCell('Sun 3 Jan'));
+
+      await setTo('2027-01-04');
+
+      expect(cooksByDay()).toEqual([
+        [],
+        [],
+        [t('meal.helpYourself'), 'Ann'],
+        [t('meal.helpYourself')]
+      ]);
+      expect(grid()[3]).toEqual(['Ann', 'Cat', 'Dan', 'Eve', 'Fay']);
+    });
+
+    it('clears every day’s cooks and Help yourself with No one, leaving the eaters', async () => {
+      const { user } = await threeDays();
+      await user.click(button(t('meal.cookGrid.everyDayLabel', { name: 'Ann' })));
+      await user.click(button(t('meal.cookGrid.helpYourselfEveryDay')));
+
+      await user.click(noOneCooking());
+
+      expect(cooksByDay()).toEqual([[], [], []]);
+      expect(grid().every((day) => day.length === 6)).toBe(true);
+    });
+
+    it('works from the keyboard', async () => {
+      await threeDays();
+      const user = userEvent.setup();
+
+      helpCell('Fri 1 Jan').focus();
+      await user.keyboard(' ');
+      await user.tab();
+      expect(document.activeElement).toBe(cookCell('Ann', 'Fri 1 Jan'));
+      await user.keyboard(' ');
+      button(t('meal.cookGrid.everyDayLabel', { name: 'Bob' })).focus();
+      await user.keyboard('{Enter}');
+
+      expect(cooksByDay()).toEqual([[t('meal.helpYourself'), 'Ann', 'Bob'], ['Bob'], ['Bob']]);
+    });
   });
 });

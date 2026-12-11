@@ -18,6 +18,7 @@
   import { allNoteTickKeys } from '#lib/notes/ticks.js';
   import { cookingView } from '#lib/plan/cooking.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
+  import CookList from './CookList.svelte';
   import DietSymbols from './DietSymbols.svelte';
   import EaterIcons from './EaterIcons.svelte';
   import NoteText from './NoteText.svelte';
@@ -154,6 +155,10 @@
         with diet notes is badged and named by them (DIET_NOTE_BADGES.md).
       -->
       <EaterIcons eaters={view.eaters} cap={null} notes={diet} recipeName={recipe?.name} />
+      <!-- Who's cooking (COOKS.md), with icons; only a label, not among the eaters. -->
+      {#if view.cooks.length > 0 || view.helpYourself}
+        <p><CookList cooks={view.cooks} helpYourself={view.helpYourself} icons /></p>
+      {/if}
       {#if recipe && hasSuitability}
         <p class="suitability"><DietSymbols suitability={recipe.suitability} /></p>
       {/if}

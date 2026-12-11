@@ -259,7 +259,7 @@ components:
     Mealtime:
       description: One sitting of a meal; servings are its attendees who still exist
       type: object
-      required: [id, at, attendeeIds]
+      required: [id, at, attendeeIds, cookIds, helpYourself]
       properties:
         id:
           $ref: '#/components/schemas/Uuid'
@@ -271,6 +271,15 @@ components:
           maxItems: 100
           items:
             $ref: '#/components/schemas/Uuid'
+        cookIds:
+          description: Unique within the mealtime (the Lambda checks); only a label
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/Uuid'
+        helpYourself:
+          description: The eaters make their own; only a label, independent of cookIds
+          type: boolean
 
     Mealtimes:
       description: Mealtime IDs are unique within the meal (the Lambda checks)

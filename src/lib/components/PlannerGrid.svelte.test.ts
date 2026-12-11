@@ -40,7 +40,15 @@ const meal = (
   name,
   slot,
   recipeId: null,
-  mealtimes: [{ id: `0190a0b0-0000-7000-8000-0000000001${id}`, at, attendeeIds: [ann.id] }],
+  mealtimes: [
+    {
+      id: `0190a0b0-0000-7000-8000-0000000001${id}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    }
+  ],
   version: 1,
   ...meta,
   ...overrides
@@ -52,7 +60,9 @@ const dinnerA = meal('c1', 'Dinner A', 'dinner', '2027-01-01T18:30', {
     {
       id: '0190a0b0-0000-7000-8000-0000000001c1',
       at: '2027-01-01T18:30',
-      attendeeIds: [ann.id, bob.id, gone]
+      attendeeIds: [ann.id, bob.id, gone],
+      cookIds: [],
+      helpYourself: false
     }
   ]
 });
@@ -219,7 +229,9 @@ describe('PlannerGrid', () => {
       mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
         id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
         at: `${date}T12:30`,
-        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id],
+        cookIds: [],
+        helpYourself: false
       }))
     });
     const chips = (scope: HTMLElement) =>
@@ -283,7 +295,9 @@ describe('PlannerGrid', () => {
         mealtimes: [...dates, '2027-01-05'].map((date, n) => ({
           id: `0190a0b0-0000-7000-8000-0000000003c${n}`,
           at: `${date}T12:30`,
-          attendeeIds: [ann.id]
+          attendeeIds: [ann.id],
+          cookIds: [],
+          helpYourself: false
         }))
       });
       const picnic = meal('c7', 'Picnic', 'lunch', '2027-01-03T12:00');
@@ -403,7 +417,9 @@ describe('shortfall dots', () => {
       mealtimes: ['2026-12-31', '2027-01-01'].map((date, n) => ({
         id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
         at: `${date}T12:30`,
-        attendeeIds: [ann.id]
+        attendeeIds: [ann.id],
+        cookIds: [],
+        helpYourself: false
       }))
     });
     setup(
@@ -497,7 +513,9 @@ describe('nameless meals', () => {
     mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
       id: `0190a0b0-0000-7000-8000-0000000004d${n}`,
       at: `${date}T12:30`,
-      attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+      attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id],
+      cookIds: [],
+      helpYourself: false
     }))
   });
   const eating = (count: number) => t('plan.servings', { count });
@@ -598,7 +616,9 @@ describe('diet badges', () => {
       {
         id: '0190a0b0-0000-7000-8000-0000000001e1',
         at: '2027-01-01T18:30',
-        attendeeIds: [ann.id, bob.id]
+        attendeeIds: [ann.id, bob.id],
+        cookIds: [],
+        helpYourself: false
       }
     ]
   });
@@ -724,7 +744,9 @@ describe('highlighting an attendee', () => {
       mealtimes: ['2026-12-31', '2027-01-01', '2027-01-02'].map((date, n) => ({
         id: `0190a0b0-0000-7000-8000-0000000002c${n}`,
         at: `${date}T12:30`,
-        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id]
+        attendeeIds: n === 1 ? [ann.id] : [ann.id, bob.id],
+        cookIds: [],
+        helpYourself: false
       }))
     });
     setup([series]);

@@ -86,7 +86,9 @@ test.beforeEach(async ({ page, api }) => {
           {
             id: '0190a0b0-0000-7000-8000-0000000000d1',
             at: '2026-12-26T18:30',
-            attendeeIds: [ann.id]
+            attendeeIds: [ann.id],
+            cookIds: [],
+            helpYourself: false
           }
         ]
       }
@@ -133,11 +135,14 @@ test('a need ticked on People and a recipe that doesn’t suit give a diet note'
   // is badged, and her checkbox is named by her note after her name
   // (PERSON_EMBLEMS_MORE.md). The phone project runs this on a phone.
   await chip.first().click();
-  const annBox = page.getByRole('checkbox', { name: /^Ann\b/u });
+  const eating = page.getByRole('group', { name: en.meal.eating });
+  const annBox = eating.getByRole('checkbox', { name: /^Ann\b/u });
   await expect(annBox).toHaveAccessibleName(
     /^Ann\s*\.\s*Ann \(vegetarian\): Lasagne doesn’t suit$/u
   );
-  const badge = page.locator('li', { has: annBox }).locator('.diet-badge');
+  const badge = eating
+    .locator('li', { has: page.getByRole('checkbox', { name: /^Ann\b/u }) })
+    .locator('.diet-badge');
   await expect(badge).toBeVisible();
   await expect(badge).toHaveAttribute('data-suitability', 'unsuitable');
   await expect(page.getByRole('list', { name: en.dietNotes.label })).toHaveCount(0);

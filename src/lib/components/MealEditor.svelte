@@ -7,7 +7,7 @@
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
-  import { awayEaters, leaveOutAway } from '#lib/model/away.js';
+  import { awayCooks, awayEaters, leaveOutAway } from '#lib/model/away.js';
   import { isLocalDate } from '#lib/model/dates.js';
   import { attendeeDietNotes } from '#lib/model/diet.js';
   import { servings as servingsOf } from '#lib/model/meals.js';
@@ -39,6 +39,7 @@
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
   import UnsavedGuard from './UnsavedGuard.svelte';
+  import HelpYourselfIcon from './HelpYourselfIcon.svelte';
   import PersonIcon from './PersonIcon.svelte';
   import WhoIsEating from './WhoIsEating.svelte';
   import { iconNotesByAttendee, iconNotesLabel } from './diet-notes.js';
@@ -113,7 +114,8 @@
 
   const copy = (mealtime: Mealtime): Mealtime => ({
     ...mealtime,
-    attendeeIds: [...mealtime.attendeeIds]
+    attendeeIds: [...mealtime.attendeeIds],
+    cookIds: [...mealtime.cookIds]
   });
 
   /** The draft for a stored meal, in Several days when it has more than one mealtime, or for a new one. */
@@ -131,7 +133,11 @@
         date,
         to: date,
         time: first?.at.slice(11, 16) ?? '',
-        mealtimes: [first ? copy(first) : { id: uuidv7(), at: '', attendeeIds: [] }]
+        mealtimes: [
+          first
+            ? copy(first)
+            : { id: uuidv7(), at: '', attendeeIds: [], cookIds: [], helpYourself: false }
+        ]
       };
     }
     const slot: MealSlot = isSlot(querySlot) ? querySlot : 'dinner';
@@ -150,7 +156,9 @@
         {
           id: uuidv7(),
           at: `${date}T${time}`,
-          attendeeIds: leaveOutAway(everyone(), attendees, date)
+          attendeeIds: leaveOutAway(everyone(), attendees, date),
+          cookIds: [],
+          helpYourself: false
         }
       ],
       removedDays: []
@@ -304,19 +312,55 @@
     for (const mealtime of draft.mealtimes) mealtime.attendeeIds = all ? everyone() : [];
   }
 
+  /** One day's cooks (COOKS.md): only a label, so the eaters stay as they are. */
+  function setCook(attendeeId: string, cooking: boolean) {
+    const [first] = draft.mealtimes;
+    if (!first) return;
+    edited();
+    const was = first.cookIds;
+    first.cookIds = everyone().filter((attendee) =>
+      attendee === attendeeId ? cooking : was.includes(attendee)
+    );
+  }
+
+  /** One day's Help yourself, independent of its cooks. */
+  function setHelpYourself(on: boolean) {
+    const [first] = draft.mealtimes;
+    if (!first) return;
+    edited();
+    first.helpYourself = on;
+  }
+
+  /** *No one* for cooks: clears every mealtime's cooks and Help yourself. */
+  function clearCooks() {
+    edited();
+    for (const mealtime of draft.mealtimes) {
+      mealtime.cookIds = [];
+      mealtime.helpYourself = false;
+    }
+  }
+
   /**
-   * Eaters who are away on their mealtime's day (DESIGN §7.4): derived from
-   * the draft, so ticking someone back in flags them, and taking them off
-   * clears it. One day's mealtime is at the draft's date.
+   * Eaters and cooks who are away on their mealtime's day (DESIGN §7.4,
+   * COOKS.md): derived from the draft, so ticking someone back in flags them,
+   * and taking them off clears it. Per mealtime, the eaters' flags come
+   * first, then the cooks'; only an eater's has Remove. Help yourself is no
+   * one, so it's never flagged. One day's mealtime is at the draft's date.
    */
   const awayFlags = $derived(
     (draft.several ? draft.mealtimes : draft.mealtimes.slice(0, 1)).flatMap((mealtime) => {
       const at = draft.several ? mealtime.at : `${draft.date}T${draft.time}`;
-      return awayEaters({ at, attendeeIds: mealtime.attendeeIds }, attendees).map((attendee) => ({
+      const day = formatDay(at.slice(0, 10));
+      const flag = (cooking: boolean) => (attendee: (typeof attendees)[number]) => ({
         mealtimeId: mealtime.id,
         attendee,
-        day: formatDay(at.slice(0, 10))
-      }));
+        day,
+        cooking
+      });
+      return [
+        ...awayEaters({ at, attendeeIds: mealtime.attendeeIds }, attendees).map(flag(false)),
+        ...awayCooks({ at, cookIds: mealtime.cookIds }, attendees).map(flag(true))
+      ];
     })
   );
   let eatingGroup = $state<HTMLFieldSetElement>();
@@ -803,27 +847,80 @@
               {/each}
             </ul>
           {/if}
-          {#if awayFlags.length > 0}
-            <ul class="away" aria-label={t('meal.away.label')}>
-              {#each awayFlags as flag (`${flag.mealtimeId} ${flag.attendee.id}`)}
-                <li>
-                  <span>{t('meal.away.flag', { name: flag.attendee.name, day: flag.day })}</span>
-                  <button
-                    type="button"
-                    aria-label={t('meal.away.takeOffLabel', {
-                      name: flag.attendee.name,
-                      day: flag.day
-                    })}
-                    onclick={() => takeOff(flag.mealtimeId, flag.attendee.id)}
-                  >
-                    {t('meal.away.takeOff')}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {/if}
         {/if}
       </fieldset>
+
+      <!-- Only a label (COOKS.md): it never changes the eaters or the servings. -->
+      <fieldset class="eating cooking">
+        <legend>{t('meal.cooking')}</legend>
+        <div class="shortcuts">
+          <button type="button" aria-label={t('meal.noOneCooking')} onclick={clearCooks}>
+            {t('meal.noOne')}
+          </button>
+        </div>
+        {#if draft.several}
+          <WhoIsEating
+            {attendees}
+            field="cookIds"
+            bind:mealtimes={draft.mealtimes}
+            onchange={edited}
+          />
+        {:else}
+          <ul>
+            <li>
+              <input
+                id={fieldId('help-yourself')}
+                type="checkbox"
+                checked={firstMealtime?.helpYourself ?? false}
+                onchange={(event) => setHelpYourself(event.currentTarget.checked)}
+              />
+              <label for={fieldId('help-yourself')}>
+                <HelpYourselfIcon />
+                <span>{t('meal.helpYourself')}</span>
+              </label>
+            </li>
+            {#each attendees as attendee, index (attendee.id)}
+              <li>
+                <input
+                  id={fieldId(`cook-${attendee.id}`)}
+                  type="checkbox"
+                  checked={firstMealtime?.cookIds.includes(attendee.id)}
+                  onchange={(event) => setCook(attendee.id, event.currentTarget.checked)}
+                />
+                <label for={fieldId(`cook-${attendee.id}`)}>
+                  <PersonIcon {attendee} {index} decorative />
+                  <span>{attendee.name}</span>
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </fieldset>
+
+      <!-- Below both lists, so it covers eaters and cooks (COOKS.md). -->
+      {#if awayFlags.length > 0}
+        <ul class="away" aria-label={t('meal.away.label')}>
+          {#each awayFlags as flag (`${flag.mealtimeId} ${flag.attendee.id} ${String(flag.cooking)}`)}
+            <li>
+              {#if flag.cooking}
+                <span>{t('meal.away.cookFlag', { name: flag.attendee.name, day: flag.day })}</span>
+              {:else}
+                <span>{t('meal.away.flag', { name: flag.attendee.name, day: flag.day })}</span>
+                <button
+                  type="button"
+                  aria-label={t('meal.away.takeOffLabel', {
+                    name: flag.attendee.name,
+                    day: flag.day
+                  })}
+                  onclick={() => takeOff(flag.mealtimeId, flag.attendee.id)}
+                >
+                  {t('meal.away.takeOff')}
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
 
       <section class="preview" aria-labelledby={fieldId('preview')}>
         <h2 id={fieldId('preview')}>{t('meal.preview.heading')}</h2>
@@ -1234,16 +1331,23 @@
     font-weight: var(--font-weight-normal);
   }
 
-  /* Eaters away that day (DESIGN §7.4): one line each, with Take off. */
-  .eating ul.away {
+  /* Eaters and cooks away that day (DESIGN §7.4, COOKS.md): one line each,
+     an eater's with Remove. Close under Who's cooking, not a section's gap away. */
+  ul.away {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    margin-block-start: var(--space-2);
+    margin: calc(var(--space-2) - var(--space-6)) 0 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .eating ul.away li {
+  ul.away li {
+    display: flex;
     flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+    min-block-size: 2.75rem;
     color: var(--color-warning);
     font-weight: var(--font-weight-bold);
   }

@@ -1,6 +1,7 @@
 // The meal editor's unsaved work, kept in memory while the user creates a
 // recipe for it (PHASE_4 "Create a recipe from the meal editor").
 import type { MealDraft } from '#lib/components/meal-draft.js';
+import type { Mealtime } from '#lib/model/mealtimes.js';
 
 /** Everything the meal editor needs to carry on where it left off. */
 export interface MealStash {
@@ -34,11 +35,28 @@ export class MealDrafts {
     this.#stashes.set(key, structuredClone(stash));
   }
 
-  /** The stash, which is then gone: the editor that takes it owns the draft. */
+  /**
+   * The stash, which is then gone: the editor that takes it owns the draft. A
+   * draft kept from before cooks or help yourself gets no cooks and
+   * `helpYourself: false` on each mealtime.
+   */
   take(key: string): MealStash | undefined {
     const stash = this.#stashes.get(key);
     this.#stashes.delete(key);
-    return stash;
+    if (!stash) return undefined;
+    const withCooks = (mealtime: Mealtime): Mealtime => ({
+      ...mealtime,
+      cookIds: (mealtime as Partial<Mealtime>).cookIds ?? [],
+      helpYourself: (mealtime as Partial<Mealtime>).helpYourself ?? false
+    });
+    return {
+      ...stash,
+      draft: {
+        ...stash.draft,
+        mealtimes: stash.draft.mealtimes.map(withCooks),
+        removedDays: stash.draft.removedDays.map(withCooks)
+      }
+    };
   }
 
   clear(key: string): void {

@@ -1,8 +1,8 @@
 # Builds the `make seed-test` TransactWriteItems request: one sample holiday,
 # the user as its member, four attendees (two with a person note), a few
 # one-off meals and a multi-day meal that use the sample catalogue's
-# recipes, some stock changes, two shopping trips and some purchases on the
-# first (DESIGN §4). Run with
+# recipes (a few with cooks, one help yourself), some stock changes, two
+# shopping trips and some purchases on the first (DESIGN §4). Run with
 #   jq -n --arg table <table> --slurpfile user <admin-get-user JSON>
 #      --rawfile random <928+ hex digits from /dev/urandom>
 #      --slurpfile catalogue scripts/seed-catalogue.json -f scripts/seed-test.jq
@@ -41,22 +41,26 @@ def sampleAttendees: [
 def slotTime: {breakfast: "08:00", lunch: "12:30", dinner: "18:30"}[.];
 
 # The sample meals: slot, name, the catalogue recipe (null for none), and its
-# mealtimes, each a day of the holiday (0 is the start date) and which
-# attendees eat it. A meal's name is optional (DESIGN §2.2), so only the
+# mealtimes, each a day of the holiday (0 is the start date), which attendees
+# eat it, and optionally which cook it (COOKS.md) and whether it's help
+# yourself. A meal's name is optional (DESIGN §2.2), so only the
 # parallel meals have one: Dinner A and Dinner B on the second day show that a
 # name still works, and the rest show by their recipe or slot. The third day's
 # lunch has no recipe and no attendees, so it shows warnings; the breakfast on
-# days 4 to 7 is a multi-day meal with one attendee away on day 5.
+# days 4 to 7 is a multi-day meal with one attendee away on day 5. Alex and Sam
+# cook the first dinner, Jordan cooks Dinner A without eating it, Riley cooks
+# the first day of the multi-day breakfast, and its third day is help
+# yourself.
 def sampleMeals: [
-  {slot: "dinner", name: "", recipe: "Spaghetti bolognese", mealtimes: [{day: 0, attendees: [0, 1, 2, 3]}]},
+  {slot: "dinner", name: "", recipe: "Spaghetti bolognese", mealtimes: [{day: 0, attendees: [0, 1, 2, 3], cooks: [0, 1]}]},
   {slot: "breakfast", name: "", recipe: "Pancakes", mealtimes: [{day: 1, attendees: [0, 1, 2, 3]}]},
-  {slot: "dinner", name: "Dinner A", recipe: "Chicken stir-fry", mealtimes: [{day: 1, attendees: [0, 1, 2]}]},
+  {slot: "dinner", name: "Dinner A", recipe: "Chicken stir-fry", mealtimes: [{day: 1, attendees: [0, 1, 2], cooks: [3]}]},
   {slot: "dinner", name: "Dinner B", recipe: null, mealtimes: [{day: 1, attendees: [3]}]},
   {slot: "lunch", name: "", recipe: null, mealtimes: [{day: 2, attendees: []}]},
   {slot: "breakfast", name: "", recipe: "Big breakfast", mealtimes: [
-    {day: 3, attendees: [0, 1, 2, 3]},
+    {day: 3, attendees: [0, 1, 2, 3], cooks: [2]},
     {day: 4, attendees: [0, 1, 2]},
-    {day: 5, attendees: [0, 1, 2, 3]},
+    {day: 5, attendees: [0, 1, 2, 3], helpYourself: true},
     {day: 6, attendees: [0, 1, 2, 3]}
   ]}
 ];
@@ -158,11 +162,15 @@ def samplePurchases: [
         slot: (.slot | s),
         recipeId: (if .recipe == null then {NULL: true}
           else ($recipeIds[.recipe] // error("no catalogue recipe \(.recipe)")) | s end),
-        mealtimes: {L: [.mealtimes | to_entries[] | .key as $j | .value | {M: {
+        mealtimes: {L: [.mealtimes | to_entries[] | .key as $j | .value | {M: ({
           id: ($ids[$mealtimeStarts[$i] + $j] | s),
           at: (($startSeconds + .day * 86400 | strftime("%Y-%m-%d")) + "T" + $time | s),
           attendeeIds: {L: [.attendees[] | $attendeeIds[.] | s]}
-        }}]}
+        }
+        # Cooks and help yourself are stored only when set, as the Lambda
+        # stores them (omitempty).
+        + (if (.cooks // []) == [] then {} else {cookIds: {L: [.cooks[] | $attendeeIds[.] | s]}} end)
+        + (if .helpYourself == true then {helpYourself: {BOOL: true}} else {} end))}]}
       } | put),
   (sampleStockChanges | to_entries[] | .key as $i | .value
     | ($ids[$stockStart + $i]) as $stockId

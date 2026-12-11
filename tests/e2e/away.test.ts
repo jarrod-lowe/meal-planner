@@ -44,7 +44,9 @@ test.beforeEach(async ({ page, api }) => {
           {
             id: '0190a0b0-0000-7000-8000-0000000000d1',
             at: '2026-12-26T12:30',
-            attendeeIds: [ann.id, bob.id]
+            attendeeIds: [ann.id, bob.id],
+            cookIds: [],
+            helpYourself: false
           }
         ]
       }
@@ -76,8 +78,12 @@ test('flags someone eating on a day they’re away, and takes them off', async (
     })
     .click();
   await expect(flags).toBeHidden();
-  await expect(page.getByRole('checkbox', { name: 'Bob' })).not.toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Bob' })).toBeFocused();
+  await expect(
+    page.getByRole('group', { name: en.meal.eating }).getByRole('checkbox', { name: 'Bob' })
+  ).not.toBeChecked();
+  await expect(
+    page.getByRole('group', { name: en.meal.eating }).getByRole('checkbox', { name: 'Bob' })
+  ).toBeFocused();
   await page.getByRole('button', { name: en.meal.save }).click();
 
   await expect
@@ -88,10 +94,17 @@ test('flags someone eating on a day they’re away, and takes them off', async (
 test('leaves someone away out of a new meal on that day', async ({ page }) => {
   await page.goto(`/holidays/${holidayId}/meals/new?date=2026-12-26&slot=dinner`);
 
-  await expect(page.getByRole('checkbox', { name: 'Ann' })).toBeChecked();
-  await expect(page.getByRole('checkbox', { name: 'Bob' })).not.toBeChecked();
+  await expect(
+    page.getByRole('group', { name: en.meal.eating }).getByRole('checkbox', { name: 'Ann' })
+  ).toBeChecked();
+  await expect(
+    page.getByRole('group', { name: en.meal.eating }).getByRole('checkbox', { name: 'Bob' })
+  ).not.toBeChecked();
 
-  await page.getByRole('checkbox', { name: 'Bob' }).check();
+  await page
+    .getByRole('group', { name: en.meal.eating })
+    .getByRole('checkbox', { name: 'Bob' })
+    .check();
   await expect(
     page
       .getByRole('list', { name: en.meal.away.label })

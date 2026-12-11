@@ -19,7 +19,9 @@ const ann = { id: '0190a0b0-0000-7000-8000-0000000000a0', name: 'Ann' };
 const mealtime = (n: number, at: string) => ({
   id: `0190a0b0-0000-7000-8000-0000000001${String(n).padStart(2, '0')}`,
   at,
-  attendeeIds: [ann.id]
+  attendeeIds: [ann.id],
+  cookIds: [],
+  helpYourself: false
 });
 const days = [1, 2, 3, 4, 5].map((day) => `2027-01-0${String(day)}`);
 

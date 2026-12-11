@@ -336,6 +336,7 @@ func first(errs ...error) error {
 const (
 	MaxMealtimes         = 100
 	MaxMealtimeAttendees = 100
+	MaxMealtimeCooks     = 100
 )
 
 var localDateTimePattern = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$`)
@@ -364,9 +365,9 @@ func MealSlot(field string, s model.MealSlot) error {
 
 // MealInput checks the body of PUT /holidays/{holidayId}/meals/{id}. Its
 // name may be empty.
-// Mealtime IDs must be unique within the meal, and attendee IDs within each
-// mealtime. Whether the recipe and attendees exist isn't checked (DESIGN
-// §5.2).
+// Mealtime IDs must be unique within the meal, and attendee and cook IDs
+// within each mealtime. Whether the recipe, attendees and cooks exist isn't
+// checked (DESIGN §5.2).
 func MealInput(in model.MealInput) error {
 	if err := first(
 		OptionalName("name", in.Name),
@@ -396,6 +397,9 @@ func MealInput(in model.MealInput) error {
 		if err := attendeeIDs(field+".attendeeIds", mt.AttendeeIDs); err != nil {
 			return err
 		}
+		if err := cookIDs(field+".cookIds", mt.CookIDs); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -403,8 +407,20 @@ func MealInput(in model.MealInput) error {
 // attendeeIDs checks a mealtime's attendee IDs are unique UUIDs, at most
 // MaxMealtimeAttendees of them.
 func attendeeIDs(field string, ids []string) error {
-	if len(ids) > MaxMealtimeAttendees {
-		return errorf("%s must have at most %d entries", field, MaxMealtimeAttendees)
+	return uniqueIDs(field, ids, MaxMealtimeAttendees, "an attendee")
+}
+
+// cookIDs checks a mealtime's cook IDs as attendeeIDs does, at most
+// MaxMealtimeCooks of them. A cook need not be eating.
+func cookIDs(field string, ids []string) error {
+	return uniqueIDs(field, ids, MaxMealtimeCooks, "a cook")
+}
+
+// uniqueIDs checks ids are unique UUIDs, at most max of them; what names one
+// in the message for a repeat.
+func uniqueIDs(field string, ids []string, max int, what string) error {
+	if len(ids) > max {
+		return errorf("%s must have at most %d entries", field, max)
 	}
 	seen := make(map[string]bool, len(ids))
 	for j, id := range ids {
@@ -413,7 +429,7 @@ func attendeeIDs(field string, ids []string) error {
 			return err
 		}
 		if seen[id] {
-			return errorf("%s repeats an attendee", f)
+			return errorf("%s repeats %s", f, what)
 		}
 		seen[id] = true
 	}

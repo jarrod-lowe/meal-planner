@@ -50,9 +50,21 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
     recipeId: bolognese.id,
     mealtimes: [
       // A duplicate id and a deleted attendee don't count.
-      { id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(1, 2, 3, 4, 5, 6, 7, 1), 'gone'] },
-      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2) },
-      { id: 'mt-nobody', at: '2026-12-28T18:00', attendeeIds: ['gone'] }
+      {
+        id: 'mt-dinner',
+        at: dinnerAt,
+        attendeeIds: [...ids(1, 2, 3, 4, 5, 6, 7, 1), 'gone'],
+        cookIds: [],
+        helpYourself: false
+      },
+      { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2), cookIds: [], helpYourself: false },
+      {
+        id: 'mt-nobody',
+        at: '2026-12-28T18:00',
+        attendeeIds: ['gone'],
+        cookIds: [],
+        helpYourself: false
+      }
     ],
     version: 1,
     ...meta,
@@ -110,7 +122,15 @@ describe('cookingView', () => {
 
   it("lists the mealtime's eaters once each, in attendee order, with their indexes", () => {
     const meal = dinner({
-      mealtimes: [{ id: 'mt-dinner', at: dinnerAt, attendeeIds: [...ids(5, 2, 7, 2), 'gone'] }]
+      mealtimes: [
+        {
+          id: 'mt-dinner',
+          at: dinnerAt,
+          attendeeIds: [...ids(5, 2, 7, 2), 'gone'],
+          cookIds: [],
+          helpYourself: false
+        }
+      ]
     });
 
     const view = cook('mt-dinner', { meal });
@@ -199,5 +219,50 @@ describe('cookingView', () => {
 
   it('is undefined for a mealtime with no attendees', () => {
     expect(cook('mt-nobody')).toBeUndefined();
+  });
+});
+
+describe('cookingView cooks', () => {
+  const viewWith = (fields: Partial<Schemas['Mealtime']>) =>
+    cook('mt-dinner', {
+      meal: dinner({
+        mealtimes: [
+          {
+            id: 'mt-dinner',
+            at: dinnerAt,
+            attendeeIds: ids(1, 2),
+            cookIds: [],
+            helpYourself: false,
+            ...fields
+          }
+        ]
+      })
+    });
+
+  it("lists the mealtime's cooks once each, in attendee order, skipping deleted ones", () => {
+    const view = viewWith({ cookIds: [...ids(5, 2, 5), 'gone'] });
+
+    expect(view?.cooks.map(({ attendee, index }) => [attendee.name, index])).toEqual([
+      ['Person 2', 1],
+      ['Person 5', 4]
+    ]);
+    expect(view?.helpYourself).toBe(false);
+  });
+
+  it('shows a cook who isn’t eating, without adding them to the eaters or servings', () => {
+    const view = viewWith({ cookIds: ids(3) });
+
+    expect(view?.cooks.map(({ attendee }) => attendee.name)).toEqual(['Person 3']);
+    expect(view?.eaters.map(({ attendee }) => attendee.name)).toEqual(['Person 1', 'Person 2']);
+    expect(view?.servings).toBe(2);
+  });
+
+  it('has no cooks when there are none, or only deleted ones', () => {
+    expect(viewWith({})?.cooks).toEqual([]);
+    expect(viewWith({ cookIds: ['gone'] })?.cooks).toEqual([]);
+  });
+
+  it("gives the mealtime's help yourself", () => {
+    expect(viewWith({ helpYourself: true })?.helpYourself).toBe(true);
   });
 });

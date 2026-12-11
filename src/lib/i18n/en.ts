@@ -475,6 +475,7 @@ export const en = {
     away: {
       label: 'Away that day',
       flag: '{name} is away on {day}',
+      cookFlag: '{name} is away on {day} (cooking)',
       takeOff: 'Remove',
       takeOffLabel: 'Remove {name} from {day}'
     },
@@ -489,6 +490,16 @@ export const en = {
       everyoneLabel: 'Everyone, {day}',
       everyDay: 'Every day',
       everyDayLabel: '{name}, every day'
+    },
+    cooking: 'Who’s cooking',
+    noOneCooking: 'No one cooking',
+    helpYourself: 'Help yourself',
+    cookGrid: {
+      caption: 'Who’s cooking each day',
+      cell: '{name} cooking, {day}',
+      everyDayLabel: '{name} cooking, every day',
+      helpYourself: 'Help yourself, {day}',
+      helpYourselfEveryDay: 'Help yourself, every day'
     },
     preview: {
       heading: 'Ingredients',
@@ -529,6 +540,12 @@ export const en = {
       toBeforeFrom: 'Choose a to date on or after the from date.',
       tooManyDays: 'Choose 100 days or fewer.'
     }
+  },
+  /** A mealtime's cooks and help yourself, wherever they're shown (COOKS.md). */
+  cooks: {
+    label: 'Cooking: {names}',
+    helpYourself: 'Help yourself',
+    withHelpYourself: 'Cooking: {names}, help yourself'
   },
   cook: {
     title: 'Cook {name} · {holiday}',

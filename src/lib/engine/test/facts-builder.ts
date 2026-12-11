@@ -48,6 +48,10 @@ export interface MealOptions {
   recipe?: string | null;
   /** Attendee ids for every mealtime. */
   eaters?: string[];
+  /** Attendee ids cooking every mealtime; none by default. */
+  cooks?: string[];
+  /** Whether every mealtime is help yourself; `false` by default. */
+  helpYourself?: boolean;
 }
 
 export function factsBuilder(options: HolidayOptions = {}) {
@@ -156,7 +160,13 @@ export function factsBuilder(options: HolidayOptions = {}) {
         name: options.name ?? `${ats[0]} ${options.slot}`,
         slot: options.slot,
         recipeId: options.recipe ?? null,
-        mealtimes: ats.map((at) => ({ id: id(), at, attendeeIds: [...(options.eaters ?? [])] })),
+        mealtimes: ats.map((at) => ({
+          id: id(),
+          at,
+          attendeeIds: [...(options.eaters ?? [])],
+          cookIds: [...(options.cooks ?? [])],
+          helpYourself: options.helpYourself ?? false
+        })),
         ...meta
       };
       meals.push(meal);

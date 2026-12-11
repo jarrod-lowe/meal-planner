@@ -19,3 +19,17 @@ export function eatersOf<A extends { readonly id: string }>(
     eating.has(attendee.id) ? [{ attendee, index }] : []
   );
 }
+
+/**
+ * A mealtime's cooks (COOKS.md), as `eatersOf` gives its eaters: each once, in
+ * attendee order, with their indexes; an ID that isn't an attendee is left out.
+ */
+export function cooksOf<A extends { readonly id: string }>(
+  mealtime: { readonly cookIds: readonly string[] },
+  attendees: readonly A[]
+): Eater<A>[] {
+  const cooking = new Set(mealtime.cookIds);
+  return attendees.flatMap((attendee, index) =>
+    cooking.has(attendee.id) ? [{ attendee, index }] : []
+  );
+}

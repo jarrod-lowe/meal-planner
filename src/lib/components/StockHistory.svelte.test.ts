@@ -29,7 +29,15 @@ const meal = (id: string, name: string, at: string): Schemas['Meal'] => ({
   name,
   slot: 'dinner',
   recipeId: beanStew.id,
-  mealtimes: [{ id: `${id.slice(0, -2)}d${id.slice(-1)}`, at, attendeeIds: [ann.id] }],
+  mealtimes: [
+    {
+      id: `${id.slice(0, -2)}d${id.slice(-1)}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    }
+  ],
   version: 1,
   ...meta
 });

@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"log/slog"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
 	"github.com/jarrod-lowe/meal-planner/backend/internal/model"
 )
@@ -1087,6 +1089,11 @@ func TestValidation(t *testing.T) {
 		{name: "meal: duplicate attendee", req: putMeal(newMeal, mealBody("mealtimes",
 			`[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":["`+att+`","`+att+`"]}]`))},
 		{name: "meal: bad attendee id", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":["sam"]}]`))},
+		{name: "meal: duplicate cook", req: putMeal(newMeal, mealBody("mealtimes",
+			`[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":["`+att+`","`+att+`"]}]`))},
+		{name: "meal: bad cook id", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":["sam"]}]`))},
+		{name: "meal: 101 cooks", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":`+cookList(101)+`}]`))},
+		{name: "meal: non-boolean help yourself", req: putMeal(newMeal, mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":[],"helpYourself":"yes"}]`))},
 		{name: "meal: negative version", req: putMeal(newMeal, mealBody("version", `-1`))},
 		{name: "stock change: bad id", req: putStock(badID, validStockChange)},
 		{name: "stock change: bad holiday id", req: request{method: "PUT", resource: stockResource, body: validStockChange, sub: me, params: mealParams(badID, newStock)}},
@@ -1419,5 +1426,94 @@ func TestAttendeeNoteTooLong(t *testing.T) {
 	}
 	if msg := errorMessage(t, res.body); msg != "note must be at most 500 characters" {
 		t.Errorf("message = %q", msg)
+	}
+}
+
+// cookList is a JSON list of n distinct attendee IDs.
+func cookList(n int) string {
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprintf(`"01936b2e-7f1a-7c3d-8e4f-%012x"`, i+1)
+	}
+	return "[" + strings.Join(ids, ",") + "]"
+}
+
+// A mealtime's cooks are checked as its attendees are, and the message names
+// the field.
+func TestMealCookValidationMessages(t *testing.T) {
+	put := func(cooks string) request {
+		return request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me, params: mealParams(hol, newMeal),
+			body: mealBody("mealtimes", `[{"id":"`+mt1+`","at":"2027-01-01T18:00","attendeeIds":[],"cookIds":`+cooks+`}]`)}
+	}
+	for cooks, want := range map[string]string{
+		`["` + att + `","` + att + `"]`: "mealtimes[0].cookIds[1]",
+		`["sam"]`:                       "mealtimes[0].cookIds[0]",
+		cookList(101):                   "mealtimes[0].cookIds",
+	} {
+		res := run(t, seeded(), put(cooks))
+		if res.status != 400 {
+			t.Errorf("cooks %.40s: status = %d, want 400", cooks, res.status)
+		}
+		if msg := errorMessage(t, res.body); !strings.Contains(msg, want) {
+			t.Errorf("cooks %.40s: message = %q, want it to name %s", cooks, msg, want)
+		}
+	}
+}
+
+// Cooks are only a label: one who isn't eating is accepted and stored. A
+// mealtime that leaves the list out, or sends it empty, is stored with none
+// (nil, so no attribute).
+func TestMealCooksAreStored(t *testing.T) {
+	f := seeded()
+	body := `{"name":"Dinner","slot":"dinner","recipeId":null,"mealtimes":[` +
+		`{"id":"` + mt1 + `","at":"2027-01-01T18:00","attendeeIds":["` + att + `"],"cookIds":["` + newAtt + `"]},` +
+		`{"id":"` + mt2 + `","at":"2027-01-02T18:00","attendeeIds":["` + att + `"]},` +
+		`{"id":"` + mt3 + `","at":"2027-01-03T18:00","attendeeIds":[],"cookIds":[]}],"version":0}`
+	res := run(t, f, request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me, body: body, params: mealParams(hol, newMeal)})
+	if res.status != 200 {
+		t.Fatalf("got %d %s, want 200", res.status, res.body)
+	}
+	if !strings.Contains(res.body, `"attendeeIds":["`+att+`"],"cookIds":["`+newAtt+`"]`) ||
+		!strings.Contains(res.body, `"id":"`+mt2+`","at":"2027-01-02T18:00","attendeeIds":["`+att+`"],"cookIds":[]`) {
+		t.Errorf("body = %s", res.body)
+	}
+	stored, ok := f.meal(hol, newMeal)
+	if !ok || !slices.Equal(stored.Mealtimes[0].CookIDs, []string{newAtt}) {
+		t.Errorf("stored = %+v (%v)", stored, ok)
+	}
+	raw := f.items[model.Key{PK: model.HolidayPK(hol), SK: model.MealPrefix + newMeal}]["mealtimes"].(*types.AttributeValueMemberL).Value
+	for i, want := range []bool{true, false, false} {
+		if _, has := raw[i].(*types.AttributeValueMemberM).Value["cookIds"]; has != want {
+			t.Errorf("mealtime %d: cookIds attribute = %v, want %v", i, has, want)
+		}
+	}
+}
+
+// Help yourself is only a label: it's accepted with cooks and with no eaters,
+// and stored only when true. A mealtime that leaves it out is stored as false.
+func TestMealHelpYourselfIsStored(t *testing.T) {
+	f := seeded()
+	body := `{"name":"Dinner","slot":"dinner","recipeId":null,"mealtimes":[` +
+		`{"id":"` + mt1 + `","at":"2027-01-01T18:00","attendeeIds":["` + att + `"],"cookIds":["` + newAtt + `"],"helpYourself":true},` +
+		`{"id":"` + mt2 + `","at":"2027-01-02T18:00","attendeeIds":[],"cookIds":[],"helpYourself":true},` +
+		`{"id":"` + mt3 + `","at":"2027-01-03T18:00","attendeeIds":["` + att + `"],"cookIds":[]}],"version":0}`
+	res := run(t, f, request{method: "PUT", resource: "/holidays/{holidayId}/meals/{id}", sub: me, body: body, params: mealParams(hol, newMeal)})
+	if res.status != 200 {
+		t.Fatalf("got %d %s, want 200", res.status, res.body)
+	}
+	if !strings.Contains(res.body, `"cookIds":["`+newAtt+`"],"helpYourself":true`) ||
+		!strings.Contains(res.body, `"attendeeIds":[],"cookIds":[],"helpYourself":true`) ||
+		!strings.Contains(res.body, `"id":"`+mt3+`","at":"2027-01-03T18:00","attendeeIds":["`+att+`"],"cookIds":[],"helpYourself":false`) {
+		t.Errorf("body = %s", res.body)
+	}
+	stored, ok := f.meal(hol, newMeal)
+	if !ok || !stored.Mealtimes[0].HelpYourself || !stored.Mealtimes[1].HelpYourself || stored.Mealtimes[2].HelpYourself {
+		t.Errorf("stored = %+v (%v)", stored, ok)
+	}
+	raw := f.items[model.Key{PK: model.HolidayPK(hol), SK: model.MealPrefix + newMeal}]["mealtimes"].(*types.AttributeValueMemberL).Value
+	for i, want := range []bool{true, true, false} {
+		if _, has := raw[i].(*types.AttributeValueMemberM).Value["helpYourself"]; has != want {
+			t.Errorf("mealtime %d: helpYourself attribute = %v, want %v", i, has, want)
+		}
 	}
 }

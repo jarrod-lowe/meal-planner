@@ -5,7 +5,7 @@ import { mealLabel, mealLabelOn } from './meal-label';
 const recipes = new Map([['r-pancakes', { name: 'Pancakes' }]]);
 
 function mealtime(id: string, at: string): Mealtime {
-  return { id, at, attendeeIds: [] };
+  return { id, at, attendeeIds: [], cookIds: [], helpYourself: false };
 }
 
 function meal(fields: Partial<Meal> = {}): Meal {

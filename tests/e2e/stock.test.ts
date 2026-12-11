@@ -27,7 +27,9 @@ const chilliNight = {
     {
       id: '0190a0b0-0000-7000-8000-0000000000d1',
       at: '2026-12-27T18:30',
-      attendeeIds: people.map((person) => person.id)
+      attendeeIds: people.map((person) => person.id),
+      cookIds: [],
+      helpYourself: false
     }
   ]
 };

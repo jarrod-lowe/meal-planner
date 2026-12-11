@@ -409,6 +409,16 @@ func TestMealInput(t *testing.T) {
 		{name: "duplicate attendee", mutate: func(in *model.MealInput) { in.Mealtimes[0].AttendeeIDs = []string{att1, att1} }, wantErr: true},
 		{name: "same attendee in two mealtimes", mutate: func(in *model.MealInput) { in.Mealtimes[1].AttendeeIDs = []string{att1, att2} }},
 		{name: "bad attendee ID", mutate: func(in *model.MealInput) { in.Mealtimes[1].AttendeeIDs = []string{"sam"} }, wantErr: true},
+		{name: "no cooks", mutate: func(in *model.MealInput) { in.Mealtimes[0].CookIDs = []string{} }},
+		{name: "nil cooks", mutate: func(in *model.MealInput) { in.Mealtimes[0].CookIDs = nil }},
+		{name: "a cook who isn't eating", mutate: func(in *model.MealInput) {
+			in.Mealtimes[0].AttendeeIDs = []string{att1}
+			in.Mealtimes[0].CookIDs = []string{att2}
+		}},
+		{name: "100 cooks", mutate: func(in *model.MealInput) { in.Mealtimes[0].CookIDs = attendees(100) }},
+		{name: "101 cooks", mutate: func(in *model.MealInput) { in.Mealtimes[0].CookIDs = attendees(101) }, wantErr: true},
+		{name: "duplicate cook", mutate: func(in *model.MealInput) { in.Mealtimes[0].CookIDs = []string{att1, att1} }, wantErr: true},
+		{name: "bad cook ID", mutate: func(in *model.MealInput) { in.Mealtimes[1].CookIDs = []string{"sam"} }, wantErr: true},
 		{name: "negative version", mutate: func(in *model.MealInput) { in.Version = -1 }, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -431,6 +441,18 @@ func TestMealInputMessages(t *testing.T) {
 	in.Mealtimes = []model.Mealtime{{ID: id, At: "2027-01-01T18:00", AttendeeIDs: []string{id, "x"}}}
 	if err := MealInput(in); err == nil || !strings.Contains(err.Error(), "mealtimes[0].attendeeIds[1]") {
 		t.Errorf("error = %v, want it to name mealtimes[0].attendeeIds[1]", err)
+	}
+	in.Mealtimes = []model.Mealtime{{ID: id, At: "2027-01-01T18:00", CookIDs: []string{id, id}}}
+	if err := MealInput(in); err == nil || !strings.Contains(err.Error(), "mealtimes[0].cookIds[1]") {
+		t.Errorf("error = %v, want it to name mealtimes[0].cookIds[1]", err)
+	}
+	many := make([]string, 101)
+	for i := range many {
+		many[i] = fmt.Sprintf("01936b2e-7f1a-7c3d-8e4f-%012x", i+1)
+	}
+	in.Mealtimes = []model.Mealtime{{ID: id, At: "2027-01-01T18:00", CookIDs: many}}
+	if err := MealInput(in); err == nil || !strings.Contains(err.Error(), "mealtimes[0].cookIds") {
+		t.Errorf("error = %v, want it to name mealtimes[0].cookIds", err)
 	}
 }
 

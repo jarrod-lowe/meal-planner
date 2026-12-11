@@ -152,7 +152,7 @@ terms exactly.
 | `get_recipe`           | One recipe: name, servings, notes, tags, and its lines with units      |
 | `list_attendees`       | Attendees: ID, name, initials, diet, note, away dates; members         |
 | `update_meal`          | A meal's new name, slot, recipe or time, as `get_meals` shows it       |
-| `update_mealtime`      | Who's eating at one mealtime, as `get_meals` shows the meal            |
+| `update_mealtime`      | Who's eating or cooking at one mealtime, as `get_meals` shows the meal |
 | `update_trip`          | A planned trip's new name, time or sections, as `get_trips` shows it   |
 | `create_meal`          | A new meal on one day or a run of days, as `get_meals` shows it        |
 | `delete_meal`          | Deletes a meal and its mealtimes; answers with what it deleted         |
@@ -172,14 +172,15 @@ All tools are stateless and take a `holidayId` (except the first and the
 catalogue ones), so the client's workflow is: `list_holidays`, then ask
 about one holiday. The
 server's MCP `instructions` field summarises the domain model
-(holiday/meal/mealtime/trip/stock, and dietary needs and suitability as
-notes, not warnings) so the model doesn't have to guess. It also says that
+(holiday/meal/mealtime/trip/stock, dietary needs and suitability as notes,
+not warnings, and a mealtime's cooks and help yourself as only labels) so
+the model doesn't have to guess. It also says that
 recipe notes, person notes and stock change notes may use the app's small
 markdown subset (`- [ ]` tick-boxes, bulleted and numbered lists, italic,
 bold and inline code; DESIGN §7.1, *Notes' markdown*), and that anything
 else shows as typed. The tools read and write notes as the plain strings
-stored. Tick-boxes are ticked only in the app's cooking view, on the cook's
-device: tools never see or change ticks.
+stored. Tick-boxes are ticked only in the app's cooking view, on the device
+showing it: tools never see or change ticks.
 
 The tools say what the app says. A meal's name is optional, so a meal is
 shown by its label — its name, else its recipe's, else its slot — from the
@@ -201,7 +202,13 @@ each eater, in attendee order, and each of their needs that the recipe marks
 suitability. A need the recipe suits or hasn't set gives no note, and a
 meal without a recipe has none. They come from DESIGN §2.3's `dietNotes`
 in `src/lib/model/diet.ts`, as the meal editor lists them, and they're
-notes, not warnings.
+notes, not warnings. A mealtime with cooks (DESIGN §2.3) carries `cooks`:
+each cook's ID and name, in attendee order (`cooksOf`), with `away: true`
+on one away that day, as `attendees` does; it's left out when there are
+none, or only deleted ones. A cook need not be eating, so `cooks` and
+`attendees` are separate lists and `eating` doesn't count cooks. A
+mealtime marked help yourself carries `helpYourself: true`, left out when
+false. Both are only labels.
 A tool answers in compact JSON, with quantities in the app's display format
 and their units ("625 g"); tool descriptions and the `instructions` text are
 protocol text for the model, kept in `backend/mcp/src/`, not `en.ts`.
@@ -359,7 +366,13 @@ edits planning a real holiday found missing:
 - `update_mealtime` — who's eating at one mealtime, as `attendeeIds` to set
   (`[]` is no one, the app's *No one*) or `addAttendeeIds` and
   `removeAttendeeIds` to change it, not both; and `at`, for a meal with one
-  mealtime only. The meal's other mealtimes are sent as they are
+  mealtime only. `cookIds` sets who's cooking (`[]` is no one) and
+  `helpYourself` sets or clears help yourself; each is independent of the
+  other and of who's eating, and stays as stored when not passed, so either
+  alone is a change. `cookIds` must be the holiday's attendees, checked
+  before any write as eaters are; a cook ID given twice is refused ("give
+  each cook once"), while repeated eater IDs are merged. The meal's other
+  mealtimes are sent as they are
 - `update_trip` — a patch of a planned trip's `name`, `at` and `sections`
   (at least one). It stays planned, and answers with the trip as
   `get_trips` shows it, from the plan run again with the trip as saved, so
@@ -374,9 +387,12 @@ one time field does, and `update_mealtime` refuses `at` on a meal with
 more than one mealtime, pointing at `update_meal`. Mealtimes are embedded
 in their meal (DESIGN §2.2), so `update_mealtime`, like `update_meal`, is
 a read of the holiday and a `PUT` of the whole meal, sent as the meal
-editor sends it (`mealFields`: attendees in the holiday's order, no
-repeats). Both answer with the meal as `get_meals` shows it, from the same
-renderer.
+editor sends it (`mealFields`: attendees and cooks in the holiday's order,
+no repeats). Both answer with the meal as `get_meals` shows it, from the
+same renderer. Every tool that rewrites a meal's mealtimes (`update_meal`,
+`update_mealtime`, `create_mealtime`, `delete_mealtime`) carries the other
+mealtimes' `cookIds` and `helpYourself` through, and `create_meal` makes
+mealtimes with no cooks and not help yourself.
 
 The edits work as `update_ingredient` does: read the holiday (and the
 catalogue), check every argument and reference, merge the patch into what's
@@ -406,9 +422,12 @@ Then come the creates and deletes, and one read that saves a call per trip:
 - `create_mealtime` — a day added to a meal, on the day before its first or
   after its last, at the meal's time. Who's eating is `attendeeIds`, or as
   the editor fills a new day (`regenerate`: the nearest day's eaters, less
-  who's away). A date the meal already has, or one not next to it, is
-  refused, pointing at `update_mealtime` or `create_meal`. It answers with
-  the meal as `get_meals` shows it
+  who's away). Optional `cookIds` (default no one, checked as
+  `update_mealtime` checks them) and `helpYourself` (default `false`) set
+  the new day's cooks and help yourself; unlike the editor's new day, it
+  doesn't copy help yourself from a neighbour. A date the meal already has,
+  or one not next to it, is refused, pointing at `update_mealtime` or
+  `create_meal`. It answers with the meal as `get_meals` shows it
 - `delete_mealtime` — a meal's first or last mealtime removed. A day in the
   middle is refused, saying to make it two meals; a meal's only mealtime is
   refused, pointing at `delete_meal`. It answers with the removed
@@ -437,7 +456,8 @@ whole meal under the version read, and answer a `409 version-conflict` as
 the edits do. `create_meal` and `create_trip` are creates with `version`
 `0`. Every create takes an optional `id` and is safe to retry, as
 above; a retried `create_mealtime` finds its mealtime on the meal by that
-ID, with the same time and attendees. The deletes
+ID, with the same time, attendees, cooks and help yourself, and refuses one
+that differs. The deletes
 send a `DELETE` only after the read that finds the record, so nothing is
 sent for an unknown meal or a refused trip. The API's delete has no version
 and holiday items are deleted for good, so each delete is marked
@@ -526,8 +546,9 @@ Last come the catalogue tidy-ups and a lighter read of the meals:
 - `get_meals` filters — optional `from` and `to` (`YYYY-MM-DD`, inclusive)
   keep only the mealtimes on those days, leaving out a meal with none left,
   and `slot` keeps that slot's meals. `compact: true` leaves out each
-  mealtime's `attendees`, keeping `eating` and `dietNotes`, and adds `away`:
-  the names of anyone eating on a day they're away. A `to` before `from`, a
+  mealtime's `attendees`, keeping `eating`, `dietNotes` and `helpYourself`,
+  keeps `cooks` as names only, and adds `away`: the names of anyone eating
+  on a day they're away. A `to` before `from`, a
   malformed date or an unknown slot is refused before anything is read.
   Without them, `get_meals` answers as before
 - `search_catalogue` by suitability — `query` is optional; leaving it out

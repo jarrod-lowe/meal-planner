@@ -60,11 +60,11 @@ An _attendee_ is a person who will be catered for at some point during a holiday
 
 An attendee can have _away dates_: date ranges, holiday-local and inclusive, when they aren't there. A new mealtime on a day someone is away leaves them out of its attendees by default (they can still be ticked back in). Existing mealtimes are never changed by away dates; instead, a mealtime with an attendee who is away that day is flagged so someone can review it.
 
-An attendee can have _dietary needs_, from a fixed list: vegetarian and lactose intolerant. They are only notes: a mealtime whose recipe doesn't suit one of its attendees' needs, or needs adapting for it, says so, so the cook can plan around it. They never change servings, shopping lists or shortfalls, and are never warnings. Lactose intolerance is never a hard limit (there are pills for it).
+An attendee can have _dietary needs_, from a fixed list: vegetarian and lactose intolerant. They are only notes: a mealtime whose recipe doesn't suit one of its attendees' needs, or needs adapting for it, says so, so whoever is cooking can plan around it. They never change servings, shopping lists or shortfalls, and are never warnings. Lactose intolerance is never a hard limit (there are pills for it).
 
-An attendee can have a _person note_: free text for the planners and the cook, such as "hates mushrooms", "arrives late on the 2nd" or "needs the high chair". Like dietary needs, it is only a note: it never changes servings, shopping lists or shortfalls. It belongs to the attendee, so to one holiday.
+An attendee can have a _person note_: free text for the planners and whoever is cooking, such as "hates mushrooms", "arrives late on the 2nd" or "needs the high chair". Like dietary needs, it is only a note: it never changes servings, shopping lists or shortfalls. It belongs to the attendee, so to one holiday.
 
-Notes (a recipe's notes, a person note, and a manual stock change's note) can use simple formatting: bulleted and numbered lists, italic and bold, and tick-boxes. The cook can tick a note's tick-boxes while cooking, on their own device; elsewhere the tick-boxes only show what was written.
+Notes (a recipe's notes, a person note, and a manual stock change's note) can use simple formatting: bulleted and numbered lists, italic and bold, and tick-boxes. Whoever is cooking can tick a note's tick-boxes in the cooking view, on their own device; elsewhere the tick-boxes only show what was written.
 
 An attendee has _initials_: one or two letters or digits that, in a coloured circle, identify them at a glance. They are the attendee's custom initials if set, else automatic ones: the first letter of the first and last words of their name, ignoring anything in brackets ("Jarrod Lowe" is "JL", "Bob (kid)" is "B"). Two attendees can share initials; their colours and custom initials tell them apart.
 
@@ -109,6 +109,10 @@ A _mealtime_ is one occurrence of a meal: the point in time when it is eaten, an
 A mealtime has some of the holiday's attendees assigned to it. The number of _servings_ for a mealtime is the count of its attendees. There are no servings overrides.
 
 Attendees can differ between the mealtimes of one meal (e.g. someone is away for lunch on Jan 3).
+
+A mealtime's _cooks_ are the attendees cooking it: none or more of the holiday's attendees, set per mealtime, so each day of a generic meal can differ. A cook need not be one of the mealtime's attendees, and isn't added to them. It's only a label: cooks never change servings, shopping lists or shortfalls, give no warnings, and a mealtime with no cooks is normal. A cook who is away that day is flagged, like an attendee who is.
+
+A mealtime marked _help yourself_ is one its attendees make themselves (e.g. a make-your-own sandwich lunch). It's only a label too, and independent of the cooks: a mealtime can have cooks, help yourself, both or neither.
 
 Because not every person can eat the same food, there may be mealtimes at the same time ("Dinner A" and "Dinner B"). These are simply two meals, each with a mealtime at the same time. This likely doesn't need any specific support in code; the design just must not make it impossible.
 

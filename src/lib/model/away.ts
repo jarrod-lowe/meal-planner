@@ -55,6 +55,21 @@ export function awayEaters<A extends AwayAttendee>(
   return attendees.filter((a) => eating.has(a.id) && isAwayOn(a, date));
 }
 
+/**
+ * The mealtime's cooks who are away on its date, in the holiday's attendee
+ * order, as `awayEaters`: what the meal editor flags. None while its time is
+ * unfinished.
+ */
+export function awayCooks<A extends AwayAttendee>(
+  mealtime: { readonly at: string; readonly cookIds: readonly string[] },
+  attendees: readonly A[]
+): A[] {
+  const date = mealtime.at.slice(0, 10);
+  if (!isLocalDate(date)) return [];
+  const cooking = new Set(mealtime.cookIds);
+  return attendees.filter((a) => cooking.has(a.id) && isAwayOn(a, date));
+}
+
 const byDate = (a: DateRange, b: DateRange) =>
   a.from.localeCompare(b.from) || a.to.localeCompare(b.to);
 

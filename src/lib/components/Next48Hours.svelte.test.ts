@@ -32,7 +32,15 @@ const meal = (id: string, name: string, at: string, recipeId: string | null): Sc
   name,
   slot: 'dinner',
   recipeId,
-  mealtimes: [{ id: `0190a0b0-0000-7000-8000-0000000d00${id}`, at, attendeeIds: [ann.id, bob.id] }],
+  mealtimes: [
+    {
+      id: `0190a0b0-0000-7000-8000-0000000d00${id}`,
+      at,
+      attendeeIds: [ann.id, bob.id],
+      cookIds: [],
+      helpYourself: false
+    }
+  ],
   version: 1,
   ...meta
 });
@@ -257,5 +265,78 @@ describe('Next48Hours diet notes', () => {
     // The picnic, with no recipe, has no notes: its icons keep their names.
     expect(screen.getAllByRole('img', { name: 'Ann' })).toHaveLength(1);
     expect(document.querySelectorAll('.diet-badge')).toHaveLength(2);
+  });
+});
+
+describe('Next48Hours cooks', () => {
+  const cat = { ...ann, id: '0190a0b0-0000-7000-8000-0000000000a3', name: 'Cat' };
+
+  function showWith(fields: Partial<Schemas['Mealtime']>) {
+    const cooked: Schemas['Meal'] = {
+      ...feast,
+      mealtimes: feast.mealtimes.map((mealtime) => ({ ...mealtime, ...fields }))
+    };
+    render(Next48Hours, {
+      holidayId,
+      meals: [cooked],
+      trips: [],
+      attendees: [ann, bob, cat],
+      recipes: [pie],
+      shortfalls: [],
+      shoppingLists: new Map(),
+      now: '2026-12-30T12:00'
+    });
+    return screen.getAllByRole('listitem')[0] as HTMLElement;
+  }
+
+  it('says who’s cooking, in attendee order, with decorative person icons', () => {
+    const row = showWith({ cookIds: [cat.id, ann.id] });
+
+    expect(within(row).getByText('Cooking: Ann, Cat')).toBeTruthy();
+    const cooks = row.querySelector('.cooks .icons');
+    expect(cooks?.getAttribute('aria-hidden')).toBe('true');
+    expect(cooks?.querySelectorAll('.icon')).toHaveLength(2);
+  });
+
+  it('shows a cook who isn’t eating, but not among the eaters or servings', () => {
+    const row = showWith({ cookIds: [cat.id] });
+
+    expect(within(row).getByText('Cooking: Cat')).toBeTruthy();
+    expect(
+      within(row)
+        .getAllByRole('img')
+        .map((icon) => icon.getAttribute('aria-label'))
+    ).toEqual(['Ann', 'Bob']);
+    expect(text(row)).toContain('2 eating');
+  });
+
+  it('shows nothing about cooks with none, or only deleted ones', () => {
+    const row = showWith({ cookIds: ['0190a0b0-0000-7000-8000-0000000000ff'] });
+
+    expect(row.querySelector('.cooks')).toBeNull();
+    expect(text(row)).not.toContain('Cooking');
+  });
+
+  it('says help yourself alone, with its icon', () => {
+    const row = showWith({ helpYourself: true });
+
+    expect(within(row).getByText('Help yourself')).toBeTruthy();
+    expect(row.querySelector('.help-yourself-icon')).not.toBeNull();
+  });
+
+  it('says cooks and help yourself together', () => {
+    const row = showWith({ cookIds: [ann.id], helpYourself: true });
+
+    expect(within(row).getByText('Cooking: Ann, help yourself')).toBeTruthy();
+  });
+
+  it('says help yourself when its only cooks were deleted', () => {
+    const row = showWith({
+      cookIds: ['0190a0b0-0000-7000-8000-0000000000ff'],
+      helpYourself: true
+    });
+
+    expect(within(row).getByText('Help yourself')).toBeTruthy();
+    expect(text(row)).not.toContain('Cooking');
   });
 });

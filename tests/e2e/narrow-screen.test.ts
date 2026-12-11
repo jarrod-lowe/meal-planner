@@ -22,7 +22,9 @@ const chilliSeries = {
   mealtimes: ['2027-01-01', '2027-01-02', '2027-01-03'].map((date, n) => ({
     id: `0190a0b0-0000-7000-8000-0000000000d${n}`,
     at: `${date}T18:30`,
-    attendeeIds: everyone
+    attendeeIds: everyone,
+    cookIds: [],
+    helpYourself: false
   }))
 };
 

@@ -371,7 +371,9 @@ describe('get_meals filters', () => {
             mealtimes: ['2027-01-01', '2027-01-02', '2027-01-03'].map((date, index) => ({
               id: `0193a000-0000-7000-8000-00000000c00${index}`,
               at: `${date}T18:30`,
-              attendeeIds: [ids.ann, ids.bob, ids.cat]
+              attendeeIds: [ids.ann, ids.bob, ids.cat],
+              cookIds: [],
+              helpYourself: false
             }))
           }
         : meal
@@ -402,6 +404,46 @@ describe('get_meals filters', () => {
   it('says a hidden recipe is flagged recipeHidden', () => {
     const tool = getMeals(replaying(factsBuilder().build()), evening);
     expect(tool.description).toMatch(/recipeHidden: true[^.]*hidden/);
+  });
+
+  it('describes cooks and helpYourself, full and compact, as only labels', () => {
+    const tool = getMeals(replaying(factsBuilder().build()), evening);
+    expect(tool.description).toMatch(/cooks/);
+    expect(tool.description).toMatch(/helpYourself: true/);
+    expect(tool.description).toMatch(/only labels/);
+    expect(JSON.stringify(tool.inputSchema.properties.compact)).toMatch(/cooks/);
+  });
+
+  it('gives cooks and helpYourself, full and compact', async () => {
+    const { built, ids, meals } = threeDayWelcome();
+    built.facts.meals = built.facts.meals.map((meal) =>
+      meal.id === meals.welcome.id
+        ? {
+            ...meal,
+            mealtimes: meal.mealtimes.map((mealtime, index) =>
+              index === 0
+                ? { ...mealtime, cookIds: [ids.cat, ids.ann], helpYourself: true }
+                : mealtime
+            )
+          }
+        : meal
+    );
+    const full = await shown(built, { to: '2027-01-02' });
+    const welcome = full.meals.find((meal) => meal.id === meals.welcome.id);
+    expect(welcome?.mealtimes[0]).toMatchObject({
+      cooks: [
+        { id: ids.ann, name: 'Ann' },
+        { id: ids.cat, name: 'Cat' }
+      ],
+      helpYourself: true
+    });
+    expect(welcome?.mealtimes[1]).not.toHaveProperty('cooks');
+    expect(welcome?.mealtimes[1]).not.toHaveProperty('helpYourself');
+    const compact = await shown(built, { to: '2027-01-02', compact: true });
+    expect(compact.meals.find((meal) => meal.id === meals.welcome.id)?.mealtimes[0]).toMatchObject({
+      cooks: ['Ann', 'Cat'],
+      helpYourself: true
+    });
   });
 
   it('keeps only the mealtimes from and to the dates given, inclusive, leaving out meals with none', async () => {

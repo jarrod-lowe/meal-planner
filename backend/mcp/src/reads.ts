@@ -186,7 +186,7 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_meals',
     description:
-      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one; recipeHidden: true when that recipe is hidden) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with their dietaryNeeds if they have any, and away: true for anyone eating on a day they’re away (worth checking with the user). A mealtime whose recipe is unsuitable or adaptable for an eater’s dietary need has dietNotes: each such eater’s attendeeId and name, the need and the recipe’s suitability for it. They’re notes for the cook, not warnings. from and to keep only the mealtimes on those days, and slot only that slot’s meals; compact leaves out who’s eating, keeping how many and the names of anyone away.',
+      'List a holiday’s meals in the planner’s order. Each meal has its label (its name, else its recipe’s name, else its slot), its slot, its recipe’s name (null without one; recipeHidden: true when that recipe is hidden) and its mealtimes: each one’s ID, holiday-local time, label with slot and day ("Pancakes · Breakfast, Sat 2 Jan"), how many attendees are eating, and who: each attendee’s ID and name, in the holiday’s attendee order, with their dietaryNeeds if they have any, and away: true for anyone eating on a day they’re away (worth checking with the user). A mealtime whose recipe is unsuitable or adaptable for an eater’s dietary need has dietNotes: each such eater’s attendeeId and name, the need and the recipe’s suitability for it. They’re notes for whoever is cooking, not warnings. A mealtime with cooks has cooks: each cook’s ID and name, in the holiday’s attendee order, with away: true for one away that day; a cook needn’t be eating. A mealtime marked help yourself, where the eaters make their own, has helpYourself: true. Cooks and help yourself are only labels: they don’t change servings or shopping. from and to keep only the mealtimes on those days, and slot only that slot’s meals; compact leaves out who’s eating, keeping how many, the names of anyone away, the cooks’ names and helpYourself.',
     properties: {
       from: {
         type: 'string',
@@ -200,7 +200,7 @@ export function getMeals(replay: Replay, clock: Clock): Tool {
       compact: {
         type: 'boolean',
         description:
-          'Optional: true leaves out each mealtime’s attendees, keeping eating, dietNotes, and away: the names of anyone eating on a day they’re away.'
+          'Optional: true leaves out each mealtime’s attendees, keeping eating, dietNotes, helpYourself, cooks as names only, and away: the names of anyone eating on a day they’re away.'
       }
     },
     check: mealFilters,

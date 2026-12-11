@@ -175,10 +175,12 @@ const editorFields = (meal: MealContent, attendees: readonly Schemas['Attendee']
       date: '',
       to: '',
       time: '',
-      mealtimes: meal.mealtimes.map(({ id, at, attendeeIds }) => ({
+      mealtimes: meal.mealtimes.map(({ id, at, attendeeIds, cookIds, helpYourself }) => ({
         id,
         at,
-        attendeeIds: [...attendeeIds]
+        attendeeIds: [...attendeeIds],
+        cookIds: [...cookIds],
+        helpYourself
       })),
       removedDays: []
     },
@@ -295,6 +297,49 @@ function attendeeIdsArg(args: Args, name: string): string[] | undefined {
   return value as string[];
 }
 
+/** The `cookIds` argument: attendee IDs (UUIDs), each once, or a failure naming it. */
+function cookIdsArg(args: Args): string[] | undefined {
+  const value = args.cookIds;
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length > 100 ||
+    !value.every((id) => typeof id === 'string' && uuidPattern.test(id))
+  ) {
+    throw new ToolFailure(
+      'cookIds must be a list of at most 100 attendee IDs, from list_attendees or get_meals.'
+    );
+  }
+  const ids = value as string[];
+  const repeated = ids.find((id, index) => ids.indexOf(id) !== index);
+  if (repeated !== undefined) {
+    throw new ToolFailure(`cookIds names ${repeated} more than once; give each cook once.`);
+  }
+  return ids;
+}
+
+/** The `helpYourself` argument: true, false or left out. */
+function helpYourselfArg(args: Args): boolean | undefined {
+  const value = args.helpYourself;
+  if (value !== undefined && typeof value !== 'boolean') {
+    throw new ToolFailure('helpYourself must be true or false.');
+  }
+  return value;
+}
+
+/** `cookIds` and `helpYourself` as the tools describe them (COOKS.md: only labels). */
+const cookIdsProperty = (description: string) => ({
+  type: 'array',
+  maxItems: 100,
+  items: { type: 'string' },
+  description: `${description} Cooks are attendees, from list_attendees, each once; a cook needn’t be eating and isn’t added to who’s eating. Only a label: it doesn’t change servings or shopping.`
+});
+
+const helpYourselfProperty = (description: string) => ({
+  type: 'boolean',
+  description: `${description} Help yourself means the eaters make their own; it’s only a label, independent of cookIds.`
+});
+
 /** The changes `update_mealtime` is asked for, checked before anything is read. */
 function mealtimeChanges(args: Args) {
   const set = attendeeIdsArg(args, 'attendeeIds');
@@ -306,15 +351,24 @@ function mealtimeChanges(args: Args) {
     );
   }
   const at = args.at === undefined ? undefined : atArg(args.at);
-  if (set === undefined && add === undefined && remove === undefined && at === undefined) {
+  const cooks = cookIdsArg(args);
+  const helpYourself = helpYourselfArg(args);
+  if (
+    set === undefined &&
+    add === undefined &&
+    remove === undefined &&
+    at === undefined &&
+    cooks === undefined &&
+    helpYourself === undefined
+  ) {
     throw new ToolFailure(
-      'Nothing to change: give attendeeIds, addAttendeeIds, removeAttendeeIds or at.'
+      'Nothing to change: give attendeeIds, addAttendeeIds, removeAttendeeIds, cookIds, helpYourself or at.'
     );
   }
-  return { set, add, remove, at };
+  return { set, add, remove, at, cooks, helpYourself };
 }
 
-/** `update_mealtime`: who's eating at one mealtime, or a one-mealtime meal's time. */
+/** `update_mealtime`: who's eating or cooking at one mealtime, or a one-mealtime meal's time. */
 export function updateMealtime(replay: Replay): Tool {
   const idsProperty = (description: string) => ({
     type: 'array',
@@ -325,7 +379,7 @@ export function updateMealtime(replay: Replay): Tool {
   return {
     name: 'update_mealtime',
     description:
-      'Change one mealtime of a meal: who’s eating (set the list, or add and remove attendees; an empty list means no one), or its holiday-local time. Attendees are the holiday’s, from list_attendees. Only a meal with one mealtime can have its time changed here: a meal over several days keeps one mealtime a day at the same time, as the app’s meal editor does, so update_meal’s time moves them all. The meal’s other mealtimes stay as they are. Returns the meal as get_meals shows it.',
+      'Change one mealtime of a meal: who’s eating (set the list, or add and remove attendees; an empty list means no one), who’s cooking (cookIds sets the cooks; [] for none), whether it’s help yourself (helpYourself: the eaters make their own), or its holiday-local time. Attendees and cooks are the holiday’s, from list_attendees; a cook needn’t be eating. Cooks and help yourself are only labels, independent of each other and of who’s eating: they don’t change servings or shopping. Only a meal with one mealtime can have its time changed here: a meal over several days keeps one mealtime a day at the same time, as the app’s meal editor does, so update_meal’s time moves them all. What you don’t pass stays as it is, and the meal’s other mealtimes stay as they are. Returns the meal as get_meals shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -337,6 +391,12 @@ export function updateMealtime(replay: Replay): Tool {
         ),
         addAttendeeIds: idsProperty('Attendees to add to who’s eating.'),
         removeAttendeeIds: idsProperty('Attendees to take out of who’s eating.'),
+        cookIds: cookIdsProperty(
+          'Everyone cooking this mealtime, replacing who is; [] for no one.'
+        ),
+        helpYourself: helpYourselfProperty(
+          'true marks the mealtime help yourself; false clears it.'
+        ),
         at: {
           type: 'string',
           description:
@@ -352,12 +412,17 @@ export function updateMealtime(replay: Replay): Tool {
         const holidayId = uuidArg(args, 'holidayId', 'a holiday’s ID from list_holidays');
         const mealId = uuidArg(args, 'mealId', 'a meal’s ID from get_meals');
         const mealtimeId = uuidArg(args, 'mealtimeId', 'a mealtime’s ID from get_meals');
-        const { set, add, remove, at } = mealtimeChanges(args);
+        const { set, add, remove, at, cooks, helpYourself } = mealtimeChanges(args);
         const api = replay(caller.token);
         const read = await readMeal(api, holidayId, mealId);
         const { facts, meal } = read;
         const mealtime = mealtimeOf(meal, mealtimeId);
-        requireAttendees(facts.attendees, [...(set ?? []), ...(add ?? []), ...(remove ?? [])]);
+        requireAttendees(facts.attendees, [
+          ...(set ?? []),
+          ...(add ?? []),
+          ...(remove ?? []),
+          ...(cooks ?? [])
+        ]);
         if (at !== undefined && meal.mealtimes.length > 1) {
           throw new ToolFailure(
             `This meal has ${meal.mealtimes.length} mealtimes, one a day at the same time, as the app’s meal editor keeps them, so one can’t be moved alone. Nothing was saved. update_meal’s time moves every mealtime of the meal.`
@@ -373,7 +438,13 @@ export function updateMealtime(replay: Replay): Tool {
           {
             mealtimes: meal.mealtimes.map((each) =>
               each.id === mealtimeId
-                ? { ...each, at: at ?? each.at, attendeeIds: [...eating] }
+                ? {
+                    ...each,
+                    at: at ?? each.at,
+                    attendeeIds: [...eating],
+                    cookIds: cooks ?? each.cookIds,
+                    helpYourself: helpYourself ?? each.helpYourself
+                  }
                 : each
             )
           },
@@ -509,7 +580,9 @@ export function createMeal(replay: Replay): Tool {
             mealtimes: datesFrom(date, to).map((day) => ({
               id: derivedId(id, day),
               at: `${day}T${time}`,
-              attendeeIds: leaveOutAway(eating, facts.attendees, day)
+              attendeeIds: leaveOutAway(eating, facts.attendees, day),
+              cookIds: [],
+              helpYourself: false
             }))
           },
           facts.attendees
@@ -587,7 +660,8 @@ export function deleteMeal(replay: Replay): Tool {
  * (the meal's others): at their time, and with the `given` attendees, or as
  * the meal editor fills a new day (`regenerate`: the nearest day's eaters,
  * less who's away). Fails unless `date` is the day before the first or after
- * the last, keeping the editor's one-a-day shape.
+ * the last, keeping the editor's one-a-day shape. It has no cooks and isn't
+ * help yourself: `create_mealtime` sets those from its own arguments.
  */
 function addedMealtime(
   mealtimes: readonly Schemas['Mealtime'][],
@@ -633,7 +707,9 @@ function addedMealtime(
   return {
     id,
     at: `${date}T${range.time}`,
-    attendeeIds: [...(given ?? day?.attendeeIds ?? [])]
+    attendeeIds: [...(given ?? day?.attendeeIds ?? [])],
+    cookIds: [],
+    helpYourself: false
   };
 }
 
@@ -642,7 +718,7 @@ export function createMealtime(replay: Replay): Tool {
   return {
     name: 'create_mealtime',
     description:
-      'Add a day to a meal: a mealtime on the day before its first or after its last, at the meal’s time, as the app’s meal editor does, since a meal keeps one mealtime a day with no gaps. Who’s eating defaults to the nearest day’s eaters, less who’s away that day; attendeeIds sets it instead (from list_attendees). For a meal on another day, use create_meal. Returns the mealtime’s ID and the meal as get_meals shows it.',
+      'Add a day to a meal: a mealtime on the day before its first or after its last, at the meal’s time, as the app’s meal editor does, since a meal keeps one mealtime a day with no gaps. Who’s eating defaults to the nearest day’s eaters, less who’s away that day; attendeeIds sets it instead (from list_attendees). cookIds sets who’s cooking (default no one) and helpYourself: true marks it help yourself, the eaters making their own (default false); both are only labels. For a meal on another day, use create_meal. Returns the mealtime’s ID and the meal as get_meals shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -660,6 +736,10 @@ export function createMealtime(replay: Replay): Tool {
           description:
             'Optional: who’s eating, from list_attendees; [] for no one. Defaults to the nearest day’s eaters, less who’s away.'
         },
+        cookIds: cookIdsProperty('Optional: who’s cooking. Defaults to no one.'),
+        helpYourself: helpYourselfProperty(
+          'Optional: true marks the mealtime help yourself. Defaults to false.'
+        ),
         id: idProperty
       },
       required: ['holidayId', 'mealId', 'date'],
@@ -672,18 +752,29 @@ export function createMealtime(replay: Replay): Tool {
         const mealId = uuidArg(args, 'mealId', 'a meal’s ID from get_meals');
         const date = dateArg(args, 'date');
         const given = attendeeIdsArg(args, 'attendeeIds');
+        const cookIds = cookIdsArg(args) ?? [];
+        const helpYourself = helpYourselfArg(args) ?? false;
         const id = idArg(args);
         const api = replay(caller.token);
         const read = await readMeal(api, holidayId, mealId);
         const { facts, meal, recipes } = read;
-        if (given) requireAttendees(facts.attendees, given);
+        requireAttendees(facts.attendees, [...(given ?? []), ...cookIds]);
         // A retry finds the mealtime it added under its ID, so it's matched
         // against the meal without it, as the first call saw it.
         const earlier = meal.mealtimes.find((mealtime) => mealtime.id === id);
         const others = meal.mealtimes.filter((mealtime) => mealtime.id !== id);
-        const added = addedMealtime(others, facts.attendees, { id, date, given });
+        const added = {
+          ...addedMealtime(others, facts.attendees, { id, date, given }),
+          cookIds,
+          helpYourself
+        };
         if (earlier) {
-          if (earlier.at !== added.at || !sameIds(earlier.attendeeIds, added.attendeeIds)) {
+          if (
+            earlier.at !== added.at ||
+            !sameIds(earlier.attendeeIds, added.attendeeIds) ||
+            !sameIds(earlier.cookIds, added.cookIds) ||
+            earlier.helpYourself !== added.helpYourself
+          ) {
             throw new ToolFailure(
               `The ID ${id} already holds a different mealtime on this meal, so nothing was saved. Leave id out to add a new one.`
             );

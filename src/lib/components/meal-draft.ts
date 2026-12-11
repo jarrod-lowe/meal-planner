@@ -172,7 +172,7 @@ export const hasErrors = (errors: object) => Object.keys(errors).length > 0;
 /**
  * What a save sends: every mealtime in Several days, or the first, at the
  * draft's date and time, in One day. Attendees are the holiday's, in its
- * order.
+ * order: a cook or eater who isn't an attendee any more is dropped.
  */
 export function mealFields(
   draft: MealDraft,
@@ -184,17 +184,20 @@ export function mealFields(
     : first
       ? [{ ...first, at: `${draft.date}T${draft.time}` }]
       : [];
+  const known = (ids: readonly string[]) => {
+    const ticked = new Set(ids);
+    return attendees.map((a) => a.id).filter((id) => ticked.has(id));
+  };
   return {
     name: draft.name.trim(),
     slot: draft.slot,
     recipeId: draft.recipeId,
-    mealtimes: mealtimes.map((mealtime) => {
-      const ticked = new Set(mealtime.attendeeIds);
-      return {
-        id: mealtime.id,
-        at: mealtime.at,
-        attendeeIds: attendees.map((a) => a.id).filter((id) => ticked.has(id))
-      };
-    })
+    mealtimes: mealtimes.map((mealtime) => ({
+      id: mealtime.id,
+      at: mealtime.at,
+      attendeeIds: known(mealtime.attendeeIds),
+      cookIds: known(mealtime.cookIds),
+      helpYourself: mealtime.helpYourself
+    }))
   };
 }

@@ -3,10 +3,17 @@
   import { t } from '#lib/i18n/en.js';
   import type { Mealtime } from '#lib/model/mealtimes.js';
   import { iconNotesLabel, type IconNote } from './diet-notes.js';
+  import HelpYourselfIcon from './HelpYourselfIcon.svelte';
   import PersonIcon from './PersonIcon.svelte';
 
-  // Who's eating on each day of a series (DESIGN §7.4): a row per mealtime and
-  // a column per attendee, with a toggle for each.
+  // Who's eating, or who's cooking, on each day of a series (DESIGN §7.4,
+  // COOKS.md): a row per mealtime and a column per attendee, with a toggle for
+  // each. `field` says which list it edits.
+  //
+  // For cooks, a *Help yourself* column comes first, one cell per day, with
+  // its own whole-column toggle. It's independent of the cooks: ticking it
+  // leaves them alone. Only the eaters' grid has a whole-row toggle per day
+  // ("Everyone"); the cooks' day rows are just the day.
   //
   // Given `notes`, each attendee's diet notes for the meal's recipe
   // (PERSON_EMBLEMS_MORE.md), an attendee's column header badges their
@@ -16,6 +23,7 @@
   let {
     attendees,
     mealtimes = $bindable(),
+    field = 'attendeeIds',
     notes,
     onchange
   }: {
@@ -26,49 +34,92 @@
     }[];
     /** One per day, sorted by date. */
     mealtimes: Mealtime[];
+    /** The list it edits: who's eating (the default) or who's cooking. */
+    field?: 'attendeeIds' | 'cookIds';
     /** Each attendee's diet notes, by attendee ID (`iconNotesByAttendee`). */
     notes?: ReadonlyMap<string, readonly IconNote[]>;
     /** After any change, with the new mealtimes. */
     onchange?: (mealtimes: Mealtime[]) => void;
   } = $props();
 
-  const eats = (mealtime: Mealtime, attendeeId: string) =>
-    mealtime.attendeeIds.includes(attendeeId);
+  const cooks = $derived(field === 'cookIds');
+  const text = $derived(
+    cooks
+      ? {
+          caption: t('meal.cookGrid.caption'),
+          cell: (name: string, day: string) => t('meal.cookGrid.cell', { name, day }),
+          everyDayLabel: (name: string) => t('meal.cookGrid.everyDayLabel', { name })
+        }
+      : {
+          caption: t('meal.grid.caption'),
+          cell: (name: string, day: string) => t('meal.grid.cell', { name, day }),
+          everyDayLabel: (name: string) => t('meal.grid.everyDayLabel', { name })
+        }
+  );
 
-  const wholeDay = (mealtime: Mealtime) => attendees.every((a) => eats(mealtime, a.id));
-  const everyDay = (attendeeId: string) => mealtimes.every((m) => eats(m, attendeeId));
+  const has = (mealtime: Mealtime, attendeeId: string) => mealtime[field].includes(attendeeId);
 
-  /** Sets who eats on each mealtime, keeping the holiday's order. */
-  function update(eating: (mealtime: Mealtime, attendeeId: string) => boolean) {
-    const next = mealtimes.map((mealtime) => ({
-      ...mealtime,
-      attendeeIds: attendees.map((a) => a.id).filter((a) => eating(mealtime, a))
-    }));
+  const wholeDay = (mealtime: Mealtime) => attendees.every((a) => has(mealtime, a.id));
+  const everyDay = (attendeeId: string) => mealtimes.every((m) => has(m, attendeeId));
+  const helpEveryDay = $derived(mealtimes.every((m) => m.helpYourself));
+
+  function changed(next: Mealtime[]) {
     mealtimes = next;
     onchange?.(next);
   }
 
+  /** Sets the list on each mealtime, keeping the holiday's order. */
+  function update(on: (mealtime: Mealtime, attendeeId: string) => boolean) {
+    changed(
+      mealtimes.map((mealtime) => ({
+        ...mealtime,
+        [field]: attendees.map((a) => a.id).filter((a) => on(mealtime, a))
+      }))
+    );
+  }
+
   function setCell(mealtimeId: string, attendeeId: string, on: boolean) {
-    update((m, a) => (m.id === mealtimeId && a === attendeeId ? on : eats(m, a)));
+    update((m, a) => (m.id === mealtimeId && a === attendeeId ? on : has(m, a)));
   }
 
   function toggleDay(mealtime: Mealtime) {
     const on = !wholeDay(mealtime);
-    update((m, a) => (m.id === mealtime.id ? on : eats(m, a)));
+    update((m, a) => (m.id === mealtime.id ? on : has(m, a)));
   }
 
   function toggleAttendee(attendeeId: string) {
     const on = !everyDay(attendeeId);
-    update((m, a) => (a === attendeeId ? on : eats(m, a)));
+    update((m, a) => (a === attendeeId ? on : has(m, a)));
+  }
+
+  /** Sets Help yourself on the mealtimes `which` picks, leaving the others and the cooks alone. */
+  function setHelp(which: (mealtime: Mealtime) => boolean, on: boolean) {
+    changed(
+      mealtimes.map((mealtime) => (which(mealtime) ? { ...mealtime, helpYourself: on } : mealtime))
+    );
   }
 </script>
 
 <div class="scroll">
   <table>
-    <caption class="visually-hidden">{t('meal.grid.caption')}</caption>
+    <caption class="visually-hidden">{text.caption}</caption>
     <thead>
       <tr>
         <th scope="col" class="day">{t('meal.grid.day')}</th>
+        {#if cooks}
+          <th scope="col">
+            <span class="person"><HelpYourselfIcon /></span>
+            <span class="name">{t('meal.helpYourself')}</span>
+            <button
+              type="button"
+              aria-pressed={helpEveryDay}
+              aria-label={t('meal.cookGrid.helpYourselfEveryDay')}
+              onclick={() => setHelp(() => true, !helpEveryDay)}
+            >
+              {t('meal.grid.everyDay')}
+            </button>
+          </th>
+        {/if}
         {#each attendees as attendee, index (attendee.id)}
           {@const own = notes?.get(attendee.id) ?? []}
           <th scope="col">
@@ -81,7 +132,7 @@
             <button
               type="button"
               aria-pressed={everyDay(attendee.id)}
-              aria-label={t('meal.grid.everyDayLabel', { name: attendee.name })}
+              aria-label={text.everyDayLabel(attendee.name)}
               onclick={() => toggleAttendee(attendee.id)}
             >
               {t('meal.grid.everyDay')}
@@ -96,21 +147,35 @@
         <tr>
           <th scope="row" class="day">
             <span class="name">{day}</span>
-            <button
-              type="button"
-              aria-pressed={wholeDay(mealtime)}
-              aria-label={t('meal.grid.everyoneLabel', { day })}
-              onclick={() => toggleDay(mealtime)}
-            >
-              {t('meal.grid.everyone')}
-            </button>
+            {#if !cooks}
+              <button
+                type="button"
+                aria-pressed={wholeDay(mealtime)}
+                aria-label={t('meal.grid.everyoneLabel', { day })}
+                onclick={() => toggleDay(mealtime)}
+              >
+                {t('meal.grid.everyone')}
+              </button>
+            {/if}
           </th>
+          {#if cooks}
+            <td>
+              <input
+                type="checkbox"
+                checked={mealtime.helpYourself}
+                aria-label={t('meal.cookGrid.helpYourself', { day })}
+                data-cell="{mealtime.id} help-yourself"
+                onchange={(event) =>
+                  setHelp((m) => m.id === mealtime.id, event.currentTarget.checked)}
+              />
+            </td>
+          {/if}
           {#each attendees as attendee (attendee.id)}
             <td>
               <input
                 type="checkbox"
-                checked={eats(mealtime, attendee.id)}
-                aria-label={t('meal.grid.cell', { name: attendee.name, day })}
+                checked={has(mealtime, attendee.id)}
+                aria-label={text.cell(attendee.name, day)}
                 data-cell="{mealtime.id} {attendee.id}"
                 onchange={(event) => setCell(mealtime.id, attendee.id, event.currentTarget.checked)}
               />

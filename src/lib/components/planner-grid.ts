@@ -9,7 +9,7 @@ import type { Shortfall } from '#lib/engine/index.js';
 import { awayEaters } from '#lib/model/away.js';
 import { datesFrom } from '#lib/model/dates.js';
 import { dietNotes, type DietNote } from '#lib/model/diet.js';
-import { eatersOf, type Eater } from '#lib/model/eaters.js';
+import { cooksOf, eatersOf, type Eater } from '#lib/model/eaters.js';
 import { servings } from '#lib/model/meals.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 
@@ -45,6 +45,10 @@ export interface Chip {
   readonly diet: readonly DietNote<Schemas['Attendee']>[];
   /** Who's eating, in the holiday's attendee order; an ID that isn't an attendee is left out. */
   readonly eaters: readonly Eater[];
+  /** Who's cooking (COOKS.md), in the holiday's attendee order; an ID that isn't an attendee is left out. */
+  readonly cooks: readonly Eater[];
+  /** Whether the mealtime is marked help yourself (COOKS.md). */
+  readonly helpYourself: boolean;
 }
 
 export interface PlannerDay {
@@ -82,6 +86,8 @@ interface Placed {
   away: readonly Schemas['Attendee'][];
   diet: readonly DietNote<Schemas['Attendee']>[];
   eaters: readonly Eater[];
+  cooks: readonly Eater[];
+  helpYourself: boolean;
   row: number;
   /** Its cell's chips, itself included. */
   cell: readonly Chip[];
@@ -172,6 +178,8 @@ export function plannerGrid({
         away: awayEaters(mealtime, attendees),
         diet: dietNotes(mealtime, attendees, recipe),
         eaters: eatersOf(mealtime, attendees),
+        cooks: cooksOf(mealtime, attendees),
+        helpYourself: mealtime.helpYourself,
         row: cell.row,
         cell: cell.chips
       };

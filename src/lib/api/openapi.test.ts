@@ -83,3 +83,33 @@ describe('openapi.yaml attendee note', () => {
     expect(schemaNumber(note, 'maxLength')).toBe(500);
   });
 });
+
+describe('openapi.yaml mealtime cooks', () => {
+  // A mealtime without `cookIds` fails: Mealtime requires it.
+  it('Mealtime requires cookIds', () => {
+    expect(schemaRequired(openapiSchema('Mealtime'))).toContain('cookIds');
+  });
+
+  // [] and two UUIDs pass; a non-UUID and 101 entries fail.
+  it('limits cookIds to at most 100 UUIDs', () => {
+    const block = openapiSchema('Mealtime');
+    const cooks = /^ {8}cookIds:\n((?:^ {10}.*\n)+)/m.exec(block)?.[1] ?? '';
+    expect(cooks).toMatch(/^ {10}type: array$/m);
+    expect(cooks).not.toMatch(/^\s*minItems:/m);
+    expect(schemaNumber(cooks, 'maxItems')).toBe(100);
+    expect(cooks).toMatch(/^ {10}items:\n {12}\$ref: '#\/components\/schemas\/Uuid'$/m);
+  });
+});
+
+describe('openapi.yaml mealtime help yourself', () => {
+  // A mealtime without `helpYourself` fails: Mealtime requires it.
+  it('Mealtime requires helpYourself', () => {
+    expect(schemaRequired(openapiSchema('Mealtime'))).toContain('helpYourself');
+  });
+
+  it('makes helpYourself a boolean', () => {
+    const block = openapiSchema('Mealtime');
+    const help = /^ {8}helpYourself:\n((?:^ {10}.*\n)+)/m.exec(block)?.[1] ?? '';
+    expect(help).toMatch(/^ {10}type: boolean$/m);
+  });
+});

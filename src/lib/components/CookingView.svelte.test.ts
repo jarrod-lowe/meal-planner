@@ -56,9 +56,21 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
     slot: 'dinner',
     recipeId: bolognese.id,
     mealtimes: [
-      { id: dinnerId, at: '2026-12-27T18:30', attendeeIds: ids(1, 2, 3, 4, 5, 6, 7) },
-      { id: lunchId, at: '2026-12-28T12:00', attendeeIds: ids(2, 3, 4, 5) },
-      { id: emptyId, at: '2026-12-29T18:00', attendeeIds: [] }
+      {
+        id: dinnerId,
+        at: '2026-12-27T18:30',
+        attendeeIds: ids(1, 2, 3, 4, 5, 6, 7),
+        cookIds: [],
+        helpYourself: false
+      },
+      {
+        id: lunchId,
+        at: '2026-12-28T12:00',
+        attendeeIds: ids(2, 3, 4, 5),
+        cookIds: [],
+        helpYourself: false
+      },
+      { id: emptyId, at: '2026-12-29T18:00', attendeeIds: [], cookIds: [], helpYourself: false }
     ],
     version: 1,
     ...meta,
@@ -158,7 +170,13 @@ describe('CookingView', () => {
     const nine = [...people, person(8, { name: 'Hal' }), person(9, { name: 'Ivy' })];
     const meal = dinner({
       mealtimes: [
-        { id: dinnerId, at: '2026-12-27T18:30', attendeeIds: nine.map((each) => each.id) }
+        {
+          id: dinnerId,
+          at: '2026-12-27T18:30',
+          attendeeIds: nine.map((each) => each.id),
+          cookIds: [],
+          helpYourself: false
+        }
       ]
     });
 
@@ -695,5 +713,72 @@ describe('CookingView note tick-boxes', () => {
     await user.click(noteBox('Taste'));
 
     expect(stored().sort()).toEqual([`note:${bob.id}:0:Taste`, 'note:recipe:0:Taste'].sort());
+  });
+});
+
+describe('CookingView cooks', () => {
+  /** The cooking view of the lunch (Bob, Cat, Dan, Eve eating), with these fields. */
+  function showLunch(fields: Partial<Schemas['Mealtime']>) {
+    const meal = dinner({
+      mealtimes: [
+        {
+          id: lunchId,
+          at: '2026-12-28T12:00',
+          attendeeIds: ids(2, 3, 4, 5),
+          cookIds: [],
+          helpYourself: false,
+          ...fields
+        }
+      ]
+    });
+    show({ meal, mealtimeId: lunchId });
+  }
+
+  it('says who’s cooking in the header, in attendee order, with decorative icons', () => {
+    showLunch({ cookIds: ids(3, 2) });
+
+    expect(within(header()).getByText('Cooking: Bob, Cat')).toBeTruthy();
+    const icons = header().querySelector('.cooks .icons');
+    expect(icons?.getAttribute('aria-hidden')).toBe('true');
+    expect(icons?.querySelectorAll('.icon')).toHaveLength(2);
+  });
+
+  it('shows a cook who isn’t eating, but not among the eaters or servings', () => {
+    showLunch({ cookIds: ids(1) });
+
+    expect(within(header()).getByText('Cooking: Ann')).toBeTruthy();
+    expect(
+      within(header())
+        .getAllByRole('img')
+        .map((icon) => icon.getAttribute('aria-label'))
+    ).toEqual(['Bob', 'Cat', 'Dan', 'Eve']);
+    expect(screen.getByText('For 4 · recipe serves 4')).toBeTruthy();
+  });
+
+  it('shows nothing about cooks with none, or only deleted ones', () => {
+    showLunch({ cookIds: ['0190a0b0-0000-7000-8000-3000000000ff'] });
+
+    expect(header().querySelector('.cooks')).toBeNull();
+    expect(header().textContent).not.toContain('Cooking');
+  });
+
+  it('says help yourself alone, with its icon', () => {
+    showLunch({ helpYourself: true });
+
+    expect(within(header()).getByText('Help yourself')).toBeTruthy();
+    expect(header().querySelector('.help-yourself-icon')).not.toBeNull();
+  });
+
+  it('says cooks and help yourself together', () => {
+    showLunch({ cookIds: ids(2), helpYourself: true });
+
+    expect(within(header()).getByText('Cooking: Bob, help yourself')).toBeTruthy();
+  });
+
+  it('says help yourself when its only cooks were deleted', () => {
+    showLunch({ cookIds: ['0190a0b0-0000-7000-8000-3000000000ff'], helpYourself: true });
+
+    expect(within(header()).getByText('Help yourself')).toBeTruthy();
+    expect(header().textContent).not.toContain('Cooking');
   });
 });
