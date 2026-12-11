@@ -180,13 +180,17 @@ type Mealtime struct {
 	ID          string   `json:"id" dynamodbav:"id"`
 	At          string   `json:"at" dynamodbav:"at"` // LocalDateTime, YYYY-MM-DDTHH:mm
 	AttendeeIDs []string `json:"attendeeIds" dynamodbav:"attendeeIds"`
+	// CookIDs are the attendees cooking it: only a label. Stored only when
+	// there are any, so a mealtime stored before cooks reads back with none.
+	CookIDs []string `json:"cookIds" dynamodbav:"cookIds,omitempty"`
 }
 
-// MarshalJSON writes nil attendee IDs as an empty array, never null.
+// MarshalJSON writes nil attendee and cook IDs as empty arrays, never null.
 func (m Mealtime) MarshalJSON() ([]byte, error) {
 	type plain Mealtime
 	p := plain(m)
 	p.AttendeeIDs = nonNil(p.AttendeeIDs)
+	p.CookIDs = nonNil(p.CookIDs)
 	return json.Marshal(p)
 }
 

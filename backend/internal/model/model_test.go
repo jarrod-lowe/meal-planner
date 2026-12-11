@@ -286,13 +286,13 @@ func TestMealSlotsOrder(t *testing.T) {
 func TestMealJSON(t *testing.T) {
 	recipe := "r1"
 	m := Meal{ID: "m1", Name: "1 Jan Dinner", Slot: MealSlotDinner, RecipeID: &recipe,
-		Mealtimes: []Mealtime{{ID: "t1", At: "2027-01-01T18:00", AttendeeIDs: []string{"a1", "a2"}}}, Versioned: versioned}
+		Mealtimes: []Mealtime{{ID: "t1", At: "2027-01-01T18:00", AttendeeIDs: []string{"a1", "a2"}, CookIDs: []string{"a3"}}}, Versioned: versioned}
 	m.SetKeys("h1")
 	if m.PK != "HOLIDAY#h1" || m.SK != "MEAL#m1" || m.Type != "meal" {
 		t.Errorf("meal keys = %+v", m.StorageKeys)
 	}
 	got := jsonRoundTrip(t, m,
-		`{"id":"m1","name":"1 Jan Dinner","slot":"dinner","recipeId":"r1","mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1","a2"]}],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+		`{"id":"m1","name":"1 Jan Dinner","slot":"dinner","recipeId":"r1","mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1","a2"],"cookIds":["a3"]}],"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
 	m.StorageKeys = StorageKeys{}
 	if !reflect.DeepEqual(got, m) {
 		t.Errorf("round trip = %+v, want %+v", got, m)
@@ -301,12 +301,12 @@ func TestMealJSON(t *testing.T) {
 	// No recipe is written as null, and no attendees as an empty array.
 	none := Meal{ID: "m2", Name: "Snacks", Slot: MealSlotSnacks, Mealtimes: []Mealtime{{ID: "t2", At: "2027-01-02T15:00"}}}
 	got = jsonRoundTrip(t, none,
-		`{"id":"m2","name":"Snacks","slot":"snacks","recipeId":null,"mealtimes":[{"id":"t2","at":"2027-01-02T15:00","attendeeIds":[]}],"version":0,"updatedAt":"","updatedBy":""}`)
-	if got.RecipeID != nil || got.Mealtimes[0].AttendeeIDs == nil {
+		`{"id":"m2","name":"Snacks","slot":"snacks","recipeId":null,"mealtimes":[{"id":"t2","at":"2027-01-02T15:00","attendeeIds":[],"cookIds":[]}],"version":0,"updatedAt":"","updatedBy":""}`)
+	if got.RecipeID != nil || got.Mealtimes[0].AttendeeIDs == nil || got.Mealtimes[0].CookIDs == nil {
 		t.Errorf("round trip = %+v", got)
 	}
 	var p = &none
-	if b, _ := json.Marshal(p); !strings.Contains(string(b), `"attendeeIds":[]`) || !strings.Contains(string(b), `"recipeId":null`) {
+	if b, _ := json.Marshal(p); !strings.Contains(string(b), `"attendeeIds":[],"cookIds":[]`) || !strings.Contains(string(b), `"recipeId":null`) {
 		t.Errorf("pointer JSON = %s", b)
 	}
 }
@@ -344,10 +344,11 @@ func TestMealDynamoDBRoundTrip(t *testing.T) {
 
 func TestMealInputJSON(t *testing.T) {
 	var in MealInput
-	if err := json.Unmarshal([]byte(`{"name":"D","slot":"dinner","recipeId":null,"mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1"]}],"version":2}`), &in); err != nil {
+	if err := json.Unmarshal([]byte(`{"name":"D","slot":"dinner","recipeId":null,"mealtimes":[{"id":"t1","at":"2027-01-01T18:00","attendeeIds":["a1"],"cookIds":["a2"]}],"version":2}`), &in); err != nil {
 		t.Fatalf("Unmarshal() error = %v", err)
 	}
-	if in.Name != "D" || in.Slot != MealSlotDinner || in.RecipeID != nil || len(in.Mealtimes) != 1 || in.Version != 2 {
+	if in.Name != "D" || in.Slot != MealSlotDinner || in.RecipeID != nil || len(in.Mealtimes) != 1 || in.Version != 2 ||
+		!reflect.DeepEqual(in.Mealtimes[0].CookIDs, []string{"a2"}) {
 		t.Errorf("MealInput = %+v", in)
 	}
 	if err := json.Unmarshal([]byte(`{"recipeId":"r1"}`), &in); err != nil || in.RecipeID == nil || *in.RecipeID != "r1" {
@@ -361,7 +362,7 @@ func TestHolidayFactsJSONWithMeals(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Marshal() error = %v", err)
 	}
-	if !strings.Contains(string(b), `"meals":[{"id":"m1","name":"","slot":"other","recipeId":null,"mealtimes":[{"id":"t1","at":"","attendeeIds":[]}]`) {
+	if !strings.Contains(string(b), `"meals":[{"id":"m1","name":"","slot":"other","recipeId":null,"mealtimes":[{"id":"t1","at":"","attendeeIds":[],"cookIds":[]}]`) {
 		t.Errorf("JSON = %s", b)
 	}
 	var got HolidayFacts
@@ -719,5 +720,48 @@ func TestAttendeeInputNoteJSON(t *testing.T) {
 	}
 	if in.Note != "needs the high chair" {
 		t.Errorf("note = %q", in.Note)
+	}
+}
+
+// A mealtime's cooks are stored as a list when there are any, and no
+// attribute when nil (the holidays Lambda stores an empty list as nil); one
+// stored before cooks reads back with none.
+func TestMealtimeCooksDynamoDB(t *testing.T) {
+	cooked := Mealtime{ID: "t1", At: "2027-01-01T18:00", AttendeeIDs: []string{"a1"}, CookIDs: []string{"a2", "a1"}}
+	av, err := attributevalue.Marshal(cooked)
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	cooks, ok := av.(*types.AttributeValueMemberM).Value["cookIds"].(*types.AttributeValueMemberL)
+	if !ok || len(cooks.Value) != 2 {
+		t.Fatalf("cookIds attribute = %#v, want a list of two", av)
+	}
+	if s, ok := cooks.Value[0].(*types.AttributeValueMemberS); !ok || s.Value != "a2" {
+		t.Errorf("cookIds[0] = %#v, want S a2", cooks.Value[0])
+	}
+	var back Mealtime
+	if err := attributevalue.Unmarshal(av, &back); err != nil || !reflect.DeepEqual(back, cooked) {
+		t.Errorf("round trip = %+v (%v), want %+v", back, err, cooked)
+	}
+
+	av, err = attributevalue.Marshal(Mealtime{ID: "t2", At: "2027-01-01T12:00", AttendeeIDs: []string{}})
+	if err != nil {
+		t.Fatalf("Marshal() error = %v", err)
+	}
+	if _, has := av.(*types.AttributeValueMemberM).Value["cookIds"]; has {
+		t.Errorf("stored a cookIds attribute in %#v", av)
+	}
+
+	old := &types.AttributeValueMemberM{Value: map[string]types.AttributeValue{
+		"id":          &types.AttributeValueMemberS{Value: "t3"},
+		"at":          &types.AttributeValueMemberS{Value: "2027-01-01T08:00"},
+		"attendeeIds": &types.AttributeValueMemberL{Value: []types.AttributeValue{}},
+	}}
+	var before Mealtime
+	if err := attributevalue.Unmarshal(old, &before); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	if b, _ := json.Marshal(before); !strings.Contains(string(b), `"cookIds":[]`) {
+		t.Errorf("JSON = %s, want an empty cookIds", b)
 	}
 }

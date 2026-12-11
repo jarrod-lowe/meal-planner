@@ -350,6 +350,9 @@ func (h *handler) putMeal(ctx context.Context, c call) (httpx.Response, error) {
 		if mealtimes[i].AttendeeIDs == nil {
 			mealtimes[i].AttendeeIDs = []string{} // stored as an empty list, not NULL
 		}
+		if len(mealtimes[i].CookIDs) == 0 {
+			mealtimes[i].CookIDs = nil // no cooks: no attribute (omitempty)
+		}
 	}
 	slices.SortFunc(mealtimes, func(a, b model.Mealtime) int {
 		return cmp.Or(cmp.Compare(a.At, b.At), cmp.Compare(a.ID, b.ID))
