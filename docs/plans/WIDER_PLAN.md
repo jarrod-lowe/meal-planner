@@ -46,14 +46,14 @@ This is not a numbered phase in
 
 ### PR: "Wider Plan page"
 
-- [ ] **1. Slot weights.** `src/lib/components/planner-grid.ts`: a pure
+- [x] **1. Slot weights.** `src/lib/components/planner-grid.ts`: a pure
   `slotWeights(grid)` (or a `weights` field on `plannerGrid`'s result) giving
   each slot in `MEAL_SLOTS` the most chips on one day in its cell, at least 1.
   - Tests first (`planner-grid.test.ts`): every slot is 1 with no meals; two
     meals in one dinner cell make dinner 2; a joined bar counts as one chip
     per day; a day where a bar's cell also holds another meal counts 2; only
     days within the holiday's dates count.
-- [ ] **2. Column widths.** `PlannerGrid.svelte` adds a `<colgroup>`: the
+- [x] **2. Column widths.** `PlannerGrid.svelte` adds a `<colgroup>`: the
   date column 6.5rem, and each slot column a share of the rest proportional to
   its weight. The table's minimum width is 6.5rem plus the sum of weights ×
   10rem. Keep `table-layout: fixed`.

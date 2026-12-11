@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { recipe } from '#lib/test/catalogue.js';
 import { facts, meta } from '#lib/test/holiday.js';
-import { plannerGrid } from './planner-grid.js';
+import { plannerGrid, slotWeights } from './planner-grid.js';
 
 const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
@@ -451,5 +451,45 @@ describe('plannerGrid cooks', () => {
 
     expect(chip?.helpYourself).toBe(true);
     expect(chip?.cooks).toEqual([]);
+  });
+});
+
+describe('slotWeights', () => {
+  const weights = (meals: Schemas['Meal'][]) => slotWeights(plannerGrid(holiday(meals)));
+
+  it('gives every slot 1 with no meals', () => {
+    expect(weights([])).toEqual({ breakfast: 1, lunch: 1, dinner: 1, snacks: 1, other: 1 });
+  });
+
+  it('gives a slot the most chips one day has in its cell', () => {
+    const a = meal('dinner', ['2027-01-01T18:30']);
+    const b = meal('dinner', ['2027-01-01T19:00', '2027-01-02T19:00']);
+    const lunch = meal('lunch', ['2027-01-01T12:30']);
+
+    expect(weights([a, b, lunch])).toEqual({
+      breakfast: 1,
+      lunch: 1,
+      dinner: 2,
+      snacks: 1,
+      other: 1
+    });
+  });
+
+  it('counts a joined bar as one chip a day', () => {
+    const lunch = meal('lunch', ['2026-12-31T12:30', '2027-01-01T12:30', '2027-01-02T12:30']);
+    expect(weights([lunch]).lunch).toBe(1);
+  });
+
+  it('counts 2 on a day where a bar’s cell also holds another meal', () => {
+    const lunch = meal('lunch', ['2026-12-31T12:30', '2027-01-01T12:30', '2027-01-02T12:30']);
+    const picnic = meal('lunch', ['2027-01-01T13:00']);
+    expect(weights([lunch, picnic]).lunch).toBe(2);
+  });
+
+  it('counts only days within the holiday’s dates', () => {
+    const a = meal('dinner', ['2027-01-03T18:30', '2027-01-02T18:30']);
+    const b = meal('dinner', ['2027-01-03T19:00']);
+    const c = meal('dinner', ['2027-01-03T19:30']);
+    expect(weights([a, b, c]).dinner).toBe(1);
   });
 });

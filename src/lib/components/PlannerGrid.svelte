@@ -4,12 +4,12 @@
   import type { Shortfall } from '#lib/engine/index.js';
   import { formatDate, formatDay } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
-  import { MEAL_SLOTS } from '#lib/model/slots.js';
+  import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
   import { mealLabel } from '#lib/plan/meal-label.js';
   import HighlightPicker from './HighlightPicker.svelte';
   import { provideHighlight } from './highlight.svelte.js';
   import PlannerCell from './PlannerCell.svelte';
-  import { plannerGrid } from './planner-grid.js';
+  import { plannerGrid, slotWeights } from './planner-grid.js';
 
   let {
     holidayId,
@@ -24,6 +24,10 @@
     shortfalls?: readonly Shortfall[];
   } = $props();
 
+  /** The date column's width, and a chip's minimum width in rem. */
+  const DATE_WIDTH = '6.5rem';
+  const CHIP_MIN_REM = 10;
+
   const uid = $props.id();
   // The highlighted target's mealtimes stand out in both layouts: the one selected in
   // the highlight control, or the person whose icon the mouse is over
@@ -32,6 +36,15 @@
 
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
+
+  // Column widths (WIDER_PLAN.md): the date column is fixed, and each slot gets a
+  // share of the rest by its weight, the most chips one day has in its cell. Each
+  // chip's share is at least 10rem; below that the table scrolls in its wrapper.
+  const weights = $derived(slotWeights(grid));
+  const totalWeight = $derived(MEAL_SLOTS.reduce((sum, slot) => sum + weights[slot], 0));
+  const colWidth = (slot: MealSlot) =>
+    `calc((100% - ${DATE_WIDTH}) * ${String(weights[slot])} / ${String(totalWeight)})`;
+  const minWidth = $derived(`calc(${DATE_WIDTH} + ${String(totalWeight * CHIP_MIN_REM)}rem)`);
 
   // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
   // holiday's dates), as those are what it fades: the attendees who cook one (the
@@ -118,8 +131,14 @@
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">
-    <table {@attach arrowKeys}>
+    <table {@attach arrowKeys} style:min-inline-size={minWidth}>
       <caption class="visually-hidden">{t('plan.caption')}</caption>
+      <colgroup>
+        <col style:inline-size={DATE_WIDTH} />
+        {#each MEAL_SLOTS as slot (slot)}
+          <col style:inline-size={colWidth(slot)} />
+        {/each}
+      </colgroup>
       <thead>
         <tr>
           <th scope="col"><span class="visually-hidden">{t('plan.day')}</span></th>
@@ -255,10 +274,6 @@
 
   thead th {
     text-align: start;
-  }
-
-  thead th:first-child {
-    inline-size: 6.5rem;
   }
 
   th[scope='row'] {

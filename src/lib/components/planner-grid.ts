@@ -201,3 +201,17 @@ export function plannerGrid({
   }
   return { days, outside };
 }
+
+/**
+ * Each slot's column weight (WIDER_PLAN.md): the most chips any one day has in
+ * its cell, and at least 1, so an empty slot still gets one chip's width.
+ */
+export function slotWeights({ days }: Pick<PlannerGrid, 'days'>): Record<MealSlot, number> {
+  const weights = Object.fromEntries(MEAL_SLOTS.map((slot) => [slot, 1])) as Record<
+    MealSlot,
+    number
+  >;
+  for (const day of days)
+    for (const slot of MEAL_SLOTS) weights[slot] = Math.max(weights[slot], day.cells[slot].length);
+  return weights;
+}
