@@ -206,7 +206,7 @@ on the branch `todo-cooks`.
     ID counted once, and a series range change bringing back a removed day
     with its cooks.
   - Files: those modules and tests.
-- [ ] **4a. Help yourself: data and pure helpers.** The shape of tasks 1, 2
+- [x] **4a. Help yourself: data and pure helpers.** The shape of tasks 1, 2
   and 4 for `helpYourself`.
   - Schema and types: `helpYourself` on `Mealtime` in `openapi.yaml`
     (required, `type: boolean`, "the eaters make their own; only a label,
