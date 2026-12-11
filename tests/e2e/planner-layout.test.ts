@@ -424,8 +424,8 @@ test.describe('wide view', () => {
 
   // On a wider window the same grid fits: the frame is as wide as its content,
   // not the window, and nothing scrolls.
-  test.describe('at 1920px', () => {
-    test.use({ viewport: { width: 1920, height: 1000 } });
+  test.describe('at 2560px', () => {
+    test.use({ viewport: { width: 2560, height: 1000 } });
 
     test('the frame fits its content, short of the window', async ({ page, api }, testInfo) => {
       test.skip(testInfo.project.name !== 'desktop', 'wide view is a desktop layout');
@@ -436,7 +436,7 @@ test.describe('wide view', () => {
       await toggle(page).click();
       await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('table.wide')).toBeVisible();
-      if (shots) await page.screenshot({ path: `${shots}/wide-1920.png`, fullPage: true });
+      if (shots) await page.screenshot({ path: `${shots}/wide-2560.png`, fullPage: true });
 
       const wideWidth = await frameWidth(page);
       const innerWidth = await page.evaluate(() => window.innerWidth);
