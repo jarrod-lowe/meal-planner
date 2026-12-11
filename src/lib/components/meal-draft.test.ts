@@ -99,6 +99,20 @@ describe('withRange', () => {
     ]);
     expect(back.removedDays).toEqual([]);
   });
+  it('brings back a removed day with its cooks, and gives a new day none', () => {
+    const cooking = {
+      ...series,
+      mealtimes: series.mealtimes.map((m, i) => ({ ...m, cookIds: [i === 2 ? 'a' : 'b'] }))
+    };
+    const shorter = withRange({ ...cooking, to: '2027-01-01' }, ['a', 'b'], newId);
+    const back = withRange({ ...cooking, ...shorter, to: '2027-01-04' }, ['a', 'b'], newId);
+    expect(back.mealtimes.map((m) => [m.id, m.cookIds])).toEqual([
+      ['m1', ['b']],
+      ['m2', ['b']],
+      ['m3', ['a']],
+      [expect.stringMatching(/^new-/u), []]
+    ]);
+  });
 });
 
 describe('mealErrors', () => {
@@ -159,6 +173,29 @@ describe('mealFields', () => {
     const one = { ...series, several: false, date: '2027-01-02', time: '12:00' };
     expect(mealFields(one, [{ id: 'a' }, { id: 'b' }]).mealtimes).toEqual([
       { id: 'm1', at: '2027-01-02T12:00', attendeeIds: ['a', 'b'], cookIds: [] }
+    ]);
+  });
+  it('sends cooks in the holiday’s order, each once, without IDs that are not attendees', () => {
+    const cooking = {
+      ...draft,
+      mealtimes: [
+        { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a'], cookIds: ['b', 'gone', 'a', 'b'] }
+      ]
+    };
+    expect(mealFields(cooking, [{ id: 'a' }, { id: 'b' }]).mealtimes).toEqual([
+      { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a'], cookIds: ['a', 'b'] }
+    ]);
+  });
+
+  it('sends a cook who isn’t eating without adding them to the eaters', () => {
+    const cooking = {
+      ...series,
+      mealtimes: series.mealtimes.map((m) => ({ ...m, cookIds: ['c'] }))
+    };
+    expect(mealFields(cooking, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]).mealtimes).toEqual([
+      { id: 'm1', at: '2027-01-01T18:30', attendeeIds: ['a', 'b'], cookIds: ['c'] },
+      { id: 'm2', at: '2027-01-02T18:30', attendeeIds: ['a'], cookIds: ['c'] },
+      { id: 'm3', at: '2027-01-03T18:30', attendeeIds: ['b'], cookIds: ['c'] }
     ]);
   });
 });

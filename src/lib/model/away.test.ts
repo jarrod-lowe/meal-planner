@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addAwayDates,
+  awayCooks,
   awayEaters,
   awayRangeErrors,
   isAwayOn,
@@ -70,6 +71,33 @@ describe('awayEaters', () => {
 
   it('ignores an unfinished time', () => {
     expect(awayEaters({ at: '', attendeeIds: ['sam'] }, [sam])).toEqual([]);
+  });
+});
+
+describe('awayCooks', () => {
+  const bob = { ...sam, id: 'bob', name: 'Bob' };
+  const at = '2026-12-16T18:30';
+
+  it('lists the cooks away on the mealtime’s date, in the holiday’s order, each once', () => {
+    expect(awayCooks({ at, cookIds: ['sam', 'ann', 'bob', 'sam'] }, [bob, ann, sam])).toEqual([
+      bob,
+      sam
+    ]);
+  });
+
+  it('flags a cook who isn’t eating, and not an eater who isn’t cooking', () => {
+    const mealtime = { at, attendeeIds: ['bob'], cookIds: ['sam'] };
+    expect(awayCooks(mealtime, [bob, sam])).toEqual([sam]);
+  });
+
+  it('is empty when no cook is away, and leaves out IDs that are not attendees', () => {
+    expect(awayCooks({ at, cookIds: ['ann', 'gone'] }, [ann, sam])).toEqual([]);
+    expect(awayCooks({ at: '2026-12-18T18:30', cookIds: ['sam'] }, [ann, sam])).toEqual([]);
+    expect(awayCooks({ at, cookIds: [] }, [sam, old])).toEqual([]);
+  });
+
+  it('ignores an unfinished time', () => {
+    expect(awayCooks({ at: '', cookIds: ['sam'] }, [sam])).toEqual([]);
   });
 });
 

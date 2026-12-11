@@ -146,6 +146,33 @@ describe('regenerate', () => {
       regenerate(reversed, { from: '2027-01-05', to: '2027-01-01', time: '12:00' }, everyone, ids())
     ).toEqual(five);
   });
+  it('gives a new day no cooks, and keeps a kept day’s cooks as a copy', () => {
+    const cooked: Mealtime[] = [
+      { id: 'a', at: '2027-01-01T12:00', attendeeIds: ['ann'], cookIds: ['bob', 'cat'] },
+      { id: 'b', at: '2027-01-02T12:00', attendeeIds: ['bob'], cookIds: ['ann'] }
+    ];
+    const result = regenerate(
+      cooked,
+      { from: '2027-01-01', to: '2027-01-03', time: '18:00' },
+      everyone,
+      ids()
+    );
+    expect(result.map((m) => [m.id, m.attendeeIds, m.cookIds])).toEqual([
+      ['a', ['ann'], ['bob', 'cat']],
+      ['b', ['bob'], ['ann']],
+      ['new1', ['bob'], []]
+    ]);
+    expect(result[0]?.cookIds).not.toBe(cooked[0]?.cookIds);
+  });
+
+  it('keeps the cooks, as copies, for a range with errors', () => {
+    const cooked: Mealtime[] = [
+      { id: 'a', at: '2027-01-01T12:00', attendeeIds: [], cookIds: ['bob'] }
+    ];
+    const result = regenerate(cooked, { from: '', to: '', time: '' }, everyone, ids());
+    expect(result).toEqual(cooked);
+    expect(result[0]?.cookIds).not.toBe(cooked[0]?.cookIds);
+  });
 });
 
 describe('rangeOf', () => {

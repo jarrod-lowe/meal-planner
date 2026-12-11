@@ -39,6 +39,34 @@ describe('MealDrafts', () => {
     expect(drafts.take('k')?.draft).toEqual(stash.draft);
   });
 
+  it('gives a draft kept from before cooks back with no cooks', () => {
+    const drafts = new MealDrafts();
+    const withoutCooks = (mealtime: (typeof stash.draft.mealtimes)[number]) => {
+      const copy: Partial<typeof mealtime> = { ...mealtime };
+      delete copy.cookIds;
+      return copy;
+    };
+    const old = {
+      ...stash,
+      draft: {
+        ...stash.draft,
+        mealtimes: stash.draft.mealtimes.map(withoutCooks),
+        removedDays: [withoutCooks({ ...stash.draft.mealtimes[0]!, id: 'mealtime-0' })]
+      }
+    } as unknown as MealStash;
+    drafts.put('k', old);
+    const draft = drafts.take('k')?.draft;
+    expect(draft?.mealtimes.map((m) => m.cookIds)).toEqual([[], []]);
+    expect(draft?.removedDays.map((m) => m.cookIds)).toEqual([[]]);
+  });
+
+  it('keeps a draft’s cooks', () => {
+    const drafts = new MealDrafts();
+    const mealtimes = stash.draft.mealtimes.map((m) => ({ ...m, cookIds: ['a'] }));
+    drafts.put('k', { ...stash, draft: { ...stash.draft, mealtimes } });
+    expect(drafts.take('k')?.draft.mealtimes.map((m) => m.cookIds)).toEqual([['a'], ['a']]);
+  });
+
   it('clears a stash', () => {
     const drafts = new MealDrafts();
     drafts.put('k', stash);
