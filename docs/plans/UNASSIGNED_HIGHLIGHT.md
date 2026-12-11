@@ -97,7 +97,7 @@ This is not a numbered phase in
   viewport, tap "No cook" and check a chip with a cook fades and one without
   doesn't, then tap "Clear" and check nothing is faded, with
   `expectNoAxeViolations`.
-- [ ] **7. Docs.**
+- [x] **7. Docs.**
   - DESIGN.md §7.6 "Highlighting": add the "No cook" target, button and
     status; in the accessibility section's "Planner grid", mention the cook
     group and its "No cook" button alongside "Highlight person".
