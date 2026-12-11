@@ -74,7 +74,7 @@ This is not a numbered phase in
   on `HelpYourselfIcon.svelte`.
   - Tests first (`NoCookIcon.svelte.test.ts`): it's `aria-hidden` and holds
     an SVG; `highlighted` adds the ring class.
-- [ ] **4. The button.** `HighlightPicker.svelte` takes a `noCook` flag and
+- [x] **4. The button.** `HighlightPicker.svelte` takes a `noCook` flag and
   renders the button, its status and its Clear focus (`keyOf` needs the new
   kind), with `plan.highlight.noCook` and `plan.highlight.noCookStatus` in
   `en.ts`.
@@ -85,7 +85,7 @@ This is not a numbered phase in
     person after it sets its `aria-pressed` to false; the status wording;
     Clear focuses it; a mouse hover previews a `noCook` target; Enter and
     Space work.
-- [ ] **5. In the planner.** `PlannerGrid.svelte` works out `noCook` from the
+- [x] **5. In the planner.** `PlannerGrid.svelte` works out `noCook` from the
   chips (with `matchesTarget(NO_COOK, chip)`), passes it to the picker, and
   clears a `noCook` selection once no chip is unassigned.
   - Tests first (`PlannerGrid.svelte.test.ts`): pressing "No cook" fades the
