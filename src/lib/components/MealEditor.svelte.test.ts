@@ -1659,6 +1659,88 @@ describe('MealEditor, away dates', () => {
       t('meal.away.flag', { name: 'Bob', day: 'Mon 28 Dec' })
     ]);
   });
+
+  describe('cooks', () => {
+    const bob = everyone[1] ?? '';
+    const cookFlag = (day: string) => t('meal.away.cookFlag', { name: 'Bob', day });
+    const eatFlag = (day: string) => t('meal.away.flag', { name: 'Bob', day });
+    const awayList = () => screen.getByRole('list', { name: t('meal.away.label') });
+    const oneDay = (attendeeIds: string[], cookIds: string[], helpYourself = false) =>
+      saved({
+        mealtimes: [{ id: mealtimeId, at: '2026-12-27T13:00', attendeeIds, cookIds, helpYourself }]
+      });
+    const cookingBob = () =>
+      within(screen.getByRole('group', { name: t('meal.cooking') })).getByRole<HTMLInputElement>(
+        'checkbox',
+        { name: 'Bob' }
+      );
+
+    it('flags an away cook with “(cooking)”, with no Remove, below Who’s cooking', async () => {
+      await setup({ mealId, meals: [oneDay([everyone[0] ?? ''], [bob])], attendees: withBobAway });
+
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+      expect(within(awayList()).queryByRole('button')).toBeNull();
+      const cooking = screen.getByRole('group', { name: t('meal.cooking') });
+      expect(
+        cooking.compareDocumentPosition(awayList()) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+      expect(cooking.contains(awayList())).toBe(false);
+    });
+
+    it('gives someone away who eats and cooks both lines, with Remove only on the eater’s', async () => {
+      const { user } = await setup({
+        mealId,
+        meals: [oneDay(everyone.slice(0, 2), [bob])],
+        attendees: withBobAway
+      });
+
+      expect(flags()).toEqual([eatFlag('Sun 27 Dec'), cookFlag('Sun 27 Dec')]);
+      const buttons = within(awayList()).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+        t('meal.away.takeOffLabel', { name: 'Bob', day: 'Sun 27 Dec' })
+      ]);
+
+      await user.click(buttons[0] as HTMLElement);
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+      expect(cookingBob().checked).toBe(true);
+    });
+
+    it('clears the flag when the cook is unticked, and flags them ticked back in', async () => {
+      const { user } = await setup({
+        mealId,
+        meals: [oneDay([everyone[0] ?? ''], [bob])],
+        attendees: withBobAway
+      });
+
+      await user.click(cookingBob());
+      expect(flags()).toEqual([]);
+      await user.click(cookingBob());
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec')]);
+    });
+
+    it('flags each day of a series an away cook cooks', async () => {
+      const mealtimes = series(['2026-12-26', '2026-12-27', '2026-12-28'], [everyone[0] ?? '']).map(
+        (mealtime) => ({ ...mealtime, cookIds: [bob] })
+      );
+      await setup({ mealId, meals: [saved({ mealtimes })], attendees: withBobAway });
+
+      expect(flags()).toEqual([cookFlag('Sun 27 Dec'), cookFlag('Mon 28 Dec')]);
+      expect(within(awayList()).queryByRole('button')).toBeNull();
+    });
+
+    it('never flags Help yourself', async () => {
+      await setup({
+        mealId,
+        meals: [oneDay([everyone[0] ?? ''], [], true)],
+        attendees: people.map((person) => ({
+          ...person,
+          awayDates: [{ from: '2026-12-27', to: '2026-12-27' }]
+        }))
+      });
+
+      expect(flags()).toEqual([t('meal.away.flag', { name: 'Ann', day: 'Sun 27 Dec' })]);
+    });
+  });
 });
 
 describe('MealEditor, diet notes', () => {

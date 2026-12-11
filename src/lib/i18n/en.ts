@@ -475,6 +475,7 @@ export const en = {
     away: {
       label: 'Away that day',
       flag: '{name} is away on {day}',
+      cookFlag: '{name} is away on {day} (cooking)',
       takeOff: 'Remove',
       takeOffLabel: 'Remove {name} from {day}'
     },
