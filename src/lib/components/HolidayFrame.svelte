@@ -25,7 +25,7 @@
     holidayId: string;
     current: HolidaySection;
     children: Snippet;
-    /** A width-hungry page (the plan's grid) fills the window on desktop. */
+    /** A width-hungry page (the plan's grid) fills a wide window. */
     wide?: boolean;
     store?: HolidayStore;
     catalogue?: CatalogueStore;
@@ -161,9 +161,9 @@
     }
   }
 
-  /* The plan's grid is the one width-hungry screen: wherever the table shows,
-     it fills the window inside the page's padding (WIDER_PLAN.md). */
-  @media (min-width: 48rem) {
+  /* The plan's grid is the one width-hungry screen: on a wide viewport it fills
+     the window inside the page's padding (WIDER_PLAN.md). */
+  @media (min-width: 90rem) {
     .frame.wide {
       max-inline-size: none;
     }

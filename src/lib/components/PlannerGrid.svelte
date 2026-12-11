@@ -24,9 +24,9 @@
     shortfalls?: readonly Shortfall[];
   } = $props();
 
-  /** The date column's width, and a chip's minimum width in rem. */
+  /** The date column's width, and the table width past which slots widen by weight. */
   const DATE_WIDTH = '6.5rem';
-  const CHIP_MIN_REM = 10;
+  const BASE_WIDTH = '71rem';
 
   const uid = $props.id();
   // The highlighted target's mealtimes stand out in both layouts: the one selected in
@@ -37,17 +37,18 @@
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
 
-  // Column widths (WIDER_PLAN.md): the date column is fixed, and each slot gets a
-  // share of the rest by its weight, the most chips one day has in its cell. Each
-  // chip's share is at least 10rem; below that the table scrolls in its wrapper.
-  // The slots' percentages sum to 100%, which with the date column overflows the
-  // table; the fixed layout then scales them down to the rest, keeping their
-  // proportions. (A `calc()` mixing a percentage with a length would say the same
-  // thing directly, but Chromium, Firefox and WebKit all treat it as auto on a column.)
+  // Column widths (WIDER_PLAN.md): the date column is fixed. Up to BASE_WIDTH, the
+  // table's width in main's 84rem frame (84rem less the 12rem nav and the 1rem
+  // gap), the slots share the rest equally, as before. Past it, only the extra
+  // width is shared by weight, the most chips one day has in a slot's cell. The
+  // widths sum to the table's, so it always fits and never scrolls sideways.
+  // `100cqi` is `.table-wrap`'s width: a column treats a `calc()` that mixes a
+  // percentage with a length as auto, but a container unit is a length.
   const weights = $derived(slotWeights(grid));
   const totalWeight = $derived(MEAL_SLOTS.reduce((sum, slot) => sum + weights[slot], 0));
-  const colWidth = (slot: MealSlot) => `${String((100 * weights[slot]) / totalWeight)}%`;
-  const minWidth = $derived(`calc(${DATE_WIDTH} + ${String(totalWeight * CHIP_MIN_REM)}rem)`);
+  const colWidth = (slot: MealSlot) =>
+    `calc((min(100cqi, ${BASE_WIDTH}) - ${DATE_WIDTH}) / ${String(MEAL_SLOTS.length)}` +
+    ` + max(0px, 100cqi - ${BASE_WIDTH}) * ${String(weights[slot])} / ${String(totalWeight)})`;
 
   // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
   // holiday's dates), as those are what it fades: the attendees who cook one (the
@@ -134,7 +135,7 @@
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">
-    <table {@attach arrowKeys} style:min-inline-size={minWidth}>
+    <table {@attach arrowKeys}>
       <caption class="visually-hidden">{t('plan.caption')}</caption>
       <colgroup>
         <col style:inline-size={DATE_WIDTH} />
@@ -243,6 +244,8 @@
 
   .table-wrap {
     overflow-x: auto;
+    /* The columns' widths use its width, as 100cqi. */
+    container-type: inline-size;
   }
 
   table {

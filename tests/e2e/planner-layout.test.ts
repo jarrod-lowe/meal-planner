@@ -212,17 +212,22 @@ test('phone: each day lists its chips, with the run’s day labels', async ({ pa
 });
 
 const rem = 16;
+// The table's width in main's 84rem frame: less the 12rem nav and the 1rem gap.
+// Up to it the slot columns are equal; past it the extra is shared by weight.
+const baseWidth = 71 * rem;
+const dateWidth = 6.5 * rem;
+// Breakfast (Pancakes and Porridge on day 3) and lunch (the picnic beside the
+// series on day 4) each have two meals on one day; the others have one.
+const slotWeights = [2, 2, 1, 1, 1];
 
-/** The table's column header widths, date column first, and its scroller's and the page's overflow. */
+/** The frame's and table's widths, the column headers' widths (date first), and any sideways scroll. */
 const geometry = (page: Page) =>
   page.evaluate(() => {
-    const frame = document.querySelector('.frame')!.getBoundingClientRect();
     const table = document.querySelector('table')!;
     const wrap = table.closest('.table-wrap')!;
     const root = document.documentElement;
     return {
-      frame: { left: frame.left, right: frame.right, width: frame.width },
-      window: root.clientWidth,
+      frame: document.querySelector('.frame')!.getBoundingClientRect().width,
       table: table.getBoundingClientRect().width,
       columns: [...table.querySelectorAll('thead th')].map(
         (th) => th.getBoundingClientRect().width
@@ -232,56 +237,66 @@ const geometry = (page: Page) =>
     };
   });
 
-test('desktop: the plan fills a wide window, and other holiday pages keep their measure', async ({
+const showPlan = async (page: Page, width: number) => {
+  await page.setViewportSize({ width, height: 900 });
+  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
+  return geometry(page);
+};
+
+test('desktop: below 90rem the plan keeps its 64rem frame and equal slot columns', async ({
   page
 }, testInfo) => {
   test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
+  const plan = await showPlan(page, 1280);
 
-  const plan = await geometry(page);
-  expect(plan.table).toBeGreaterThan(84 * rem);
-  // Only the body's padding lies between the frame and the window's edge.
-  expect(plan.frame.right).toBeGreaterThanOrEqual(plan.window - rem - 1);
-  expect(plan.frame.left).toBeLessThanOrEqual(rem + 1);
-  expect(plan.pageScrolls).toBe(false);
+  expect(plan.frame).toBeCloseTo(64 * rem, 0);
+  const [date, ...slots] = plan.columns;
+  expect(date).toBeCloseTo(dateWidth, 0);
+  for (const slot of slots) expect(slot).toBeCloseTo((plan.table - dateWidth) / 5, 0);
+});
+
+// From 90rem (1440px) the frame fills the window, so the table is already 75rem,
+// past the 71rem base: there is no viewport where it is uncapped and still equal.
+for (const width of [1440, 2560])
+  test(`desktop: at ${String(width)}px the plan fills the window and parallel meals widen their slot`, async ({
+    page
+  }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+    const plan = await showPlan(page, width);
+
+    // Only the body's 1rem padding lies on each side of the frame.
+    expect(plan.frame).toBeCloseTo(width - 2 * rem, 0);
+    const extra = plan.table - baseWidth;
+    expect(extra).toBeGreaterThan(0);
+    const [date, ...slots] = plan.columns;
+    expect(date).toBeCloseTo(dateWidth, 0);
+    slotWeights.forEach((weight, n) =>
+      expect(
+        Math.abs(slots[n]! - ((baseWidth - dateWidth) / 5 + (extra * weight) / 7))
+      ).toBeLessThan(2)
+    );
+    expect(slots[0]!).toBeGreaterThan(slots[2]!);
+  });
+
+for (const width of [1024, 1920])
+  test(`desktop: at ${String(width)}px neither the page nor the table scrolls sideways`, async ({
+    page
+  }, testInfo) => {
+    test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+    const plan = await showPlan(page, width);
+
+    expect(plan.wrapScrolls).toBe(false);
+    expect(plan.pageScrolls).toBe(false);
+  });
+
+test('desktop: other holiday pages keep their 64rem frame on a wide window', async ({
+  page
+}, testInfo) => {
+  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
+  await showPlan(page, 1920);
 
   await page.goto(`/holidays/${holidayId}`);
   await expect(page.locator('.frame')).toBeVisible();
   const overview = await page.locator('.frame').boundingBox();
   expect(overview?.width).toBeCloseTo(64 * rem, 0);
-});
-
-test('desktop: a slot with parallel meals gets a chip’s width for each', async ({
-  page
-}, testInfo) => {
-  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
-
-  // Breakfast (Pancakes and Porridge on day 3) and lunch (the picnic beside the
-  // series on day 4) each have two meals on one day; dinner has one.
-  const [date, breakfast, lunch, dinner, snacks, other] = (await geometry(page)).columns;
-  expect(date).toBeCloseTo(6.5 * rem, 0);
-  expect(lunch! / dinner!).toBeCloseTo(2, 1);
-  expect(breakfast! / dinner!).toBeCloseTo(2, 1);
-  expect(snacks).toBeCloseTo(dinner!, 0);
-  expect(other).toBeCloseTo(dinner!, 0);
-});
-
-test('desktop: a narrow window scrolls the table sideways, not the page', async ({
-  page
-}, testInfo) => {
-  test.skip(!testInfo.project.name.startsWith('desktop'), 'the table is the desktop layout');
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await expect(page.getByRole('table', { name: en.plan.caption })).toBeVisible();
-
-  const narrow = await geometry(page);
-  expect(narrow.wrapScrolls).toBe(true);
-  expect(narrow.pageScrolls).toBe(false);
-  // Each slot keeps 10rem per chip: weights 2, 2, 1, 1, 1.
-  const [, ...slots] = narrow.columns;
-  [2, 2, 1, 1, 1].forEach((weight, n) =>
-    expect(slots[n]).toBeGreaterThanOrEqual(weight * 10 * rem - 1)
-  );
 });

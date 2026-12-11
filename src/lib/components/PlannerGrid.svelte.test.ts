@@ -992,37 +992,42 @@ describe('column widths', () => {
     return probe.style.inlineSize;
   };
   const widths = () => [...table().querySelectorAll('col')].map((col) => col.style.inlineSize);
-  const share = (w: number, total: number) => css(`${String((100 * w) / total)}%`);
-  const minWidth = (total: number) => {
-    const probe = document.createElement('table');
-    probe.style.minInlineSize = `calc(6.5rem + ${String(total * 10)}rem)`;
-    return probe.style.minInlineSize;
+  // Up to 71rem (main's table at its 84rem frame) the slots share the width
+  // equally; past it, each gets the extra by its weight w of the total W.
+  const slot = (w: number, total: number) => {
+    const width = css(
+      `calc((min(100cqi, 71rem) - 6.5rem) / 5 + max(0px, 100cqi - 71rem) * ${String(w)} / ${String(total)})`
+    );
+    expect(width).not.toBe('');
+    return width;
   };
 
-  it('gives the date column 6.5rem and each slot a share of the rest by its weight', () => {
+  it('gives the date column 6.5rem, the slots equal shares to 71rem, and the extra by weight', () => {
     setup();
 
     // Dinner A and Dinner B share a cell: dinner weighs 2, the rest 1 each.
     expect(widths()).toEqual([
       '6.5rem',
-      share(1, 6),
-      share(1, 6),
-      share(2, 6),
-      share(1, 6),
-      share(1, 6)
+      slot(1, 6),
+      slot(1, 6),
+      slot(2, 6),
+      slot(1, 6),
+      slot(1, 6)
     ]);
-    expect(table().style.minInlineSize).toBe(minWidth(6));
+  });
+
+  it('never gives the table a minimum width, so it never scrolls sideways', () => {
+    setup();
+    expect(table().style.minInlineSize).toBe('');
   });
 
   it('re-balances when a parallel meal is added', async () => {
     const { input, rerender } = setup([dinnerA]);
-    expect(widths()[3]).toBe(share(1, 5));
-    expect(table().style.minInlineSize).toBe(minWidth(5));
+    expect(widths()[3]).toBe(slot(1, 5));
 
     await rerender({ facts: { ...input, meals: [dinnerA, dinnerB] } });
 
-    expect(widths()[3]).toBe(share(2, 6));
-    expect(widths()[1]).toBe(share(1, 6));
-    expect(table().style.minInlineSize).toBe(minWidth(6));
+    expect(widths()[3]).toBe(slot(2, 6));
+    expect(widths()[1]).toBe(slot(1, 6));
   });
 });
