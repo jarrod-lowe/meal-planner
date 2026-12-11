@@ -86,7 +86,7 @@ This is not a numbered phase in
 - [ ] **5. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a wide desktop
   window, a narrow desktop window and a phone-sized viewport, in light and
-  dark mode. Tune the 10rem chip minimum if chips look cramped or loose. Use
+  dark mode. Use
   the test environment's MCP tools to set up parallel meals.
 - [x] **6. Rework: no sideways scroll; unchanged below the old size; extra
   width weighted.** The first take (items 2 and 3) was rejected: it uncapped
