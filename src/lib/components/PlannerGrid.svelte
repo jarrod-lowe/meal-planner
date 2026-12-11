@@ -243,9 +243,16 @@
     overflow-x: auto;
   }
 
+  /*
+   * Separate borders, not collapsed: a collapsed border belongs to the table,
+   * so it stays put while the sticky day column scrolls. Each cell draws its
+   * own end and bottom lines, and the first row and column their top and
+   * start, for the same 1px grid.
+   */
   table {
     inline-size: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     table-layout: fixed;
   }
 
@@ -263,8 +270,17 @@
   th,
   td {
     padding: var(--space-1);
-    border: 1px solid var(--color-border);
+    border-inline-end: 1px solid var(--color-border);
+    border-block-end: 1px solid var(--color-border);
     vertical-align: top;
+  }
+
+  tr > :first-child {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  thead th {
+    border-block-start: 1px solid var(--color-border);
   }
 
   /*
@@ -295,6 +311,32 @@
   th[scope='row'] {
     text-align: start;
     white-space: nowrap;
+  }
+
+  /*
+   * The day column (each row's day and the top-left cell) stays at the left of
+   * `.table-wrap` as it scrolls sideways (STICKY_DAY_COLUMN.md), in the page's
+   * colour so the meals slide beneath it unseen. Its z-index lifts it above
+   * the chips, which are positioned for their dots and joined bars.
+   */
+  th[scope='row'],
+  thead th:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--color-surface);
+  }
+
+  /*
+   * A chip's focus ring reaches past its cell's padding, which in the first
+   * slot column is under the sticky day cell's border. Padding there as wide
+   * as the ring's reach keeps it whole until the chip scrolls beneath.
+   */
+  td[data-col='0'] {
+    padding-inline-start: max(
+      var(--space-1),
+      calc(var(--focus-ring-offset) + var(--focus-ring-width))
+    );
   }
 
   .trips {

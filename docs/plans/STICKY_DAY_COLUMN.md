@@ -34,7 +34,7 @@ branch until #83 merges, then retargeted to `main`.
 
 ### PR: "Sticky day column in the planner"
 
-- [ ] **1. Sticky day column.** `src/lib/components/PlannerGrid.svelte`: the
+- [x] **1. Sticky day column.** `src/lib/components/PlannerGrid.svelte`: the
   CSS above.
   - Tests first, in `tests/e2e/planner-layout.test.ts` (layout needs a real
     browser): in wide view at 1440px with the crowded data, scroll

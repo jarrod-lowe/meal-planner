@@ -179,6 +179,21 @@ test.describe('the grid', () => {
       expect(Math.abs(here.left - above.left), `day ${String(n + 1)} left-aligned`).toBeLessThan(1);
       expect(Math.abs(here.width - above.width), `day ${String(n + 1)} same width`).toBeLessThan(1);
     }
+
+    // A first-column chip's focus ring isn't hidden under the sticky day cell's
+    // border (STICKY_DAY_COLUMN.md).
+    const pancakes = table.locator('td[data-col="0"] a.chip').first();
+    await pancakes.focus();
+    const [ring, day] = await pancakes.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [
+        el.getBoundingClientRect().left -
+          parseFloat(style.outlineOffset) -
+          parseFloat(style.outlineWidth),
+        el.closest('tr')!.querySelector('th')!.getBoundingClientRect().right
+      ];
+    });
+    expect(ring, 'the focus ring clears the day column').toBeGreaterThanOrEqual(day - 0.5);
     await expectNoAxeViolations(page);
   });
 
@@ -419,6 +434,72 @@ test.describe('wide view', () => {
       expect(await pageScrolls(page), 'the page does not scroll sideways').toBe(false);
       for (const { text, lines } of await chipLines(page))
         expect(lines, `"${text}" on one line`).toBe(1);
+    });
+
+    // STICKY_DAY_COLUMN.md: the day column stays at the left as the grid
+    // scrolls, and the meals slide beneath it.
+    test('the day column stays at the left as the grid scrolls', async ({
+      page,
+      api
+    }, testInfo) => {
+      test.skip(testInfo.project.name !== 'desktop', 'wide view is a desktop layout');
+      await openPlan(page, api, crowded);
+      const wrap = page.locator('.table-wrap');
+      const dayColumn = () =>
+        wrap.evaluate((el) => {
+          const left = (cell: Element | null) => cell!.getBoundingClientRect().left;
+          const day = el.querySelector('tbody th[scope="row"]')!;
+          const r = day.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return {
+            wrap: el.getBoundingClientRect().left,
+            day: r.left,
+            corner: left(el.querySelector('thead th')),
+            hitsDay: hit !== null && day.contains(hit)
+          };
+        });
+
+      // Normal view: the day column starts at the wrap's left edge, as before.
+      const normal = await dayColumn();
+      expect(Math.abs(normal.day - normal.wrap)).toBeLessThanOrEqual(1);
+      expect(Math.abs(normal.corner - normal.wrap)).toBeLessThanOrEqual(1);
+      expect(normal.hitsDay).toBe(true);
+
+      await toggle(page).click();
+      await expect(toggle(page)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('table.wide')).toBeVisible();
+      const scroll = await wrapScroll(page);
+      expect(scroll.scroll, 'the grid scrolls').toBeGreaterThan(scroll.client);
+      await wrap.evaluate((el) => {
+        el.scrollLeft = el.scrollWidth;
+      });
+      expect(await wrap.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+      if (shots) await page.screenshot({ path: `${shots}/sticky-day-column.png`, fullPage: true });
+
+      const scrolled = await dayColumn();
+      expect(Math.abs(scrolled.day - scrolled.wrap), 'the day cell stays').toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(scrolled.corner - scrolled.wrap),
+        'the top-left cell stays'
+      ).toBeLessThanOrEqual(1);
+      expect(scrolled.hitsDay, 'nothing is drawn over the day cell').toBe(true);
+
+      // Focusing a chip scrolled beneath the day column brings it out, ring and all.
+      const chip = page.locator('td[data-col="2"] a.chip').nth(1);
+      const before = await wrap.evaluate((el) => el.scrollLeft);
+      await chip.focus();
+      const after = await wrap.evaluate((el) => el.scrollLeft);
+      expect(after, 'the grid scrolls back to the chip').toBeLessThan(before);
+      const [ring, day] = await chip.evaluate((el) => {
+        const outset =
+          parseFloat(getComputedStyle(el).outlineOffset) +
+          parseFloat(getComputedStyle(el).outlineWidth);
+        return [
+          el.getBoundingClientRect().left - outset,
+          el.closest('tr')!.querySelector('th')!.getBoundingClientRect().right
+        ];
+      });
+      expect(ring, 'the focus ring clears the day column').toBeGreaterThanOrEqual(day - 0.5);
     });
   });
 
