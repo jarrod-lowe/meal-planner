@@ -48,11 +48,14 @@
   $effect(() => {
     const selected = highlight.selected;
     if (!selected) return;
+    // No "No cook" button yet (UNASSIGNED_HIGHLIGHT.md item 5), so it always goes.
     const gone =
-      selected.kind === 'helpYourself'
-        ? !helpYourself
-        : !facts.attendees.some((attendee) => attendee.id === selected.id) ||
-          (selected.kind === 'cook' && !cookIds.has(selected.id));
+      selected.kind === 'noCook'
+        ? true
+        : selected.kind === 'helpYourself'
+          ? !helpYourself
+          : !facts.attendees.some((attendee) => attendee.id === selected.id) ||
+            (selected.kind === 'cook' && !cookIds.has(selected.id));
     if (gone) highlight.clearSelection();
   });
 

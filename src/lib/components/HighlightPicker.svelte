@@ -67,7 +67,7 @@
 
   /** The key of a target's button, to move focus to it. */
   function keyOf(target: HighlightTarget): string {
-    return target.kind === 'helpYourself' ? target.kind : `${target.kind}:${target.id}`;
+    return 'id' in target ? `${target.kind}:${target.id}` : target.kind;
   }
 
   /** The selected target, if it has a button here: Clear clears it. */
@@ -75,6 +75,8 @@
     const target = highlight?.selected;
     if (!target) return undefined;
     if (target.kind === 'helpYourself') return helpYourself ? target : undefined;
+    // No "No cook" button yet (UNASSIGNED_HIGHLIGHT.md item 4).
+    if (target.kind === 'noCook') return undefined;
     const among = target.kind === 'person' ? (showPeople ? indexed : []) : cooks;
     return among.some(({ attendee }) => attendee.id === target.id) ? target : undefined;
   });
@@ -87,6 +89,7 @@
     const target = highlight?.hovered ?? selected;
     if (!target) return '';
     if (target.kind === 'helpYourself') return t('plan.highlight.helpYourselfStatus');
+    if (target.kind === 'noCook') return '';
     const found = attendees.find((attendee) => attendee.id === target.id);
     if (!found) return '';
     const key = target.kind === 'person' ? 'plan.highlight.status' : 'plan.highlight.cookStatus';
