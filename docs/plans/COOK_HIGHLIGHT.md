@@ -116,7 +116,7 @@ This is not a numbered phase in
   - TODOs.md: remove "My cooking" and add "Unassigned mealtimes": a way to
     highlight mealtimes with no cooks that aren't help yourself.
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment, on desktop and a
   phone-sized viewport, in light and dark mode. Use the test environment's MCP
   tools to set up the data each check needs.
