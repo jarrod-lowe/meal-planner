@@ -91,6 +91,27 @@
     return () => table.removeEventListener('keydown', onKeydown);
   }
 
+  /**
+   * Focus doesn't scroll a link that's already in the scrollport, even one
+   * beneath the sticky day column, so this slides the grid until the link and
+   * its focus ring clear the column. (A cell's "+" can be wider than the
+   * scrollport, so `scrollIntoView` would leave it be.)
+   */
+  function revealFocus(wrap: HTMLElement) {
+    const onFocusin = (event: FocusEvent) => {
+      if (!(event.target instanceof HTMLElement)) return;
+      const day = event.target.closest('tr')?.querySelector('th[scope="row"]');
+      if (!day || !event.target.closest('td')) return;
+      const style = getComputedStyle(event.target);
+      const reach = (parseFloat(style.outlineOffset) || 0) + (parseFloat(style.outlineWidth) || 0);
+      const hidden =
+        day.getBoundingClientRect().right + reach - event.target.getBoundingClientRect().left;
+      if (hidden > 0) wrap.scrollLeft -= hidden;
+    };
+    wrap.addEventListener('focusin', onFocusin);
+    return () => wrap.removeEventListener('focusin', onFocusin);
+  }
+
   const firstDate = (meal: Schemas['Meal']) => formatDate(meal.mealtimes[0]?.at.slice(0, 10) ?? '');
 
   const tripHref = (trip: Schemas['ShoppingTrip']) =>
@@ -125,7 +146,7 @@
   <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} {noCook} />
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
-  <div class="table-wrap">
+  <div class="table-wrap" {@attach revealFocus}>
     <table class={{ wide }} {@attach arrowKeys}>
       <caption class="visually-hidden">{t('plan.caption')}</caption>
       <thead>
@@ -243,9 +264,16 @@
     overflow-x: auto;
   }
 
+  /*
+   * Separate borders, not collapsed: a collapsed border belongs to the table,
+   * so it stays put while the sticky day column scrolls. Each cell draws its
+   * own end and bottom lines, and the first row and column their top and
+   * start, for the same 1px grid.
+   */
   table {
     inline-size: 100%;
-    border-collapse: collapse;
+    border-collapse: separate;
+    border-spacing: 0;
     table-layout: fixed;
   }
 
@@ -263,8 +291,17 @@
   th,
   td {
     padding: var(--space-1);
-    border: 1px solid var(--color-border);
+    border-inline-end: 1px solid var(--color-border);
+    border-block-end: 1px solid var(--color-border);
     vertical-align: top;
+  }
+
+  tr > :first-child {
+    border-inline-start: 1px solid var(--color-border);
+  }
+
+  thead th {
+    border-block-start: 1px solid var(--color-border);
   }
 
   /*
@@ -295,6 +332,32 @@
   th[scope='row'] {
     text-align: start;
     white-space: nowrap;
+  }
+
+  /*
+   * The day column (each row's day and the top-left cell) stays at the left of
+   * `.table-wrap` as it scrolls sideways (STICKY_DAY_COLUMN.md), in the page's
+   * colour so the meals slide beneath it unseen. Its z-index lifts it above
+   * the chips, which are positioned for their dots and joined bars.
+   */
+  th[scope='row'],
+  thead th:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background: var(--color-surface);
+  }
+
+  /*
+   * A chip's focus ring reaches past its cell's padding, which in the first
+   * slot column is under the sticky day cell's border. Padding there as wide
+   * as the ring's reach keeps it whole until the chip scrolls beneath.
+   */
+  td[data-col='0'] {
+    padding-inline-start: max(
+      var(--space-1),
+      calc(var(--focus-ring-offset) + var(--focus-ring-width))
+    );
   }
 
   .trips {

@@ -1168,6 +1168,22 @@ exception, below); only a nameless meal gets the fallbacks below.
     lines stay stacked. The eater icons stay in one row. Chips grow to fill
     their cell but never shrink below their natural width, so a run's days
     line up as one bar and parallel meals share any spare width.
+- **Sticky day column:** in both views, the day column (each row's day cell
+  and the empty top-left cell) is `position: sticky` at the left of
+  `.table-wrap`, so a day stays in view as the grid scrolls sideways. The
+  header row doesn't stick. The sticky cells have the page's
+  `--color-surface` background and sit above the chips (`z-index: 1`), so
+  meals slide beneath them unseen. The table's borders are separate, not
+  collapsed (`border-spacing: 0`, each cell drawing its end and bottom
+  lines), so the day cells' right border moves with them. The first slot
+  column's start padding is as wide as a focus ring's reach, so a chip's
+  ring isn't hidden under that border. Focus alone doesn't scroll a link
+  that's already in the scrollport, even one beneath the day column, so a
+  `focusin` listener on `.table-wrap` slides the grid until the focused
+  link and its ring clear the column, however it was reached (Tab,
+  Shift+Tab, the arrow keys or a click). Not `scrollIntoView` or scroll
+  padding: an empty cell's "+" can be wider than the scrollport, which they
+  leave be.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), who's eating, servings, and a red dot if it has a shortfall.
   - A nameless meal's chip has no name line: the recipe line (or *No recipe
