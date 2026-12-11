@@ -337,7 +337,9 @@ test('sets a series’ cooks in the grid by keyboard; a new day copies help your
 
   await tabTo(page, page.getByRole('button', { name: en.meal.save }));
   await page.keyboard.press('Enter');
-  await expect(page.getByText(en.meal.saved)).toBeVisible();
+  // Created, the meal reopens under its own URL in a fresh editor, so the
+  // brief "Saved." of the first one may be gone already: its name is the sign.
+  await expect(heading(page, 'Sandwiches')).toBeVisible();
   const sandwiches = () =>
     api.facts(holidayId)?.meals.find((meal) => meal.name === 'Sandwiches')?.mealtimes;
   await expect.poll(sandwiches).toMatchObject([
