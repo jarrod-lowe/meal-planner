@@ -829,9 +829,25 @@ describe('the Highlight person control', () => {
     const ann = within(dinnerBChip).getByRole('img', { name: 'Ann' });
     await fireEvent.pointerEnter(ann, mouse);
     expect(fadedIn(table())).toEqual([]);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Ann' }))).not.toBeNull();
 
     await fireEvent.pointerLeave(ann, mouse);
     expect(fadedIn(table())).toEqual([dinnerBChip]);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Bob' }))).not.toBeNull();
+  });
+
+  it('names an attendee hovered in a chip with nothing selected, without a Clear', async () => {
+    setup();
+    const clear = () => screen.queryByRole('button', { name: t('plan.highlight.clear') });
+
+    const dinnerAChip = within(table()).getByRole('link', { name: /Dinner A/ });
+    const bobIcon = within(dinnerAChip).getByRole('img', { name: 'Bob' });
+    await fireEvent.pointerEnter(bobIcon, mouse);
+    expect(screen.getByText(t('plan.highlight.status', { name: 'Bob' }))).not.toBeNull();
+    expect(clear()).toBeNull();
+
+    await fireEvent.pointerLeave(bobIcon, mouse);
+    expect(screen.queryByText(t('plan.highlight.status', { name: 'Bob' }))).toBeNull();
   });
 
   it('clears the selection when its attendee leaves the holiday', async () => {
@@ -859,5 +875,111 @@ describe('the Highlight person control', () => {
 
     expect(screen.queryByRole('group', { name: t('plan.highlight.label') })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Ann' })).toBeNull();
+  });
+});
+
+describe('the Highlight cook control', () => {
+  const fadedIn = (scope: HTMLElement) =>
+    within(scope)
+      .queryAllByRole('link')
+      .filter((link) => link.classList.contains('faded'));
+  const cookGroup = () => screen.getByRole('group', { name: t('plan.highlight.cookLabel') });
+  const chip = (scope: HTMLElement, name: RegExp) => within(scope).getByRole('link', { name });
+  const withCooks = (base: Schemas['Meal'], cookIds: string[], helpYourself = false) => ({
+    ...base,
+    mealtimes: base.mealtimes.map((mealtime) => ({ ...mealtime, cookIds, helpYourself }))
+  });
+  // Bob cooks Dinner A and eats at it; Ann eats at both and cooks nothing; Dinner B is help yourself.
+  const cooked = withCooks(dinnerA, [bob.id]);
+  const helped = withCooks(dinnerB, [], true);
+
+  it('lists help yourself, then only the attendees who cook', () => {
+    setup([helped, cooked]);
+
+    expect(
+      within(cookGroup())
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label'))
+    ).toEqual([t('plan.highlight.helpYourself'), 'Bob']);
+  });
+
+  it('isn’t shown when no one cooks and nothing is help yourself', () => {
+    setup();
+
+    expect(screen.queryByRole('group', { name: t('plan.highlight.cookLabel') })).toBeNull();
+  });
+
+  it('counts only the mealtimes within the holiday’s dates', () => {
+    // Early lunch is before the holiday: it's listed outside the dates, not as a chip.
+    setup([dinnerB, dinnerA, withCooks(early, [bob.id], true)]);
+
+    expect(screen.queryByRole('group', { name: t('plan.highlight.cookLabel') })).toBeNull();
+  });
+
+  it('fades, in both layouts, the chips the selected cook isn’t cooking', async () => {
+    const { user } = setup([helped, cooked]);
+
+    await user.click(within(cookGroup()).getByRole('button', { name: 'Bob' }));
+
+    for (const scope of [table(), phone()]) {
+      expect(fadedIn(scope)).toEqual([chip(scope, /Dinner B/)]);
+    }
+  });
+
+  it('fades, in both layouts, the chips that aren’t help yourself', async () => {
+    const { user } = setup([helped, cooked]);
+
+    await user.click(
+      within(cookGroup()).getByRole('button', { name: t('plan.highlight.helpYourself') })
+    );
+
+    for (const scope of [table(), phone()]) {
+      expect(fadedIn(scope)).toEqual([chip(scope, /Dinner A/)]);
+    }
+  });
+
+  it('clears the selection when its cook no longer cooks any mealtime', async () => {
+    const { user, input, rerender } = setup([helped, cooked]);
+    await user.click(within(cookGroup()).getByRole('button', { name: 'Bob' }));
+    expect(fadedIn(table())).not.toEqual([]);
+
+    await rerender({ facts: { ...input, meals: [helped, dinnerA] } });
+    expect(fadedIn(table())).toEqual([]);
+    expect(fadedIn(phone())).toEqual([]);
+    expect(within(cookGroup()).queryByRole('button', { name: 'Bob' })).toBeNull();
+
+    // Still cleared if they cook again.
+    await rerender({ facts: input });
+    expect(fadedIn(table())).toEqual([]);
+    expect(
+      within(cookGroup()).getByRole('button', { name: 'Bob' }).getAttribute('aria-pressed')
+    ).toBe('false');
+  });
+
+  it('clears the selection when no mealtime is help yourself any more', async () => {
+    const { user, input, rerender } = setup([helped, cooked]);
+    await user.click(
+      within(cookGroup()).getByRole('button', { name: t('plan.highlight.helpYourself') })
+    );
+    expect(fadedIn(table())).not.toEqual([]);
+
+    await rerender({ facts: { ...input, meals: [dinnerB, cooked] } });
+    expect(fadedIn(table())).toEqual([]);
+    expect(fadedIn(phone())).toEqual([]);
+
+    await rerender({ facts: input });
+    expect(fadedIn(table())).toEqual([]);
+  });
+
+  it('keeps a selected person when the cooks change', async () => {
+    const { user, input, rerender } = setup([helped, cooked]);
+    await user.click(
+      within(screen.getByRole('group', { name: t('plan.highlight.label') })).getByRole('button', {
+        name: 'Bob'
+      })
+    );
+
+    await rerender({ facts: { ...input, meals: [dinnerB, dinnerA] } });
+    expect(fadedIn(table())).toEqual([chip(table(), /Dinner B/)]);
   });
 });

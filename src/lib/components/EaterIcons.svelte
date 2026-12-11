@@ -6,7 +6,7 @@
   all. Each icon is named, with hidden commas between them so a link or
   heading holding the row reads "Ann, Bob". Renders nothing with no eaters.
   In the planner, the icons set and show its highlight (PERSON_ICON_HIGHLIGHT.md),
-  and the "+N" is ringed when it hides the highlighted attendee.
+  and the "+N" is ringed when it hides the highlighted person.
 
   Given the mealtime's diet `notes` and its `recipeName` (DIET_NOTE_BADGES.md),
   each eater's icon gets their own notes, badged and named by them. Only when

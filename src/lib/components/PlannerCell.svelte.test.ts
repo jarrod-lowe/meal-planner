@@ -6,7 +6,13 @@ import { t } from '#lib/i18n/en.js';
 import { recipe } from '#lib/test/catalogue.js';
 import { holidayId, meta } from '#lib/test/holiday.js';
 import PlannerCell from './PlannerCell.svelte';
-import { Highlight, highlightContext } from './highlight.svelte.js';
+import {
+  cookTarget,
+  HELP_YOURSELF,
+  Highlight,
+  highlightContext,
+  personTarget
+} from './highlight.svelte.js';
 import type { Chip } from './planner-grid.js';
 
 const NAMES = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay', 'Gus', 'Hal', 'Ivy'];
@@ -234,7 +240,7 @@ describe('PlannerCell highlight', () => {
   it('fades the chips the highlighted attendee isn’t eating at, and not theirs', () => {
     const highlight = setupHighlight([chipOf('d1', [0, 1]), chipOf('d2', [2]), chipOf('d3', [])]);
 
-    highlight.select(people[1]?.id ?? '');
+    highlight.select(personTarget(people[1]?.id ?? ''));
     flushSync();
     expect(faded()).toEqual(['d2', 'd3']);
 
@@ -249,9 +255,75 @@ describe('PlannerCell highlight', () => {
       chipOf('d2', [0])
     ]);
 
-    highlight.select(people[8]?.id ?? '');
+    highlight.select(personTarget(people[8]?.id ?? ''));
     flushSync();
     expect(faded()).toEqual(['d2']);
+  });
+
+  /** A chip eaten by the people at `who`, cooked by those at `cooks`, maybe help yourself. */
+  function cooked(
+    id: string,
+    who: readonly number[],
+    cooks: readonly number[],
+    helpYourself = false
+  ) {
+    const base = chipOf(id, who);
+    const cookers = cooks.flatMap((index) => {
+      const attendee = people[index];
+      return attendee ? [{ attendee, index }] : [];
+    });
+    return {
+      ...base,
+      mealtime: {
+        ...base.mealtime,
+        cookIds: cookers.map(({ attendee }) => attendee.id),
+        helpYourself
+      },
+      cooks: cookers,
+      helpYourself
+    };
+  }
+
+  const ringed = () => [...document.querySelectorAll('.highlighted')];
+
+  it('fades the chips a cook isn’t cooking, even ones they eat at, and not theirs', () => {
+    const highlight = setupHighlight([
+      cooked('d1', [0, 1], [1]),
+      cooked('d2', [1], [0]),
+      cooked('d3', [], [1, 2]),
+      cooked('d4', [1], [], true)
+    ]);
+
+    highlight.select(cookTarget(people[1]?.id ?? ''));
+    flushSync();
+    expect(faded()).toEqual(['d2', 'd4']);
+    expect(ringed()).toEqual([]);
+  });
+
+  it('fades the chips that aren’t help yourself while help yourself is highlighted', () => {
+    const highlight = setupHighlight([
+      cooked('d1', [0, 1], [1]),
+      cooked('d2', [1], [], true),
+      cooked('d3', [0], [0], true),
+      cooked('d4', [2], [])
+    ]);
+
+    highlight.select(HELP_YOURSELF);
+    flushSync();
+    expect(faded()).toEqual(['d1', 'd4']);
+    expect(ringed()).toEqual([]);
+  });
+
+  it('rings the eater icon of a highlighted person, but not of a highlighted cook', () => {
+    const highlight = setupHighlight([cooked('d1', [0, 1], [1])]);
+
+    highlight.select(personTarget(people[1]?.id ?? ''));
+    flushSync();
+    expect(ringed().map((icon) => icon.getAttribute('aria-label'))).toEqual(['Bob']);
+
+    highlight.select(cookTarget(people[1]?.id ?? ''));
+    flushSync();
+    expect(ringed()).toEqual([]);
   });
 });
 

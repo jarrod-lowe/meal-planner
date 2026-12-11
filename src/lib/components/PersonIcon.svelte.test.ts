@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/svelte';
 import { flushSync } from 'svelte';
 import { describe, expect, it } from 'vitest';
 import { t } from '#lib/i18n/en.js';
-import { Highlight, highlightContext } from './highlight.svelte.js';
+import { Highlight, highlightContext, personTarget } from './highlight.svelte.js';
 import PersonIcon from './PersonIcon.svelte';
 import PersonIconOverflow from './PersonIconOverflow.svelte';
 
@@ -124,23 +124,23 @@ describe('PersonIcon highlight', () => {
     const icon = setup(highlight);
 
     await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
-    expect(highlight.id).toBe(ID);
+    expect(highlight.shown).toEqual(personTarget(ID));
 
     await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
-    expect(highlight.id).toBeNull();
+    expect(highlight.shown).toBeNull();
   });
 
   it('shows its attendee over a selection on mouse enter, and the selection again on mouse leave', async () => {
     const highlight = new Highlight();
-    highlight.select(OTHER);
+    highlight.select(personTarget(OTHER));
     const icon = setup(highlight);
 
     await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
-    expect(highlight.id).toBe(ID);
-    expect(highlight.selected).toBe(OTHER);
+    expect(highlight.shown).toEqual(personTarget(ID));
+    expect(highlight.selected).toEqual(personTarget(OTHER));
 
     await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
-    expect(highlight.id).toBe(OTHER);
+    expect(highlight.shown).toEqual(personTarget(OTHER));
   });
 
   it.each(['touch', 'pen'])('does nothing for a %s pointer', async (pointerType) => {
@@ -148,13 +148,13 @@ describe('PersonIcon highlight', () => {
     const icon = setup(highlight);
 
     await fireEvent.pointerEnter(icon, { pointerType });
-    expect(highlight.id).toBeNull();
+    expect(highlight.shown).toBeNull();
 
-    highlight.select(OTHER);
+    highlight.select(personTarget(OTHER));
     await fireEvent.pointerEnter(icon, { pointerType });
-    expect(highlight.id).toBe(OTHER);
+    expect(highlight.shown).toEqual(personTarget(OTHER));
     await fireEvent.pointerLeave(icon, { pointerType });
-    expect(highlight.id).toBe(OTHER);
+    expect(highlight.shown).toEqual(personTarget(OTHER));
   });
 
   it('does nothing, and doesn’t throw, outside a highlight', async () => {
@@ -172,11 +172,11 @@ describe('PersonIcon highlight', () => {
       const icon = setup(highlight, decorative);
       expect(icon.classList).not.toContain('highlighted');
 
-      highlight.select(OTHER);
+      highlight.select(personTarget(OTHER));
       flushSync();
       expect(icon.classList).not.toContain('highlighted');
 
-      highlight.select(ID);
+      highlight.select(personTarget(ID));
       flushSync();
       expect(icon.classList).toContain('highlighted');
 
@@ -202,23 +202,23 @@ describe('PersonIcon highlight', () => {
       const { icon, unmount } = mount(highlight);
 
       await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
-      expect(highlight.id).toBe(ID);
+      expect(highlight.shown).toEqual(personTarget(ID));
 
       unmount();
-      expect(highlight.id).toBeNull();
+      expect(highlight.shown).toBeNull();
     });
 
     it('keeps the selection if it was hovered', async () => {
       const highlight = new Highlight();
-      highlight.select(OTHER);
+      highlight.select(personTarget(OTHER));
       const { icon, unmount } = mount(highlight);
 
       await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
-      expect(highlight.id).toBe(ID);
+      expect(highlight.shown).toEqual(personTarget(ID));
 
       unmount();
       expect(highlight.hovered).toBeNull();
-      expect(highlight.id).toBe(OTHER);
+      expect(highlight.shown).toEqual(personTarget(OTHER));
     });
 
     it('keeps the highlight when another icon of the same attendee is removed', async () => {
@@ -228,16 +228,16 @@ describe('PersonIcon highlight', () => {
 
       await fireEvent.pointerEnter(hovered.icon, { pointerType: 'mouse' });
       other.unmount();
-      expect(highlight.id).toBe(ID);
+      expect(highlight.shown).toEqual(personTarget(ID));
     });
 
     it('changes nothing if it was never hovered', () => {
       const highlight = new Highlight();
-      highlight.select(OTHER);
+      highlight.select(personTarget(OTHER));
       const { unmount } = mount(highlight);
 
       unmount();
-      expect(highlight.id).toBe(OTHER);
+      expect(highlight.shown).toEqual(personTarget(OTHER));
     });
 
     it('changes nothing once the mouse has left it', async () => {
@@ -246,9 +246,9 @@ describe('PersonIcon highlight', () => {
 
       await fireEvent.pointerEnter(icon, { pointerType: 'mouse' });
       await fireEvent.pointerLeave(icon, { pointerType: 'mouse' });
-      highlight.select(OTHER);
+      highlight.select(personTarget(OTHER));
       unmount();
-      expect(highlight.id).toBe(OTHER);
+      expect(highlight.shown).toEqual(personTarget(OTHER));
     });
   });
 });
@@ -272,11 +272,11 @@ describe('PersonIconOverflow highlight', () => {
     const overflow = setup(highlight);
     expect(overflow.classList).not.toContain('highlighted');
 
-    highlight.select(OTHER);
+    highlight.select(personTarget(OTHER));
     flushSync();
     expect(overflow.classList).not.toContain('highlighted');
 
-    highlight.select(ID);
+    highlight.select(personTarget(ID));
     flushSync();
     expect(overflow.classList).toContain('highlighted');
   });
@@ -286,7 +286,7 @@ describe('PersonIconOverflow highlight', () => {
     const overflow = setup(highlight);
 
     await fireEvent.pointerEnter(overflow, { pointerType: 'mouse' });
-    expect(highlight.id).toBeNull();
+    expect(highlight.shown).toBeNull();
   });
 });
 
@@ -366,7 +366,7 @@ describe('PersonIcon diet notes', () => {
   it('is still ringed while its attendee is highlighted', () => {
     const { icon, highlight, badge } = setup([adaptable]);
 
-    highlight.select(ID);
+    highlight.select(personTarget(ID));
     flushSync();
     expect(icon.classList).toContain('highlighted');
     expect(badge?.isConnected).toBe(true);

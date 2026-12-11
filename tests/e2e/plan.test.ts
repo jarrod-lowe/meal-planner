@@ -133,6 +133,68 @@ test('tapping a person in the Highlight person picker fades the chips they aren�
   await expect(page.getByText(fill(en.plan.highlight.status, { name: ann.name }))).toHaveCount(0);
 });
 
+test('tapping a cook in the Highlight cook picker fades the chips they aren’t cooking, until Clear', async ({
+  page,
+  api
+}, testInfo) => {
+  test.skip(!testInfo.project.use.isMobile, 'taps on the phone list of days');
+  // Bob cooks the barbecue; he eats the takeaway but doesn't cook it.
+  api.seed({
+    holiday: {
+      id: holidayId,
+      name: 'Summer',
+      timeZone: 'Pacific/Auckland',
+      startDate: '2026-12-26',
+      endDate: '2026-12-28'
+    },
+    attendees: [ann, bob],
+    meals: [
+      {
+        ...together,
+        mealtimes: together.mealtimes.map((mealtime) => ({ ...mealtime, cookIds: [bob.id] }))
+      },
+      bobOnly,
+      annOnly
+    ],
+    members: [normal.sub]
+  });
+  await page.goto(`/holidays/${holidayId}/plan`);
+  await expect(heading(page, en.plan.heading)).toBeVisible();
+
+  const days = page.getByTestId('planner-days');
+  const chip = (id: string) => days.locator(`a.chip[href*="${id}"]`);
+  const chips = [chip(together.id), chip(bobOnly.id), chip(annOnly.id)];
+  for (const each of chips) await expect(each).not.toHaveClass(/\bfaded\b/);
+
+  const cooks = page.getByRole('group', { name: en.plan.highlight.cookLabel });
+  const cook = cooks.getByRole('button', { name: bob.name, exact: true });
+  await expect(cook).toHaveAttribute('aria-pressed', 'false');
+  const status = page.getByText(fill(en.plan.highlight.cookStatus, { name: bob.name }));
+  const clear = page.getByRole('button', { name: en.plan.highlight.clear, exact: true });
+  await expect(clear).toHaveCount(0);
+
+  // Tap Bob: the barbecue he cooks stays; the takeaway he only eats, and the picnic, fade.
+  await cook.tap();
+  await expect(cook).toHaveAttribute('aria-pressed', 'true');
+  await expect(status).toBeVisible();
+  await expect(chip(together.id)).not.toHaveClass(/\bfaded\b/);
+  await expect(chip(together.id)).toHaveCSS('opacity', '1');
+  for (const each of [chip(bobOnly.id), chip(annOnly.id)]) {
+    await expect(each).toHaveClass(/\bfaded\b/);
+    await expect(each).toHaveCSS('opacity', '0.4');
+  }
+
+  // Tap Clear: nothing is faded, and Bob isn't pressed.
+  await clear.tap();
+  for (const each of chips) {
+    await expect(each).not.toHaveClass(/\bfaded\b/);
+    await expect(each).toHaveCSS('opacity', '1');
+  }
+  await expect(cook).toHaveAttribute('aria-pressed', 'false');
+  await expect(clear).toHaveCount(0);
+  await expect(status).toHaveCount(0);
+});
+
 test('hovering a person icon fades the chips they aren’t eating at, without moving anything', async ({
   page,
   api

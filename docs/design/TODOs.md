@@ -2,10 +2,17 @@
 
 Things that have come up, but not yet passed to the AI to resolve.
 
-## My cooking
+## Unassigned mealtimes
 
-A view or filter of the mealtimes the signed-in user cooks, such as a
-"Highlight person"-style filter on the planner or a list on the Overview.
-Mealtimes have cooks now ([COOKS.md](../plans/COOKS.md)), but they're
-attendees, and the app has no link between a user and an attendee
-(PROJECT_BRIEF "Attendee"). That link has to come first.
+A way to highlight, in the planner, the mealtimes with no cooks that aren't
+help yourself, so gaps in the cooking are easy to find. It could be one more
+button in the "Highlight cook" group ([COOK_HIGHLIGHT.md](../plans/COOK_HIGHLIGHT.md)).
+
+## Wider Plan page
+
+The plan page was widened so it could fit more in; but it is still too narrow
+for use cases where there may be more than one meal in one of the slots.
+
+On my screen, it still consumes only the middle third of the display - there is
+no reason not to allow it to expand horizontally as far as it needs, as long as
+it stays within the display window.

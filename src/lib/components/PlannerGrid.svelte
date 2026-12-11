@@ -25,21 +25,36 @@
   } = $props();
 
   const uid = $props.id();
-  // The highlighted attendee's mealtimes stand out in both layouts: the one selected in
-  // the "Highlight person" control, or one whose icon the mouse is over
-  // (PERSON_HIGHLIGHT_CONTROL.md, PERSON_ICON_HIGHLIGHT.md).
+  // The highlighted target's mealtimes stand out in both layouts: the one selected in
+  // the highlight control, or the person whose icon the mouse is over
+  // (PERSON_HIGHLIGHT_CONTROL.md, PERSON_ICON_HIGHLIGHT.md, COOK_HIGHLIGHT.md).
   const highlight = provideHighlight();
-
-  // A selected attendee who has left the holiday stays unselected, even if they come back.
-  $effect(() => {
-    const selected = highlight.selected;
-    if (selected !== null && !facts.attendees.some((attendee) => attendee.id === selected)) {
-      highlight.clearSelection();
-    }
-  });
 
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
   const grid = $derived(plannerGrid({ ...facts, shortfalls, recipes: recipesById }));
+
+  // The "Highlight cook" control's buttons, from the chips (the mealtimes within the
+  // holiday's dates), as those are what it fades: the attendees who cook one (the
+  // picker lists them in holiday order), and help yourself while one is.
+  const chips = $derived(grid.days.flatMap((day) => MEAL_SLOTS.flatMap((slot) => day.cells[slot])));
+  const cookIds = $derived(
+    new Set(chips.flatMap((chip) => chip.cooks.map(({ attendee }) => attendee.id)))
+  );
+  const helpYourself = $derived(chips.some((chip) => chip.helpYourself));
+
+  // The selection clears when its button goes away, and stays cleared if it comes
+  // back: a person who has left the holiday, a cook who no longer cooks any
+  // chip's mealtime, or help yourself once no chip is.
+  $effect(() => {
+    const selected = highlight.selected;
+    if (!selected) return;
+    const gone =
+      selected.kind === 'helpYourself'
+        ? !helpYourself
+        : !facts.attendees.some((attendee) => attendee.id === selected.id) ||
+          (selected.kind === 'cook' && !cookIds.has(selected.id));
+    if (gone) highlight.clearSelection();
+  });
 
   /** Row and column steps for each arrow key. */
   const moves: Readonly<Record<string, readonly [number, number]>> = {
@@ -99,7 +114,7 @@
 
 <div class="planner">
   <!-- Above both layouts; its colours follow the holiday's attendee order, as the chips' do. -->
-  <HighlightPicker attendees={facts.attendees} />
+  <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} />
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">

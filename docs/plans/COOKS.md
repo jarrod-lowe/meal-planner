@@ -94,7 +94,9 @@ on the branch `todo-cooks`.
   has no room. Nothing when there are no cooks. The meal page is the meal
   editor, whose *Who's cooking* control shows them, so it has no extra line.
   The existing "Cook" links to the cooking view stay as they are. The
-  planner's highlight still fades by eaters only.
+  planner's highlight can also pick a cook or help yourself, fading the
+  mealtimes they don't cook or that aren't help yourself
+  ([COOK_HIGHLIGHT.md](COOK_HIGHLIGHT.md)).
 - **MCP:**
   - `get_meals` gives each mealtime `cooks`, when it has any: each cook's
     `id` and `name`, in attendee order, with `away: true` for one away that

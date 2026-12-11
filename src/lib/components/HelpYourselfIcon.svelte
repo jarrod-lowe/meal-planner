@@ -3,10 +3,17 @@
   The *Help yourself* icon (COOKS.md): a neutral circle the size of a
   `PersonIcon`, with a plate between a fork and a knife, so it sits in a row of
   person icons without reading as anyone's initials. It's decorative: the
-  words "Help yourself" are always beside it, so it's hidden from assistive
-  technology.
+  words "Help yourself" are always beside it or in its button's accessible
+  name, so it's hidden from assistive technology.
+
+  Set `highlighted` to ring it as `PersonIcon` rings a highlighted attendee, as
+  in the planner's "Highlight cook" control (COOK_HIGHLIGHT.md).
 -->
-<span class="help-yourself-icon" aria-hidden="true">
+<script lang="ts">
+  let { highlighted = false }: { highlighted?: boolean } = $props();
+</script>
+
+<span class={['help-yourself-icon', highlighted && 'highlighted']} aria-hidden="true">
   <svg
     viewBox="0 0 24 24"
     focusable="false"
@@ -35,6 +42,20 @@
     border-radius: 50%;
     background: var(--color-surface-raised);
     color: var(--color-text);
+    outline: 2px solid transparent;
+    outline-offset: 1px;
+    transition: outline-color 120ms;
+  }
+
+  /* Highlighted: an outline, as on a person icon, so nothing moves. */
+  .highlighted {
+    outline-color: var(--color-text);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .help-yourself-icon {
+      transition: none;
+    }
   }
 
   svg {
