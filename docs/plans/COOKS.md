@@ -331,7 +331,7 @@ on the branch `todo-cooks`.
     run the jq locally and check each `cookIds` is an `L` of `S` and each
     `helpYourself` a `BOOL` that's `true`.
   - Files: `scripts/seed-test.jq`.
-- [ ] **10. End-to-end.** In Playwright, on desktop and a phone-sized
+- [x] **10. End-to-end.** In Playwright, on desktop and a phone-sized
   viewport: set a one-day meal's cooks, save, and see "Cooking: …" on the
   planner chip and in the cooking view; set a series' cooks in the grid by
   keyboard; an away cook's "(cooking)" flag; changing only cooks then Back
