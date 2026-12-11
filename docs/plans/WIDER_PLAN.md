@@ -86,7 +86,7 @@ This is not a numbered phase in
     bullet to say parallel meals widen their column.
   - TODOs.md: remove "Wider Plan page".
   - Check markdownlint and cSpell.
-- [ ] **5. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **5. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a wide desktop
   window, a narrow desktop window and a phone-sized viewport, in light and
   dark mode. Use
