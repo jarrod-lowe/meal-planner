@@ -15,7 +15,8 @@
     slot,
     chips,
     recipes,
-    joined = false
+    joined = false,
+    wide = false
   }: {
     holidayId: string;
     date: string;
@@ -24,6 +25,8 @@
     recipes: ReadonlyMap<string, Schemas['Recipe']>;
     /** Draw runs as joined bars across rows (the desktop table). */
     joined?: boolean;
+    /** Wide view (WIDER_PLAN.md): each chip line stays on one line, and chips fill the cell, never narrower than their natural width. */
+    wide?: boolean;
   } = $props();
 
   const editor = (mealId: string) =>
@@ -64,7 +67,7 @@
   </span><span class="visually-hidden">, </span>
 {/snippet}
 
-<div class={['cell', hasRun && 'run']}>
+<div class={['cell', hasRun && 'run', wide && 'wide']}>
   {#if chips.length > 0}
     <ul class="chips">
       {#each chips as chip (chip.mealtime.id)}
@@ -179,6 +182,26 @@
     border-radius: var(--radius-md);
     overflow-wrap: anywhere;
     transition: opacity 120ms;
+  }
+
+  /*
+   * Wide view (WIDER_PLAN.md): each of a chip's lines stays on one line, still
+   * stacked, with the eater icons in one row, and the table's column grows to
+   * fit the widest cell. Chips grow to fill their cell but never shrink below
+   * their natural width, so a run's days line up as one bar and parallel meals
+   * share any spare width.
+   */
+  .wide .chips > li {
+    flex: 1 0 auto;
+  }
+
+  .wide .chip {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  .wide .chip :global(.eaters) {
+    flex-wrap: nowrap;
   }
 
   /*

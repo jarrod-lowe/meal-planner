@@ -15,13 +15,16 @@
     holidayId,
     facts,
     recipes,
-    shortfalls = []
+    shortfalls = [],
+    wide = false
   }: {
     holidayId: string;
     facts: Schemas['HolidayFacts'];
     recipes: readonly Schemas['Recipe'][];
     /** The plan's shortfalls, for the chips' dots. */
     shortfalls?: readonly Shortfall[];
+    /** Wide view (WIDER_PLAN.md): the table sizes its slot columns to their meals. */
+    wide?: boolean;
   } = $props();
 
   const uid = $props.id();
@@ -117,13 +120,13 @@
   {/if}
 {/snippet}
 
-<div class="planner">
+<div class={['planner', { wide }]}>
   <!-- Above both layouts; its colours follow the holiday's attendee order, as the chips' do. -->
   <HighlightPicker attendees={facts.attendees} {cookIds} {helpYourself} {noCook} />
 
   <!-- Desktop: a table of days × meal slots (DESIGN §7.6). -->
   <div class="table-wrap">
-    <table {@attach arrowKeys}>
+    <table class={{ wide }} {@attach arrowKeys}>
       <caption class="visually-hidden">{t('plan.caption')}</caption>
       <thead>
         <tr>
@@ -149,6 +152,7 @@
                   chips={day.cells[slot]}
                   recipes={recipesById}
                   joined
+                  {wide}
                 />
               </td>
             {/each}
@@ -224,6 +228,17 @@
     gap: var(--space-6);
   }
 
+  /*
+   * In wide view the holiday frame fits its content (HolidayFrame's `fit`), so
+   * only the table may set the width: the picker and the "outside" section
+   * wrap within it, rather than stretching the frame to their text's length.
+   */
+  @media (min-width: 48rem) {
+    .planner.wide > :global(:not(.table-wrap)) {
+      contain: inline-size;
+    }
+  }
+
   .table-wrap {
     overflow-x: auto;
   }
@@ -232,6 +247,17 @@
     inline-size: 100%;
     border-collapse: collapse;
     table-layout: fixed;
+  }
+
+  /*
+   * Wide view (WIDER_PLAN.md): each slot column takes its widest cell's width,
+   * and the table its natural width, at least the wrap's. Past that, the wrap
+   * scrolls sideways. The day column keeps its 6.5rem.
+   */
+  table.wide {
+    inline-size: max-content;
+    min-inline-size: 100%;
+    table-layout: auto;
   }
 
   th,

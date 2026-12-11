@@ -1136,7 +1136,38 @@ exception, below); only a nameless meal gets the fallbacks below.
 
 - **Layout:** rows are days from `startDate` to `endDate`; columns are the
   meal slots. Holiday pages sit in a 64rem frame; the planner's spreads to
-  84rem on viewports of 90rem and up, so its columns get the width.
+  84rem on viewports of 90rem and up, so its columns get the width. The
+  columns are equal (`table-layout: fixed`), and chip lines wrap. Wide view
+  (below) changes that.
+- **Wide view:** a desktop view where the grid grows past
+  the normal frame to fit its meals.
+  - *Toggle* (`WideViewToggle`): at the right of the "Plan" heading row, a
+    native button named and titled "Wide view", with `aria-pressed`. Its
+    decorative `WideViewIcon` shows arrows pointing outward when off and
+    inward when on, and the pressed button is ringed in `--color-text`. It's
+    hidden below 48rem, so the phone list of days is unchanged.
+  - *Preference:* one `localStorage` flag per device, shared by every
+    holiday (`src/lib/wide-view.ts`). Missing or unreadable storage reads as
+    the normal view. The `wideView` rune store
+    (`src/lib/stores/wide-view.svelte.ts`) holds it as shared state: the
+    plan page's toggle binds to it, and the holiday layout reads it to set
+    `HolidayFrame`'s `measure`. That's `fit` on the plan page in wide view,
+    `roomy` on the plan page otherwise, and `normal` on every other page.
+  - *Frame:* with `fit`, the frame drops its 64rem and 84rem caps. It's
+    `fit-content`, up to the window's width, and centred. It's never
+    narrower than the normal view: at least 64rem, or 84rem from 90rem, but
+    no wider than the window. The 12rem nav stays, and the content column is
+    still `minmax(0, 1fr)`.
+  - *Grid:* the table uses `table-layout: auto` at its natural width. Each
+    slot column takes its widest cell's width, so columns can differ; the
+    day column keeps 6.5rem. Past the window's width `.table-wrap` scrolls
+    sideways, not the page. The highlight controls and the list of meals
+    outside the dates get `contain: inline-size`, so only the table sets the
+    width.
+  - *Chips:* each line stays on one line (`white-space: nowrap`), and the
+    lines stay stacked. The eater icons stay in one row. Chips grow to fill
+    their cell but never shrink below their natural width, so a run's days
+    line up as one bar and parallel meals share any spare width.
 - **Mealtimes:** each mealtime is a chip showing the meal name, the recipe name
   (or *No recipe yet*), who's eating, servings, and a red dot if it has a shortfall.
   - A nameless meal's chip has no name line: the recipe line (or *No recipe
@@ -1277,7 +1308,8 @@ exception, below); only a nameless meal gets the fallbacks below.
   The phone list of days draws no bar: each day's card stands alone, with the
   name, recipe and "day 3 of 5".
 - **Parallel meals:** meals sharing a slot and day (Dinner A and Dinner B) sit
-  side by side in the cell, sharing its width. A day where a bar's cell also
+  side by side in the cell, sharing its width (in wide view, each at least its
+  natural width). A day where a bar's cell also
   holds another meal breaks the bar: that day's chip stands alone beside the
   other meal, with the name, recipe and its "day 4 of 5", and the next days
   start a new piece of the bar, named again. The day count is always of the

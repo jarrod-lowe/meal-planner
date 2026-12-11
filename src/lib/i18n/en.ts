@@ -428,6 +428,7 @@ export const en = {
     tripLabel: 'Shopping trip, {time} {name}',
     tripGlyph: '🧺',
     trips: 'Shopping trips',
+    wideView: 'Wide view',
     highlight: {
       label: 'Highlight person',
       status: 'Highlighting {name}',
