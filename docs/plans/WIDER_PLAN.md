@@ -84,7 +84,7 @@ This is not a numbered phase in
   frame (decided by the subagent and noted in DESIGN.md).
   - Tests first: pressing the toggle widens the grid and saves the flag; a
     saved flag starts the page in wide view.
-- [ ] **5. End-to-end.** In `tests/e2e/planner-layout.test.ts`, at 1440px
+- [x] **5. End-to-end.** In `tests/e2e/planner-layout.test.ts`, at 1440px
   with two parallel dinners on one day:
   - turning wide view on makes the frame wider than 84rem
   - each line of the parallel chips is a single line high
