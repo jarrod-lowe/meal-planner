@@ -66,7 +66,7 @@ This is not a numbered phase in
   - Tests first (`wide-view.test.ts`): off by default; on after being set,
     and off after being cleared; off when storage throws or holds junk; a
     write that throws doesn't crash.
-- [ ] **2. The button.** A `WideViewToggle.svelte` component (and a
+- [x] **2. The button.** A `WideViewToggle.svelte` component (and a
   `WideViewIcon.svelte` icon) with a bindable `wide`, and its strings in
   `en.ts`.
   - Tests first (`WideViewToggle.svelte.test.ts`): it's named "Wide view";
