@@ -490,6 +490,17 @@ export const en = {
       everyDay: 'Every day',
       everyDayLabel: '{name}, every day'
     },
+    cooking: 'Who’s cooking',
+    noOneCooking: 'No one cooking',
+    helpYourself: 'Help yourself',
+    cookGrid: {
+      caption: 'Who’s cooking each day',
+      cell: '{name} cooking, {day}',
+      everyoneLabel: 'Everyone cooking, {day}',
+      everyDayLabel: '{name} cooking, every day',
+      helpYourself: 'Help yourself, {day}',
+      helpYourselfEveryDay: 'Help yourself, every day'
+    },
     preview: {
       heading: 'Ingredients',
       serves: 'Serves {servings} (recipe for {recipeServings}, ×{factor})',

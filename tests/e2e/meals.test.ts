@@ -167,7 +167,7 @@ test('creates a recipe from the meal editor and comes back with it chosen', asyn
 }) => {
   await page.goto(`/holidays/${holidayId}/meals/new?date=2026-12-28&slot=dinner`);
   await page.getByLabel(en.meal.name).fill('Farewell');
-  await page.getByLabel('Bob').uncheck();
+  await page.getByRole('group', { name: en.meal.eating }).getByLabel('Bob').uncheck();
 
   await recipeField(page).fill('Lasagne');
   await expect(page.getByRole('listbox')).toBeVisible();
@@ -190,8 +190,10 @@ test('creates a recipe from the meal editor and comes back with it chosen', asyn
   await expect(heading(page, en.meal.newHeading)).toBeVisible();
   await expect(page).toHaveURL(/\/meals\/new\?date=2026-12-28&slot=dinner$/);
   await expect(page.getByLabel(en.meal.name)).toHaveValue('Farewell');
-  await expect(page.getByLabel('Bob')).not.toBeChecked();
-  await expect(page.getByLabel('Ann')).toBeChecked();
+  await expect(
+    page.getByRole('group', { name: en.meal.eating }).getByLabel('Bob')
+  ).not.toBeChecked();
+  await expect(page.getByRole('group', { name: en.meal.eating }).getByLabel('Ann')).toBeChecked();
   const recipe = page.getByRole('region', { name: en.meal.recipe });
   await expect(recipe.getByText('Lasagne')).toBeVisible();
   await expect(

@@ -39,6 +39,7 @@
   import { maxNameLength } from './names.js';
   import RecipePicker from './RecipePicker.svelte';
   import UnsavedGuard from './UnsavedGuard.svelte';
+  import HelpYourselfIcon from './HelpYourselfIcon.svelte';
   import PersonIcon from './PersonIcon.svelte';
   import WhoIsEating from './WhoIsEating.svelte';
   import { iconNotesByAttendee, iconNotesLabel } from './diet-notes.js';
@@ -309,6 +310,34 @@
   function setEveryone(all: boolean) {
     edited();
     for (const mealtime of draft.mealtimes) mealtime.attendeeIds = all ? everyone() : [];
+  }
+
+  /** One day's cooks (COOKS.md): only a label, so the eaters stay as they are. */
+  function setCook(attendeeId: string, cooking: boolean) {
+    const [first] = draft.mealtimes;
+    if (!first) return;
+    edited();
+    const was = first.cookIds;
+    first.cookIds = everyone().filter((attendee) =>
+      attendee === attendeeId ? cooking : was.includes(attendee)
+    );
+  }
+
+  /** One day's Help yourself, independent of its cooks. */
+  function setHelpYourself(on: boolean) {
+    const [first] = draft.mealtimes;
+    if (!first) return;
+    edited();
+    first.helpYourself = on;
+  }
+
+  /** *No one* for cooks: clears every mealtime's cooks and Help yourself. */
+  function clearCooks() {
+    edited();
+    for (const mealtime of draft.mealtimes) {
+      mealtime.cookIds = [];
+      mealtime.helpYourself = false;
+    }
   }
 
   /**
@@ -829,6 +858,53 @@
               {/each}
             </ul>
           {/if}
+        {/if}
+      </fieldset>
+
+      <!-- Only a label (COOKS.md): it never changes the eaters or the servings. -->
+      <fieldset class="eating cooking">
+        <legend>{t('meal.cooking')}</legend>
+        <div class="shortcuts">
+          <button type="button" aria-label={t('meal.noOneCooking')} onclick={clearCooks}>
+            {t('meal.noOne')}
+          </button>
+        </div>
+        {#if draft.several}
+          <WhoIsEating
+            {attendees}
+            field="cookIds"
+            bind:mealtimes={draft.mealtimes}
+            onchange={edited}
+          />
+        {:else}
+          <ul>
+            <li>
+              <input
+                id={fieldId('help-yourself')}
+                type="checkbox"
+                checked={firstMealtime?.helpYourself ?? false}
+                onchange={(event) => setHelpYourself(event.currentTarget.checked)}
+              />
+              <label for={fieldId('help-yourself')}>
+                <HelpYourselfIcon />
+                <span>{t('meal.helpYourself')}</span>
+              </label>
+            </li>
+            {#each attendees as attendee, index (attendee.id)}
+              <li>
+                <input
+                  id={fieldId(`cook-${attendee.id}`)}
+                  type="checkbox"
+                  checked={firstMealtime?.cookIds.includes(attendee.id)}
+                  onchange={(event) => setCook(attendee.id, event.currentTarget.checked)}
+                />
+                <label for={fieldId(`cook-${attendee.id}`)}>
+                  <PersonIcon {attendee} {index} decorative />
+                  <span>{attendee.name}</span>
+                </label>
+              </li>
+            {/each}
+          </ul>
         {/if}
       </fieldset>
 

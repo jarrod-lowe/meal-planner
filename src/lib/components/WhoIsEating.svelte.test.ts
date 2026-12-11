@@ -225,3 +225,143 @@ describe('WhoIsEating', () => {
     });
   });
 });
+
+describe('WhoIsEating, for cooks', () => {
+  const cooking = (
+    ids: string[][],
+    help: boolean[] = ids.map(() => false),
+    eaters: string[] = everyone
+  ): Mealtime[] =>
+    days(...ids.map(() => eaters)).map((mealtime, n) => ({
+      ...mealtime,
+      cookIds: ids[n] ?? [],
+      helpYourself: help[n] ?? false
+    }));
+
+  function cooks(mealtimes: Mealtime[]) {
+    const onchange = vi.fn<(next: Mealtime[]) => void>();
+    render(WhoIsEating, { attendees, mealtimes, field: 'cookIds', onchange });
+    const last = () => onchange.mock.lastCall?.[0] ?? mealtimes;
+    /** Who's cooking each day, by name, with "Help yourself" first when set. */
+    const cookingOn = () =>
+      last().map((mealtime) => [
+        ...(mealtime.helpYourself ? [t('meal.helpYourself')] : []),
+        ...attendees.filter((a) => mealtime.cookIds.includes(a.id)).map((a) => a.name)
+      ]);
+    return { onchange, last, cookingOn, user: userEvent.setup() };
+  }
+
+  const cookCell = (name: string, day: string) => box(t('meal.cookGrid.cell', { name, day }));
+  const helpCell = (day: string) => box(t('meal.cookGrid.helpYourself', { day }));
+
+  it('is captioned for cooks, with Help yourself as the first column', () => {
+    cooks(cooking([[], []]));
+
+    const table = screen.getByRole('table', { name: t('meal.cookGrid.caption') });
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((th) => th.textContent?.replace(/\s+/gu, ' ').trim());
+    expect(headers).toEqual([
+      t('meal.grid.day'),
+      `${t('meal.helpYourself')} ${t('meal.grid.everyDay')}`,
+      'A Ann Every day',
+      'B Bob Every day',
+      'C Cat Every day'
+    ]);
+    const row = within(table).getAllByRole('row')[1] as HTMLElement;
+    expect(
+      within(row)
+        .getAllByRole('checkbox')
+        .map((cell) => cell.getAttribute('aria-label'))
+    ).toEqual([
+      t('meal.cookGrid.helpYourself', { day: 'Fri 1 Jan' }),
+      ...['Ann', 'Bob', 'Cat'].map((name) => t('meal.cookGrid.cell', { name, day: 'Fri 1 Jan' }))
+    ]);
+  });
+
+  it('gives Help yourself a decorative icon that isn’t initials', () => {
+    cooks(cooking([[]]));
+
+    const th = screen.getAllByRole('columnheader')[1] as HTMLElement;
+    const icon = th.querySelector('.help-yourself-icon');
+    expect(icon?.getAttribute('aria-hidden')).toBe('true');
+    expect(icon?.textContent?.trim()).toBe('');
+    expect(icon?.querySelector('svg')).not.toBeNull();
+    expect(th.querySelector('[role="img"], [title]')).toBeNull();
+  });
+
+  it('sets one day’s cook, leaving the eaters and Help yourself alone', async () => {
+    const { user, last, cookingOn } = cooks(cooking([[], []], [true, false]));
+
+    await user.click(cookCell('Bob', 'Sat 2 Jan'));
+
+    expect(cookingOn()).toEqual([[t('meal.helpYourself')], ['Bob']]);
+    expect(last().map((m) => m.attendeeIds)).toEqual([everyone, everyone]);
+  });
+
+  it('sets Help yourself per day, leaving the cooks alone', async () => {
+    const { user, cookingOn } = cooks(cooking([[ann?.id ?? ''], []]));
+
+    await user.click(helpCell('Fri 1 Jan'));
+    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Ann'], []]);
+    await user.click(helpCell('Fri 1 Jan'));
+    expect(cookingOn()).toEqual([['Ann'], []]);
+  });
+
+  it('sets a cook on every day with the column toggle, and back', async () => {
+    const { user, cookingOn } = cooks(cooking([[], [cat?.id ?? '']]));
+    const column = toggle(t('meal.cookGrid.everyDayLabel', { name: 'Cat' }));
+    expect(column.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(column);
+    expect(cookingOn()).toEqual([['Cat'], ['Cat']]);
+    expect(column.getAttribute('aria-pressed')).toBe('true');
+    await user.click(column);
+    expect(cookingOn()).toEqual([[], []]);
+  });
+
+  it('sets Help yourself on every day with its column toggle, and back', async () => {
+    const { user, cookingOn } = cooks(cooking([[bob?.id ?? ''], []], [false, true]));
+    const column = toggle(t('meal.cookGrid.helpYourselfEveryDay'));
+    expect(column.getAttribute('aria-pressed')).toBe('false');
+
+    await user.click(column);
+    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Bob'], [t('meal.helpYourself')]]);
+    expect(column.getAttribute('aria-pressed')).toBe('true');
+    await user.click(column);
+    expect(cookingOn()).toEqual([['Bob'], []]);
+  });
+
+  it('sets every attendee cooking on a day with the row toggle, leaving Help yourself alone', async () => {
+    const { user, cookingOn } = cooks(cooking([[], []], [true, false]));
+    const row = toggle(t('meal.cookGrid.everyoneLabel', { day: 'Fri 1 Jan' }));
+
+    await user.click(row);
+    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Ann', 'Bob', 'Cat'], []]);
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    await user.click(row);
+    expect(cookingOn()).toEqual([[t('meal.helpYourself')], []]);
+  });
+
+  it('works from the keyboard', async () => {
+    const { user, cookingOn } = cooks(cooking([[], []]));
+
+    helpCell('Fri 1 Jan').focus();
+    await user.keyboard(' ');
+    await user.tab();
+    expect(document.activeElement).toBe(cookCell('Ann', 'Fri 1 Jan'));
+    await user.keyboard(' ');
+    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Ann'], []]);
+
+    toggle(t('meal.cookGrid.everyDayLabel', { name: 'Bob' })).focus();
+    await user.keyboard('{Enter}');
+    expect(cookingOn()).toEqual([[t('meal.helpYourself'), 'Ann', 'Bob'], ['Bob']]);
+  });
+
+  it('keeps the eaters’ grid without a Help yourself column', () => {
+    setup(days(everyone));
+
+    expect(screen.queryByRole('checkbox', { name: /Help yourself/u })).toBeNull();
+    expect(screen.getByRole('table', { name: t('meal.grid.caption') })).toBeTruthy();
+  });
+});

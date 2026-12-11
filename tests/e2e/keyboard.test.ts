@@ -142,7 +142,9 @@ test('adds a meal from the planner, then deletes it', async ({ page, api }, test
   ).toBeVisible();
 
   // A meal's attendees tick with Space.
-  const bobBox = page.getByRole('checkbox', { name: 'Bob' });
+  const bobBox = page
+    .getByRole('group', { name: en.meal.eating })
+    .getByRole('checkbox', { name: 'Bob' });
   await tabTo(page, bobBox);
   await page.keyboard.press('Space');
   await expect(bobBox).not.toBeChecked();

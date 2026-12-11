@@ -48,7 +48,7 @@ test('the planner shows the days, and a + opens a prefilled meal editor', async 
   await expect(page).toHaveURL(/\/meals\/new\?date=2026-12-27&slot=dinner$/);
   await expect(page.getByLabel(en.meal.name)).toHaveValue('');
   await expect(page.getByLabel(en.meal.time)).toHaveValue('18:30');
-  await expect(page.getByLabel('Ann')).toBeChecked();
+  await expect(page.getByRole('group', { name: en.meal.eating }).getByLabel('Ann')).toBeChecked();
   await expectNoAxeViolations(page);
 });
 
