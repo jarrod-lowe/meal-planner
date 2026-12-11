@@ -105,10 +105,10 @@ This is not a numbered phase in
   - Tests first (`PlannerGrid.svelte.test.ts`): pressing a cook fades the
     chips they don't cook, in both layouts; pressing help yourself fades the
     others; removing the selected cook from every mealtime clears it.
-- [ ] **5. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
+- [x] **5. End-to-end.** In `tests/e2e/plan.test.ts`, on a phone-sized
   viewport, tap a cook and check a chip they don't cook fades and one they do
   doesn't, then tap "Clear" and check nothing is faded.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md §7.6: describe the cook group and targets, replacing "fades by
     eaters only".
   - COOKS.md: the planner's highlight now also fades by cooks, linking this

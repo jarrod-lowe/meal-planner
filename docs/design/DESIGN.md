@@ -1155,42 +1155,63 @@ exception, below); only a nameless meal gets the fallbacks below.
     so the icons' names are part of the link's name ("Ann, Bob"). The
     desktop table and the phone cards look the same. Next 48 hours uses the
     same row; the cooking view shows it uncapped (`cap={null}`).
-  - Highlighting an attendee: every chip whose eaters don't include them
-    fades to opacity 0.4 (still a link), and their icon is ringed in every
-    chip (a 2px `--color-text` outline, 1px offset, so nothing moves). A chip
-    whose "+N" hides them counts as theirs: it doesn't fade, and its "+N" is
-    ringed. Each chip of a joined bar fades on its own, so the bar shows gaps
-    on the days they aren't eating. Opacity and outline change over 120ms,
-    with no transition under `prefers-reduced-motion: reduce`. The state is a
-    Svelte context `PlannerGrid` provides (`Highlight`, in
-    `highlight.svelte.ts`), in both the table and the phone cards; `PersonIcon`
-    only sets it where it exists, so other screens are unchanged. It holds
-    two values: `selected`, set by the "Highlight person" control and kept
-    until changed, and `hovered`, set by a mouse over a person icon. The
-    shown highlight is `hovered ?? selected`.
-    - **Hover:** hovering a person icon with a mouse highlights that attendee.
-      Leaving the icon ends the hover, and so does removing the hovered icon
-      (a re-render or a deleted chip sends no pointerleave); the planner then
-      returns to the selected attendee, if any. Hovering the "+N", or touch
-      and pen, set no hover.
+  - Highlighting: the planner highlights one target at a time, a person, a
+    cook or help yourself, and fades every chip that doesn't match it to
+    opacity 0.4 (still a link). A person target matches the chips whose
+    eaters include them, and rings their icon in every chip (a 2px
+    `--color-text` outline, 1px offset, so nothing moves). A chip whose "+N"
+    hides them counts as theirs: it doesn't fade, and its "+N" is ringed. A
+    cook target matches the chips whose cooks include them, whether or not
+    they're eating; a help yourself target matches the chips that are help
+    yourself. Neither rings anything in chips, as a chip shows cooks as text
+    only and a ringed eater icon means "eating". Each chip of a joined bar
+    fades on its own, so the bar shows gaps on the days that don't match.
+    Opacity and outline change over 120ms, with no transition under
+    `prefers-reduced-motion: reduce`. The state is a Svelte context
+    `PlannerGrid` provides (`Highlight`, in `highlight.svelte.ts`), in both
+    the table and the phone cards; `PersonIcon` only sets it where it exists,
+    so other screens are unchanged. It holds two targets: `selected`, set by
+    the "Highlight person" and "Highlight cook" controls and kept until
+    changed, and `hovered`, set by a mouse over a person icon or a control
+    button. The shown highlight is `hovered ?? selected`.
+    - **Hover:** hovering a person icon in a chip with a mouse highlights that
+      attendee as a person. Leaving the icon ends the hover, and so does
+      removing the hovered icon (a re-render or a deleted chip sends no
+      pointerleave); the planner then returns to the selection, if any.
+      Hovering the "+N", or touch and pen, set no hover.
     - **"Highlight person" control** (`HighlightPicker`): at the top of the
       planner, above both the table and the phone cards, a group labelled by
       its visible text "Highlight person". It holds a native button per
       attendee, in holiday order, showing their decorative `PersonIcon`; the
       button's accessible name and `title` are the attendee's name. Pressing
-      a button (tap, click, Enter or Space) selects that attendee, and
-      pressing the selected one clears the selection; one at a time. The
+      a button (tap, click, Enter or Space) selects that attendee as a
+      person, and pressing the selected one clears the selection. The
       selected button has `aria-pressed="true"` and its icon is ringed.
-      Hovering one of its icons with a mouse previews that attendee, as in
-      chips; clicking a button ends its own hover, so the change shows at
-      once. While someone is selected, "Highlighting Alice Smith", in a
-      polite live region, and a "Clear" button show beside the row; "Clear"
-      moves focus to the cleared attendee's button as it goes. The row
-      wraps on a phone, and its buttons are at least 44px. It's hidden when
-      the holiday has fewer than two attendees. The selection is page state,
-      reset on leaving the planner, and clears when that attendee leaves the
-      holiday. Icons in chips stay inside the chip's link, so tapping one
-      still opens the meal.
+      Hovering a button with a mouse previews its target, as in chips;
+      clicking a button ends its own hover, so the change shows at once.
+      It's hidden when the holiday has fewer than two attendees.
+    - **"Highlight cook" control:** after "Highlight person", on the same
+      line, a group labelled by its visible text "Highlight cook". First, a
+      help yourself button holding a decorative `HelpYourselfIcon`, named and
+      titled "Help yourself", shown only while some mealtime within the
+      holiday's dates is help yourself. Then a button per attendee who cooks
+      at least one mealtime within the holiday's dates, in holiday order,
+      holding their decorative `PersonIcon` and named and titled with their
+      name. Its buttons behave as the person buttons do, selecting and
+      previewing a cook or help yourself target. It's hidden when it would
+      have no buttons, whatever the person group shows.
+    - **Shared:** the selection is one target across both groups, so picking
+      a cook clears a selected person and the reverse. While one is
+      selected, "Highlighting Alice Smith", "Highlighting Alice Smith's
+      cooking" or "Highlighting help yourself", in a polite live region, and
+      one "Clear" button show beside the row; "Clear" moves focus to the
+      cleared target's button as it goes. Each group keeps its label and
+      buttons together, and on a phone the cook group wraps onto the next
+      line whole; the buttons are at least 44px. The selection is page
+      state, reset on leaving the planner, and clears when its button goes
+      away: the attendee leaves the holiday, a cook no longer cooks any
+      mealtime, or no mealtime is help yourself any more. Icons in chips
+      stay inside the chip's link, so tapping one still opens the meal.
   - After the servings, a chip whose mealtime has cooks or is help yourself
     (§2.3) says so in words, through the shared `CookList` component: text
     only, as the chip has no room for icons. "Cooking: Ann, Bob" (names in
@@ -1199,8 +1220,9 @@ exception, below); only a nameless meal gets the fallbacks below.
     yourself. It's part of the link's name, after a hidden comma. The
     Overview's *Next 48 hours* and the cooking view's header show the same
     words with icons. The text is in `en.ts` (`cooks.*`). Every chip
-    of a joined bar shows its own day's. Highlighting still fades by eaters
-    only, and the "away" text below stays about eaters only.
+    of a joined bar shows its own day's. The "Highlight cook" control
+    fades by these cooks and help yourself; the "away" text below stays
+    about eaters only.
   - A chip whose mealtime has eaters away that day says so in words, in
     `--color-warning`: "Bob away", "Bob and Cat away" (`awayEaters`). It's
     part of the link's name, before any shortfall text. Every chip of a
