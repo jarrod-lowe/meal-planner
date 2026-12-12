@@ -52,7 +52,7 @@ export function laterNeeds(
 /**
  * A later trip's day, from this trip's:
  * - `day`: "today", the weekday ("Tue") within 6 days, else the date
- *   ("Tue 24 Dec")
+ *   ("Tue 24 Dec"), with non-breaking spaces so it wraps whole
  * - `distance`: "in 10 days" when 7 or more days off, else `null`; the UI
  *   shows it after the day, in the warning colour
  * - `far`: whether `distance` is set
@@ -82,9 +82,12 @@ export function laterDayLabel(thisAt: LocalDateTime, laterAt: LocalDateTime): La
   if (days < 7) {
     return { day: weekdayFormat.format(new Date(later)), distance: null, far: false, days };
   }
+  // Non-breaking spaces, so a narrow line wraps before the date or distance,
+  // never inside it ("Mon 28 / Dec").
+  const unbroken = (text: string) => text.replace(/ /g, ' ');
   return {
-    day: formatDay(laterAt.slice(0, 10)),
-    distance: t('later.inDays', { count: days }),
+    day: unbroken(formatDay(laterAt.slice(0, 10))),
+    distance: unbroken(t('later.inDays', { count: days })),
     far: true,
     days
   };

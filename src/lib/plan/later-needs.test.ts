@@ -123,8 +123,8 @@ describe('laterDayLabel', () => {
 
   it('gives the date and "in 7 days" 7 days on', () => {
     expect(laterDayLabel('2026-12-14T10:00', '2026-12-21T10:00')).toEqual({
-      day: 'Mon 21 Dec',
-      distance: 'in 7 days',
+      day: 'Mon\u00a021\u00a0Dec', // kept on one line
+      distance: 'in\u00a07\u00a0days',
       far: true,
       days: 7
     });
@@ -132,8 +132,8 @@ describe('laterDayLabel', () => {
 
   it('counts across a month and year end', () => {
     expect(laterDayLabel('2026-12-28T10:00', '2027-01-04T10:00')).toEqual({
-      day: 'Mon 4 Jan',
-      distance: 'in 7 days',
+      day: 'Mon\u00a04\u00a0Jan',
+      distance: 'in\u00a07\u00a0days',
       far: true,
       days: 7
     });

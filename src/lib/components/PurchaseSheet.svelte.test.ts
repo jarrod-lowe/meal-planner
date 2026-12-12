@@ -621,7 +621,9 @@ describe('PurchaseSheet, buying ahead', () => {
   const thisTripOnly = () => radio(t('purchase.sheet.thisTripOnly', { quantity: '2 l' }));
   const alsoTuesday = () => radio(t('purchase.sheet.alsoFor', { quantity: '4 l', day: 'Tue' }));
   const alsoFar = () =>
-    radio(`${t('purchase.sheet.alsoFor', { quantity: '6 l', day: 'Mon 11 Jan' })} in 10 days`);
+    radio(
+      `${t('purchase.sheet.alsoFor', { quantity: '6 l', day: 'Mon\u00a011\u00a0Jan' })} in\u00a010\u00a0days`
+    );
   const other = () => radio(t('purchase.sheet.otherAmount'));
   const stillNeed = (trip: string, day: string, quantity: string, distance = '') =>
     `${t('purchase.sheet.stillNeedTrip', { trip, day })}${distance}${t('purchase.sheet.stillNeed', { quantity })}`;
