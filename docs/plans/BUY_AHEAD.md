@@ -104,7 +104,7 @@ This is not a numbered phase in
     `PurchaseSheet.svelte.test.ts`: picking a total sets the quantity;
     typing selects "Other amount"; the "will still need" lines follow the
     quantity; no picks for an ingredient with no later needs.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md, *Shopping mode*: later items, day labels and the sheet's
     picks.
   - TODOs.md: remove "List future shopping trip items".

@@ -1777,11 +1777,49 @@ device.
     that opens the line's sheet.
   - Lines not obtained are simply left. There's no "not obtained" state to
     record.
+- **Buying ahead:** a planned trip also shows what later trips want, so the
+  shopper can buy it now. There's no engine or API change: a purchase on this
+  trip already counts as stock from its time on, so later trips' lists drop
+  by themselves.
+  - **Which:** `laterNeeds` in `src/lib/plan/later-needs.ts` reads
+    `plan.shoppingLists` for the planned trips after this one (by `at`, then
+    ID; done trips are left out). A later line counts when its list quantity
+    less what's recorded on that trip is over `EPSILON`. `shoppingListGroups`
+    attaches them to rows, in trip order, and takes only ingredients in the
+    sections this trip covers, with no cut-off by date.
+  - **Day labels** (`laterDayLabel`), counted in calendar days from this
+    trip's date: 0 is "today", 1 to 6 the weekday ("Tue"), and 7 or more the
+    `formatDay` date then "in N days" in `--color-warning` ("Tue 24 Dec · in
+    10 days"), the cue to check it keeps.
+  - **A line on this list** with later needs keeps its row and control, and
+    gains a dashed box under its name, in muted text: "+4 can for Thu" for one
+    later trip, or "+5 l later:" then a line per trip ("3 l for Tue").
+  - **An ingredient only later trips want** gets a `later` row in its section,
+    in the list's usual order, shaded with `--color-surface-shaded`. It shows
+    the later trips' total and, under its name, "For Thu" for one trip, or
+    "Not on this trip. Later:" then a line per trip. Its **Buy now** button,
+    in a dashed outline and named "Buy now: Yoghurt", opens the Got it sheet.
+    A section with only later rows still shows. Once bought, the ingredient
+    becomes this trip's `extra` row, with a box if later needs are left.
+  - The item count, **Share list**, **Copy list** and the finish summary
+    ignore `later` rows; a done trip shows none.
 - **Got it sheet** (`PurchaseSheet.svelte`, on the shared `Sheet.svelte`):
   - The quantity is prefilled with `listQuantity − recordedQuantity` (or 1
     when nothing is left), in the display format with the unit beside it.
     **−** and **+** step by 1, and **−** is disabled at 1 or less, so the
     quantity stays over 0; other amounts are typed.
+  - When later trips want the ingredient, a "How much?" fieldset of radios
+    sits above the quantity (`quantityPicks` in `purchase-draft.ts`): this
+    trip's remaining quantity, when there's some ("4 can · this trip only"),
+    then running totals adding each later trip in order ("6 can · also for
+    Tue"), then "Other amount". The first pick prefills the quantity; picking
+    another sets it, and "Other amount" leaves it to be typed. A typed amount
+    that matches a total selects that pick. Opened from **Buy now**, the title
+    is "Buy now: Yoghurt".
+  - Below the quantity, a muted line per later trip says "Top-up, Thu, will
+    still need 2 can". It comes from running the engine with the draft
+    purchase added to this trip, so it's exact; while the quantity isn't
+    valid, it shows the current plan's figures.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
