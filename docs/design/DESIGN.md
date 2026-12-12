@@ -1465,6 +1465,10 @@ exception, below); only a nameless meal gets the fallbacks below.
     beside the secondary *Delete meal* button. For a series, a "Cook" label
     heads a wrapping row of the days ("Sun 3 Jan"), each link named "Cook Sun
     3 Jan", under the heading and *Delete meal*.
+  - When one of a series' days is today (holiday-local, moving on at
+    midnight), its link stays a primary button with `aria-current="date"`
+    and the other days' links become secondary buttons, so whoever is
+    cooking can go straight to it. When none is, every link is primary.
   - There are none for a new meal, a meal without a recipe (or whose recipe
     isn't in the catalogue), or a mealtime with no one eating, which the plan
     has no consumption for.
