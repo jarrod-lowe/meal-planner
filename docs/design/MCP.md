@@ -273,7 +273,10 @@ reimplementation:
   would save the duplicate. Only a new name or unit is checked, so a
   section change to one of an existing duplicate pair goes ahead. It
   answers with the ingredient's ID, name, unit, shop section label and
-  whether it's hidden
+  whether it's hidden. It can't set an ingredient's keep time
+  (`keepsDays`) yet, but keeps a stored one: the API's `PUT` replaces the
+  whole ingredient, so the tool sends the stored `keepsDays` back with the
+  patch
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers

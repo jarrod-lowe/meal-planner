@@ -8,7 +8,13 @@
     type CatalogueStore,
     type Ingredient
   } from '#lib/stores/catalogue.svelte.js';
-  import { ingredientErrors, maxUnitLength, type IngredientFields } from './ingredient-fields.js';
+  import {
+    ingredientErrors,
+    ingredientFields,
+    maxKeepsDays,
+    maxUnitLength,
+    type IngredientFields
+  } from './ingredient-fields.js';
   import { maxNameLength } from './names.js';
   import UnsavedGuard from './UnsavedGuard.svelte';
 
@@ -36,8 +42,9 @@
     onsave: (fields: IngredientFields) => void | Promise<void>;
     /**
      * Offers "Save and add another" (not when editing): the form clears the
-     * name, keeps the unit and shop section, says what was added and stays
-     * open while this saves. Keeping an existing duplicate stays open too.
+     * name, keeps the unit, shop section and keep time, says what was added
+     * and stays open while this saves. Keeping an existing duplicate stays
+     * open too.
      */
     onsaveandadd?: (fields: IngredientFields) => void | Promise<void>;
     oncancel: () => void;
@@ -54,6 +61,10 @@
   let unit = $state(initial.unit);
   // svelte-ignore state_referenced_locally
   let shopSection = $state<ShopSection>(initial.shopSection);
+  // svelte-ignore state_referenced_locally
+  let keepsDays = $state<number | null>(initial.keepsDays ?? null);
+  /** The keep time field holds text it can't read, which `keepsDays` sees as blank. */
+  let keepsUnreadable = $state(false);
   let submitted = $state(false);
   let busy = $state(false);
   let duplicate = $state.raw<Ingredient | null>(null);
@@ -64,36 +75,45 @@
 
   let nameField = $state<HTMLInputElement>();
   let unitField = $state<HTMLInputElement>();
+  let keepsField = $state<HTMLInputElement>();
 
-  const errors = $derived(submitted ? ingredientErrors({ name, unit }) : {});
+  const errors = $derived(
+    submitted
+      ? ingredientErrors({ name, unit, keepsDays, keepsDaysUnreadable: keepsUnreadable })
+      : {}
+  );
   const units = $derived(unitSuggestions(store.ingredients, name));
   const canAddAnother = $derived(purpose !== 'edit' && onsaveandadd !== undefined);
-  const fields = $derived<IngredientFields>({ name: name.trim(), unit: unit.trim(), shopSection });
+  const fields = $derived(ingredientFields({ name, unit, shopSection, keepsDays }));
   /** What the form started with, as it would save: `initial`, or the cleared form after "Save and add another". */
   // svelte-ignore state_referenced_locally
-  let start = $state.raw<IngredientFields>({
-    name: initial.name.trim(),
-    unit: initial.unit.trim(),
-    shopSection: initial.shopSection
-  });
+  let start = $state.raw<IngredientFields>(ingredientFields(initial));
   /** Leaving now would lose what's typed. */
   const unsaved = $derived(
     fields.name !== start.name ||
       fields.unit !== start.unit ||
-      fields.shopSection !== start.shopSection
+      fields.shopSection !== start.shopSection ||
+      fields.keepsDays !== start.keepsDays ||
+      keepsUnreadable
   );
 
   function edited() {
     duplicate = null;
   }
 
+  function readKeeps() {
+    keepsUnreadable = keepsField?.validity.badInput ?? false;
+  }
+
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     another = canAddAnother && event.submitter?.dataset.another !== undefined;
     submitted = true;
-    const found = ingredientErrors({ name, unit });
+    readKeeps();
+    const found = ingredientErrors({ name, unit, keepsDays, keepsDaysUnreadable: keepsUnreadable });
     if (found.name) return nameField?.focus();
     if (found.unit) return unitField?.focus();
+    if (found.keepsDays) return keepsField?.focus();
     duplicate = findDuplicate(store.ingredients, name, unit, exceptId) ?? null;
     if (duplicate) return;
     await save();
@@ -110,10 +130,10 @@
     }
   }
 
-  /** Clears the name for the next ingredient, keeping the unit and shop section. */
+  /** Clears the name for the next ingredient, keeping the unit, shop section and keep time. */
   function next(message: string) {
     name = '';
-    start = { name: '', unit: unit.trim(), shopSection };
+    start = { ...fields, name: '' };
     submitted = false;
     duplicate = null;
     status = message;
@@ -228,6 +248,37 @@
         {/each}
       </select>
     </div>
+    <div class="field keeps">
+      <label for="{uid}-keeps">{t('ingredientForm.keepsDays')}</label>
+      <div class="with-unit">
+        <input
+          id="{uid}-keeps"
+          type="number"
+          inputmode="numeric"
+          min="0"
+          max={maxKeepsDays}
+          step="1"
+          bind:value={keepsDays}
+          bind:this={keepsField}
+          oninput={readKeeps}
+          aria-invalid={errors.keepsDays ? true : undefined}
+          aria-describedby={[
+            `${uid}-keeps-unit`,
+            `${uid}-keeps-hint`,
+            errors.keepsDays && `${uid}-keeps-error`
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        />
+        <span id="{uid}-keeps-unit">{t('ingredientForm.keepsDaysUnit')}</span>
+      </div>
+      <p id="{uid}-keeps-hint" class="hint">{t('ingredientForm.keepsDaysHint')}</p>
+      {#if errors.keepsDays}
+        <p id="{uid}-keeps-error" class="error">
+          {t(`ingredientForm.errors.${errors.keepsDays}`)}
+        </p>
+      {/if}
+    </div>
   </div>
 
   {#if duplicate}
@@ -330,6 +381,23 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
     padding: var(--space-2) var(--space-3);
+  }
+
+  .with-unit {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .keeps input {
+    inline-size: 6rem;
+    /* 16px or more, so phones don't zoom in on focus. */
+    font-size: max(var(--font-size-base), 16px);
+  }
+
+  .hint {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
   }
 
   input[aria-invalid='true'] {

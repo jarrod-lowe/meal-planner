@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { resolve } from '$app/paths';
   import type { LocalDateTime, Plan } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
@@ -10,7 +10,7 @@
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
   import type { SheetRequest } from './stock-change-draft.js';
-  import { stockRows } from '#lib/plan/stock-rows.js';
+  import { stockRows, type StockRow } from '#lib/plan/stock-rows.js';
   import StockChangeSheet from './StockChangeSheet.svelte';
 
   let {
@@ -39,6 +39,61 @@
     plan.plan && now.current ? stockRows(plan.plan, catalogue.ingredients, now.current) : []
   );
 
+  /**
+   * When the row's stock may go off: its parts when they differ ("1 l may be
+   * off", "2 l good through Sun 3 Jan"), or one good-through date. None when
+   * all of it may be off (the pill says so) or it has no keep time.
+   */
+  function partsText({ parts, ingredient: { unit } }: StockRow): string[] {
+    if (!parts || parts.length === 0) return [];
+    const [only] = parts;
+    if (parts.length === 1) {
+      return only && !only.off
+        ? [t('stock.goodThrough', { day: formatDay(only.goodThrough) })]
+        : [];
+    }
+    return parts.map((part) => {
+      const quantity = formatQuantity(part.quantity);
+      return part.off
+        ? t('stock.partOff', { quantity, unit })
+        : t('stock.partGood', { quantity, unit, day: formatDay(part.goodThrough) });
+    });
+  }
+
+  const linkId = (ingredientId: string) => `${uid}-link-${ingredientId}`;
+
+  /** The ingredient whose Throw out opened the sheet, to find its row when it closes. */
+  let thrownOut: string | null = null;
+
+  /** Throw out: an ordinary removal of what may be off, now. */
+  function throwOut(row: StockRow) {
+    thrownOut = row.ingredient.id;
+    request = {
+      mode: 'remove',
+      ingredientId: row.ingredient.id,
+      quantity: row.stale ?? 0,
+      note: t('stock.throwOutNote')
+    };
+  }
+
+  /**
+   * The sheet has closed and given focus back to Throw out, unless that has
+   * gone: a saved throw-out removes the stale stock, and the button with it.
+   * Then focus goes to the row's link or, if the row has gone too, the
+   * heading. Focus that has moved on is left where it is.
+   */
+  async function sheetClosed() {
+    const ingredientId = thrownOut;
+    thrownOut = null;
+    if (ingredientId === null) return;
+    await tick();
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    (
+      document.getElementById(linkId(ingredientId)) ?? document.getElementById(`${uid}-heading`)
+    )?.focus();
+  }
+
   /** The last `change` dealt with, so a later change to the facts doesn't reopen it. */
   let shownChange: string | null = null;
 
@@ -59,7 +114,7 @@
 
 <div class="stock">
   <div class="title">
-    <h1>{t('stock.heading')}</h1>
+    <h1 id="{uid}-heading" tabindex="-1">{t('stock.heading')}</h1>
     <div class="actions">
       <button
         type="button"
@@ -88,8 +143,10 @@
         <h3 id="{uid}-{group.section}">{t(`shopSections.${group.section}`)}</h3>
         <ul>
           {#each group.rows as row (row.ingredient.id)}
+            {@const parts = partsText(row)}
             <li>
               <a
+                id={linkId(row.ingredient.id)}
                 href={resolve('/holidays/[holidayId]/stock/[ingredientId]', {
                   holidayId,
                   ingredientId: row.ingredient.id
@@ -102,10 +159,18 @@
                     unit: row.ingredient.unit
                   })}
                 </span>
-                {#if row.out || row.shortfall}
+                {#if row.out || row.shortfall || row.stale}
                   <span class="status">
+                    {#if row.stale}
+                      <span class="pill">
+                        {t('stock.mayBeOff', {
+                          quantity: formatQuantity(row.stale),
+                          unit: row.ingredient.unit
+                        })}
+                      </span>
+                    {/if}
                     {#if row.out}
-                      <span class="out">{t('stock.out')}</span>
+                      <span class="pill">{t('stock.out')}</span>
                     {/if}
                     {#if row.shortfall}
                       <span class="short">
@@ -118,7 +183,25 @@
                     {/if}
                   </span>
                 {/if}
+                {#if parts.length > 0}
+                  <!-- Each part wraps as a whole; the separator between them can break. -->
+                  <span class="parts">
+                    {#each parts as part, index (index)}{#if index > 0}{t(
+                          'stock.partSeparator'
+                        )}{/if}<span class="part">{part}</span>{/each}
+                  </span>
+                {/if}
               </a>
+              {#if row.stale}
+                <button
+                  type="button"
+                  class="throw-out"
+                  aria-label={t('stock.throwOutLabel', { ingredient: row.ingredient.name })}
+                  onclick={() => throwOut(row)}
+                >
+                  {t('stock.throwOut')}
+                </button>
+              {/if}
             </li>
           {/each}
         </ul>
@@ -127,7 +210,7 @@
   {/if}
 </div>
 
-<StockChangeSheet bind:request {store} {catalogue} {now} />
+<StockChangeSheet bind:request {store} {catalogue} {now} onclose={sheetClosed} />
 
 <style>
   .stock {
@@ -197,6 +280,15 @@
     border-block-end: 1px solid var(--color-border);
   }
 
+  /*
+   * Throw out goes on its own line under the row's link (a button can't go
+   * inside a link), so the balance keeps the column the other rows line up in.
+   */
+  .throw-out {
+    display: block;
+    margin: calc(-1 * var(--space-1)) var(--space-2) var(--space-3);
+  }
+
   a {
     display: grid;
     grid-template-columns: 1fr auto;
@@ -221,7 +313,7 @@
     white-space: nowrap;
   }
 
-  /* Out of stock and the shortfall share one line, wrapping only when it's too narrow. */
+  /* The pills and the shortfall share one line, wrapping only when it's too narrow. */
   .status {
     grid-column: 1 / -1;
     display: flex;
@@ -230,7 +322,7 @@
     gap: var(--space-1) var(--space-2);
   }
 
-  .out {
+  .pill {
     padding: 0 var(--space-2);
     border: 1px solid var(--color-warning);
     border-radius: var(--radius-full);
@@ -242,6 +334,18 @@
 
   .short {
     color: var(--color-danger);
+  }
+
+  .parts {
+    grid-column: 1 / -1;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+  }
+
+  /* A part moves to the next line whole; one longer than the line still wraps. */
+  .part {
+    display: inline-block;
+    max-inline-size: 100%;
   }
 
   p {

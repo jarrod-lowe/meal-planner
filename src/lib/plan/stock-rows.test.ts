@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Plan, Shortfall, StockEntry } from '#lib/engine/index.js';
+import type { Batch, Plan, Shortfall, StockEntry } from '#lib/engine/index.js';
 import { ingredient } from '#lib/test/catalogue.js';
 import { stockRows } from './stock-rows.js';
 
@@ -34,9 +34,37 @@ const short = (ingredientId: string, at: string, missing: number): Shortfall => 
   past: at < now
 });
 
-function planOf(stock: [string, StockEntry[]][], shortfalls: Shortfall[] = []) {
-  return { stock: new Map(stock), shortfalls } satisfies Pick<Plan, 'stock' | 'shortfalls'>;
+function planOf(
+  stock: [string, StockEntry[]][],
+  shortfalls: Shortfall[] = [],
+  batches: [string, Batch[]][] = []
+) {
+  return { stock: new Map(stock), shortfalls, batches: new Map(batches) } satisfies Pick<
+    Plan,
+    'stock' | 'shortfalls' | 'batches'
+  >;
 }
+
+/** A batch good through `goodThrough`, added at `at`, with what was taken from it by `taken`. */
+const batch = (
+  at: string,
+  goodThrough: string,
+  offFrom: string,
+  quantity: number,
+  taken: [string, number][] = []
+): Batch => ({
+  source: { type: 'manual', stockChangeId: `change-${at}` },
+  at,
+  goodThrough,
+  offFrom,
+  quantity,
+  assumed: false,
+  takes: taken.map(([takeAt, q]) => ({
+    at: takeAt,
+    source: { type: 'mealtime', mealtimeId: `mt-${takeAt}`, mealId: 'meal' },
+    quantity: q
+  }))
+});
 
 describe('stockRows', () => {
   it('has nothing for an empty plan', () => {
@@ -134,5 +162,80 @@ describe('stockRows', () => {
       ['Milk', true],
       ['Beans', false]
     ]);
+  });
+
+  describe('freshness', () => {
+    const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
+    const rowOf = (balance: number, batches: Batch[], ingredients = [lettuce]) =>
+      stockRows(
+        planOf(
+          [[lettuce.id, [manual('2026-12-20T09:00', balance, balance)]]],
+          [],
+          [[lettuce.id, batches]]
+        ),
+        ingredients,
+        now
+      )[0]?.rows[0];
+
+    it('gives one batch one part, and no stale stock', () => {
+      const row = rowOf(2, [batch('2026-12-26T09:00', '2026-12-29', '2026-12-30', 2)]);
+
+      expect(row?.parts).toEqual([{ off: false, goodThrough: '2026-12-29', quantity: 2 }]);
+      expect(row?.stale).toBeUndefined();
+    });
+
+    it('splits batches with different dates, the stale part first', () => {
+      // Off from today: it may be off now.
+      const row = rowOf(3, [
+        batch('2026-12-23T09:00', '2026-12-26', '2026-12-27', 1),
+        batch('2026-12-26T09:00', '2027-01-03', '2027-01-04', 2)
+      ]);
+
+      expect(row?.parts).toEqual([
+        { off: true, quantity: 1 },
+        { off: false, goodThrough: '2027-01-03', quantity: 2 }
+      ]);
+      expect(row?.stale).toBe(1);
+    });
+
+    it('merges batches sharing a date, counting only what’s left now', () => {
+      const row = rowOf(2.5, [
+        batch('2026-12-26T09:00', '2026-12-29', '2026-12-30', 1, [['2026-12-26T18:00', 0.5]]),
+        batch('2026-12-26T15:00', '2026-12-29', '2026-12-30', 2, [['2026-12-28T18:00', 2]])
+      ]);
+
+      expect(row?.parts).toEqual([{ off: false, goodThrough: '2026-12-29', quantity: 2.5 }]);
+    });
+
+    it('puts all stale stock in one part, whatever its dates', () => {
+      const row = rowOf(3, [
+        batch('2026-12-20T09:00', '2026-12-23', '2026-12-24', 1),
+        batch('2026-12-22T09:00', '2026-12-25', '2026-12-26', 2)
+      ]);
+
+      expect(row?.parts).toEqual([{ off: true, quantity: 3 }]);
+      expect(row?.stale).toBe(3);
+    });
+
+    it('drops used-up batches and those not added yet', () => {
+      const row = rowOf(2, [
+        batch('2026-12-20T09:00', '2026-12-23', '2026-12-24', 1, [['2026-12-21T18:00', 1]]),
+        batch('2026-12-26T09:00', '2026-12-29', '2026-12-30', 2),
+        batch('2026-12-28T09:00', '2026-12-31', '2027-01-01', 4)
+      ]);
+
+      expect(row?.parts).toEqual([{ off: false, goodThrough: '2026-12-29', quantity: 2 }]);
+      expect(row?.stale).toBeUndefined();
+    });
+
+    it('leaves a row with no batches as it was', () => {
+      const plan = planOf([[beans.id, [manual('2026-12-26T09:00', 2, 2)]]]);
+
+      expect(stockRows(plan, [beans], now)[0]?.rows[0]).toEqual({
+        ingredient: beans,
+        balance: 2,
+        out: false
+      });
+    });
   });
 });

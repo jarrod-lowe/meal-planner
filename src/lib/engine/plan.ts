@@ -5,9 +5,12 @@ import {
   isManual,
   stockEvents
 } from './events.js';
+import { batchWalker } from './freshness.js';
 import type {
+  Batch,
   Catalogue,
   ConsumptionLine,
+  GoesOff,
   HolidayFacts,
   Ingredient,
   LocalDateTime,
@@ -16,6 +19,7 @@ import type {
   Recipe,
   ShoppingListLine,
   ShoppingTrip,
+  StaleUse,
   Shortfall,
   StockEntry,
   Warning,
@@ -61,6 +65,11 @@ export { EPSILON } from './walk.js';
  *   outside the holiday, and once per trip or manual stock change dated
  *   outside it (which still counts).
  * - Warnings are sorted by code (in `Warning` union order), then by their ids.
+ * - An ingredient with a keep time and a timeline gets `batches` from a second
+ *   pass over its timeline (`batchWalker`), which changes nothing above. Its
+ *   stale uses (one per mealtime, ingredient and stale batch) sort like
+ *   shortfalls, then oldest batch first; `goesOff` is in ingredient order,
+ *   then oldest batch first.
  */
 export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTime): Plan {
   const attendeeIds = new Set(facts.attendees.map((a) => a.id));
@@ -143,9 +152,20 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
   const shoppingLists = new Map<string, ShoppingListLine[]>(
     [...facts.trips].sort(compareTrips).map((t) => [t.id, []])
   );
+  const batches = new Map<string, Batch[]>();
+  const staleUses: StaleUse[] = [];
+  const goesOff: GoesOff[] = [];
+  const batchWalk = batchWalker(facts.holiday, now);
   for (const [ingredientId, events] of stockEvents(facts, consumption, ingredients)) {
     const result = walk(ingredientId, events, now);
     stock.set(ingredientId, result.stock);
+    const keepsDays = ingredients.get(ingredientId)?.keepsDays;
+    if (keepsDays !== undefined) {
+      const fresh = batchWalk(ingredientId, keepsDays, result.stock);
+      batches.set(ingredientId, fresh.batches);
+      staleUses.push(...fresh.staleUses);
+      goesOff.push(...fresh.goesOff);
+    }
     shortfalls.push(...result.shortfalls);
     for (const { tripId, listQuantity, recordedQuantity } of result.listed) {
       shoppingLists.get(tripId)?.push({ ingredientId, listQuantity, recordedQuantity });
@@ -156,12 +176,17 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
   }
 
   const meals = new Map<string, Meal>(facts.meals.map((m) => [m.id, m]));
+  const byMealtime = compareShortfalls(ingredients, meals);
   return {
     consumption,
     shoppingLists,
-    shortfalls: shortfalls.sort(compareShortfalls(ingredients, meals)),
+    shortfalls: shortfalls.sort(byMealtime),
     stock,
-    warnings: warnings.sort(compareWarnings)
+    warnings: warnings.sort(compareWarnings),
+    batches,
+    // A stable sort, so one mealtime's stale uses of an ingredient stay oldest batch first.
+    staleUses: staleUses.sort(byMealtime),
+    goesOff
   };
 }
 
@@ -185,11 +210,14 @@ function compareTrips(a: ShoppingTrip, b: ShoppingTrip): number {
   return a.at !== b.at ? (a.at < b.at ? -1 : 1) : compareIds(a.id, b.id);
 }
 
+/** What shortfalls and stale uses sort by. */
+type MealtimeUse = Pick<Shortfall, 'at' | 'ingredientId' | 'mealId' | 'mealtimeId'>;
+
 /** By `at`, then ingredient, then the meal tie-break of DESIGN §3.4. */
 function compareShortfalls(
   ingredients: ReadonlyMap<string, Ingredient>,
   meals: ReadonlyMap<string, Meal>
-): (a: Shortfall, b: Shortfall) => number {
+): (a: MealtimeUse, b: MealtimeUse) => number {
   return (a, b) => {
     if (a.at !== b.at) return a.at < b.at ? -1 : 1;
     const ia = ingredients.get(a.ingredientId);

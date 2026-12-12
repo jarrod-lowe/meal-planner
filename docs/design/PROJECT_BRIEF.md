@@ -75,8 +75,9 @@ An _ingredient_ is a thing we eat or cook with, and the unit we count it in. It 
 * A name
 * A unit
 * A _shop section_ (e.g. Produce, Dairy, Frozen, Bakery, Pantry), so shoppers can pick up things from nearby aisles together; the Corner shop section is for things bought separately at a small local shop
+* An optional _keep time_: how many days it keeps after buying. It's blank for things that keep, such as tins or pasta
 
-E.g. "Sugar, grams, Pantry".
+E.g. "Sugar, grams, Pantry", or "Lettuce, head, Produce, keeps 3 days".
 
 There is no unit conversion. "Cereal, box" and "Cereal, kg" are two different ingredients; wherever ingredients are listed (especially shopping lists), ones with the same name should appear side by side so a human can deal with them.
 
@@ -126,6 +127,10 @@ _Stock_ is the quantity of each ingredient we have at a given point in time. It 
 * **Mealtime consumption**: each mealtime automatically consumes its recipe's scaled ingredients at the time of the mealtime
 
 Each of these happens at a point in time.
+
+For an ingredient with a keep time, the stock added at one time (a manual addition, or what a shopping trip buys or is planned to buy) is a _batch_. A batch is _good through_ the date it was added plus the keep time, and _off from_ the day after; times of day play no part. Uses and removals take from the oldest batch first. A mealtime that takes from a batch on or after its off-from date is a _stale use_; stock left in a batch at the end of its good-through date that no later mealtime eats _goes off unused_; and stock with three days or less left is shown as _use soon_. E.g. lettuce that keeps 3 days, bought on Sat 26 Dec, is good through Tue 29 Dec and off from Wed 30 Dec.
+
+Freshness is advice only: it never changes shopping lists, stock or shortfalls. Stale stock still counts as stock.
 
 ### Shopping Trip
 
@@ -179,4 +184,3 @@ These are out of scope at this time:
 * Real-time updates between users
 * Budgeting or cost splitting
 * Nutrition tracking
-* Expiry or perishability tracking

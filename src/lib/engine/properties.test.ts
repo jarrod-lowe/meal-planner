@@ -37,7 +37,13 @@ interface Options {
 /** Up to 5 ingredients, 8 meals and 4 trips (PHASE_9 Decisions). */
 const holidaySpec = ({ recorded }: Options) =>
   fc.record({
-    ingredients: fc.array(fc.constantFrom(...SECTIONS), { minLength: 1, maxLength: 5 }),
+    ingredients: fc.array(
+      fc.record({
+        section: fc.constantFrom(...SECTIONS),
+        keepsDays: fc.option(fc.integer({ min: 0, max: 4 }))
+      }),
+      { minLength: 1, maxLength: 5 }
+    ),
     attendees: fc.integer({ min: 1, max: 3 }),
     meals: fc.array(
       fc.record({
@@ -78,7 +84,9 @@ type HolidaySpec = ReturnType<ReturnType<typeof holidaySpec>['generate']>['value
 /** Builds a spec's facts with the facts builder. */
 function build(spec: HolidaySpec) {
   const b = factsBuilder();
-  const ingredients = spec.ingredients.map((section, i) => b.ingredient(`I${i}`, 'g', section));
+  const ingredients = spec.ingredients.map(({ section, keepsDays }, i) =>
+    b.ingredient(`I${i}`, 'g', section, keepsDays === null ? {} : { keepsDays })
+  );
   const attendees = Array.from({ length: spec.attendees }, (_, i) => b.attendees(`A${i}`)[0]);
   const ingredient = (i: number) => ingredients[i % ingredients.length]!;
   for (const meal of spec.meals) {
@@ -176,6 +184,10 @@ const withoutAssumed = (stock: Plan['stock']) =>
       )
     ])
   );
+
+/** Which timeline entry a batch or take came from: its time and source. */
+const entryKey = ({ at, source }: Pick<StockEntry, 'at' | 'source'>) =>
+  `${at} ${JSON.stringify(source)}`;
 
 describe('plan: properties', () => {
   it('has no shortfall at a mealtime with a covering trip at or before it, when every trip is planned and nothing is recorded', () => {
@@ -286,6 +298,72 @@ describe('plan: properties', () => {
             expect(moved.every((e) => e.source.type === 'trip' && !e.source.assumed)).toBe(true);
           }
         }
+      }),
+      RUNS
+    );
+  });
+
+  it("keeps every ingredient's batches summing to its balance after every timeline entry", () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ facts, catalogue }, now) => {
+        const result = plan(facts, catalogue, now);
+        for (const [ingredientId, batches] of result.batches) {
+          const entries = result.stock.get(ingredientId) ?? [];
+          const index = new Map(entries.map((e, i) => [entryKey(e), i]));
+          const moved = entries.map(() => 0);
+          for (const batch of batches) {
+            const added = index.get(entryKey(batch));
+            expect(added).toBeDefined();
+            moved[added!]! += batch.quantity;
+            for (const take of batch.takes) {
+              const taken = index.get(entryKey(take));
+              expect(taken).toBeDefined();
+              expect(taken!).toBeGreaterThan(added!);
+              moved[taken!]! -= take.quantity;
+            }
+          }
+          let sum = 0;
+          entries.forEach((entry, i) => {
+            sum += moved[i]!;
+            expect(Math.abs(sum - entry.balance)).toBeLessThan(1e-6);
+          });
+        }
+      }),
+      RUNS
+    );
+  });
+
+  it('leaves every other output unchanged when ingredients have keep times', () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ facts, catalogue }, now) => {
+        const withKeeps = plan(facts, catalogue, now);
+        const without = plan(
+          facts,
+          {
+            ...catalogue,
+            ingredients: catalogue.ingredients.map((i) => ({ ...i, keepsDays: undefined }))
+          },
+          now
+        );
+        const { batches, staleUses, goesOff, ...rest } = withKeeps;
+        expect(rest).toEqual({
+          consumption: without.consumption,
+          shoppingLists: without.shoppingLists,
+          shortfalls: without.shortfalls,
+          stock: without.stock,
+          warnings: without.warnings
+        });
+        expect(without.batches.size).toBe(0);
+        expect(without.staleUses).toEqual([]);
+        expect(without.goesOff).toEqual([]);
+        const keeping = catalogue.ingredients.filter((i) => i.keepsDays !== undefined);
+        expect([...batches.keys()].every((id) => keeping.some((i) => i.id === id))).toBe(true);
+        for (const s of staleUses) {
+          expect(s.offFrom <= s.at.slice(0, 10)).toBe(true);
+          expect(s.quantity).toBeGreaterThan(EPSILON);
+          expect(s.past).toBe(s.at < now);
+        }
+        for (const g of goesOff) expect(g.quantity).toBeGreaterThan(EPSILON);
       }),
       RUNS
     );

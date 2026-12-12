@@ -312,6 +312,8 @@ export interface components {
     LocalDate: string;
     /** @description An IANA time zone name, such as Pacific/Auckland */
     TimeZone: string;
+    /** @description Whole days stock keeps after the day it's added; absent means it keeps */
+    KeepsDays: number;
     /** @description 0 to create; otherwise the version the client last read */
     InputVersion: number;
     /** @description Starts at 1; the server adds 1 on each update */
@@ -554,6 +556,7 @@ export interface components {
       name: components['schemas']['Name'];
       unit: components['schemas']['Unit'];
       shopSection: components['schemas']['ShopSection'];
+      keepsDays?: components['schemas']['KeepsDays'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['Version'];
       updatedAt: components['schemas']['UpdatedAt'];
@@ -563,6 +566,7 @@ export interface components {
       name: components['schemas']['Name'];
       unit: components['schemas']['Unit'];
       shopSection: components['schemas']['ShopSection'];
+      keepsDays?: components['schemas']['KeepsDays'];
       deleted: components['schemas']['Deleted'];
       version: components['schemas']['InputVersion'];
     };

@@ -95,9 +95,17 @@ export function stockChangeFields(draft: StockChangeDraft): StockChangeFields {
   };
 }
 
-/** What the stock-change sheet opens for: a new change (maybe for an ingredient), or a stored one. */
+/**
+ * What the stock-change sheet opens for: a new change (maybe prefilled with an
+ * ingredient, a quantity and a note), or a stored one.
+ */
 export type SheetRequest =
-  | { readonly mode: StockChangeKind; readonly ingredientId?: string }
+  | {
+      readonly mode: StockChangeKind;
+      readonly ingredientId?: string;
+      readonly quantity?: number;
+      readonly note?: string;
+    }
   | { readonly mode: 'edit'; readonly changeId: string };
 
 /**

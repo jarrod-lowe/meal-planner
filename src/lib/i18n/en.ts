@@ -277,6 +277,9 @@ export const en = {
     name: 'Name',
     unit: 'Unit',
     shopSection: 'Shop section',
+    keepsDays: 'Keeps for',
+    keepsDaysUnit: 'days after buying',
+    keepsDaysHint: 'Leave blank for things that keep, such as tins or pasta.',
     save: 'Save',
     saveAndAdd: 'Save and add another',
     added: 'Added {name} ({unit}).',
@@ -295,7 +298,9 @@ export const en = {
       nameRequired: 'Enter a name.',
       nameTooLong: 'Use 100 characters or fewer.',
       unitRequired: 'Enter a unit, such as g or each.',
-      unitTooLong: 'Use 20 characters or fewer.'
+      unitTooLong: 'Use 20 characters or fewer.',
+      keepsDaysWhole: 'Enter a whole number of days.',
+      keepsDaysRange: 'Use 0 to 365 days.'
     }
   },
   recipes: {
@@ -574,6 +579,14 @@ export const en = {
       message: 'This mealtime has no recipe, or no one is eating.'
     }
   },
+  /** Days left before stock may go off (`src/lib/plan/freshness.ts`). */
+  freshness: {
+    goneOffDays: 'May have gone off {days} days ago',
+    goneOffDay: 'May have gone off 1 day ago',
+    goneOffToday: 'May have gone off today',
+    offTomorrow: 'May go off tomorrow',
+    offInDays: 'May go off in {days} days'
+  },
   stock: {
     title: 'Stock · {name}',
     heading: 'Stock',
@@ -586,6 +599,14 @@ export const en = {
     quantity: '{quantity} {unit}',
     out: 'Out of stock',
     shortBy: 'Short {missing} {unit} by {day}',
+    mayBeOff: 'May be off: {quantity} {unit}',
+    goodThrough: 'Good through {day}',
+    partOff: '{quantity} {unit} may be off',
+    partGood: '{quantity} {unit} good through {day}',
+    partSeparator: ' · ',
+    throwOut: 'Throw out',
+    throwOutLabel: 'Throw out: {ingredient}',
+    throwOutNote: 'Thrown out: may have gone off',
     at: '{day} {time}',
     unfinished: {
       label: 'Unfinished trips',

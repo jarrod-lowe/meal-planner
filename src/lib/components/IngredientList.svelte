@@ -104,7 +104,8 @@
     const changed =
       fields.name !== item.name ||
       fields.unit !== item.unit ||
-      fields.shopSection !== item.shopSection;
+      fields.shopSection !== item.shopSection ||
+      fields.keepsDays !== item.keepsDays;
     const done = finishEdit(item.id);
     if (changed) {
       const expectedVersion = editingVersion;
@@ -222,7 +223,12 @@
                 {store}
                 purpose="edit"
                 label={t('ingredients.editForm', { name: item.name })}
-                initial={{ name: item.name, unit: item.unit, shopSection: item.shopSection }}
+                initial={{
+                  name: item.name,
+                  unit: item.unit,
+                  shopSection: item.shopSection,
+                  keepsDays: item.keepsDays
+                }}
                 exceptId={item.id}
                 onsave={(fields: IngredientFields) => saveEdit(item, fields)}
                 oncancel={() => finishEdit(item.id)}

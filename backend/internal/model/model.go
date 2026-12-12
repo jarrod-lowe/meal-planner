@@ -304,12 +304,15 @@ var ShopSections = []ShopSection{
 }
 
 // Ingredient is a catalogue ingredient. Deletes are soft (DESIGN §2.3).
+// KeepsDays is how many whole days its stock keeps after the day it's
+// added; nil means it keeps.
 type Ingredient struct {
 	StorageKeys
 	ID          string      `json:"id" dynamodbav:"id"`
 	Name        string      `json:"name" dynamodbav:"name"`
 	Unit        string      `json:"unit" dynamodbav:"unit"`
 	ShopSection ShopSection `json:"shopSection" dynamodbav:"shopSection"`
+	KeepsDays   *int        `json:"keepsDays,omitempty" dynamodbav:"keepsDays,omitempty"`
 	Deleted     bool        `json:"deleted" dynamodbav:"deleted"`
 	Versioned
 }
@@ -401,6 +404,7 @@ type IngredientInput struct {
 	Name        string      `json:"name"`
 	Unit        string      `json:"unit"`
 	ShopSection ShopSection `json:"shopSection"`
+	KeepsDays   *int        `json:"keepsDays,omitempty"`
 	Deleted     bool        `json:"deleted"`
 	Version     int         `json:"version"`
 }
