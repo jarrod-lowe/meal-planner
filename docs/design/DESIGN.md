@@ -241,6 +241,17 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   shortfalls, and it's never a warning. In the app, only the People page and
   the cooking view show it (§7.4), formatted as the notes' markdown subset
   (§7.1).
+- **Freshness is only advice.** An ingredient's `keepsDays` is on the shared
+  catalogue, so it carries to every holiday; absent means it keeps, and
+  there are no defaults by shop section. Freshness is by calendar day:
+  stock added on date D is good through D + `keepsDays` and off from the
+  day after, whatever the time. Uses and removals take from the oldest
+  batch first ([§3.8](#38-batches)). The batch walk reads the walk's
+  timeline and changes nothing in it: it never changes consumption,
+  shopping lists, balances or shortfalls, and stale stock still counts as
+  stock. Stale uses are never warnings. Good through dates set by hand (for
+  food from home, or with a printed date) and fresh windows that let
+  freshness change the plan are in TODOs.md.
 - **Initials and person colour identify attendees.** An attendee's icon
   (§7.4, *People*) shows their initials (`initialsOf` in
   `src/lib/components/initials.ts`): their custom `initials` in upper case if
@@ -289,6 +300,9 @@ interface Plan {
   shortfalls: Shortfall[];                    // sorted by time, then ingredient name, unit and id, then §3.4's mealtime tie-break (by slot and IDs, not name)
   stock: Map<string /* ingredientId */, StockEntry[]>;   // timeline per ingredient with a manual change, mealtime or recorded purchase
   warnings: Warning[];
+  batches: Map<string /* ingredientId */, Batch[]>;   // §3.8; only ingredients with a keep time and a timeline, in the order added
+  staleUses: StaleUse[];                      // sorted like shortfalls, then oldest batch first
+  goesOff: GoesOff[];                         // by ingredient name, unit and id, then oldest batch first
 }
 
 interface ConsumptionLine { ingredientId: string; quantity: number }   // scaled
@@ -312,6 +326,41 @@ interface StockEntry {
         | { type: 'mealtime'; mealtimeId: string; mealId: string };
   delta: number;             // signed; what actually moved, so 0 when nothing did
   balance: number;           // after this entry, never negative
+}
+
+type BatchSource = Extract<StockEntry['source'], { type: 'manual' | 'trip' }>;
+
+interface Batch {
+  source: BatchSource;
+  at: LocalDateTime;
+  goodThrough: LocalDate;    // the date of `at` plus keepsDays
+  offFrom: LocalDate;        // the day after goodThrough
+  quantity: number;          // what the addition moved: its entry's delta
+  assumed: boolean;          // a planned trip's batch whose entry is assumed
+  takes: BatchTake[];        // in walk order
+}
+
+interface BatchTake {        // a mealtime or manual removal taking from a batch
+  at: LocalDateTime;
+  source: Extract<StockEntry['source'], { type: 'manual' | 'mealtime' }>;
+  quantity: number;          // only what actually moved
+}
+
+interface StaleUse {         // one per mealtime, ingredient and stale batch it takes from
+  mealtimeId: string; mealId: string; ingredientId: string; at: LocalDateTime;
+  quantity: number;          // what it took from this batch, all of it stale
+  offFrom: LocalDate;
+  batchAt: LocalDateTime;    // the batch's `at`
+  past: boolean;             // at < now
+}
+
+interface GoesOff {          // a batch with stock left at the end of goodThrough, within the holiday's dates
+  ingredientId: string;
+  quantity: number;          // what is left then, less what later mealtimes take from it
+  goodThrough: LocalDate;
+  batchAt: LocalDateTime;
+  source: BatchSource;
+  assumed: boolean;
 }
 ```
 
@@ -504,7 +553,73 @@ outside them. The item still counts.
   17 ms of that is building and sorting each ingredient's events (every
   covering trip is an event for every ingredient in its sections), and under
   2 ms is the walk.
+- With half its ingredients keeping 1–5 days, as the bench now has them, the
+  mean is about 23.5 ms: about 2–2.5 ms more than with no keep times. The
+  batch walk itself ([§3.8](#38-batches)) is about 1 ms of that.
 - If profiling ever shows otherwise, memoise per-ingredient results.
+
+### 3.8 Batches
+
+`batchWalker` (`src/lib/engine/freshness.ts`) splits the stock of each
+ingredient with a `keepsDays` into batches. It's a second pass over the
+ingredient's `stock` timeline from the walk, in its order, after the walk is
+done. It reads the timeline and changes nothing in it. An ingredient with no
+keep time, or no timeline, gets no batches, stale uses or goes-off-unused.
+
+For each entry, by the date of its `at`:
+
+1. **Close** every batch good through before this date, oldest first. One
+   with more than `EPSILON` left goes off unused (`GoesOff`, with what's
+   left), when its `goodThrough` is within the holiday's `startDate` and
+   `endDate`. Its stale uses (step 3) later take away from that quantity.
+2. **Add:** an entry with `delta > 0` that isn't a mealtime (a manual add,
+   or a trip or extra purchase that moves stock) starts a batch of its
+   `delta`. It's good through the date plus `keepsDays`, and off from the
+   day after. It's `assumed` when the trip entry is, so a planned trip's
+   batch moves with the trip and grows or shrinks with its list.
+3. **Take:** an entry with `delta < 0` that isn't a trip (a mealtime or a
+   manual removal) takes `-delta`, which is only what actually moved, from
+   the oldest batches with stock left. Each batch it takes from records the
+   take. A mealtime taking from a batch whose `offFrom` is on or before the
+   mealtime's date is a stale use of what it took from that batch: one per
+   mealtime, ingredient and batch, with `past` as `at < now`. A stale use
+   takes what it took off the batch's `GoesOff`, if it has one: stock that's
+   eaten isn't unused. A removal is never a stale use, as it's usually
+   throwing the stock out, and doesn't change the `GoesOff`: stock thrown out
+   after going off still went off unused.
+
+Entries with a `delta` of 0 change nothing. At the end, every batch still
+open is closed as in step 1, so stock left over at the end of the holiday
+goes off unused if its good through date is within the holiday. Then each
+`GoesOff` with `EPSILON` or less left after its stale uses is dropped. The
+rest keep the order they were closed in, oldest batch first, and the walk
+stays linear: each `GoesOff` is recorded at close with its index, and a
+stale use adjusts it there. Batches are
+added in date order with one keep time, so their good through dates never
+decrease, and closing only looks at the oldest open batch. After every entry
+the batches' remaining quantities sum to its `balance`.
+
+Times of day play no part: stock bought at 23:00 is good through the same
+date as stock bought at 08:00. Stock left at the end of a batch's good
+through date is counted once: as a stale use if a later mealtime eats it,
+otherwise as going off unused.
+
+Example:
+
+- Facts: the holiday runs Thu 24 Dec to Sun 3 Jan. Lettuce keeps 3 days.
+  Big shop on Sat 26 Dec at 10:00 is the only trip covering Produce, and
+  lists 3 head. Dinners on Sun 27, Wed 30 and Thu 31 Dec each use 1 head.
+- Big shop starts one batch of 3 head, `assumed` while the trip is
+  planned: good through Tue 29 Dec, off from Wed 30 Dec.
+- Sun 27's dinner takes 1 head, fresh. At the end of Tue 29, 2 head are
+  left, past their good through date.
+- Wed 30's and Thu 31's dinners each take 1 head on or after Wed 30: two
+  stale uses of 1 head. They eat both heads that were left, so nothing goes
+  off unused.
+- If Big shop is done with 3 head recorded and Thu 31's dinner then stops
+  using lettuce, 1 head goes off unused. It's still 1 head if someone throws
+  it out by hand on Thu 31. Shopping lists, balances and shortfalls are as
+  they would be with no keep time.
 
 ---
 
@@ -1695,15 +1810,23 @@ device.
 - **Suggestions:** results from `data/common-ingredients.json` that aren't yet
   in the catalogue appear below, marked *Add to catalogue*.
 - **Create new:** the last option, *Create "Sumac"…*, opens an inline form
-  for name, unit and shop section, with the name filled in and focus on the
-  unit. With nothing typed, clicking the input or pressing an arrow key shows
-  one option, *New ingredient…*, whose form starts blank with focus on the
-  name. Unit suggestions are units already used for that name, then common
-  units.
+  for name, unit, shop section and keep time, with the name filled in and
+  focus on the unit. With nothing typed, clicking the input or pressing an
+  arrow key shows one option, *New ingredient…*, whose form starts blank
+  with focus on the name. Unit suggestions are units already used for that
+  name, then common units.
   - The form (`IngredientForm.svelte`, also the Ingredients page's add and
-    edit form) asks before leaving while its trimmed name, unit or shop
-    section differ from what it started with (§7.3 *Saving*). After *Save and
-    add another*, the cleared form is the new start.
+    edit form) asks before leaving while its trimmed name, unit, shop
+    section or keep time differ from what it started with (§7.3 *Saving*).
+    After *Save and add another*, the cleared form is the new start.
+  - **Keeps for:** an optional number field after the shop section, with
+    "days after buying" beside it and the hint "Leave blank for things that
+    keep, such as tins or pasta." Blank saves no `keepsDays`. A fraction, or
+    text the field can't read as a number, says "Enter a whole number of
+    days."; a number outside 0–365 says "Use 0 to 365 days.". Either stops
+    the save and focuses the field. *Save and add another* keeps the keep
+    time, as it keeps the unit and shop section; editing starts from the
+    stored value.
 - **Duplicates:** creating a name + unit that already exists shows a warning,
   as on the Ingredients page, offering the existing ingredient (shown again,
   if hidden) or creating it anyway.
@@ -1897,6 +2020,23 @@ device.
     Out rows keep their place in name order.
   - The pill and the shortfall share the line under the name and balance, pill
     first, wrapping only when the screen is too narrow for both.
+  - **Batches:** for an ingredient with a keep time, what is left now of its
+    batches (`plan.batches`, §3.8; `remainingAt` in
+    `src/lib/plan/freshness.ts`) makes the row's parts: all that may be off
+    first, then each good through date, earliest first. Batches sharing a
+    date are one part. The balance splits into parts only when there are
+    two or more: "1 l may be off · 2 l good through Sun 3 Jan". One part
+    that isn't off reads "Good through Sun 3 Jan"; when it's all off, the
+    pill says it and there's no line. An ingredient with no keep time is
+    unchanged.
+  - **Throw out** sits beside the row's link, not inside it, as a button
+    can't go inside a link.
+  - Stock off from today or earlier adds a *May be off: 1 l* pill, styled
+    like *Out of stock* and on the same line, and a **Throw out** button
+    named "Throw out: Lettuce". It opens the **Remove** sheet prefilled
+    with the ingredient, the stale quantity, now, and the note "Thrown out:
+    may have gone off". Saving it is an ordinary manual removal, so it's
+    never a stale use.
 - **Actions:** **Add** and **Remove** buttons open a sheet with an ingredient
   picker, quantity (unit beside it), date and time, and an optional note,
   with the markdown help line under it (§7.1, *Notes' markdown*).

@@ -10,7 +10,8 @@
       "id": "019ac9a0-5c00-7a00-8000-000000000002",
       "name": "Beef mince",
       "unit": "g",
-      "shopSection": "meat-fish"
+      "shopSection": "meat-fish",
+      "keepsDays": 2
     },
     {
       "id": "019ac9a0-5c00-7a00-8000-000000000003",
@@ -40,13 +41,15 @@
       "id": "019ac9a0-5c00-7a00-8000-000000000007",
       "name": "Chicken breast",
       "unit": "g",
-      "shopSection": "meat-fish"
+      "shopSection": "meat-fish",
+      "keepsDays": 2
     },
     {
       "id": "019ac9a0-5c00-7a00-8000-000000000008",
       "name": "Broccoli",
       "unit": "each",
-      "shopSection": "produce"
+      "shopSection": "produce",
+      "keepsDays": 5
     },
     {
       "id": "019ac9a0-5c00-7a00-8000-000000000009",
@@ -70,7 +73,8 @@
       "id": "019ac9a0-5c00-7a00-8000-00000000000c",
       "name": "Milk",
       "unit": "ml",
-      "shopSection": "dairy"
+      "shopSection": "dairy",
+      "keepsDays": 5
     },
     {
       "id": "019ac9a0-5c00-7a00-8000-00000000000d",
@@ -94,7 +98,8 @@
       "id": "019ac9a0-5c00-7a00-8000-000000000010",
       "name": "Sourdough bread",
       "unit": "slice",
-      "shopSection": "bakery"
+      "shopSection": "bakery",
+      "keepsDays": 3
     }
   ],
   "recipes": [

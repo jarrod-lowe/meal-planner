@@ -136,7 +136,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     batch gives one line; two dates give two parts; the pill's text; Throw
     out's prefilled quantity, time and note; an ingredient with no keep time
     is unchanged.
-- [ ] **7. Docs.** PROJECT_BRIEF.md: drop the "Expiry or perishability
+- [x] **7. Docs.** PROJECT_BRIEF.md: drop the "Expiry or perishability
   tracking" non-goal, and add keep time, batch and good through to
   Ingredient and Stock. DESIGN.md §2, §3 (batch walk and outputs) and §7.4
   (ingredient form, Stock). Seed data: a few keep times in
