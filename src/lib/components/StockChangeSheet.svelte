@@ -32,13 +32,16 @@
     request = $bindable(null),
     store = appHoliday,
     catalogue = appCatalogue,
-    now = appNow
+    now = appNow,
+    onclose
   }: {
     /** What to open the sheet for; `null` closes it. The sheet sets it back to `null` when it closes. */
     request?: SheetRequest | null;
     store?: HolidayStore;
     catalogue?: CatalogueStore;
     now?: { readonly current: LocalDateTime | null };
+    /** The sheet has closed and given focus back, for a page whose opener may have gone. */
+    onclose?: () => void;
   } = $props();
 
   const uid = $props.id();
@@ -132,6 +135,7 @@
     request = null;
     shownFor = null;
     confirmingDelete = false;
+    onclose?.();
   }
 
   const ingredient = $derived(

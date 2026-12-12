@@ -2028,15 +2028,20 @@ device.
     two or more: "1 l may be off · 2 l good through Sun 3 Jan". One part
     that isn't off reads "Good through Sun 3 Jan"; when it's all off, the
     pill says it and there's no line. An ingredient with no keep time is
-    unchanged.
-  - **Throw out** sits beside the row's link, not inside it, as a button
-    can't go inside a link.
+    unchanged. Each part wraps as a whole, to the next line; only a part
+    longer than the line breaks inside.
+  - **Throw out** goes on its own line under the row's link, not inside it,
+    as a button can't go inside a link. The balance keeps its column, lined
+    up with the other rows.
   - Stock off from today or earlier adds a *May be off: 1 l* pill, styled
     like *Out of stock* and on the same line, and a **Throw out** button
     named "Throw out: Lettuce". It opens the **Remove** sheet prefilled
     with the ingredient, the stale quantity, now, and the note "Thrown out:
     may have gone off". Saving it is an ordinary manual removal, so it's
     never a stale use.
+  - **Focus:** closing that sheet returns focus to **Throw out**. Saving
+    usually removes the button with the stale stock: focus then goes to the
+    row's link, or, if the row has gone, the *Stock* heading.
 - **Actions:** **Add** and **Remove** buttons open a sheet with an ingredient
   picker, quantity (unit beside it), date and time, and an optional note,
   with the markdown help line under it (§7.1, *Notes' markdown*).

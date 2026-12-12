@@ -6,7 +6,14 @@ import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
 import { ingredient, loadedCatalogue, recipe } from '#lib/test/catalogue.js';
-import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
+import {
+  facts,
+  holidayId,
+  json,
+  loadedHoliday,
+  meta,
+  type SentRequest
+} from '#lib/test/holiday.js';
 import StockNow from './StockNow.svelte';
 
 const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
@@ -82,6 +89,15 @@ const add = (
   version: 1,
   ...meta
 });
+
+/** The server's reply to a stock change write: what was sent, stored. */
+const stored = (request: SentRequest) =>
+  json(200, {
+    ...(request.body as object),
+    id: request.path.split('/').pop(),
+    version: 1,
+    ...meta
+  });
 
 async function setup(
   stockChanges: Schemas['StockChange'][],
@@ -279,6 +295,67 @@ describe('StockNow', () => {
         at: '2026-12-27T12:00',
         note: 'Thrown out: may have gone off'
       });
+    });
+
+    it('keeps each part in its own element, so it wraps as a whole', async () => {
+      await setup([fresh, stale]);
+
+      const link = lettuceLink();
+      const off = within(link).getByText(t('stock.partOff', { quantity: '1', unit: 'head' }));
+      const good = within(link).getByText(
+        t('stock.partGood', { quantity: '2', unit: 'head', day: 'Tue 29 Dec' })
+      );
+      expect(off).not.toBe(good);
+      expect(off.classList.contains('part')).toBe(true);
+      expect(good.classList.contains('part')).toBe(true);
+      expect(off.parentElement).toBe(good.parentElement);
+    });
+
+    it('puts Throw out after the row’s link, outside it and the line with the balance', async () => {
+      await setup([fresh, stale]);
+
+      const button = throwOut() as HTMLElement;
+      const link = lettuceLink();
+      expect(link.contains(button)).toBe(false);
+      expect(button.closest('li')).toBe(link.closest('li'));
+      expect(link.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('focuses the row’s link once a throw-out is saved and the button has gone', async () => {
+      const { user, reply } = await setup([fresh, stale]);
+      reply('PUT', stored);
+
+      await user.click(throwOut() as HTMLElement);
+      const sheet = screen.getByRole('dialog', { name: t('stock.sheet.removeTitle') });
+      await user.click(within(sheet).getByRole('button', { name: t('stock.sheet.save') }));
+
+      await vi.waitFor(() => expect(throwOut()).toBeNull());
+      await vi.waitFor(() => expect(document.activeElement).toBe(lettuceLink()));
+    });
+
+    it('focuses the Stock heading when a throw-out empties the row', async () => {
+      const { user, reply } = await setup([stale]);
+      reply('PUT', stored);
+
+      await user.click(throwOut() as HTMLElement);
+      const sheet = screen.getByRole('dialog', { name: t('stock.sheet.removeTitle') });
+      await user.click(within(sheet).getByRole('button', { name: t('stock.sheet.save') }));
+
+      await vi.waitFor(() => expect(screen.queryByRole('link', { name: /^Lettuce/ })).toBeNull());
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { level: 1, name: t('stock.heading') })
+        )
+      );
+    });
+
+    it('gives focus back to Throw out when the sheet is cancelled', async () => {
+      const { user } = await setup([fresh, stale]);
+
+      await user.click(throwOut() as HTMLElement);
+      await user.keyboard('{Escape}');
+
+      await vi.waitFor(() => expect(document.activeElement).toBe(throwOut()));
     });
 
     it('leaves an ingredient with no keep time as it was', async () => {
