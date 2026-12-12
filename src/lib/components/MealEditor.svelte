@@ -577,6 +577,9 @@
   const otherDays = $derived(draft.mealtimes.length - 1);
   const holidayId = $derived(facts?.holiday.id ?? '');
 
+  /** The holiday-local date of now, so today's Cook link moves on at midnight. */
+  const today = $derived(now.current?.slice(0, 10) ?? null);
+
   /**
    * The stored meal's mealtimes to cook: each with someone eating, when the
    * stored meal has a recipe. From the stored meal, not the draft, so an
@@ -589,6 +592,7 @@
           .map((mealtime) => ({
             id: mealtime.id,
             day: formatDay(mealtime.at.slice(0, 10)),
+            today: mealtime.at.slice(0, 10) === today,
             href: resolve('/holidays/[holidayId]/meals/[mealId]/cook/[mealtimeId]', {
               holidayId,
               mealId: existing.id,
@@ -599,6 +603,8 @@
   );
   /** A stored series links each day; a single mealtime, just "Cook". */
   const cookSeries = $derived((existing?.mealtimes.length ?? 0) > 1);
+  /** When a series runs over today, its other days step back to secondary buttons. */
+  const cookToday = $derived(cookable.some((mealtime) => mealtime.today));
   const holidayName = $derived(facts?.holiday.name ?? '');
 </script>
 
@@ -650,8 +656,10 @@
             {#each cookable as mealtime (mealtime.id)}
               <li>
                 <a
-                  class="button primary"
+                  class="button"
+                  class:primary={mealtime.today || !cookToday}
                   href={mealtime.href}
+                  aria-current={mealtime.today ? 'date' : undefined}
                   aria-label={t('meal.cookLabel', { day: mealtime.day })}
                 >
                   {mealtime.day}
