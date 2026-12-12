@@ -81,6 +81,8 @@ interface Options {
   attendees?: Schemas['Attendee'][];
   /** The catalogue's recipes; by default, bolognese and curry. */
   recipes?: Schemas['Recipe'][];
+  /** Holiday-local now; by default, the morning of 26 December. */
+  now?: string;
 }
 
 const stockAdd = (
@@ -118,7 +120,7 @@ async function setup(options: Options = {}) {
       store: holiday.store,
       catalogue: catalogue.store,
       drafts,
-      now: { current: '2026-12-26T09:00' },
+      now: { current: options.now ?? '2026-12-26T09:00' },
       mealId: options.mealId ?? 'new',
       date: options.date ?? null,
       slot: options.slot ?? null,
@@ -1993,6 +1995,47 @@ describe('MealEditor, cook links', () => {
     await user.click(button(t('meal.removeLabel')));
     await user.click(button(t('meal.noOne')));
     expect(cookLinks()).toEqual([{ name: t('meal.cook'), href: cookPath(mealtimeId) }]);
+  });
+
+  describe('today’s link', () => {
+    const dayLink = (day: string) =>
+      within(screen.getByRole('list', { name: t('meal.cook') })).getByRole('link', {
+        name: t('meal.cookLabel', { day })
+      });
+    const days = ['Sun 27 Dec', 'Mon 28 Dec', 'Tue 29 Dec'];
+
+    it('marks today’s link current and primary, and makes the other days secondary', async () => {
+      const mealtimes = series(['2026-12-27', '2026-12-28', '2026-12-29']);
+      await setup({ mealId, meals: [saved({ mealtimes })], now: '2026-12-28T08:00' });
+
+      const [sunday, monday, tuesday] = days.map(dayLink);
+      expect(monday!.getAttribute('aria-current')).toBe('date');
+      expect(monday!.classList.contains('primary')).toBe(true);
+      for (const other of [sunday!, tuesday!]) {
+        expect(other.hasAttribute('aria-current')).toBe(false);
+        // The plain outlined button, as Delete meal and the other secondary buttons.
+        expect(other.classList.contains('button')).toBe(true);
+        expect(other.classList.contains('primary')).toBe(false);
+      }
+    });
+
+    it('leaves every link primary, and none current, when no day is today', async () => {
+      const mealtimes = series(['2026-12-27', '2026-12-28', '2026-12-29']);
+      await setup({ mealId, meals: [saved({ mealtimes })] });
+
+      for (const link of days.map(dayLink)) {
+        expect(link.classList.contains('primary')).toBe(true);
+        expect(link.hasAttribute('aria-current')).toBe(false);
+      }
+    });
+
+    it('never marks a single mealtime’s Cook link current', async () => {
+      await setup({ mealId, meals: [saved()], now: '2026-12-27T08:00' });
+
+      const link = screen.getByRole('link', { name: t('meal.cook') });
+      expect(link.hasAttribute('aria-current')).toBe(false);
+      expect(link.classList.contains('primary')).toBe(true);
+    });
   });
 });
 
