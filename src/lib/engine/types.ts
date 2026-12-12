@@ -4,6 +4,7 @@ import type { components } from '#lib/api/types.js';
 
 type Schemas = components['schemas'];
 
+export type LocalDate = Schemas['LocalDate'];
 export type LocalDateTime = Schemas['LocalDateTime'];
 export type Holiday = Schemas['Holiday'];
 export type Attendee = Schemas['Attendee'];

@@ -88,7 +88,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
 
 ### PR 1: "Record how long ingredients keep"
 
-- [ ] **1. Keep time in the API.** `openapi.yaml` gains optional
+- [x] **1. Keep time in the API.** `openapi.yaml` gains optional
   `keepsDays` (integer, 0–365) on `Ingredient`; `make api-types`. Go model
   and validation accept and store it; absent stays absent.
   - Tests first: `backend/internal/validate` rejects −1, 366 and 1.5, and
@@ -102,7 +102,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     `IngredientForm.svelte.test.ts`: blank, 0 and 3 save as expected; 1.5 and
     −1 are refused with a message; editing keeps an existing value; leaving
     with a changed value asks first.
-- [ ] **3. Date helper in the engine.** A pure `addDays(date, n)` and
+- [x] **3. Date helper in the engine.** A pure `addDays(date, n)` and
   `daysBetween(a, b)` on `LocalDate` in `src/lib/engine/`, with no date
   library.
   - Tests first: across month ends, the year end and 29 Feb.
