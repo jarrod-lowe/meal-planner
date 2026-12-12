@@ -109,6 +109,6 @@ This is not a numbered phase in
     picks.
   - TODOs.md: remove "List future shopping trip items".
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a phone-sized
   window, in light and dark mode.
