@@ -121,6 +121,21 @@ describe('update_ingredient', () => {
     });
   });
 
+  it('keeps a stored keep time, and sends none when there isn’t one', async () => {
+    const replay = replaying([
+      ingredient(flour, 'Flour', 'g', { keepsDays: 3 }),
+      ingredient(eggs, 'Eggs', 'each', { keepsDays: 0 })
+    ]);
+    await updateIngredient(replay).run({ ingredientId: flour, unit: 'kg' }, caller);
+    await updateIngredient(replay).run({ ingredientId: eggs, name: 'Duck eggs' }, caller);
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ unit: 'kg', keepsDays: 3 });
+    expect(replay.puts.mock.calls[1]?.[2]).toMatchObject({ name: 'Duck eggs', keepsDays: 0 });
+
+    const plain = replaying();
+    await updateIngredient(plain).run({ ingredientId: flour, unit: 'kg' }, caller);
+    expect(plain.puts.mock.calls[0]?.[2]).not.toHaveProperty('keepsDays');
+  });
+
   it('on a version conflict says someone else changed it, nothing was saved, and to call again', async () => {
     const replay = replaying(stored, () =>
       Promise.reject(new ApiError(409, 'version-conflict', 'stale'))

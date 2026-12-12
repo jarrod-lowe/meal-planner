@@ -244,3 +244,133 @@ describe('IngredientForm in the ingredient picker', () => {
     expect(await navigate()).toBe(false);
   });
 });
+
+describe('IngredientForm’s keep time', () => {
+  const keepsField = () => screen.getByLabelText<HTMLInputElement>(t('ingredientForm.keepsDays'));
+  const save = () => screen.getByRole('button', { name: t('ingredientForm.save') });
+  const milk = { name: 'Milk', unit: 'l', shopSection: 'chilled' } as const;
+
+  it('describes the number field with its unit and hint', async () => {
+    await setup({ purpose: 'add', initial: milk });
+    const field = keepsField();
+    expect(field.type).toBe('number');
+    const described = (field.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect(described).toEqual([
+      t('ingredientForm.keepsDaysUnit'),
+      t('ingredientForm.keepsDaysHint')
+    ]);
+  });
+
+  it('saves a blank keep time as none', async () => {
+    const { user, onsave } = await setup({ purpose: 'add', initial: milk });
+    await user.click(save());
+    expect(onsave).toHaveBeenCalledWith(milk);
+    expect(onsave.mock.calls[0]?.[0]).not.toHaveProperty('keepsDays');
+  });
+
+  it.each([0, 3])('saves a keep time of %i days', async (days) => {
+    const { user, onsave } = await setup({ purpose: 'add', initial: milk });
+    await user.type(keepsField(), String(days));
+    await user.click(save());
+    expect(onsave).toHaveBeenCalledWith({ ...milk, keepsDays: days });
+  });
+
+  it.each([
+    ['1.5', 'keepsDaysWhole'],
+    ['-1', 'keepsDaysRange'],
+    ['366', 'keepsDaysRange']
+  ] as const)('refuses %s days with a message', async (typed, error) => {
+    const { user, onsave } = await setup({ purpose: 'add', initial: milk });
+    await user.type(keepsField(), typed);
+    await user.click(save());
+
+    expect(onsave).not.toHaveBeenCalled();
+    const message = screen.getByText(t(`ingredientForm.errors.${error}`));
+    expect(keepsField().getAttribute('aria-invalid')).toBe('true');
+    expect(keepsField().getAttribute('aria-describedby')?.split(' ')).toContain(message.id);
+    expect(document.activeElement).toBe(keepsField());
+  });
+
+  it.each(['abc', '1e'])(
+    'refuses junk such as %s, which the field reads as blank',
+    async (typed) => {
+      const { user, onsave } = await setup({ purpose: 'add', initial: milk });
+      // jsdom can't produce bad input, so the field says it has some, as a browser would.
+      Object.defineProperty(keepsField(), 'validity', {
+        configurable: true,
+        get: () => ({ badInput: true })
+      });
+      await user.type(keepsField(), typed);
+      // Nor does user-event send an input event for letters there, as a browser does.
+      await fireEvent.input(keepsField());
+      expect(await navigate()).toBe(true);
+      await user.click(screen.getByRole('button', { name: t('unsaved.stay') }));
+      await user.click(save());
+
+      expect(onsave).not.toHaveBeenCalled();
+      expect(screen.getByText(t('ingredientForm.errors.keepsDaysWhole'))).toBeTruthy();
+      expect(keepsField().getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(keepsField());
+    }
+  );
+
+  it('prefills an existing keep time and keeps it when saving other changes', async () => {
+    const { user, onsave } = await setup({ initial: { ...milk, keepsDays: 4 } });
+    expect(keepsField().value).toBe('4');
+    await user.type(nameField(), ' (full cream)');
+    await user.click(save());
+    expect(onsave).toHaveBeenCalledWith({ ...milk, name: 'Milk (full cream)', keepsDays: 4 });
+  });
+
+  it('clears an existing keep time when emptied', async () => {
+    const { user, onsave } = await setup({ initial: { ...milk, keepsDays: 4 } });
+    await user.clear(keepsField());
+    await user.click(save());
+    expect(onsave.mock.calls[0]?.[0]).toEqual(milk);
+    expect(onsave.mock.calls[0]?.[0]).not.toHaveProperty('keepsDays');
+  });
+
+  it('asks before leaving with a changed keep time, and not when changed back', async () => {
+    const { user } = await setup({ initial: { ...milk, keepsDays: 4 } });
+    expect(await navigate()).toBe(false);
+
+    await user.clear(keepsField());
+    expect(await navigate()).toBe(true);
+
+    await user.click(screen.getByRole('button', { name: t('unsaved.stay') }));
+    await user.type(keepsField(), '4');
+    expect(await navigate()).toBe(false);
+
+    await user.type(keepsField(), '0');
+    expect(await navigate()).toBe(true);
+  });
+
+  it('keeps an edited ingredient’s keep time in the ingredients list’s PUT, and sends a change', async () => {
+    const yoghurt = ingredient('Yoghurt', 'g', { shopSection: 'chilled', keepsDays: 5 });
+    const env = await loadedCatalogue({ ingredients: [yoghurt] });
+    render(IngredientList, { store: env.store, common: [] });
+    env.reply('PUT', stored);
+    env.reply('PUT', stored);
+    const user = userEvent.setup();
+    const edit = () =>
+      screen.getByRole('button', {
+        name: t('ingredients.editLabel', { name: yoghurt.name, unit: yoghurt.unit })
+      });
+
+    await user.click(edit());
+    expect(keepsField().value).toBe('5');
+    await user.type(unitField(), '{Backspace}kg{Enter}');
+    expect(env.writes()[0]?.body).toMatchObject({ unit: 'kg', keepsDays: 5 });
+
+    await user.click(
+      screen.getByRole('button', {
+        name: t('ingredients.editLabel', { name: yoghurt.name, unit: 'kg' })
+      })
+    );
+    await user.clear(keepsField());
+    await user.type(keepsField(), '7{Enter}');
+    expect(env.writes()[1]?.body).toMatchObject({ unit: 'kg', keepsDays: 7 });
+  });
+});

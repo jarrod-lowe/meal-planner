@@ -277,6 +277,9 @@ export const en = {
     name: 'Name',
     unit: 'Unit',
     shopSection: 'Shop section',
+    keepsDays: 'Keeps for',
+    keepsDaysUnit: 'days after buying',
+    keepsDaysHint: 'Leave blank for things that keep, such as tins or pasta.',
     save: 'Save',
     saveAndAdd: 'Save and add another',
     added: 'Added {name} ({unit}).',
@@ -295,7 +298,9 @@ export const en = {
       nameRequired: 'Enter a name.',
       nameTooLong: 'Use 100 characters or fewer.',
       unitRequired: 'Enter a unit, such as g or each.',
-      unitTooLong: 'Use 20 characters or fewer.'
+      unitTooLong: 'Use 20 characters or fewer.',
+      keepsDaysWhole: 'Enter a whole number of days.',
+      keepsDaysRange: 'Use 0 to 365 days.'
     }
   },
   recipes: {

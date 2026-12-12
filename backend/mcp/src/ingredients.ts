@@ -216,6 +216,8 @@ export function updateIngredient(replay: Replay): Tool {
               name,
               unit,
               shopSection,
+              // A PUT without it clears it, and this tool can't set it yet.
+              ...(current.keepsDays === undefined ? {} : { keepsDays: current.keepsDays }),
               deleted: changes.hidden ?? current.deleted,
               version: current.version
             }

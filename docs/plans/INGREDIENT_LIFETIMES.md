@@ -94,7 +94,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
   - Tests first: `backend/internal/validate` rejects −1, 366 and 1.5, and
     accepts 0, 365 and absent; `backend/cmd/catalogue/handler_test.go`
     round-trips it and keeps an ingredient without it unchanged.
-- [ ] **2. Ingredient form.** `IngredientForm.svelte` and
+- [x] **2. Ingredient form.** `IngredientForm.svelte` and
   `ingredient-fields.ts`: a "Keeps for" number field with "days after
   buying" and the hint "Leave blank for things that keep, such as tins or
   pasta." Blank sends no `keepsDays`.
@@ -102,6 +102,9 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     `IngredientForm.svelte.test.ts`: blank, 0 and 3 save as expected; 1.5 and
     −1 are refused with a message; editing keeps an existing value; leaving
     with a changed value asks first.
+  - A PUT without `keepsDays` clears it, so MCP's `update_ingredient`
+    (`backend/mcp/src/ingredients.ts`) keeps the stored value until item 17
+    lets it be set, with a test in `ingredients.test.ts`.
 - [x] **3. Date helper in the engine.** A pure `addDays(date, n)` and
   `daysBetween(a, b)` on `LocalDate` in `src/lib/engine/`, with no date
   library.
