@@ -68,6 +68,12 @@ components:
       maxLength: 64
       pattern: '^[A-Za-z_]+(/[A-Za-z0-9_+\-]+)*$'
 
+    KeepsDays:
+      description: Whole days stock keeps after the day it's added; absent means it keeps
+      type: integer
+      minimum: 0
+      maximum: 365
+
     InputVersion:
       description: 0 to create; otherwise the version the client last read
       type: integer
@@ -615,6 +621,8 @@ components:
           $ref: '#/components/schemas/Unit'
         shopSection:
           $ref: '#/components/schemas/ShopSection'
+        keepsDays:
+          $ref: '#/components/schemas/KeepsDays'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:
@@ -634,6 +642,8 @@ components:
           $ref: '#/components/schemas/Unit'
         shopSection:
           $ref: '#/components/schemas/ShopSection'
+        keepsDays:
+          $ref: '#/components/schemas/KeepsDays'
         deleted:
           $ref: '#/components/schemas/Deleted'
         version:

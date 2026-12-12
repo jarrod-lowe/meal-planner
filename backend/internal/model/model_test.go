@@ -183,6 +183,14 @@ func TestIngredientJSON(t *testing.T) {
 	if !reflect.DeepEqual(got, i) {
 		t.Errorf("round trip = %+v, want %+v", got, i)
 	}
+
+	keeps := 3
+	i.KeepsDays = &keeps
+	got = jsonRoundTrip(t, i,
+		`{"id":"i1","name":"Sugar","unit":"g","shopSection":"pantry","keepsDays":3,"deleted":true,"version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	if got.KeepsDays == nil || *got.KeepsDays != 3 {
+		t.Errorf("round trip keepsDays = %v, want 3", got.KeepsDays)
+	}
 }
 
 func TestRecipeJSON(t *testing.T) {

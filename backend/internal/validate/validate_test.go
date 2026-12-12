@@ -233,6 +233,11 @@ func TestIngredientInput(t *testing.T) {
 		{name: "wrong-case shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "Pantry" }, wantErr: true},
 		{name: "empty shop section", mutate: func(in *model.IngredientInput) { in.ShopSection = "" }, wantErr: true},
 		{name: "negative version", mutate: func(in *model.IngredientInput) { in.Version = -1 }, wantErr: true},
+		{name: "no keep time", mutate: func(in *model.IngredientInput) { in.KeepsDays = nil }},
+		{name: "keeps 0 days", mutate: func(in *model.IngredientInput) { in.KeepsDays = days(0) }},
+		{name: "keeps 365 days", mutate: func(in *model.IngredientInput) { in.KeepsDays = days(365) }},
+		{name: "keeps -1 days", mutate: func(in *model.IngredientInput) { in.KeepsDays = days(-1) }, wantErr: true},
+		{name: "keeps 366 days", mutate: func(in *model.IngredientInput) { in.KeepsDays = days(366) }, wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -242,6 +247,8 @@ func TestIngredientInput(t *testing.T) {
 		})
 	}
 }
+
+func days(n int) *int { return &n }
 
 func TestRecipeInput(t *testing.T) {
 	good := func() model.RecipeInput {

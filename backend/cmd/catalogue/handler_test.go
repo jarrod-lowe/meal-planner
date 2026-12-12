@@ -208,6 +208,64 @@ func TestPutIngredient(t *testing.T) {
 			t.Errorf("stored = %+v", stored)
 		}
 	})
+	t.Run("round-trips a keep time", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putIngredient(newIng, withField(validIngredient, "keepsDays", "3")))
+		if res.status != 200 || !strings.Contains(res.body, `"keepsDays":3`) {
+			t.Fatalf("got %d %s, want 200 with keepsDays 3", res.status, res.body)
+		}
+		if stored, _ := f.getIngredient(newIng); stored.KeepsDays == nil || *stored.KeepsDays != 3 {
+			t.Errorf("stored = %+v, want keepsDays 3", stored)
+		}
+		cat := run(t, f, request{method: "GET", resource: "/catalogue", sub: me})
+		if !strings.Contains(cat.body, `"keepsDays":3`) {
+			t.Errorf("catalogue %s lacks keepsDays 3", cat.body)
+		}
+	})
+	t.Run("keeps 0 days", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putIngredient(newIng, withField(validIngredient, "keepsDays", "0")))
+		if res.status != 200 || !strings.Contains(res.body, `"keepsDays":0`) {
+			t.Fatalf("got %d %s, want 200 with keepsDays 0", res.status, res.body)
+		}
+	})
+	t.Run("an ingredient without a keep time stays without one", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putIngredient(newIng, validIngredient))
+		if res.status != 200 || strings.Contains(res.body, "keepsDays") {
+			t.Fatalf("got %d %s, want 200 without keepsDays", res.status, res.body)
+		}
+		if _, ok := f.items[model.Key{PK: model.CataloguePK, SK: model.IngredientPrefix + newIng}]["keepsDays"]; ok {
+			t.Errorf("stored item has keepsDays")
+		}
+		cat := run(t, f, request{method: "GET", resource: "/catalogue", sub: me})
+		if strings.Contains(cat.body, "keepsDays") {
+			t.Errorf("catalogue %s has keepsDays", cat.body)
+		}
+	})
+	t.Run("clearing a keep time removes it", func(t *testing.T) {
+		f := seeded()
+		run(t, f, putIngredient(newIng, withField(validIngredient, "keepsDays", "3")))
+		res := run(t, f, putIngredient(newIng, withField(validIngredient, "version", "1")))
+		if res.status != 200 || strings.Contains(res.body, "keepsDays") {
+			t.Fatalf("got %d %s, want 200 without keepsDays", res.status, res.body)
+		}
+		if stored, _ := f.getIngredient(newIng); stored.KeepsDays != nil {
+			t.Errorf("stored keepsDays = %d, want none", *stored.KeepsDays)
+		}
+	})
+	for _, bad := range []string{"-1", "366", "1.5", `"3"`} {
+		t.Run("refuses keepsDays "+bad, func(t *testing.T) {
+			f := seeded()
+			res := run(t, f, putIngredient(newIng, withField(validIngredient, "keepsDays", bad)))
+			if res.status != 400 {
+				t.Errorf("got %d %s, want 400", res.status, res.body)
+			}
+			if _, ok := f.getIngredient(newIng); ok {
+				t.Errorf("ingredient was stored")
+			}
+		})
+	}
 }
 
 func TestPutRecipe(t *testing.T) {

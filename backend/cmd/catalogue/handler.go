@@ -199,7 +199,7 @@ func (h *handler) putIngredient(ctx context.Context, c call) (httpx.Response, er
 		return httpx.Response{}, err
 	}
 	return h.put(ctx, c, &model.Ingredient{
-		ID: id, Name: in.Name, Unit: in.Unit, ShopSection: in.ShopSection, Deleted: in.Deleted,
+		ID: id, Name: in.Name, Unit: in.Unit, ShopSection: in.ShopSection, KeepsDays: in.KeepsDays, Deleted: in.Deleted,
 		Versioned: model.Versioned{Version: in.Version},
 	})
 }

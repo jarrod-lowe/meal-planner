@@ -21,6 +21,7 @@ import (
 const (
 	MaxNameLength  = 100
 	MaxUnitLength  = 20
+	MaxKeepsDays   = 365
 	MaxNotesLength = 10000
 	MaxRecipeLines = 200
 	MaxRecipeTags  = 10
@@ -239,12 +240,22 @@ func ShopSection(field string, s model.ShopSection) error {
 	return nil
 }
 
+// keepsDays checks an ingredient's keep time, when it has one: a whole
+// number of days from 0 to MaxKeepsDays (DESIGN §2.2).
+func keepsDays(d *int) error {
+	if d != nil && (*d < 0 || *d > MaxKeepsDays) {
+		return errorf("keepsDays must be from 0 to %d", MaxKeepsDays)
+	}
+	return nil
+}
+
 // IngredientInput checks the body of PUT /catalogue/ingredients/{id}.
 func IngredientInput(in model.IngredientInput) error {
 	return first(
 		Name("name", in.Name),
 		text("unit", in.Unit, true, MaxUnitLength),
 		ShopSection("shopSection", in.ShopSection),
+		keepsDays(in.KeepsDays),
 		Version(in.Version),
 	)
 }

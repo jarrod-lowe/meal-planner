@@ -6,7 +6,8 @@
 #      -f scripts/seed-catalogue.jq scripts/seed-catalogue.json
 # The IDs are fixed, so seeding again doesn't duplicate anything. Recipe
 # lines name their ingredient, and an unknown name is an error. A recipe's
-# tags are a list of strings (`[]` when it has none).
+# tags are a list of strings (`[]` when it has none). An ingredient's
+# `keepsDays` is optional, and left out when absent.
 
 def s: {S: .};
 def n: {N: tostring};
@@ -24,7 +25,7 @@ def n: {N: tostring};
     PK: ("CATALOGUE" | s), SK: ("INGREDIENT#" + .id | s), type: ("ingredient" | s),
     id: (.id | s), name: (.name | s), unit: (.unit | s),
     shopSection: (.shopSection | s), deleted: {BOOL: false}
-  } | put),
+  } + (if .keepsDays == null then {} else {keepsDays: (.keepsDays | n)} end) | put),
   (.recipes[] | .name as $recipe | {
     PK: ("CATALOGUE" | s), SK: ("RECIPE#" + .id | s), type: ("recipe" | s),
     id: (.id | s), name: (.name | s), servings: (.servings | n),

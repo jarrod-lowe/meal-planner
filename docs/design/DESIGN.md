@@ -164,6 +164,7 @@ interface Ingredient extends Versioned {
   name: string;
   unit: string;               // free text, e.g. "g", "can", "box"
   shopSection: ShopSection;
+  keepsDays?: number;         // whole days its stock keeps after the day it's added, 0–365; absent means it keeps
   deleted: boolean;
 }
 ```
@@ -685,6 +686,7 @@ would have pushed the SPA onto the OAuth code flow.
   (`OptionalName`); units 1–20; notes ≤ 10,000 characters, except a person
   note, ≤ 500 (`AttendeeNote`)
 - quantities and servings > 0
+- an ingredient's `keepsDays`, when given, a whole number from 0 to 365
 - the `ShopSection`, `MealSlot`, `DietaryNeed` and `Suitability` enums, and
   a recipe's `suitability` having no keys but dietary needs
 - `LocalDate` and `LocalDateTime` patterns, an IANA-looking time zone, and a
@@ -702,6 +704,9 @@ would have pushed the SPA onto the OAuth code flow.
   one. If the caller has no member item, the Lambda checks for `META`: a
   missing holiday is `404 not-found`, an existing one `403 not-a-member`.
 - **Dates:** `startDate` is on or before `endDate`.
+- **Keep time:** an ingredient's `keepsDays`, when given, is from 0 to 365, as
+  the schema says; a fraction doesn't decode. Absent stays absent: it isn't
+  stored as 0.
 - **Away dates:** each range's `from` and `to` are real dates, `to` on or
   after `from`, and no range repeats an earlier one (`uniqueItems` in the
   schema too). The People page keys its list by position, and Remove drops
