@@ -91,13 +91,13 @@ This is not a numbered phase in
     order; one in a section the trip doesn't cover is left out; a section
     with only later rows appears; the count and shared text are unchanged;
     a done trip gets none.
-- [ ] **4. Trip page.** `src/lib/components/TripPage.svelte`: the dashed box,
+- [x] **4. Trip page.** `src/lib/components/TripPage.svelte`: the dashed box,
   the shaded later rows and **Buy now**, with colours from `theme.css`.
   - Tests first, in `src/lib/components/TripPage.svelte.test.ts`: the box's
     text for one and for two later trips; a far trip's "in 10 days"; a
     later-only row's **Buy now** opens the sheet for it; a done trip shows no
     later items.
-- [ ] **5. Purchase sheet.** `src/lib/components/PurchaseSheet.svelte` and
+- [x] **5. Purchase sheet.** `src/lib/components/PurchaseSheet.svelte` and
   `purchase-draft.ts`: the picks, the "will still need" lines and the
   **Buy now** title.
   - Tests first, in `purchase-draft.test.ts` (the running totals) and

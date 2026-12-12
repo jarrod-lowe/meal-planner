@@ -78,6 +78,8 @@ async function setup(
     tripId?: string;
     stockChanges?: Schemas['StockChange'][];
     extraIngredients?: Schemas['Ingredient'][];
+    extraRecipes?: Schemas['Recipe'][];
+    meals?: Schemas['Meal'][];
   } = {}
 ) {
   const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
@@ -85,13 +87,13 @@ async function setup(
   const holiday = await loadedHoliday(
     facts({
       attendees: [ann],
-      meals: [meal],
+      meals: options.meals ?? [meal],
       trips: options.trips ?? [trip()],
       stockChanges: options.stockChanges ?? []
     })
   );
   const catalogue = await loadedCatalogue({
-    recipes: [breakfast],
+    recipes: [breakfast, ...(options.extraRecipes ?? [])],
     ingredients: [cerealBox, cerealKg, beans, milk, flour, ...(options.extraIngredients ?? [])]
   });
   const now = { current: '2026-12-27T12:00' };
@@ -614,5 +616,130 @@ describe('TripPage, focus', () => {
     await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByText('Chocolate')).toBeNull();
     await expect.poll(() => document.activeElement).toBe(button(t('shopping.addSomethingElse')));
+  });
+});
+
+describe('TripPage, later trips', () => {
+  const yoghurt = ingredient('Yoghurt', 'pot', { shopSection: 'dairy' });
+  const snack = recipe('Snack', {
+    servings: 1,
+    lines: [
+      { ingredientId: milk.id, quantity: 2 },
+      { ingredientId: yoghurt.id, quantity: 1 }
+    ]
+  });
+  const snacks: Schemas['Meal'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000c2',
+    name: 'Snacks',
+    slot: 'snacks',
+    recipeId: snack.id,
+    mealtimes: ['2027-01-06T08:00', '2027-01-12T08:00'].map((at, index) => ({
+      id: `0190a0b0-0000-7000-8000-0000000000d${index + 2}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  };
+  /** Fri 1 Jan, covering dairy only. */
+  const big = trip({ sections: ['dairy'] });
+  /** Tue 5 Jan: 4 days on. */
+  const tuesday = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f2',
+    name: 'Top-up',
+    at: '2027-01-05T10:00'
+  });
+  /** Mon 11 Jan: 10 days on. */
+  const far = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f3',
+    name: 'Last shop',
+    at: '2027-01-11T10:00'
+  });
+  const later = (trips: Schemas['ShoppingTrip'][]) =>
+    setup({ trips, meals: [meal, snacks], extraIngredients: [yoghurt], extraRecipes: [snack] });
+
+  it('shows one later trip’s quantity under a listed line, keeping its Got it', async () => {
+    await later([big, tuesday]);
+
+    const milkLine = line('dairy', 'Milk');
+    expect(text(milkLine)).toBe(
+      `Milk ${t('later.one', { quantity: '4 l', day: 'Tue' })} 0.5 l Got it`
+    );
+    expect(gotIt('Milk')).toBeTruthy();
+  });
+
+  it('lists each of several later trips, with a far one’s distance in the warning colour', async () => {
+    await later([big, tuesday, far]);
+
+    const milkLine = line('dairy', 'Milk');
+    expect(text(milkLine)).toContain(t('later.several', { quantity: '4 l' }));
+    expect(text(milkLine)).toContain(t('later.trip', { quantity: '2 l', day: 'Tue' }));
+    expect(text(milkLine)).toContain(
+      `${t('later.trip', { quantity: '2 l', day: 'Mon 11 Jan' })}${t('later.distance', { distance: 'in 10 days' }).trimEnd()}`
+    );
+    expect(within(milkLine).getByText('in 10 days', { exact: false }).className).toContain('far');
+  });
+
+  it('shows an ingredient only later trips want as a row with Buy now', async () => {
+    await later([big, tuesday, far]);
+
+    const row = line('dairy', 'Yoghurt');
+    expect(text(row)).toContain(t('later.notOnTrip'));
+    expect(text(row)).toContain(t('later.trip', { quantity: '1 pot', day: 'Tue' }));
+    expect(text(row)).toContain('2 pot');
+    expect(
+      within(row)
+        .getByRole('button', { name: t('later.buyNowLabel', { ingredient: 'Yoghurt' }) })
+        .textContent?.trim()
+    ).toBe(t('later.buyNow'));
+  });
+
+  it('says "For Tue" on a later-only row for one later trip', async () => {
+    await later([big, tuesday]);
+
+    expect(text(line('dairy', 'Yoghurt'))).toContain(t('later.forOne', { day: 'Tue' }));
+  });
+
+  it('opens the sheet for a new purchase from Buy now, prefilled with the first later trip’s quantity', async () => {
+    const { user } = await later([big, tuesday, far]);
+
+    await user.click(button(t('later.buyNowLabel', { ingredient: 'Yoghurt' })));
+
+    expect(
+      screen.getByRole('dialog', {
+        name: t('purchase.sheet.buyNowTitle', { ingredient: 'Yoghurt' })
+      })
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(t('purchase.sheet.quantity')).value).toBe('1');
+  });
+
+  it('offers the later trips’ totals in the Got it sheet', async () => {
+    const { user } = await later([big, tuesday, far]);
+
+    await user.click(gotIt('Milk'));
+
+    expect(
+      screen.getByRole('radio', {
+        name: t('purchase.sheet.alsoFor', { quantity: '2.5 l', day: 'Tue' })
+      })
+    ).toBeTruthy();
+  });
+
+  it('shows a done trip with no later items', async () => {
+    await later([{ ...big, status: 'done' }, tuesday, far]);
+
+    expect(screen.queryByText(/for Tue/)).toBeNull();
+    expect(screen.queryByText('Yoghurt')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Buy now/ })).toBeNull();
+  });
+
+  it('leaves the item count and the shared list as they were', async () => {
+    const { user, writeText } = await later([big, tuesday]);
+
+    await user.click(button(t('shopping.copyList')));
+
+    expect(writeText.mock.calls[0]?.[0]).not.toContain('Yoghurt');
   });
 });

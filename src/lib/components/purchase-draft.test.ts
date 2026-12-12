@@ -5,9 +5,11 @@ import {
   canStepDown,
   draftFromPurchase,
   hasErrors,
+  matchingPick,
   newPurchaseDraft,
   purchaseErrors,
   purchaseFields,
+  quantityPicks,
   stepDown,
   stepUp
 } from './purchase-draft.js';
@@ -120,5 +122,61 @@ describe('purchaseFields', () => {
       ingredientId: beansId,
       quantity: 3
     });
+  });
+});
+
+describe('quantity picks', () => {
+  const laterTrip = (id: string, at: string): Schemas['ShoppingTrip'] => ({
+    id,
+    name: `Trip ${id}`,
+    at,
+    sections: ['dairy'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  const tue = laterTrip('0190a0b0-0000-7000-8000-0000000000b2', '2027-01-05T10:00');
+  const far = laterTrip('0190a0b0-0000-7000-8000-0000000000b3', '2027-01-11T10:00');
+  const later = [
+    { trip: tue, quantity: 3 },
+    { trip: far, quantity: 1 / 3 }
+  ];
+
+  it('starts with this trip’s remaining quantity, then adds each later trip in order', () => {
+    expect(quantityPicks(later, { listQuantity: 4, recordedQuantity: 1 })).toEqual([
+      { quantity: 3, need: null },
+      { quantity: 6, need: later[0] },
+      { quantity: 6.33, need: later[1] }
+    ]);
+  });
+
+  it('has no this-trip pick without a line, or with nothing left on it', () => {
+    expect(quantityPicks(later)).toEqual([
+      { quantity: 3, need: later[0] },
+      { quantity: 3.33, need: later[1] }
+    ]);
+    expect(quantityPicks(later, { listQuantity: 2, recordedQuantity: 2 })[0]).toEqual({
+      quantity: 3,
+      need: later[0]
+    });
+  });
+
+  it('has no picks without later needs', () => {
+    expect(quantityPicks([], { listQuantity: 4, recordedQuantity: 0 })).toEqual([]);
+  });
+
+  it('finds the pick a quantity matches, or -1 for another amount', () => {
+    const picks = quantityPicks(later, { listQuantity: 4, recordedQuantity: 1 });
+    expect(matchingPick(picks, 6)).toBe(1);
+    expect(matchingPick(picks, 6.33)).toBe(2);
+    expect(matchingPick(picks, 5)).toBe(-1);
+    expect(matchingPick(picks, null)).toBe(-1);
+  });
+
+  it('prefills a new purchase with the first pick', () => {
+    expect(newPurchaseDraft(beansId, undefined, later).quantity).toBe(3);
+    expect(
+      newPurchaseDraft(beansId, { listQuantity: 2, recordedQuantity: 0 }, later).quantity
+    ).toBe(2);
   });
 });
