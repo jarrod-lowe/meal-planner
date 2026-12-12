@@ -731,6 +731,10 @@ export const en = {
     listHeader: '{trip} · {at}',
     listLine: '- {ingredient}, {quantity} {unit}'
   },
+  later: {
+    today: 'today',
+    inDays: 'in {count} days'
+  },
   finishSummary: {
     title: 'Finish {trip}?',
     summary: '{items}; {shortfalls}',

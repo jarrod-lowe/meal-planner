@@ -69,7 +69,7 @@ This is not a numbered phase in
 
 ### PR: "Show later trips' items on a shopping trip"
 
-- [ ] **1. Later needs.** New `src/lib/plan/later-needs.ts`:
+- [x] **1. Later needs.** New `src/lib/plan/later-needs.ts`:
   `laterNeeds(plan, trips, tripId)` gives, per ingredient, the later trips'
   quantities in trip order.
   - Tests first, in `src/lib/plan/later-needs.test.ts`: two later trips
@@ -77,11 +77,11 @@ This is not a numbered phase in
     trip, an earlier trip and this trip are left out; a later line partly
     recorded gives the rest, and fully recorded gives nothing; an unknown
     trip gives an empty map.
-- [ ] **2. Day labels.** In `later-needs.ts`, `laterDayLabel(thisAt, laterAt)`
+- [x] **2. Day labels.** In `later-needs.ts`, `laterDayLabel(thisAt, laterAt)`
   gives the text and whether it's far, with strings in `src/lib/i18n/en.ts`.
   - Tests first: same date is "today"; 3 days is the weekday; 6 days is the
     weekday; 7 days is the date and "in 7 days"; across a month end.
-- [ ] **3. Rows.** `src/lib/plan/shopping-list.ts`: `shoppingListGroups`
+- [x] **3. Rows.** `src/lib/plan/shopping-list.ts`: `shoppingListGroups`
   takes the later needs and this trip's sections, attaches later needs to
   rows, and adds later-only rows (a new `later` state) in order.
   `hasSomethingToBuy`, `listSizeText`'s count and `shoppingListText` ignore
