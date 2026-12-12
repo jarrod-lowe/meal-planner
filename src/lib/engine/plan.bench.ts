@@ -9,10 +9,17 @@ const TARGET_MS = 30;
 
 test('plans a holiday ten times the expected size in under 30 ms', async ({ bench }) => {
   const { facts, catalogue } = largeHoliday();
+  // Every other ingredient keeps 1 to 5 days, so half of them get the batch walk.
+  const keeping = {
+    ...catalogue,
+    ingredients: catalogue.ingredients.map((ingredient, i) =>
+      i % 2 === 0 ? { ...ingredient, keepsDays: 1 + ((i / 2) % 5) } : ingredient
+    )
+  };
   const result = await bench(
-    'plan: 1,000 mealtimes, 100 trips, 2,000 changes, 3,000 ingredients',
+    'plan: 1,000 mealtimes, 100 trips, 2,000 changes, 3,000 ingredients, half with keep times',
     () => {
-      plan(facts, catalogue, LARGE_HOLIDAY_NOW);
+      plan(facts, keeping, LARGE_HOLIDAY_NOW);
     }
   ).run();
 

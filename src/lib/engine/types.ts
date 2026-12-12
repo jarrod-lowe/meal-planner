@@ -79,6 +79,64 @@ export interface StockEntry {
   balance: number;
 }
 
+/** Where a batch came from: a manual add, or a trip (covering or an extra purchase). */
+export type BatchSource = Extract<StockSource, { type: 'manual' | 'trip' }>;
+
+/** A mealtime or manual removal taking from a batch: only what actually moved. */
+export interface BatchTake {
+  at: LocalDateTime;
+  source: Extract<StockSource, { type: 'manual' | 'mealtime' }>;
+  quantity: number;
+}
+
+/**
+ * One addition of an ingredient with a keep time: the stock it added and what
+ * took from it. Freshness is by calendar day only.
+ */
+export interface Batch {
+  source: BatchSource;
+  at: LocalDateTime;
+  /** The date of `at` plus the ingredient's `keepsDays`. */
+  goodThrough: LocalDate;
+  /** The day after `goodThrough`: the first day it may be off. */
+  offFrom: LocalDate;
+  /** What the addition moved: a trip entry's `delta`. */
+  quantity: number;
+  /** A planned trip's batch whose timeline entry is assumed. */
+  assumed: boolean;
+  /** In walk order. */
+  takes: BatchTake[];
+}
+
+/**
+ * A mealtime taking from a batch on or after its `offFrom` date: one per
+ * mealtime, ingredient and stale batch it takes from.
+ */
+export interface StaleUse {
+  mealtimeId: string;
+  mealId: string;
+  ingredientId: string;
+  at: LocalDateTime;
+  /** What it took from this batch, all of it stale. */
+  quantity: number;
+  offFrom: LocalDate;
+  /** The batch's `at`. */
+  batchAt: LocalDateTime;
+  /** `at` < now */
+  past: boolean;
+}
+
+/** A batch with stock left at the end of its `goodThrough` date, within the holiday's dates. */
+export interface GoesOff {
+  ingredientId: string;
+  /** What is left at the end of `goodThrough`. */
+  quantity: number;
+  goodThrough: LocalDate;
+  batchAt: LocalDateTime;
+  source: BatchSource;
+  assumed: boolean;
+}
+
 /** DESIGN §3.6, in the order `plan()` sorts them. */
 export type Warning =
   /** Only if one of the meal's mealtimes is at or after now. */
@@ -103,4 +161,14 @@ export interface Plan {
   /** By ingredient id: its full timeline. */
   stock: Map<string, StockEntry[]>;
   warnings: Warning[];
+  /**
+   * By ingredient id, only for ingredients with a keep time and a timeline:
+   * their batches in the order they were added. Advice only: nothing else
+   * in the plan depends on them.
+   */
+  batches: Map<string, Batch[]>;
+  /** Sorted like `shortfalls`, then by batch (oldest first). */
+  staleUses: StaleUse[];
+  /** By ingredient (name, unit, id), then batch (oldest first). */
+  goesOff: GoesOff[];
 }

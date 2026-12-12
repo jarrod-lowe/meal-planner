@@ -109,7 +109,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
   `daysBetween(a, b)` on `LocalDate` in `src/lib/engine/`, with no date
   library.
   - Tests first: across month ends, the year end and 29 Feb.
-- [ ] **4. Batch walk.** `src/lib/engine/`: a second pass per ingredient with
+- [x] **4. Batch walk.** `src/lib/engine/`: a second pass per ingredient with
   a keep time over the sorted events, giving `plan.batches`
   (`Map<ingredientId, Batch[]>`, each with its source, `at`, `goodThrough`,
   `offFrom`, `quantity`, `assumed` and `takes`), `plan.staleUses` (sorted
