@@ -3,6 +3,8 @@
   import { v7 as uuidv7 } from 'uuid';
   import type { Schemas } from '#lib/api/client.js';
   import { compareIds } from '#lib/engine/events.js';
+  import { plan as runEngine, type LocalDateTime } from '#lib/engine/index.js';
+  import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import {
@@ -15,20 +17,25 @@
     type HolidayStore,
     type Mutation
   } from '#lib/stores/holiday.svelte.js';
+  import { now as appNow } from '#lib/stores/now.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
+  import { laterDayLabel, laterNeeds, type LaterNeed } from '#lib/plan/later-needs.js';
   import IngredientPicker from './IngredientPicker.svelte';
   import Sheet from './Sheet.svelte';
   import {
     canStepDown,
     draftFromPurchase,
     hasErrors,
+    matchingPick,
     newPurchaseDraft,
     purchaseErrors,
     purchaseFields,
+    quantityPicks,
     stepDown,
     stepUp,
     type PurchaseDraft,
-    type PurchaseRequest
+    type PurchaseRequest,
+    type QuantityPick
   } from './purchase-draft.js';
 
   type Purchase = Schemas['Purchase'];
@@ -39,6 +46,7 @@
     store = appHoliday,
     catalogue = appCatalogue,
     users = appUsers,
+    now = appNow,
     onwrite,
     onclose
   }: {
@@ -48,6 +56,8 @@
     catalogue?: CatalogueStore;
     /** Names who recorded each of a line's purchases. */
     users?: Pick<Users, 'nameOf'>;
+    /** Holiday-local now, for planning with the draft purchase to show what later trips will still need. */
+    now?: { readonly current: LocalDateTime | null };
     /** Each write the sheet starts, by ingredient, so the page can show it pending. */
     onwrite?: (ingredientId: string, write: Promise<unknown>) => void;
     /** The sheet has closed and given focus back, for a page whose opener may have been replaced. */
@@ -80,6 +90,15 @@
   let pickable = $state(false);
   /** The recorded line the list is for, for Got more. */
   let lineFor = $state.raw<{ ingredientId: string; line: Line } | undefined>();
+  /**
+   * What later trips want, when Got it or Buy now opened the sheet: the
+   * quantity picks and the "will still need" lines come from it.
+   */
+  let laterFor = $state.raw<
+    { later: readonly LaterNeed[]; line: Line | undefined; buyNow: boolean } | undefined
+  >();
+  /** The quantity Other amount was picked at, so it stays picked while that quantity does. */
+  let otherAt = $state<number | null | undefined>();
   let quantityInput = $state<HTMLInputElement>();
   let picker = $state<{ focus: () => void }>();
   let gotMoreButton = $state<HTMLButtonElement>();
@@ -91,6 +110,7 @@
   /** Starts the form on `from`, which then isn't an edit. */
   function begin(from: PurchaseDraft) {
     draft = from;
+    otherAt = undefined;
     initial = sent(from);
   }
 
@@ -101,15 +121,16 @@
    */
   const unsaved = $derived(view !== 'list' && sent(draft) !== initial);
 
-  function startNew(ingredientId: string | null, line?: Line) {
+  function startNew(ingredientId: string | null, line?: Line, later?: readonly LaterNeed[]) {
     id = uuidv7();
     editing = undefined;
     submitted = false;
-    begin(newPurchaseDraft(ingredientId, line));
+    begin(newPurchaseDraft(ingredientId, line, later));
     view = ingredientId === null ? 'pick' : 'form';
   }
 
   function startEdit(purchase: Purchase) {
+    laterFor = undefined;
     id = purchase.id;
     tripId = purchase.tripId;
     editing = purchase;
@@ -137,6 +158,7 @@
     } else if (next.mode === 'line') {
       tripId = next.tripId;
       lineFor = { ingredientId: next.ingredientId, line: next.line };
+      laterFor = undefined;
       pickable = false;
       editing = undefined;
       begin(newPurchaseDraft(next.ingredientId, next.line));
@@ -145,7 +167,10 @@
       tripId = next.tripId;
       lineFor = undefined;
       pickable = next.ingredientId === null;
-      startNew(next.ingredientId, next.line);
+      const later = next.later ?? [];
+      laterFor =
+        later.length > 0 ? { later, line: next.line, buyNow: next.buyNow ?? false } : undefined;
+      startNew(next.ingredientId, next.line, laterFor?.later);
     }
     return true;
   }
@@ -183,10 +208,75 @@
   const title = $derived.by(() => {
     if (view === 'pick') return t('purchase.sheet.somethingElseTitle');
     if (view === 'list') return t('purchase.sheet.lineTitle', { ingredient: label });
-    return t(editing ? 'purchase.sheet.editTitle' : 'purchase.sheet.title', { ingredient: label });
+    if (editing) return t('purchase.sheet.editTitle', { ingredient: label });
+    if (laterFor?.buyNow) return t('purchase.sheet.buyNowTitle', { ingredient: label });
+    return t('purchase.sheet.title', { ingredient: label });
   });
   /** Shown once Save is tried, then kept up to date as the quantity changes. */
   const errors = $derived(submitted ? purchaseErrors(draft) : {});
+
+  /** "2 l", in the display format with the ingredient's unit. */
+  const quantityText = (quantity: number) =>
+    t('trip.quantity', { quantity: formatQuantity(quantity), unit: ingredient?.unit ?? '' });
+
+  /** This trip's time, for the later trips' day labels. */
+  const thisAt = $derived(store.facts?.trips.find((trip) => trip.id === tripId)?.at);
+  const dayLabel = (need: LaterNeed) => laterDayLabel(thisAt ?? need.trip.at, need.trip.at);
+
+  /** This trip only, then running totals adding each later trip; empty without later needs. */
+  const picks = $derived(laterFor ? quantityPicks(laterFor.later, laterFor.line) : []);
+  /** The pick the quantity matches, or -1 for Other amount (also while it's picked at this quantity). */
+  const selected = $derived(
+    otherAt !== undefined && otherAt === draft.quantity ? -1 : matchingPick(picks, draft.quantity)
+  );
+
+  function choose(pick: QuantityPick) {
+    draft.quantity = pick.quantity;
+    otherAt = undefined;
+  }
+
+  /** Leaves the quantity as it is, for typing another. Focus stays, so arrow keys still move through the picks. */
+  function chooseOther() {
+    otherAt = draft.quantity;
+  }
+
+  /**
+   * What each later trip will still need with the draft bought: the plan run
+   * with it as a purchase on this trip. While the quantity isn't valid, the
+   * current plan's figures.
+   */
+  const stillNeed = $derived.by(() => {
+    if (!laterFor || view !== 'form') return [];
+    const facts = store.facts;
+    const at = now.current;
+    const ingredientId = draft.ingredientId;
+    const later = laterFor.later;
+    if (!facts || at === null || ingredientId === null || catalogue.status !== 'ready') {
+      return later.map((need) => ({ need, quantity: need.quantity }));
+    }
+    const quantity = draft.quantity;
+    const valid = quantity !== null && Number.isFinite(quantity) && quantity > 0;
+    const purchase: Purchase = {
+      id,
+      kind: 'purchase',
+      tripId,
+      ingredientId,
+      quantity: quantity ?? 0,
+      version: 0,
+      updatedAt: '',
+      updatedBy: ''
+    };
+    const withDraft = {
+      ...engineFacts(facts),
+      stockChanges: valid ? [...facts.stockChanges, purchase] : facts.stockChanges
+    };
+    const result = runEngine(withDraft, engineCatalogue(catalogue), at);
+    const needs = laterNeeds(result, facts.trips, tripId).get(ingredientId) ?? [];
+    return later.map((need) => ({
+      need,
+      quantity: needs.find((left) => left.trip.id === need.trip.id)?.quantity ?? 0
+    }));
+  });
 
   /** The recorded line's purchases on this trip, in creation order. */
   const linePurchases = $derived.by(() => {
@@ -360,6 +450,44 @@
           {t('purchase.sheet.changeIngredient')}
         </button>
       {/if}
+      {#if picks.length > 0}
+        <fieldset class="picks">
+          <legend>{t('purchase.sheet.howMuch')}</legend>
+          {#each picks as pick, index (index)}
+            <label class="option">
+              <input
+                type="radio"
+                name={fieldId('pick')}
+                checked={selected === index}
+                onchange={() => choose(pick)}
+              />
+              <span>
+                {#if pick.need}
+                  {@const label = dayLabel(pick.need)}
+                  {t('purchase.sheet.alsoFor', {
+                    quantity: quantityText(pick.quantity),
+                    day: label.day
+                  })}
+                  {#if label.distance}
+                    <span class="far">{label.distance}</span>
+                  {/if}
+                {:else}
+                  {t('purchase.sheet.thisTripOnly', { quantity: quantityText(pick.quantity) })}
+                {/if}
+              </span>
+            </label>
+          {/each}
+          <label class="option">
+            <input
+              type="radio"
+              name={fieldId('pick')}
+              checked={selected === -1}
+              onchange={chooseOther}
+            />
+            <span>{t('purchase.sheet.otherAmount')}</span>
+          </label>
+        </fieldset>
+      {/if}
       <div class="field">
         <label for={fieldId('quantity')}>{t('purchase.sheet.quantity')}</label>
         <div class="quantity">
@@ -406,6 +534,22 @@
           </p>
         {/if}
       </div>
+
+      {#if stillNeed.length > 0}
+        <div class="still-need">
+          {#each stillNeed as { need, quantity } (need.trip.id)}
+            {@const label = dayLabel(need)}
+            <p>
+              {t('purchase.sheet.stillNeedTrip', {
+                trip: need.trip.name,
+                day: label.day
+              })}{#if label.distance}<span class="far">
+                  {t('later.distance', { distance: label.distance })}
+                </span>{/if}{t('purchase.sheet.stillNeed', { quantity: quantityText(quantity) })}
+            </p>
+          {/each}
+        </div>
+      {/if}
 
       <div class="buttons">
         {#if editing}
@@ -555,5 +699,52 @@
 
   .change {
     align-self: flex-start;
+  }
+
+  /* The quantity picks: one per line, each a full-width target. */
+  .picks {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    border: none;
+    min-inline-size: 0;
+  }
+
+  legend {
+    font-weight: var(--font-weight-bold);
+    padding: 0;
+    margin-block-end: var(--space-1);
+  }
+
+  .option {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-block-size: 2.75rem;
+    font-weight: var(--font-weight-normal);
+    cursor: pointer;
+  }
+
+  .option input {
+    inline-size: 1.25rem;
+    block-size: 1.25rem;
+    min-block-size: 0;
+    margin: 0;
+    padding: 0;
+    flex: none;
+    accent-color: var(--color-primary);
+  }
+
+  .far {
+    color: var(--color-warning);
+    white-space: nowrap;
+  }
+
+  .still-need {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    color: var(--color-text-muted);
   }
 </style>

@@ -4,6 +4,7 @@ import type { ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { ingredient, meta } from '#lib/test/catalogue.js';
+import type { LaterNeed } from './later-needs.js';
 import {
   hasSomethingToBuy,
   listSizeText,
@@ -362,5 +363,127 @@ describe('hasSomethingToBuy', () => {
 
   it('is false on a done trip with nothing bought', () => {
     expect(hasSomethingToBuy(groupsOf(lines(0, 0), 'done'))).toBe(false);
+  });
+});
+
+describe('shoppingListGroups, later needs', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000d1';
+  const tuesday: Schemas['ShoppingTrip'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000d2',
+    name: 'Top-up',
+    at: '2026-12-29T10:00',
+    sections: ['dairy', 'pantry'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  };
+  const friday: Schemas['ShoppingTrip'] = {
+    ...tuesday,
+    id: '0190a0b0-0000-7000-8000-0000000000d3',
+    at: '2027-01-01T10:00'
+  };
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+  const yoghurt = ingredient('Yoghurt', 'tub', { shopSection: 'dairy' });
+  const butter = ingredient('Butter', 'g', { shopSection: 'dairy' });
+  const beans = ingredient('Beans', 'can');
+  const apples = ingredient('Apples', 'each', { shopSection: 'produce' });
+  const catalogue = [milk, yoghurt, butter, beans, apples];
+
+  const listed = (item: Schemas['Ingredient'], listQuantity: number): ShoppingListLine => ({
+    ingredientId: item.id,
+    listQuantity,
+    recordedQuantity: 0
+  });
+
+  const later = new Map<string, LaterNeed[]>([
+    [
+      milk.id,
+      [
+        { trip: tuesday, quantity: 2 },
+        { trip: friday, quantity: 3 }
+      ]
+    ],
+    [yoghurt.id, [{ trip: friday, quantity: 1.5 }]],
+    [butter.id, [{ trip: tuesday, quantity: 250 }]],
+    [apples.id, [{ trip: tuesday, quantity: 6 }]]
+  ]);
+
+  const groupsOf = (
+    lines: ShoppingListLine[],
+    overrides: Partial<Parameters<typeof shoppingListGroups>[2]> = {}
+  ) =>
+    shoppingListGroups(lines, catalogue, {
+      tripId,
+      status: 'planned',
+      later,
+      sections: ['dairy', 'pantry'],
+      ...overrides
+    });
+
+  const rows = (groups: ReturnType<typeof shoppingListGroups>) =>
+    groups.flatMap((group) => group.lines);
+
+  it('gives a listed line its later needs, and others none', () => {
+    const groups = groupsOf([listed(milk, 1), listed(beans, 2)]);
+    const byName = new Map(rows(groups).map((row) => [row.ingredient.name, row]));
+
+    expect(byName.get('Milk')?.later.map((need) => need.trip.id)).toEqual([tuesday.id, friday.id]);
+    expect(byName.get('Milk')?.state).toBe('unrecorded');
+    expect(byName.get('Beans')?.later).toEqual([]);
+  });
+
+  it('adds a later-only ingredient to its section, in name order, with the later total', () => {
+    const groups = groupsOf([listed(milk, 1)]);
+    const dairy = groups.find((group) => group.section === 'dairy');
+
+    expect(dairy?.lines.map((row) => [row.ingredient.name, row.state])).toEqual([
+      ['Butter', 'later'],
+      ['Milk', 'unrecorded'],
+      ['Yoghurt', 'later']
+    ]);
+    const yoghurtRow = dairy?.lines[2];
+    expect(yoghurtRow?.quantity).toBe('1.5 tub');
+    expect(yoghurtRow?.text).toBeNull();
+    expect(yoghurtRow?.purchases).toEqual([]);
+    expect(yoghurtRow?.line).toEqual({
+      ingredientId: yoghurt.id,
+      listQuantity: 0,
+      recordedQuantity: 0
+    });
+  });
+
+  it('totals a later-only ingredient’s needs across later trips', () => {
+    const groups = groupsOf([]);
+
+    expect(rows(groups).find((row) => row.ingredient.id === milk.id)?.quantity).toBe('5 l');
+  });
+
+  it('leaves out a later-only ingredient in a section the trip doesn’t cover', () => {
+    const groups = groupsOf([listed(beans, 1)]);
+
+    expect(groups.map((group) => group.section)).toEqual(['dairy', 'pantry']);
+    expect(rows(groups).some((row) => row.ingredient.id === apples.id)).toBe(false);
+  });
+
+  it('shows a section with only later rows', () => {
+    expect(names(groupsOf([listed(beans, 1)]))).toEqual([
+      ['dairy', ['Butter · g', 'Milk · l', 'Yoghurt · tub']],
+      ['pantry', ['Beans · can']]
+    ]);
+  });
+
+  it('leaves the shared text and something-to-buy unchanged', () => {
+    const trip = { name: 'Shopping trip', at: '2026-12-28T10:00' };
+    const lines = [listed(beans, 1)];
+    const plain = shoppingListGroups(lines, catalogue, { tripId, status: 'planned' });
+
+    expect(shoppingListText(trip, groupsOf(lines))).toBe(shoppingListText(trip, plain));
+    expect(hasSomethingToBuy(groupsOf([]))).toBe(false);
+  });
+
+  it('gives a done trip no later needs and no later rows', () => {
+    const groups = groupsOf([listed(milk, 1)], { status: 'done' });
+
+    expect(rows(groups).map((row) => [row.ingredient.name, row.later])).toEqual([['Milk', []]]);
   });
 });

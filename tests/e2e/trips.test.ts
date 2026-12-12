@@ -231,11 +231,15 @@ test('a second trip between the dinners splits the list', async ({ page, api }) 
   await addTrip(page, 'Top-up', '2026-12-27', '10:00');
   await expect(tripList(page).getByRole('link')).toHaveText(['Shopping trip', 'Top-up']);
 
+  // The first trip lists its own share, and shows the Top-up's to buy ahead.
   await openTrip(page, 'Shopping trip');
   await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
-    /^\s*Beans\s*2 can\s*Got it\s*$/
+    /^\s*Beans\s*\+2 can for Sun\s*2 can\s*Got it\s*$/
   );
-  await expect(page.getByRole('region', { name: en.shopSections.frozen })).toHaveCount(0);
+  await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
+    /^\s*Peas\s*For Sun\s*1 bag\s*Buy now\s*$/
+  );
+  await expect(page.getByRole('button', { name: 'Buy now: Peas' })).toBeVisible();
 
   await openTrips(page);
   await openTrip(page, 'Top-up');

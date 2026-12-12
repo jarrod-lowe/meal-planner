@@ -5,6 +5,7 @@
   import type { Schemas } from '#lib/api/client.js';
   import type { LocalDateTime, Plan } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
+  import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import { catalogue as appCatalogue, type CatalogueStore } from '#lib/stores/catalogue.svelte.js';
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
@@ -12,6 +13,12 @@
   import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
+  import {
+    laterDayLabel,
+    laterNeeds,
+    type LaterDayLabel,
+    type LaterNeed
+  } from '#lib/plan/later-needs.js';
   import { finishSummary, type FinishSummary } from './finish-summary.js';
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
@@ -56,7 +63,10 @@
     shoppingListGroups(plan.plan?.shoppingLists.get(tripId) ?? [], catalogue.ingredients, {
       tripId,
       status: trip?.status ?? 'planned',
-      stockChanges: store.facts?.stockChanges
+      stockChanges: store.facts?.stockChanges,
+      later:
+        plan.plan && store.facts ? laterNeeds(plan.plan, store.facts.trips, tripId) : undefined,
+      sections: trip?.sections
     })
   );
   /** Only a planned trip with something left to buy has a list to send. */
@@ -121,9 +131,29 @@
       mode: 'new',
       tripId,
       ingredientId: row.ingredient.id,
-      line: row.line
+      line: row.line,
+      later: row.later
     };
   }
+
+  /** A new purchase of an ingredient only later trips want, bought ahead on this trip. */
+  function buyNow(row: ShoppingListRow) {
+    if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
+    purchaseRequest = {
+      mode: 'new',
+      tripId,
+      ingredientId: row.ingredient.id,
+      later: row.later,
+      buyNow: true
+    };
+  }
+
+  /** "2 l": a later quantity in the display format, with the unit. */
+  const laterQuantity = (quantity: number, unit: string) =>
+    t('trip.quantity', { quantity: formatQuantity(quantity), unit });
+  const laterTotal = (later: readonly LaterNeed[]) =>
+    later.reduce((sum, need) => sum + need.quantity, 0);
 
   function openLine(row: ShoppingListRow) {
     if (pending.has(row.ingredient.id)) return;
@@ -186,6 +216,61 @@
   }
 </script>
 
+{#snippet distance(label: LaterDayLabel)}{#if label.distance}<span class="far">
+      {t('later.distance', { distance: label.distance })}
+    </span>{/if}{/snippet}
+
+{#snippet laterLines(row: ShoppingListRow, at: LocalDateTime)}
+  {#each row.later as need (need.trip.id)}
+    {@const label = laterDayLabel(at, need.trip.at)}
+    <span class="later-line">
+      {t('later.trip', {
+        quantity: laterQuantity(need.quantity, row.ingredient.unit),
+        day: label.day
+      })}{@render distance(label)}
+    </span>
+  {/each}
+{/snippet}
+
+<!-- What later trips want of a line on this list, in a dashed box under its name. -->
+{#snippet laterBox(row: ShoppingListRow, at: LocalDateTime)}
+  {@const single = row.later.length === 1 ? row.later[0] : undefined}
+  <span class="later-box">
+    {#if single}
+      {@const label = laterDayLabel(at, single.trip.at)}
+      <span class="later-line">
+        {t('later.one', {
+          quantity: laterQuantity(single.quantity, row.ingredient.unit),
+          day: label.day
+        })}{@render distance(label)}
+      </span>
+    {:else}
+      <span class="later-line">
+        {t('later.several', {
+          quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
+        })}
+      </span>
+      {@render laterLines(row, at)}
+    {/if}
+  </span>
+{/snippet}
+
+<!-- Under a later-only row's name: which later trips want it. -->
+{#snippet laterOnly(row: ShoppingListRow, at: LocalDateTime)}
+  {@const single = row.later.length === 1 ? row.later[0] : undefined}
+  <span class="later-text">
+    {#if single}
+      {@const label = laterDayLabel(at, single.trip.at)}
+      <span class="later-line">
+        {t('later.forOne', { day: label.day })}{@render distance(label)}
+      </span>
+    {:else}
+      <span class="later-line">{t('later.notOnTrip')}</span>
+      {@render laterLines(row, at)}
+    {/if}
+  </span>
+{/snippet}
+
 <div class="trip">
   <a class="back" href={tripsHref}>{t('trip.back')}</a>
 
@@ -243,7 +328,7 @@
           <ul>
             {#each group.lines as row (row.ingredient.id)}
               {@const busy = pending.has(row.ingredient.id)}
-              <li aria-busy={busy || undefined}>
+              <li class={[row.state === 'later' && 'later']} aria-busy={busy || undefined}>
                 {#if done}
                   <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
@@ -256,7 +341,12 @@
                     </span>
                   {/if}
                 {:else if row.state === 'unrecorded'}
-                  <span class="name">{row.ingredient.name}</span>
+                  <span class="item">
+                    <span class="name">{row.ingredient.name}</span>
+                    {#if row.later.length > 0}
+                      {@render laterBox(row, trip.at)}
+                    {/if}
+                  </span>
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -268,6 +358,22 @@
                   >
                     {t('shopping.gotIt')}
                   </button>
+                {:else if row.state === 'later'}
+                  <span class="item">
+                    <span class="name">{row.ingredient.name}</span>
+                    {@render laterOnly(row, trip.at)}
+                  </span>
+                  <span class="quantity">{row.quantity}</span>
+                  <button
+                    id={lineControlId(row.ingredient.id)}
+                    type="button"
+                    class="buy-now"
+                    aria-label={t('later.buyNowLabel', { ingredient: row.ingredient.name })}
+                    aria-disabled={busy || undefined}
+                    onclick={() => buyNow(row)}
+                  >
+                    {t('later.buyNow')}
+                  </button>
                 {:else}
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -276,7 +382,12 @@
                     aria-disabled={busy || undefined}
                     onclick={() => openLine(row)}
                   >
-                    <span class="name">{row.ingredient.name}</span>
+                    <span class="item">
+                      <span class="name">{row.ingredient.name}</span>
+                      {#if row.later.length > 0}
+                        {@render laterBox(row, trip.at)}
+                      {/if}
+                    </span>
                     <span class="got">
                       <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
                       {row.text}
@@ -306,6 +417,7 @@
       {store}
       {catalogue}
       {users}
+      {now}
       {onwrite}
       onclose={restoreFocus}
     />
@@ -530,6 +642,58 @@
   }
 
   .got-it[aria-disabled='true'] {
+    border-color: var(--color-border);
+  }
+
+  /* The name, with what later trips want under it. */
+  .item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+
+  .item .name {
+    flex: none;
+  }
+
+  .later-box,
+  .later-text {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-normal);
+    color: var(--color-text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .later-box {
+    padding: var(--space-1) var(--space-2);
+    border: 1px dashed var(--color-text-muted);
+    border-radius: var(--radius-sm);
+  }
+
+  .far {
+    color: var(--color-warning);
+    white-space: nowrap;
+  }
+
+  /* A row only later trips want: shaded, so it reads as not on this list. */
+  li.later {
+    background: var(--color-surface-shaded);
+  }
+
+  .buy-now {
+    min-block-size: 3rem;
+    min-inline-size: 6rem;
+    border: 1px dashed var(--color-text);
+    background: transparent;
+    color: var(--color-text);
+  }
+
+  .buy-now[aria-disabled='true'] {
     border-color: var(--color-border);
   }
 

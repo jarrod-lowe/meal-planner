@@ -8,6 +8,7 @@ import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
+import type { LaterNeed } from './later-needs.js';
 
 type Ingredient = Schemas['Ingredient'];
 type Purchase = Schemas['Purchase'];
@@ -18,19 +19,26 @@ type Purchase = Schemas['Purchase'];
  * - `short`: got some, but less than the list
  * - `extra`: got, with nothing on the list (an extra purchase)
  * - `notBought`: nothing got, on a done trip
+ * - `later`: not on this trip's list, but a later trip wants it (it can be
+ *   bought ahead); not counted, shared or left to buy
  */
-export type ShoppingListRowState = 'unrecorded' | 'got' | 'short' | 'extra' | 'notBought';
+export type ShoppingListRowState = 'unrecorded' | 'got' | 'short' | 'extra' | 'notBought' | 'later';
 
 export interface ShoppingListRow {
   readonly ingredient: Ingredient;
   readonly line: ShoppingListLine;
-  /** The list quantity in the display format, with its unit: "0.33 kg". */
+  /**
+   * The list quantity in the display format, with its unit: "0.33 kg". On a
+   * `later` row, the later trips' total.
+   */
   readonly quantity: string;
   readonly state: ShoppingListRowState;
-  /** What was got, "Got 2 of 4 can", or "Not bought"; `null` while unrecorded. */
+  /** What was got, "Got 2 of 4 can", or "Not bought"; `null` while unrecorded or later. */
   readonly text: string | null;
   /** This trip's purchases of the ingredient, in creation order (by UUIDv7). */
   readonly purchases: readonly Purchase[];
+  /** What later trips want of the ingredient, in trip order; empty when none. */
+  readonly later: readonly LaterNeed[];
 }
 
 export interface ShoppingListGroup {
@@ -43,6 +51,13 @@ export interface ShoppingListOptions {
   readonly status: Schemas['TripStatus'];
   /** The holiday's stock changes; this trip's purchases are picked from them. */
   readonly stockChanges?: readonly Schemas['StockChange'][];
+  /**
+   * What later trips want, from `laterNeeds`. Attached to rows, and those not
+   * on this list become `later` rows. Ignored on a done trip.
+   */
+  readonly later?: ReadonlyMap<string, readonly LaterNeed[]>;
+  /** The sections this trip covers; `later` rows only come from these. Default: all. */
+  readonly sections?: readonly ShopSection[];
 }
 
 /** Text order that doesn't depend on the runtime's locale. */
@@ -75,6 +90,8 @@ function rowText(state: ShoppingListRowState, line: ShoppingListLine, unit: stri
       return null;
     case 'notBought':
       return t('purchase.notBought');
+    case 'later':
+      return null;
     case 'extra':
       return t('purchase.gotExtra', { quantity: recorded, unit });
     case 'short':
@@ -83,6 +100,9 @@ function rowText(state: ShoppingListRowState, line: ShoppingListLine, unit: stri
       return t('purchase.got', { quantity: recorded, unit });
   }
 }
+
+const quantityText = (quantity: number, unit: string) =>
+  t('trip.quantity', { quantity: formatQuantity(quantity), unit });
 
 /** This trip's purchases, by ingredient, each in creation order. */
 function purchasesByIngredient(
@@ -104,7 +124,9 @@ function purchasesByIngredient(
  * The lines in `SHOP_SECTIONS` order, then by name, unit and ID. Sections
  * with no lines, and lines whose ingredient the catalogue doesn't have, are
  * left out. Without `options`, every line reads as unrecorded on a planned
- * trip, with no purchases.
+ * trip, with no purchases. With `options.later` on a planned trip, rows get
+ * their later needs, and an ingredient only later trips want gets a `later`
+ * row when the trip covers its section.
  */
 export function shoppingListGroups(
   lines: readonly ShoppingListLine[],
@@ -116,25 +138,44 @@ export function shoppingListGroups(
   const purchases = options
     ? purchasesByIngredient(options.tripId, options.stockChanges ?? [])
     : new Map<string, Purchase[]>();
+  const later: ReadonlyMap<string, readonly LaterNeed[]> =
+    (status === 'planned' ? options?.later : undefined) ?? new Map();
+  const covered = new Set(options?.sections ?? SHOP_SECTIONS);
   const sections = new Map<ShopSection, ShoppingListRow[]>();
+  const add = (row: ShoppingListRow) => {
+    const rows = sections.get(row.ingredient.shopSection) ?? [];
+    rows.push(row);
+    sections.set(row.ingredient.shopSection, rows);
+  };
+  const listed = new Set<string>();
   for (const line of lines) {
     const ingredient = byId.get(line.ingredientId);
     if (!ingredient) continue;
-    const quantity = t('trip.quantity', {
-      quantity: formatQuantity(line.listQuantity),
-      unit: ingredient.unit
-    });
+    listed.add(ingredient.id);
     const state = rowState(line, status);
-    const rows = sections.get(ingredient.shopSection) ?? [];
-    rows.push({
+    add({
       ingredient,
       line,
-      quantity,
+      quantity: quantityText(line.listQuantity, ingredient.unit),
       state,
       text: rowText(state, line, ingredient.unit),
-      purchases: purchases.get(ingredient.id) ?? []
+      purchases: purchases.get(ingredient.id) ?? [],
+      later: later.get(ingredient.id) ?? []
     });
-    sections.set(ingredient.shopSection, rows);
+  }
+  for (const [ingredientId, needs] of later) {
+    const ingredient = byId.get(ingredientId);
+    if (!ingredient || listed.has(ingredientId) || !covered.has(ingredient.shopSection)) continue;
+    const total = needs.reduce((sum, need) => sum + need.quantity, 0);
+    add({
+      ingredient,
+      line: { ingredientId, listQuantity: 0, recordedQuantity: 0 },
+      quantity: quantityText(total, ingredient.unit),
+      state: 'later',
+      text: null,
+      purchases: [],
+      later: needs
+    });
   }
   return SHOP_SECTIONS.flatMap((section) => {
     const rows = sections.get(section);
@@ -168,6 +209,7 @@ function leftToBuy(row: ShoppingListRow): number {
     case 'got':
     case 'extra':
     case 'notBought':
+    case 'later':
       return 0;
   }
 }

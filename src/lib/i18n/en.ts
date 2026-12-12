@@ -731,6 +731,18 @@ export const en = {
     listHeader: '{trip} · {at}',
     listLine: '- {ingredient}, {quantity} {unit}'
   },
+  later: {
+    today: 'today',
+    inDays: 'in {count} days',
+    distance: ' · {distance}',
+    one: '+{quantity} for {day}',
+    several: '+{quantity} later:',
+    trip: '{quantity} for {day}',
+    forOne: 'For {day}',
+    notOnTrip: 'Not on this trip. Later:',
+    buyNow: 'Buy now',
+    buyNowLabel: 'Buy now: {ingredient}'
+  },
   finishSummary: {
     title: 'Finish {trip}?',
     summary: '{items}; {shortfalls}',
@@ -776,6 +788,13 @@ export const en = {
       removePurchase: 'Remove {quantity} {unit} from {name}',
       gotMore: 'Got more',
       close: 'Close',
+      buyNowTitle: 'Buy now: {ingredient}',
+      howMuch: 'How much?',
+      thisTripOnly: '{quantity} · this trip only',
+      alsoFor: '{quantity} · also for {day}',
+      otherAmount: 'Other amount',
+      stillNeedTrip: '{trip}, {day}',
+      stillNeed: ', will still need {quantity}',
       errors: {
         quantityRequired: 'Enter a quantity.',
         quantityPositive: 'Enter a quantity more than 0.'

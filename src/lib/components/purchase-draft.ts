@@ -3,6 +3,7 @@
 import type { Schemas } from '#lib/api/client.js';
 import { EPSILON, type ShoppingListLine } from '#lib/engine/index.js';
 import { formatQuantity } from '#lib/format/quantity.js';
+import type { LaterNeed } from '#lib/plan/later-needs.js';
 
 export interface PurchaseDraft {
   /** `null` until something else is picked. */
@@ -29,6 +30,10 @@ export type PurchaseRequest =
       readonly tripId: string;
       readonly ingredientId: string | null;
       readonly line?: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>;
+      /** What later trips want of the ingredient, for the sheet's picks; from Got it or Buy now. */
+      readonly later?: readonly LaterNeed[];
+      /** Opened from Buy now, for an ingredient only later trips want. */
+      readonly buyNow?: boolean;
     }
   | { readonly mode: 'edit'; readonly purchaseId: string }
   | {
@@ -44,12 +49,16 @@ const display = (quantity: number) => Number(formatQuantity(quantity));
 /**
  * A new purchase, prefilled with what's still to get on the line
  * (`listQuantity − recordedQuantity`, in the display format), or 1 for
- * something else or a line already got in full.
+ * something else or a line already got in full. With later needs, the first
+ * of `quantityPicks`.
  */
 export function newPurchaseDraft(
   ingredientId: string | null,
-  line?: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>
+  line?: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>,
+  later: readonly LaterNeed[] = []
 ): PurchaseDraft {
+  const first = quantityPicks(later, line)[0];
+  if (first) return { ingredientId, quantity: first.quantity };
   const left = line ? display(line.listQuantity - line.recordedQuantity) : 0;
   return { ingredientId, quantity: left > EPSILON ? left : 1 };
 }
@@ -96,4 +105,38 @@ export function purchaseFields(draft: PurchaseDraft, tripId: string): PurchaseFi
     ingredientId: draft.ingredientId ?? '',
     quantity: draft.quantity ?? 0
   };
+}
+
+/** A quantity the sheet offers when later trips want the ingredient. */
+export interface QuantityPick {
+  /** The running total, in the display format. */
+  readonly quantity: number;
+  /** The later trip this total also covers; `null` for this trip only. */
+  readonly need: LaterNeed | null;
+}
+
+/**
+ * This trip's remaining quantity (when there's a line with some left), then
+ * running totals adding each later trip's in order. Empty without later needs.
+ */
+export function quantityPicks(
+  later: readonly LaterNeed[],
+  line?: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>
+): QuantityPick[] {
+  if (later.length === 0) return [];
+  const picks: QuantityPick[] = [];
+  const left = line ? line.listQuantity - line.recordedQuantity : 0;
+  let total = left > EPSILON ? left : 0;
+  if (total > 0) picks.push({ quantity: display(total), need: null });
+  for (const need of later) {
+    total += need.quantity;
+    picks.push({ quantity: display(total), need });
+  }
+  return picks;
+}
+
+/** The index of the pick `quantity` matches, or -1 for another amount. */
+export function matchingPick(picks: readonly QuantityPick[], quantity: number | null): number {
+  if (quantity === null || !Number.isFinite(quantity)) return -1;
+  return picks.findIndex((pick) => Math.abs(pick.quantity - quantity) <= EPSILON);
 }

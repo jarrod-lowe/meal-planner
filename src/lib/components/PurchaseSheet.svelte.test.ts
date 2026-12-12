@@ -7,7 +7,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
 import { t } from '#lib/i18n/en.js';
 import { Users } from '#lib/stores/users.svelte.js';
-import { apiError, ingredient, loadedCatalogue, stored, uuidV7 } from '#lib/test/catalogue.js';
+import {
+  apiError,
+  ingredient,
+  loadedCatalogue,
+  recipe,
+  stored,
+  uuidV7
+} from '#lib/test/catalogue.js';
 import { facts, holidayId, loadedHoliday, meta } from '#lib/test/holiday.js';
 import type { PurchaseRequest } from './purchase-draft.js';
 import PurchaseSheet from './PurchaseSheet.svelte';
@@ -538,5 +545,170 @@ describe('PurchaseSheet with unsaved edits', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(await navigate()).toBe(false);
+  });
+});
+
+describe('PurchaseSheet, buying ahead', () => {
+  const ann = {
+    id: '0190a0b0-0000-7000-8000-0000000000a1',
+    name: 'Ann',
+    awayDates: [],
+    dietaryNeeds: [],
+    note: '',
+    version: 1,
+    ...meta
+  };
+  const drink = recipe('Drink', {
+    servings: 1,
+    lines: [{ ingredientId: milk.id, quantity: 2 }]
+  });
+  const drinks: Schemas['Meal'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000c1',
+    name: 'Drinks',
+    slot: 'snacks',
+    recipeId: drink.id,
+    mealtimes: ['2027-01-02T08:00', '2027-01-06T08:00', '2027-01-12T08:00'].map((at, index) => ({
+      id: `0190a0b0-0000-7000-8000-0000000000d${index + 1}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  };
+  const shopTrip = (id: string, name: string, at: string): Schemas['ShoppingTrip'] => ({
+    id,
+    name,
+    at,
+    sections: ['dairy'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  const big = shopTrip(tripId, 'Big shop', '2027-01-01T10:00');
+  const tuesday = shopTrip('0190a0b0-0000-7000-8000-0000000000b2', 'Top-up', '2027-01-05T10:00');
+  const far = shopTrip('0190a0b0-0000-7000-8000-0000000000b3', 'Last shop', '2027-01-11T10:00');
+  const later = [
+    { trip: tuesday, quantity: 2 },
+    { trip: far, quantity: 2 }
+  ];
+  const gotMilk: PurchaseRequest = {
+    mode: 'new',
+    tripId,
+    ingredientId: milk.id,
+    line: { listQuantity: 2, recordedQuantity: 0 },
+    later
+  };
+
+  async function setupLater(request: PurchaseRequest) {
+    const holiday = await loadedHoliday(
+      facts({ attendees: [ann], meals: [drinks], trips: [big, tuesday, far] })
+    );
+    const catalogue = await loadedCatalogue({ recipes: [drink], ingredients: [beans, milk] });
+    const users = new Users({ get: () => Promise.resolve({ users: [] }) });
+    render(PurchaseSheet, {
+      request,
+      store: holiday.store,
+      catalogue: catalogue.store,
+      users,
+      now: { current: '2026-12-27T12:00' }
+    });
+    return { user: userEvent.setup() };
+  }
+
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+  const thisTripOnly = () => radio(t('purchase.sheet.thisTripOnly', { quantity: '2 l' }));
+  const alsoTuesday = () => radio(t('purchase.sheet.alsoFor', { quantity: '4 l', day: 'Tue' }));
+  const alsoFar = () =>
+    radio(
+      `${t('purchase.sheet.alsoFor', { quantity: '6 l', day: 'Mon\u00a011\u00a0Jan' })} in\u00a010\u00a0days`
+    );
+  const other = () => radio(t('purchase.sheet.otherAmount'));
+  const stillNeed = (trip: string, day: string, quantity: string, distance = '') =>
+    `${t('purchase.sheet.stillNeedTrip', { trip, day })}${distance}${t('purchase.sheet.stillNeed', { quantity })}`;
+  const dialogText = () =>
+    screen.getByRole('dialog').textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  const farDistance = t('later.distance', { distance: 'in 10 days' });
+
+  it('offers this trip only, then running totals for each later trip, then Other amount', async () => {
+    await setupLater(gotMilk);
+
+    const group = screen.getByRole('group', { name: t('purchase.sheet.howMuch') });
+    expect(within(group).getAllByRole('radio')).toEqual([
+      thisTripOnly(),
+      alsoTuesday(),
+      alsoFar(),
+      other()
+    ]);
+    expect(thisTripOnly().checked).toBe(true);
+    expect(quantity().value).toBe('2');
+  });
+
+  it('shows what each later trip will still need', async () => {
+    await setupLater(gotMilk);
+
+    expect(dialogText()).toContain(stillNeed('Top-up', 'Tue', '2 l'));
+    expect(dialogText()).toContain(stillNeed('Last shop', 'Mon 11 Jan', '2 l', farDistance));
+  });
+
+  it('sets the quantity from a picked total, and the later trips’ needs follow', async () => {
+    const { user } = await setupLater(gotMilk);
+
+    await user.click(alsoTuesday());
+
+    expect(quantity().value).toBe('4');
+    expect(alsoTuesday().checked).toBe(true);
+    expect(dialogText()).toContain(stillNeed('Top-up', 'Tue', '0 l'));
+    expect(dialogText()).toContain(stillNeed('Last shop', 'Mon 11 Jan', '2 l', farDistance));
+  });
+
+  it('selects Other amount for a typed quantity no pick matches, and a pick for one that does', async () => {
+    const { user } = await setupLater(gotMilk);
+
+    await user.clear(quantity());
+    await user.type(quantity(), '5');
+
+    expect(other().checked).toBe(true);
+    expect(dialogText()).toContain(stillNeed('Top-up', 'Tue', '0 l'));
+    expect(dialogText()).toContain(stillNeed('Last shop', 'Mon 11 Jan', '1 l', farDistance));
+
+    await user.click(button(t('purchase.sheet.more')));
+    expect(alsoFar().checked).toBe(true);
+  });
+
+  it('keeps the quantity when Other amount is picked', async () => {
+    const { user } = await setupLater(gotMilk);
+
+    await user.click(other());
+
+    expect(other().checked).toBe(true);
+    expect(quantity().value).toBe('2');
+  });
+
+  it('shows the current plan’s figures while the quantity is empty', async () => {
+    const { user } = await setupLater(gotMilk);
+
+    await user.click(alsoFar());
+    await user.clear(quantity());
+
+    expect(dialogText()).toContain(stillNeed('Top-up', 'Tue', '2 l'));
+  });
+
+  it('titles Buy now, and starts at the first later trip’s quantity', async () => {
+    await setupLater({ mode: 'new', tripId, ingredientId: milk.id, later, buyNow: true });
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.buyNowTitle', { ingredient: 'Milk' }) })
+    ).toBeTruthy();
+    expect(radio(t('purchase.sheet.alsoFor', { quantity: '2 l', day: 'Tue' })).checked).toBe(true);
+    expect(quantity().value).toBe('2');
+  });
+
+  it('offers no picks without later needs', async () => {
+    await setupLater({ ...gotMilk, later: [] });
+
+    expect(screen.queryByRole('group', { name: t('purchase.sheet.howMuch') })).toBeNull();
+    expect(screen.queryByRole('radio')).toBeNull();
   });
 });
