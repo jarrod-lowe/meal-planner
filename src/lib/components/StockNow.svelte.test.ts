@@ -11,6 +11,7 @@ import StockNow from './StockNow.svelte';
 
 const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
 const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
 const beanStew = recipe('Bean stew', {
   servings: 1,
   lines: [{ ingredientId: beans.id, quantity: 3 }]
@@ -70,13 +71,14 @@ const breakfast: Schemas['Meal'] = {
 const add = (
   ingredientId: string,
   quantity: number,
-  id = '0190a0b0-0000-7000-8000-0000000000e1'
+  id = '0190a0b0-0000-7000-8000-0000000000e1',
+  at = '2026-12-26T08:00'
 ): Schemas['StockChange'] => ({
   id,
   kind: 'add',
   ingredientId,
   quantity,
-  at: '2026-12-26T08:00',
+  at,
   version: 1,
   ...meta
 });
@@ -89,7 +91,7 @@ async function setup(
   const holiday = await loadedHoliday(facts({ attendees: [ann], meals, stockChanges }));
   const catalogue = await loadedCatalogue({
     recipes: [beanStew, mixedCereal],
-    ingredients: [beans, milk, cerealBox, cerealKg]
+    ingredients: [beans, milk, lettuce, cerealBox, cerealKg]
   });
   const now = { current: '2026-12-27T12:00' };
   const plan = new PlanStore({ holiday: holiday.store, catalogue: catalogue.store, now });
@@ -219,5 +221,72 @@ describe('StockNow', () => {
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onchangeshown).toHaveBeenCalledOnce();
+  });
+
+  describe('freshness', () => {
+    const fresh = add(lettuce.id, 2, '0190a0b0-0000-7000-8000-0000000000e4');
+    // Good through Sat 26 Dec, so it may be off from today.
+    const stale = add(lettuce.id, 1, '0190a0b0-0000-7000-8000-0000000000e5', '2026-12-23T08:00');
+    const lettuceLink = () => screen.getByRole('link', { name: /^Lettuce/ });
+    const throwOut = () =>
+      screen.queryByRole('button', { name: t('stock.throwOutLabel', { ingredient: 'Lettuce' }) });
+
+    it('gives one batch one line, with no pill or Throw out', async () => {
+      await setup([fresh]);
+
+      expect(lettuceLink().textContent).toContain(t('stock.goodThrough', { day: 'Tue 29 Dec' }));
+      expect(lettuceLink().textContent).not.toContain(
+        t('stock.mayBeOff', { quantity: '2', unit: 'head' })
+      );
+      expect(throwOut()).toBeNull();
+    });
+
+    it('splits stock with two dates into parts, with a May be off pill', async () => {
+      await setup([fresh, stale]);
+
+      const link = lettuceLink();
+      const parts = [
+        t('stock.partOff', { quantity: '1', unit: 'head' }),
+        t('stock.partGood', { quantity: '2', unit: 'head', day: 'Tue 29 Dec' })
+      ].join(t('stock.partSeparator'));
+      expect(parts).toBe('1 head may be off · 2 head good through Tue 29 Dec');
+      expect(link.textContent).toContain(parts);
+      const pill = within(link).getByText(t('stock.mayBeOff', { quantity: '1', unit: 'head' }));
+      expect(pill.textContent).toBe('May be off: 1 head');
+      expect(link.textContent).toContain(t('stock.quantity', { quantity: '3', unit: 'head' }));
+    });
+
+    it('opens Remove from Throw out, prefilled with the stale stock, now and a note', async () => {
+      const { user, requests } = await setup([fresh, stale]);
+
+      await user.click(throwOut() as HTMLElement);
+
+      const sheet = screen.getByRole('dialog', { name: t('stock.sheet.removeTitle') });
+      expect(within(sheet).getByText('Lettuce')).toBeTruthy();
+      const field = (name: string) => within(sheet).getByLabelText<HTMLInputElement>(name);
+      expect(field(t('stock.sheet.quantity')).value).toBe('1');
+      expect(field(t('stock.sheet.date')).value).toBe('2026-12-27');
+      expect(field(t('stock.sheet.time')).value).toBe('12:00');
+      expect(field(t('stock.sheet.note')).value).toBe(t('stock.throwOutNote'));
+
+      await user.click(within(sheet).getByRole('button', { name: t('stock.sheet.save') }));
+
+      const write = requests.find((request) => request.method === 'PUT');
+      expect(write?.body).toMatchObject({
+        kind: 'remove',
+        ingredientId: lettuce.id,
+        quantity: 1,
+        at: '2026-12-27T12:00',
+        note: 'Thrown out: may have gone off'
+      });
+    });
+
+    it('leaves an ingredient with no keep time as it was', async () => {
+      await setup([add(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e6', '2026-12-20T08:00')]);
+
+      const link = screen.getByRole('link', { name: /^Beans/ });
+      expect(link.textContent).not.toMatch(/good through|may be off/i);
+      expect(screen.queryByRole('button', { name: /^Throw out/ })).toBeNull();
+    });
   });
 });

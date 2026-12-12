@@ -165,6 +165,21 @@ describe('StockChangeSheet', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('opens prefilled with a quantity and note, as unchanged', async () => {
+    const { user } = await setup({
+      mode: 'remove',
+      ingredientId: beans.id,
+      quantity: 1.5,
+      note: 'Thrown out'
+    });
+
+    expect(field(t('stock.sheet.quantity')).value).toBe('1.5');
+    expect(field(t('stock.sheet.note')).value).toBe('Thrown out');
+    // Nothing typed yet, so Cancel closes without asking.
+    await user.click(screen.getByRole('button', { name: t('stock.sheet.cancel') }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('shows the unit beside the quantity, and starts there when prefilled', async () => {
     await setup({ mode: 'add', ingredientId: beans.id });
 

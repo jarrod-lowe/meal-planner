@@ -3,14 +3,23 @@
 import type { Schemas } from '#lib/api/client.js';
 import {
   EPSILON,
+  dateOf,
   stockAt,
+  type Batch,
+  type LocalDate,
   type LocalDateTime,
   type Plan,
   type Shortfall
 } from '#lib/engine/index.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
+import { remainingAt } from './freshness.js';
 
 type Ingredient = Schemas['Ingredient'];
+
+/** Part of a row's stock now: all of what may be off, or what's good through one date. */
+export type StockPart =
+  | { readonly off: true; readonly quantity: number }
+  | { readonly off: false; readonly goodThrough: LocalDate; readonly quantity: number };
 
 export interface StockRow {
   readonly ingredient: Ingredient;
@@ -20,6 +29,14 @@ export interface StockRow {
   readonly out: boolean;
   /** The first shortfall at or after `now`, if any. */
   readonly shortfall?: Shortfall;
+  /**
+   * Only for an ingredient with a keep time and stock now: what's left of its
+   * batches now, the part that may be off first, then by good-through date.
+   * Batches sharing a date are one part.
+   */
+  readonly parts?: readonly StockPart[];
+  /** What may be off now (its batches are off from now's date or earlier), if any. */
+  readonly stale?: number;
 }
 
 export interface StockGroup {
@@ -43,13 +60,40 @@ function compare(a: StockRow, b: StockRow): number {
   );
 }
 
+/** An ingredient's batches now, as parts; empty when nothing is left of them. */
+function partsAt(batches: readonly Batch[] | undefined, now: LocalDateTime): StockPart[] {
+  const today = dateOf(now);
+  let stale = 0;
+  const fresh = new Map<LocalDate, number>();
+  for (const { batch, quantity } of remainingAt(batches, now)) {
+    if (batch.offFrom <= today) stale += quantity;
+    else fresh.set(batch.goodThrough, (fresh.get(batch.goodThrough) ?? 0) + quantity);
+  }
+  const parts: StockPart[] = stale > EPSILON ? [{ off: true, quantity: stale }] : [];
+  for (const goodThrough of [...fresh.keys()].sort()) {
+    parts.push({ off: false, goodThrough, quantity: fresh.get(goodThrough) ?? 0 });
+  }
+  return parts;
+}
+
+/** The freshness fields of a row: none when the ingredient has no batches left now. */
+function freshness(
+  batches: readonly Batch[] | undefined,
+  now: LocalDateTime
+): Pick<StockRow, 'parts' | 'stale'> {
+  const parts = partsAt(batches, now);
+  if (parts.length === 0) return {};
+  const [first] = parts;
+  return first?.off ? { parts, stale: first.quantity } : { parts };
+}
+
 /**
  * Each ingredient with a balance now, or a mealtime at or after now, in
  * `SHOP_SECTIONS` order, then by name and unit. Ingredients the catalogue
  * doesn't have are left out.
  */
 export function stockRows(
-  plan: Pick<Plan, 'stock' | 'shortfalls'>,
+  plan: Pick<Plan, 'stock' | 'shortfalls' | 'batches'>,
   ingredients: readonly Ingredient[],
   now: LocalDateTime
 ): StockGroup[] {
@@ -75,9 +119,13 @@ export function stockRows(
     const out = balance <= EPSILON;
     if (out && !upcomingUse) continue;
     const shortfall = firstShort.get(ingredientId);
-    const row: StockRow = shortfall
-      ? { ingredient, balance, out, shortfall }
-      : { ingredient, balance, out };
+    const row: StockRow = {
+      ingredient,
+      balance,
+      out,
+      ...(shortfall && { shortfall }),
+      ...freshness(plan.batches.get(ingredientId), now)
+    };
     const rows = sections.get(ingredient.shopSection) ?? [];
     rows.push(row);
     sections.set(ingredient.shopSection, rows);

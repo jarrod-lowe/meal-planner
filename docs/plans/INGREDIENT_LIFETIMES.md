@@ -125,10 +125,10 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     remaining quantities sum to the stock balance.
   - `plan.bench.ts`: half the ingredients with a keep time stay under the
     30 ms target.
-- [ ] **5. Days-left text.** `src/lib/plan/freshness.ts`:
+- [x] **5. Days-left text.** `src/lib/plan/freshness.ts`:
   `daysLeftText(offFrom, date)` and `isUseSoon`, strings in `en.ts`.
   - Tests first: each row of the table above, and the singular forms.
-- [ ] **6. Stock page.** `stock-rows.ts` and `StockNow.svelte`: a row splits
+- [x] **6. Stock page.** `stock-rows.ts` and `StockNow.svelte`: a row splits
   into batches only when their dates differ ("1 l may be off · 2 l good
   through Sun 3 Jan"); stale stock gets the *May be off: 1 l* pill; **Throw
   out** opens `StockChangeSheet.svelte` prefilled.

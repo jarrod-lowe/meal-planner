@@ -83,7 +83,11 @@
     } else {
       id = uuidv7();
       editing = undefined;
-      draft = newDraft(next.mode, at, next.ingredientId ?? null);
+      draft = {
+        ...newDraft(next.mode, at, next.ingredientId ?? null),
+        quantity: next.quantity ?? null,
+        note: next.note ?? ''
+      };
     }
     initial = sent(draft);
     return true;
