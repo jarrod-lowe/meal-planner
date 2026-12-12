@@ -141,7 +141,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
   Ingredient and Stock. DESIGN.md §2, §3 (batch walk and outputs) and §7.4
   (ingredient form, Stock). Seed data: a few keep times in
   `scripts/seed-catalogue.json`. Check markdownlint and cSpell.
-- [ ] **8. Verify.** `make test`, `make test-e2e`, `make deploy-test`, then
+- [x] **8. Verify.** `make test`, `make test-e2e`, `make deploy-test`, then
   the stock and ingredient items of "You can" on a phone-sized window, in
   light and dark mode. Open the PR.
 
