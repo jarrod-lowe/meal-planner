@@ -738,6 +738,7 @@
 
   .far {
     color: var(--color-warning);
+    white-space: nowrap;
   }
 
   .still-need {

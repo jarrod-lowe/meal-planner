@@ -677,6 +677,7 @@
 
   .far {
     color: var(--color-warning);
+    white-space: nowrap;
   }
 
   /* A row only later trips want: shaded, so it reads as not on this list. */
