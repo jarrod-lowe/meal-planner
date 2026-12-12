@@ -129,7 +129,7 @@ export interface StaleUse {
 /** A batch with stock left at the end of its `goodThrough` date, within the holiday's dates. */
 export interface GoesOff {
   ingredientId: string;
-  /** What is left at the end of `goodThrough`. */
+  /** What is left at the end of `goodThrough`, less what later mealtimes take from it (its stale uses). */
   quantity: number;
   goodThrough: LocalDate;
   batchAt: LocalDateTime;

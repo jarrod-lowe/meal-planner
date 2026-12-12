@@ -50,8 +50,11 @@ export type BatchWalk = (
  * - A mealtime taking from a batch on or after its off-from date is a stale use
  *   of what it took from that batch, one per batch; `past` is `at < now`. A
  *   removal is never a stale use.
- * - A batch with more than `EPSILON` left at the end of its good-through date
- *   goes off unused, when that date is within the holiday's dates.
+ * - A batch with stock left at the end of its good-through date, when that
+ *   date is within the holiday's dates, goes off unused: what was left less
+ *   what later mealtimes take from it (its stale uses), when that's more than
+ *   `EPSILON`. A later removal doesn't reduce it: stock thrown out still went
+ *   off unused.
  */
 export function batchWalker(
   holiday: Pick<Holiday, 'startDate' | 'endDate'>,
@@ -79,6 +82,8 @@ export function batchWalker(
     let oldest = 0;
     /** The first batch whose good-through date hasn't ended yet. */
     let open = 0;
+    /** Each closed batch's index in `result.goesOff`, if it has an entry. */
+    const goesOffAt: (number | undefined)[] = [];
 
     /** Ends every open batch good through before `date` (or all of them). */
     const close = (date?: LocalDate) => {
@@ -93,6 +98,7 @@ export function batchWalker(
           goodThrough >= holiday.startDate &&
           goodThrough <= holiday.endDate
         ) {
+          goesOffAt[open] = result.goesOff.length;
           result.goesOff.push({
             ingredientId,
             quantity,
@@ -141,12 +147,16 @@ export function batchWalker(
               batchAt: batch.at,
               past: at < now
             });
+            // Eaten, so not unused.
+            const g = goesOffAt[i];
+            if (g !== undefined) result.goesOff[g]!.quantity -= quantity;
           }
         }
         while (oldest < batches.length && left[oldest]! <= EPSILON) oldest++;
       }
     }
     close();
+    result.goesOff = result.goesOff.filter((g) => g.quantity > EPSILON);
 
     return result;
   };

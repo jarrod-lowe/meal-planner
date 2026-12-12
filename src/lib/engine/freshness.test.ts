@@ -249,7 +249,6 @@ describe('plan: goes off unused', () => {
     const { b, milk, need, run } = setup();
     const add = b.add(milk, 3, '2027-01-01T09:00');
     need(milk, 1, '2027-01-03T18:30');
-    need(milk, 1, '2027-01-04T18:30');
 
     expect(run().goesOff).toEqual([
       {
@@ -293,12 +292,62 @@ describe('plan: goes off unused', () => {
   });
 
   it('marks an assumed trip batch that goes off unused', () => {
-    const { b, milk, need, run } = setup();
+    const { b, milk, run } = setup();
     const trip = b.trip('Shop', '2027-01-01T10:00', ['dairy']);
-    need(milk, 1, '2027-01-04T18:30');
+    b.remove(milk, 1, '2027-01-04T09:00');
 
     expect(run().goesOff).toMatchObject([
       { source: { type: 'trip', tripId: trip.id }, assumed: true, quantity: 1 }
+    ]);
+  });
+
+  it('gives nothing when what was left is all eaten stale, only the stale uses', () => {
+    const { b, milk, need, run } = setup();
+    b.add(milk, 3, '2027-01-01T09:00');
+    need(milk, 1, '2027-01-03T18:30');
+    need(milk, 1, '2027-01-04T18:30');
+    need(milk, 1, '2027-01-05T18:30');
+    const result = run();
+
+    expect(result.goesOff).toEqual([]);
+    expect(result.staleUses.map((s) => [s.at, s.quantity])).toEqual([
+      ['2027-01-04T18:30', 1],
+      ['2027-01-05T18:30', 1]
+    ]);
+  });
+
+  it('gives only the rest when part of what was left is eaten stale', () => {
+    const { b, milk, need, run } = setup();
+    b.add(milk, 3, '2027-01-01T09:00');
+    need(milk, 1, '2027-01-03T18:30');
+    need(milk, 0.5, '2027-01-04T18:30');
+    const result = run();
+
+    expect(result.goesOff).toMatchObject([{ goodThrough: '2027-01-03', quantity: 1.5 }]);
+    expect(result.staleUses.map((s) => s.quantity)).toEqual([0.5]);
+  });
+
+  it('still counts what was thrown out after going off', () => {
+    const { b, milk, need, run } = setup();
+    b.add(milk, 3, '2027-01-01T09:00');
+    need(milk, 1, '2027-01-03T18:30');
+    b.remove(milk, 2, '2027-01-04T09:00');
+
+    expect(run().goesOff).toMatchObject([{ goodThrough: '2027-01-03', quantity: 2 }]);
+  });
+
+  it('keeps ingredient order, then oldest batch first, after stale uses', () => {
+    const { b, milk, need, run } = setup();
+    const cream = b.ingredient('Cream', 'ml', 'dairy', { keepsDays: 1 });
+    b.add(milk, 2, '2027-01-01T09:00');
+    b.add(milk, 2, '2027-01-02T09:00');
+    b.add(cream, 2, '2027-01-01T09:00');
+    need(milk, 1, '2027-01-06T18:30');
+
+    expect(run().goesOff.map((g) => [g.ingredientId === cream, g.batchAt, g.quantity])).toEqual([
+      [true, '2027-01-01T09:00', 2],
+      [false, '2027-01-01T09:00', 1],
+      [false, '2027-01-02T09:00', 2]
     ]);
   });
 });
