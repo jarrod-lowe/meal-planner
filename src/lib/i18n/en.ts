@@ -173,6 +173,8 @@ export const en = {
       usedFor: 'Used for:',
       window: 'A {section} trip between {start} and {end} keeps it fresh.',
       windowAnySection: 'A trip between {start} and {end} keeps it fresh.',
+      windowSameDay: 'A {section} trip on {day} before {time} keeps it fresh.',
+      windowSameDayAnySection: 'A trip on {day} before {time} keeps it fresh.',
       noWindow: 'One trip can’t keep all of these fresh.',
       before: 'Start with a {section} trip before {end}.',
       beforeAnySection: 'Start with a trip before {end}.',

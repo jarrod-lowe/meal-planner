@@ -46,34 +46,49 @@ export function goingOffCards(staleUses: readonly StaleUse[]): GoingOffCard[] {
 
 /**
  * When a trip keeps a card's uses fresh: from the last use's date less the
- * keep time, at 00:00, to the first use's time. When that's empty, one trip
- * can't, and the suggestion is a trip before the first use, as *Add a trip
- * before this* times it.
+ * keep time, at 00:00 (but no earlier than the next whole hour after now), to
+ * the first use's time. When that's empty, one trip can't, and the suggestion
+ * is a trip before the first use, as *Add a trip before this* times it.
  */
 export type TripWindow =
   | { readonly kind: 'window'; readonly start: LocalDateTime; readonly end: LocalDateTime }
   | { readonly kind: 'before'; readonly at: LocalDateTime };
 
+/** The hour a suggested trip opens at on the window's start date, rather than 00:00. */
+export const SUGGESTED_TRIP_TIME = '10:00';
+
+const later = (a: LocalDateTime, b: LocalDateTime) => (a < b ? b : a);
+const earlier = (a: LocalDateTime, b: LocalDateTime) => (a < b ? a : b);
+
 /** The window for `uses` (non-empty, by time) of an ingredient keeping `keepsDays`. */
-export function tripWindow(uses: readonly StaleUse[], keepsDays: number): TripWindow {
+export function tripWindow(
+  uses: readonly StaleUse[],
+  keepsDays: number,
+  now: LocalDateTime | null
+): TripWindow {
   const first = uses[0];
   const last = uses.at(-1);
   if (!first || !last) throw new Error('tripWindow needs at least one use');
-  const start = `${addDays(dateOf(last.at), -keepsDays)}T00:00`;
+  const fresh = `${addDays(dateOf(last.at), -keepsDays)}T00:00`;
+  const start = now === null ? fresh : later(fresh, nextWholeHour(now));
   if (start >= first.at) return { kind: 'before', at: tripTimeBefore(first.at) };
   return { kind: 'window', start, end: first.at };
 }
 
 /**
- * The time **Add a trip** opens the trips sheet at: the window's start (or the
- * trip before the first use), but no earlier than the next whole hour after
- * `now`.
+ * The time **Add a trip** opens the trips sheet at: `SUGGESTED_TRIP_TIME` on
+ * the window's start date, but no later than *Add a trip before this* would
+ * time a trip before the window's end, and no earlier than the window's start
+ * or the next whole hour after `now`. For an empty window, the trip before the
+ * first use, no earlier than the next whole hour.
  */
 export function suggestedTripAt(window: TripWindow, now: LocalDateTime | null): LocalDateTime {
-  const at = window.kind === 'window' ? window.start : window.at;
-  if (now === null) return at;
-  const earliest = nextWholeHour(now);
-  return at < earliest ? earliest : at;
+  let at: LocalDateTime;
+  if (window.kind === 'window') {
+    const ideal = `${dateOf(window.start)}T${SUGGESTED_TRIP_TIME}`;
+    at = later(earlier(ideal, tripTimeBefore(window.end)), window.start);
+  } else at = window.at;
+  return now === null ? at : later(at, nextWholeHour(now));
 }
 
 /** The goes-off-unused entries good through `now`'s date or later, in the plan's order. */

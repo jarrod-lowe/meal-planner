@@ -58,11 +58,17 @@
     const found = ingredientsById.get(card.ingredientId);
     const name = found?.name ?? t('overview.goingOff.unknownIngredient');
     const source = batches.get(card.ingredientId)?.find((item) => item.at === card.batchAt)?.source;
-    const window = tripWindow(card.uses, found?.keepsDays ?? 0);
+    const window = tripWindow(card.uses, found?.keepsDays ?? 0, now);
     const section = found ? t(`shopSections.${found.shopSection}`) : undefined;
     const end = dayTime(window.kind === 'window' ? window.end : (card.uses[0]?.at ?? ''));
     let suggestion: string;
-    if (window.kind === 'window') {
+    if (window.kind === 'window' && window.start.slice(0, 10) === window.end.slice(0, 10)) {
+      const day = formatDay(window.end.slice(0, 10));
+      const time = window.end.slice(11, 16);
+      suggestion = section
+        ? t('overview.goingOff.windowSameDay', { section, day, time })
+        : t('overview.goingOff.windowSameDayAnySection', { day, time });
+    } else if (window.kind === 'window') {
       const start = formatDay(window.start.slice(0, 10));
       suggestion = section
         ? t('overview.goingOff.window', { section, start, end })

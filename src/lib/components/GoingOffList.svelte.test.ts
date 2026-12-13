@@ -9,6 +9,7 @@ import GoingOffList from './GoingOffList.svelte';
 
 const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
 const milk = ingredient('Milk', 'l', { shopSection: 'dairy', keepsDays: 5 });
+const cress = ingredient('Cress', 'punnet', { shopSection: 'produce', keepsDays: 0 });
 const salad = recipe('Salad');
 
 const mealtime = (id: string, at: string) => ({
@@ -78,7 +79,7 @@ function setup(
     batches: new Map([[lettuce.id, [batch()]]]),
     meals: [lunches],
     recipes: [salad],
-    ingredients: [lettuce, milk],
+    ingredients: [lettuce, milk, cress],
     now
   });
 }
@@ -125,7 +126,7 @@ describe('GoingOffList', () => {
     ).toBeTruthy();
     expect(addTrip().textContent?.trim()).toBe('Add a trip');
     expect(addTrip().getAttribute('href')).toBe(
-      `${tripsHref}?new=2026-12-15T00:00&sections=produce`
+      `${tripsHref}?new=2026-12-15T10:00&sections=produce`
     );
   });
 
@@ -137,6 +138,37 @@ describe('GoingOffList', () => {
     ).toBeTruthy();
     expect(addTrip().getAttribute('href')).toBe(
       `${tripsHref}?new=2026-12-13T10:00&sections=produce`
+    );
+  });
+
+  it('starts the sentence no earlier than the next whole hour, as the link', () => {
+    setup([stale(wed, { ingredientId: milk.id })]);
+
+    expect(
+      screen.getByText('A Dairy trip between Sun 13 Dec and Wed 16 Dec 12:00 keeps it fresh.')
+    ).toBeTruthy();
+    expect(addTrip('Milk').getAttribute('href')).toBe(
+      `${tripsHref}?new=2026-12-13T10:00&sections=dairy`
+    );
+  });
+
+  it('names the day once for a window within one day, and opens before the use', () => {
+    setup([stale(wed, { ingredientId: cress.id })]);
+
+    expect(
+      screen.getByText('A Produce trip on Wed 16 Dec before 12:00 keeps it fresh.')
+    ).toBeTruthy();
+    expect(addTrip('Cress').getAttribute('href')).toBe(
+      `${tripsHref}?new=2026-12-16T10:00&sections=produce`
+    );
+  });
+
+  it('treats a window that the next whole hour closes as empty', () => {
+    setup([stale(wed)], [], '2026-12-16T11:20');
+
+    expect(screen.getByText('One trip can’t keep all of these fresh.')).toBeTruthy();
+    expect(addTrip().getAttribute('href')).toBe(
+      `${tripsHref}?new=2026-12-16T12:00&sections=produce`
     );
   });
 

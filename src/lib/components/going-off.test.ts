@@ -63,8 +63,10 @@ describe('goingOffCards', () => {
 });
 
 describe('tripWindow', () => {
+  const early = '2026-12-01T09:00';
+
   it('runs from the use’s date less the keep time, at 00:00, to its time, for one use', () => {
-    expect(tripWindow([stale({ at: '2026-12-16T12:00' })], 3)).toEqual({
+    expect(tripWindow([stale({ at: '2026-12-16T12:00' })], 3, early)).toEqual({
       kind: 'window',
       start: '2026-12-13T00:00',
       end: '2026-12-16T12:00'
@@ -78,7 +80,7 @@ describe('tripWindow', () => {
       stale({ mealtimeId: 'mt-3', at: '2026-12-18T12:00' })
     ];
 
-    expect(tripWindow(uses, 3)).toEqual({
+    expect(tripWindow(uses, 3, early)).toEqual({
       kind: 'window',
       start: '2026-12-15T00:00',
       end: '2026-12-16T12:00'
@@ -86,8 +88,22 @@ describe('tripWindow', () => {
   });
 
   it('crosses a month end', () => {
-    expect(tripWindow([stale({ at: '2027-01-02T08:00' })], 3)).toMatchObject({
+    expect(tripWindow([stale({ at: '2027-01-02T08:00' })], 3, early)).toMatchObject({
       start: '2026-12-30T00:00'
+    });
+  });
+
+  it('starts no earlier than the next whole hour after now', () => {
+    expect(tripWindow([stale({ at: '2026-12-16T12:00' })], 5, '2026-12-13T09:41')).toEqual({
+      kind: 'window',
+      start: '2026-12-13T10:00',
+      end: '2026-12-16T12:00'
+    });
+  });
+
+  it('is unclamped while there’s no now', () => {
+    expect(tripWindow([stale({ at: '2026-12-16T12:00' })], 5, null)).toMatchObject({
+      start: '2026-12-11T00:00'
     });
   });
 
@@ -97,37 +113,51 @@ describe('tripWindow', () => {
       stale({ mealtimeId: 'mt-2', at: '2026-12-20T12:00' })
     ];
 
-    expect(tripWindow(uses, 3)).toEqual({ kind: 'before', at: '2026-12-16T10:00' });
+    expect(tripWindow(uses, 3, early)).toEqual({ kind: 'before', at: '2026-12-16T10:00' });
   });
 
   it('is empty when the start is the first use’s time', () => {
-    expect(tripWindow([stale({ at: '2026-12-16T00:00' })], 0)).toEqual({
+    expect(tripWindow([stale({ at: '2026-12-16T00:00' })], 0, early)).toEqual({
       kind: 'before',
       at: '2026-12-16T00:00'
+    });
+  });
+
+  it('is empty when clamping to the next whole hour leaves nothing', () => {
+    expect(tripWindow([stale({ at: '2026-12-13T10:00' })], 3, '2026-12-13T09:41')).toEqual({
+      kind: 'before',
+      at: '2026-12-13T08:00'
     });
   });
 });
 
 describe('suggestedTripAt', () => {
-  it('is the window’s start when that’s after the next whole hour', () => {
-    const window = { kind: 'window', start: '2026-12-15T00:00', end: '2026-12-16T12:00' } as const;
+  const window = (start: string, end: string) => ({ kind: 'window', start, end }) as const;
 
-    expect(suggestedTripAt(window, '2026-12-13T09:41')).toBe('2026-12-15T00:00');
+  it('is 10:00 on the window’s start date', () => {
+    expect(
+      suggestedTripAt(window('2026-12-15T00:00', '2026-12-16T12:00'), '2026-12-13T09:41')
+    ).toBe('2026-12-15T10:00');
+  });
+
+  it('is no later than 2 hours before the window’s end', () => {
+    expect(
+      suggestedTripAt(window('2026-12-16T00:00', '2026-12-16T11:00'), '2026-12-13T09:41')
+    ).toBe('2026-12-16T09:00');
   });
 
   it('is no earlier than the next whole hour after now', () => {
-    const window = { kind: 'window', start: '2026-12-12T00:00', end: '2026-12-16T12:00' } as const;
-
-    expect(suggestedTripAt(window, '2026-12-13T09:41')).toBe('2026-12-13T10:00');
-    expect(suggestedTripAt(window, '2026-12-13T10:00')).toBe('2026-12-13T11:00');
+    expect(
+      suggestedTripAt(window('2026-12-13T11:00', '2026-12-16T12:00'), '2026-12-13T10:20')
+    ).toBe('2026-12-13T11:00');
+    expect(
+      suggestedTripAt(window('2026-12-13T14:00', '2026-12-13T15:00'), '2026-12-13T13:20')
+    ).toBe('2026-12-13T14:00');
   });
 
   it('is the trip before the first use, clamped the same way', () => {
     expect(suggestedTripAt({ kind: 'before', at: '2026-12-16T10:00' }, '2026-12-13T09:41')).toBe(
       '2026-12-16T10:00'
-    );
-    expect(suggestedTripAt({ kind: 'before', at: '2026-12-13T08:00' }, '2026-12-13T07:15')).toBe(
-      '2026-12-13T08:00'
     );
     expect(suggestedTripAt({ kind: 'before', at: '2026-12-13T08:00' }, '2026-12-13T07:59')).toBe(
       '2026-12-13T08:00'
@@ -138,9 +168,9 @@ describe('suggestedTripAt', () => {
   });
 
   it('is unclamped while there’s no now', () => {
-    const window = { kind: 'window', start: '2026-12-12T00:00', end: '2026-12-16T12:00' } as const;
-
-    expect(suggestedTripAt(window, null)).toBe('2026-12-12T00:00');
+    expect(suggestedTripAt(window('2026-12-12T00:00', '2026-12-16T12:00'), null)).toBe(
+      '2026-12-12T10:00'
+    );
   });
 });
 

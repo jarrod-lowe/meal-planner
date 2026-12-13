@@ -2188,16 +2188,22 @@ device.
     Wed 16 Dec"); several uses of one meal are `mealLabelOn` the range of
     their days ("Salad · Lunch, 16–18 Dec").
   - **Suggested window:** from the last stale use's date less the
-    ingredient's `keepsDays`, at 00:00, to the first stale use's time. It
-    reads "A Produce trip between Tue 15 Dec and Wed 16 Dec 12:00 keeps it
-    fresh." When it's empty (start at or after end), the card says "One trip
-    can't keep all of these fresh. Start with a Produce trip before Wed 16
-    Dec 12:00.", and the suggestion is the trip *Add a trip before this*
-    would add for the first use (`trip-before.ts`).
+    ingredient's `keepsDays`, at 00:00, but no earlier than the next whole
+    hour after now, to the first stale use's time. It reads "A Produce trip
+    between Tue 15 Dec and Wed 16 Dec 12:00 keeps it fresh.", giving the
+    start's date only; within one day, "A Produce trip on Wed 16 Dec before
+    12:00 keeps it fresh." When it's empty (start at or after end, clamping
+    included), the card says "One trip can't keep all of these fresh. Start
+    with a Produce trip before Wed 16 Dec 12:00.", and the suggestion is the
+    trip *Add a trip before this* would add for the first use
+    (`trip-before.ts`).
   - **Add a trip** (named "Add a trip for Lettuce") opens the trips list's
-    add sheet with `?new=` at the window's start (or that earlier trip's
-    time), but no earlier than the next whole hour after now, and
-    `&sections=` with only the ingredient's shop section.
+    add sheet with `?new=` and `&sections=` with only the ingredient's shop
+    section. Its time is `SUGGESTED_TRIP_TIME` (10:00) on the window's start
+    date, but no later than `tripTimeBefore` the window's end, and no
+    earlier than the window's start or the next whole hour after now. For an
+    empty window it's the trip before the first use, no earlier than the
+    next whole hour.
   - Then a closed `<details>`, "Goes off unused (2)", lists each `goesOff`
     entry good through today or later: "1 l Milk may go off unused after Wed
     16 Dec (added Fri 11 Dec)". It's left out when there are none. Neither
