@@ -342,6 +342,21 @@ describe('GoingOffList, stock already on hand', () => {
     expect(throwOut()).toBeTruthy();
   });
 
+  it('keeps the suggestion and Add a trip when the planned trip is too early to keep it fresh', () => {
+    const later = mealtime('0190a0b0-0000-7000-8000-0000000000d9', '2026-12-20T12:00');
+    setup([stale(wed), stale(later)], [], '2026-12-13T09:41', {
+      lettuceBatch: added,
+      trips: [trip()]
+    });
+
+    const card = screen.getByRole('article');
+    expect(within(card).queryByText(/buys it fresh/u)).toBeNull();
+    expect(
+      within(card).getByText('Then start with a Produce trip before Wed 16 Dec 12:00.')
+    ).toBeTruthy();
+    expect(addTrip()).toBeTruthy();
+  });
+
   it('throws out now when it may already be off', () => {
     setup([stale(wed)], [], '2026-12-16T08:05', { lettuceBatch: added });
 

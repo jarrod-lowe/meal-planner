@@ -2201,10 +2201,14 @@ device.
     §7.2) with the ingredient, the card's stale quantity, 00:00 on the
     batch's `offFrom` date (or now, the sheet's default, when that's today
     or past) and the note "Thrown out: may have gone off".
-    - If a planned covering trip falls from 00:00 on `offFrom` up to the
-      first stale use, the first such trip buys it fresh once it's thrown
-      out: the card says "Then Corner shop on Wed 16 Dec buys it fresh.",
-      with no window, *One trip can't* line or **Add a trip**.
+    - If a planned covering trip falls at or after both 00:00 on `offFrom`
+      and the window's start (the last stale use's date less the keep time,
+      at 00:00, not clamped to now) and before the first stale use, the
+      first such trip buys it fresh once it's thrown out: the card says
+      "Then Corner shop on Wed 16 Dec buys it fresh.", with no window, *One
+      trip can't* line or **Add a trip**. A trip after `offFrom` but before
+      the window's start would buy stock that's off again by the meals, so
+      it doesn't count.
     - Otherwise the suggested window below follows as the next step: "Then
       a Produce trip between … keeps it fresh.", "Then start with a
       Produce trip before …".

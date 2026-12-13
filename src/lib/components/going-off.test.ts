@@ -318,18 +318,37 @@ describe('coveringTripFor', () => {
       trip('early', '2026-12-15T00:00'),
       trip('before', '2026-12-14T23:59')
     ];
+    const uses = [stale({ at: '2026-12-16T12:00' })];
 
-    expect(coveringTripFor(trips, 'produce', '2026-12-15', '2026-12-16T12:00')?.id).toBe('early');
+    expect(coveringTripFor(trips, 'produce', '2026-12-15', uses, 3)?.id).toBe('early');
   });
 
   it('leaves out trips at or after the first use, done trips and other sections', () => {
     const trips = [
       trip('at-use', '2026-12-16T12:00'),
+      trip('after-use', '2026-12-17T09:00'),
       trip('done', '2026-12-15T10:00', { status: 'done' }),
       trip('dairy', '2026-12-15T10:00', { sections: ['dairy'] })
     ];
+    const uses = [stale({ at: '2026-12-16T12:00' }), stale({ at: '2026-12-17T12:00' })];
 
-    expect(coveringTripFor(trips, 'produce', '2026-12-15', '2026-12-16T12:00')).toBeUndefined();
+    expect(coveringTripFor(trips, 'produce', '2026-12-15', uses, 3)).toBeUndefined();
+  });
+
+  it('picks a trip inside the freshness window: from the last use’s date less the keep time', () => {
+    const trips = [trip('stale-by-then', '2026-12-13T23:59'), trip('fresh', '2026-12-14T00:00')];
+    const uses = [stale({ at: '2026-12-16T12:00' }), stale({ at: '2026-12-17T12:00' })];
+
+    expect(coveringTripFor(trips, 'produce', '2026-12-04', uses, 3)?.id).toBe('fresh');
+  });
+
+  it('leaves out a trip after the old batch goes off but too early to keep the meals fresh', () => {
+    // Lettuce added on 1 Dec keeping three days, a Produce trip on 5 Dec and a meal on 16 Dec:
+    // that trip's lettuce goes off on 9 Dec.
+    const trips = [trip('too-early', '2026-12-05T10:00')];
+    const uses = [stale({ at: '2026-12-16T12:00', offFrom: '2026-12-05' })];
+
+    expect(coveringTripFor(trips, 'produce', '2026-12-05', uses, 3)).toBeUndefined();
   });
 });
 

@@ -159,9 +159,11 @@ export const onHand = (batch: Pick<Batch, 'assumed'> | undefined): boolean =>
 type Section = ShoppingTrip['sections'][number];
 
 /**
- * The first planned trip covering `section` from 00:00 on `offFrom` up to (not
- * including) `firstUse`: once stock on hand that may be off is thrown out,
- * that trip's list buys it fresh.
+ * The first planned trip covering `section` that falls after stock on hand
+ * may be off and while its own stock keeps `uses` (non-empty, by time) fresh:
+ * at or after 00:00 on `offFrom` and the window's start (the last use's date
+ * less `keepsDays`, at 00:00, not clamped to now), and before the first use.
+ * Once the old stock is thrown out, that trip's list buys it fresh.
  */
 export function coveringTripFor<
   T extends Pick<ShoppingTrip, 'at' | 'status'> & { sections: readonly string[] }
@@ -169,13 +171,17 @@ export function coveringTripFor<
   trips: readonly T[],
   section: Section,
   offFrom: LocalDate,
-  firstUse: LocalDateTime
+  uses: readonly StaleUse[],
+  keepsDays: number
 ): T | undefined {
-  const from = `${offFrom}T00:00`;
+  const first = uses[0];
+  const last = uses.at(-1);
+  if (!first || !last) return undefined;
+  const from = later(`${offFrom}T00:00`, `${addDays(dateOf(last.at), -keepsDays)}T00:00`);
   let found: T | undefined;
   for (const trip of trips) {
     if (trip.status !== 'planned' || !trip.sections.includes(section)) continue;
-    if (trip.at < from || trip.at >= firstUse) continue;
+    if (trip.at < from || trip.at >= first.at) continue;
     if (!found || trip.at < found.at) found = trip;
   }
   return found;

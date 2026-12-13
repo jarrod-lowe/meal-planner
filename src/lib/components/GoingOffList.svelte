@@ -110,10 +110,10 @@
     const window = tripWindow(card.uses, found?.keepsDays ?? 0, now);
     const section = found ? t(`shopSections.${found.shopSection}`) : undefined;
     const firstUse = card.uses[0]?.at ?? '';
-    // Stock on hand is thrown out first; a planned covering trip after that buys it fresh.
+    // Stock on hand is thrown out first; a planned trip after that, inside the window, buys it fresh.
     const covering =
       stocked && found
-        ? coveringTripFor(trips, found.shopSection, card.offFrom, firstUse)
+        ? coveringTripFor(trips, found.shopSection, card.offFrom, card.uses, found.keepsDays ?? 0)
         : undefined;
     const suggestion = covering
       ? t('overview.goingOff.thenTrip', {
