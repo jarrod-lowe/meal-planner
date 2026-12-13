@@ -585,7 +585,19 @@ export const en = {
     goneOffDay: 'May have gone off 1 day ago',
     goneOffToday: 'May have gone off today',
     offTomorrow: 'May go off tomorrow',
-    offInDays: 'May go off in {days} days'
+    offInDays: 'May go off in {days} days',
+    /** Stock past its keep time, when shopping (`pastKeepText`). */
+    pastDays: 'past its {days} days',
+    pastDay: 'past its 1 day',
+    pastSameDay: 'past the day it’s bought',
+    /** After a later trip's day, when this trip's stock would be off by its uses. */
+    wouldBe: 'would be {past}',
+    freshIfBought: 'Fresh if bought {day} or later',
+    /** A line on this trip whose own stock would be used past its keep time. */
+    staleFor: '{quantity} is for {days}, {past}',
+    dayRange: '{first}–{last}',
+    /** The Got it sheet: what of the amount bought would be used past its keep time. */
+    staleBy: '{quantity} would be {past} by {day}'
   },
   stock: {
     title: 'Stock · {name}',

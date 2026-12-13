@@ -14,10 +14,10 @@
   import { planStore } from '#lib/stores/plan.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
   import {
-    laterDayLabel,
+    laterNeedLabel,
     laterNeeds,
-    type LaterDayLabel,
-    type LaterNeed
+    type LaterNeed,
+    type LaterNeedLabel
   } from '#lib/plan/later-needs.js';
   import { finishSummary, type FinishSummary } from './finish-summary.js';
   import type { PurchaseRequest } from './purchase-draft.js';
@@ -65,8 +65,12 @@
       status: trip?.status ?? 'planned',
       stockChanges: store.facts?.stockChanges,
       later:
-        plan.plan && store.facts ? laterNeeds(plan.plan, store.facts.trips, tripId) : undefined,
-      sections: trip?.sections
+        plan.plan && store.facts
+          ? laterNeeds(plan.plan, store.facts.trips, tripId, catalogue.ingredients)
+          : undefined,
+      sections: trip?.sections,
+      at: trip?.at,
+      batches: plan.plan?.batches
     })
   );
   /** Only a planned trip with something left to buy has a list to send. */
@@ -216,35 +220,51 @@
   }
 </script>
 
-{#snippet distance(label: LaterDayLabel)}{#if label.distance}<span class="far">
-      {t('later.distance', { distance: label.distance })}
+<!-- After a later trip's day: the 7-day cue, or that this trip's stock would be off by then. -->
+{#snippet distance(label: LaterNeedLabel)}{@const cue = label.distance ?? label.off}{#if cue}<span
+      class="far"
+    >
+      {t('later.distance', { distance: cue })}
+    </span>{/if}{/snippet}
+
+<!-- Under a later trip's line, when this trip's stock would be off by its uses. -->
+{#snippet fresh(label: LaterNeedLabel)}{#if label.fresh}<span class="later-line">
+      {label.fresh}
     </span>{/if}{/snippet}
 
 {#snippet laterLines(row: ShoppingListRow, at: LocalDateTime)}
   {#each row.later as need (need.trip.id)}
-    {@const label = laterDayLabel(at, need.trip.at)}
+    {@const label = laterNeedLabel(at, need)}
     <span class="later-line">
       {t('later.trip', {
         quantity: laterQuantity(need.quantity, row.ingredient.unit),
         day: label.day
       })}{@render distance(label)}
     </span>
+    {@render fresh(label)}
   {/each}
 {/snippet}
 
-<!-- What later trips want of a line on this list, in a dashed box under its name. -->
+<!--
+  Under the name of a line on this list, in a dashed box: what of this trip's
+  stock would be eaten past its keep time, then what later trips want.
+-->
 {#snippet laterBox(row: ShoppingListRow, at: LocalDateTime)}
   {@const single = row.later.length === 1 ? row.later[0] : undefined}
   <span class="later-box">
+    {#if row.stale}
+      <span class="later-line stale-text">{row.stale}</span>
+    {/if}
     {#if single}
-      {@const label = laterDayLabel(at, single.trip.at)}
+      {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
         {t('later.one', {
           quantity: laterQuantity(single.quantity, row.ingredient.unit),
           day: label.day
         })}{@render distance(label)}
       </span>
-    {:else}
+      {@render fresh(label)}
+    {:else if row.later.length > 0}
       <span class="later-line">
         {t('later.several', {
           quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
@@ -260,10 +280,11 @@
   {@const single = row.later.length === 1 ? row.later[0] : undefined}
   <span class="later-text">
     {#if single}
-      {@const label = laterDayLabel(at, single.trip.at)}
+      {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
         {t('later.forOne', { day: label.day })}{@render distance(label)}
       </span>
+      {@render fresh(label)}
     {:else}
       <span class="later-line">{t('later.notOnTrip')}</span>
       {@render laterLines(row, at)}
@@ -328,7 +349,10 @@
           <ul>
             {#each group.lines as row (row.ingredient.id)}
               {@const busy = pending.has(row.ingredient.id)}
-              <li class={[row.state === 'later' && 'later']} aria-busy={busy || undefined}>
+              <li
+                class={[row.state === 'later' && 'later', !done && row.stale && 'stale']}
+                aria-busy={busy || undefined}
+              >
                 {#if done}
                   <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
@@ -343,7 +367,7 @@
                 {:else if row.state === 'unrecorded'}
                   <span class="item">
                     <span class="name">{row.ingredient.name}</span>
-                    {#if row.later.length > 0}
+                    {#if row.later.length > 0 || row.stale}
                       {@render laterBox(row, trip.at)}
                     {/if}
                   </span>
@@ -384,7 +408,7 @@
                   >
                     <span class="item">
                       <span class="name">{row.ingredient.name}</span>
-                      {#if row.later.length > 0}
+                      {#if row.later.length > 0 || row.stale}
                         {@render laterBox(row, trip.at)}
                       {/if}
                     </span>
@@ -678,6 +702,17 @@
   .far {
     color: var(--color-warning);
     white-space: nowrap;
+  }
+
+  /* Some of this trip's stock would be eaten past its keep time: the text says so; the bar adds to it. */
+  li.stale {
+    border-inline-start: 4px solid var(--color-warning);
+    padding-inline-start: var(--space-3);
+  }
+
+  .stale-text {
+    color: var(--color-warning);
+    font-weight: var(--font-weight-bold);
   }
 
   /* A row only later trips want: shaded, so it reads as not on this list. */

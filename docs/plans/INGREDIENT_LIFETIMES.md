@@ -147,19 +147,19 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
 
 ### PR 2: "Say what goes off when shopping and cooking"
 
-- [ ] **9. Window uses.** `later-needs.ts`: for each later trip's need, the
+- [x] **9. Window uses.** `later-needs.ts`: for each later trip's need, the
   dates of the mealtimes in its window, so a label can say whether this
   trip's stock would be off by then and the first date it would be fresh
   ("Fresh if bought Tue 29 or later").
   - Tests first: inside and past the keep time; no keep time keeps the
     7-day cue; across a month end.
-- [ ] **10. Shopping mode.** `shopping-list.ts` and `TripPage.svelte`: a line
+- [x] **10. Shopping mode.** `shopping-list.ts` and `TripPage.svelte`: a line
   whose own list has stale uses gets a warning bar and "3 head is for
   Wed–Fri, past its 3 days" in its box; later-need labels use item 9.
   - Tests first, in `shopping-list.test.ts` and `TripPage.svelte.test.ts`:
     the line text for one day and a run of days; a line with no stale use is
     unchanged; a done trip shows none.
-- [ ] **11. Got it sheet.** `purchase-draft.ts` and `PurchaseSheet.svelte`:
+- [x] **11. Got it sheet.** `purchase-draft.ts` and `PurchaseSheet.svelte`:
   each pick that would go off says how much and by when ("3 l would be past
   its 4 days by Thu"), from the draft plan's stale uses.
   - Tests first: a pick within the keep time has no warning; one past it

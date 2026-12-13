@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Batch, BatchTake } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
-import { USE_SOON_DAYS, daysLeftText, isUseSoon, remainingAt } from './freshness.js';
+import {
+  USE_SOON_DAYS,
+  daysLeftText,
+  isUseSoon,
+  pastKeepText,
+  remainingAt,
+  tripBatchStale
+} from './freshness.js';
 
 describe('daysLeftText and isUseSoon', () => {
   const offFrom = '2027-01-05';
@@ -85,5 +92,67 @@ describe('remainingAt', () => {
 
   it('has nothing for no batches', () => {
     expect(remainingAt(undefined, '2027-01-02T18:00')).toEqual([]);
+  });
+});
+
+describe('pastKeepText', () => {
+  it('names the keep time, singular for 1 day and in words for 0', () => {
+    expect(pastKeepText(3)).toBe('past its 3 days');
+    expect(pastKeepText(1)).toBe('past its 1 day');
+    expect(pastKeepText(0)).toBe(t('freshness.pastSameDay'));
+  });
+});
+
+describe('tripBatchStale', () => {
+  const tripId = 'trip-big';
+  const mealtime = (at: string, quantity: number): BatchTake => ({
+    at,
+    source: { type: 'mealtime', mealtimeId: `mt-${at}`, mealId: 'meal' },
+    quantity
+  });
+  const removal = (at: string, quantity: number): BatchTake => ({
+    at,
+    source: { type: 'manual', stockChangeId: `rm-${at}` },
+    quantity
+  });
+  /** Bought Sat 26 Dec, keeping 3 days: good through Tue 29, off from Wed 30. */
+  const tripBatch = (takes: BatchTake[], id = tripId): Batch => ({
+    source: { type: 'trip', tripId: id, assumed: true },
+    at: '2026-12-26T10:00',
+    goodThrough: '2026-12-29',
+    offFrom: '2026-12-30',
+    quantity: 6,
+    assumed: true,
+    takes
+  });
+
+  it('sums the trip batch’s mealtime takes on or after its off-from date, with their dates', () => {
+    const batch = tripBatch([
+      mealtime('2026-12-27T12:00', 1),
+      mealtime('2026-12-29T12:00', 1),
+      mealtime('2026-12-30T12:00', 1),
+      mealtime('2026-12-31T12:00', 1),
+      mealtime('2027-01-01T12:00', 1)
+    ]);
+
+    expect(tripBatchStale([batch], tripId)).toEqual({
+      quantity: 3,
+      dates: ['2026-12-30', '2026-12-31', '2027-01-01']
+    });
+  });
+
+  it('gives one date once, for two mealtimes on it', () => {
+    const batch = tripBatch([mealtime('2026-12-30T08:00', 1), mealtime('2026-12-30T12:00', 0.5)]);
+
+    expect(tripBatchStale([batch], tripId)).toEqual({ quantity: 1.5, dates: ['2026-12-30'] });
+  });
+
+  it('is undefined with nothing stale, for removals, and for another trip’s batch', () => {
+    expect(tripBatchStale([tripBatch([mealtime('2026-12-29T12:00', 1)])], tripId)).toBeUndefined();
+    expect(tripBatchStale([tripBatch([removal('2026-12-31T12:00', 2)])], tripId)).toBeUndefined();
+    expect(
+      tripBatchStale([tripBatch([mealtime('2026-12-31T12:00', 1)], 'other')], tripId)
+    ).toBeUndefined();
+    expect(tripBatchStale(undefined, tripId)).toBeUndefined();
   });
 });

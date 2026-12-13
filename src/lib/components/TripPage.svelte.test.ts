@@ -743,3 +743,118 @@ describe('TripPage, later trips', () => {
     expect(writeText.mock.calls[0]?.[0]).not.toContain('Yoghurt');
   });
 });
+
+describe('TripPage, food that would go off', () => {
+  const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
+  const freshMilk = ingredient('Fresh milk', 'l', { shopSection: 'dairy', keepsDays: 4 });
+  const salad = recipe('Salad', {
+    servings: 1,
+    lines: [{ ingredientId: lettuce.id, quantity: 1 }]
+  });
+  const cereal = recipe('Cereal', {
+    servings: 1,
+    lines: [{ ingredientId: freshMilk.id, quantity: 1 }]
+  });
+  const mealOf = (
+    id: string,
+    slot: Schemas['Meal']['slot'],
+    recipeId: string,
+    times: string[]
+  ): Schemas['Meal'] => ({
+    id,
+    name: '',
+    slot,
+    recipeId,
+    mealtimes: times.map((at, index) => ({
+      id: `${id.slice(0, -2)}${String(index + 10)}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  });
+  const days = (from: number, to: number, time: string) =>
+    Array.from({ length: to - from + 1 }, (_, i) => {
+      const day = from + i;
+      return day <= 31 ? `2026-12-${String(day)}T${time}` : `2027-01-0${String(day - 31)}T${time}`;
+    });
+  /** Lunches Sun 27 Dec to Fri 1 Jan, each 1 head of lettuce. */
+  const lunches = (to = 32) =>
+    mealOf('0190a0b0-0000-7000-8000-0000000001c1', 'lunch', salad.id, days(27, to, '12:00'));
+  /** Breakfasts Sun 27 Dec to Sat 2 Jan, each 1 l of milk. */
+  const breakfasts = mealOf(
+    '0190a0b0-0000-7000-8000-0000000002c1',
+    'breakfast',
+    cereal.id,
+    days(27, 33, '08:00')
+  );
+  /** Sat 26 Dec, covering everything. */
+  const big = trip({ at: '2026-12-26T10:00' });
+  /** Wed 30 Dec, dairy only. */
+  const corner = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f2',
+    name: 'Corner dairy',
+    at: '2026-12-30T10:00',
+    sections: ['dairy']
+  });
+  /** Sat 2 Jan, produce only. */
+  const produce = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f3',
+    name: 'Produce',
+    at: '2027-01-02T10:00',
+    sections: ['produce']
+  });
+  const goingOff = (meals: Schemas['Meal'][], trips = [big, corner, produce]) =>
+    setup({
+      trips,
+      meals,
+      extraIngredients: [lettuce, freshMilk],
+      extraRecipes: [salad, cereal]
+    });
+
+  it('says how much of a line is for a run of days past its keep time, with a warning bar', async () => {
+    await goingOff([lunches(), breakfasts]);
+
+    const row = line('produce', 'Lettuce');
+    expect(text(row)).toBe('Lettuce 3 head is for Wed–Fri, past its 3 days 6 head Got it');
+    expect(row.className).toContain('stale');
+  });
+
+  it('names one day', async () => {
+    await goingOff([lunches(30)]);
+
+    expect(text(line('produce', 'Lettuce'))).toContain(
+      t('freshness.staleFor', { quantity: '1 head', days: 'Wed', past: 'past its 3 days' })
+    );
+  });
+
+  it('leaves a line with no stale use unchanged', async () => {
+    await goingOff([lunches(29)]);
+
+    const row = line('produce', 'Lettuce');
+    expect(text(row)).toBe('Lettuce 3 head Got it');
+    expect(row.className).not.toContain('stale');
+  });
+
+  it('warns that a later trip’s share would be off, and from when it would be fresh', async () => {
+    await goingOff([breakfasts]);
+
+    const row = line('dairy', 'Fresh milk');
+    expect(text(row)).toContain(
+      `${t('later.one', { quantity: '3 l', day: 'Wed' })}${t('later.distance', {
+        distance: 'would be past its 4 days'
+      }).trimEnd()}`
+    );
+    expect(text(row)).toContain('Fresh if bought Tue 29 Dec or later');
+    expect(row.className).not.toContain('stale');
+  });
+
+  it('shows none on a done trip', async () => {
+    await goingOff([lunches(), breakfasts], [{ ...big, status: 'done' }, corner, produce]);
+
+    expect(screen.queryByText(/past its/)).toBeNull();
+    expect(screen.queryByText(/Fresh if bought/)).toBeNull();
+  });
+});

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
-import { meta } from '#lib/test/catalogue.js';
+import { engineFacts } from '#lib/engine/inputs.js';
+import { ingredient, meta, recipe } from '#lib/test/catalogue.js';
+import { facts } from '#lib/test/holiday.js';
 import {
   canStepDown,
   draftFromPurchase,
@@ -10,6 +12,7 @@ import {
   purchaseErrors,
   purchaseFields,
   quantityPicks,
+  staleIfBought,
   stepDown,
   stepUp
 } from './purchase-draft.js';
@@ -178,5 +181,73 @@ describe('quantity picks', () => {
     expect(
       newPurchaseDraft(beansId, { listQuantity: 2, recordedQuantity: 0 }, later).quantity
     ).toBe(2);
+  });
+});
+
+describe('staleIfBought', () => {
+  const freshMilk = ingredient('Fresh milk', 'l', { shopSection: 'dairy', keepsDays: 4 });
+  const cereal = recipe('Cereal', {
+    servings: 1,
+    lines: [{ ingredientId: freshMilk.id, quantity: 1 }]
+  });
+  const ann = {
+    id: '0190a0b0-0000-7000-8000-0000000000a1',
+    name: 'Ann',
+    awayDates: [],
+    dietaryNeeds: [],
+    note: '',
+    version: 1,
+    ...meta
+  };
+  /** Sun 27 Dec to Sat 2 Jan, 1 l each. */
+  const breakfasts: Schemas['Meal'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000c1',
+    name: '',
+    slot: 'breakfast',
+    recipeId: cereal.id,
+    mealtimes: [27, 28, 29, 30, 31, 32, 33].map((day, index) => ({
+      id: `0190a0b0-0000-7000-8000-0000000000d${String(index)}`,
+      at: day <= 31 ? `2026-12-${String(day)}T08:00` : `2027-01-0${String(day - 31)}T08:00`,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  };
+  const trip = (id: string, at: string): Schemas['ShoppingTrip'] => ({
+    id,
+    name: 'Shop',
+    at,
+    sections: ['dairy'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  /** Sat 26 Dec: milk bought then is good through Wed 30. */
+  const big = trip(tripId, '2026-12-26T10:00');
+  const corner = trip('0190a0b0-0000-7000-8000-0000000000b2', '2026-12-30T10:00');
+  const holiday = engineFacts(
+    facts({ attendees: [ann], meals: [breakfasts], trips: [big, corner] })
+  );
+  const catalogue = { recipes: [cereal], ingredients: [freshMilk] };
+  const bought = (quantity: number) =>
+    staleIfBought(holiday, catalogue, '2026-12-20T12:00', {
+      id: '0190a0b0-0000-7000-8000-0000000000f9',
+      tripId,
+      ingredientId: freshMilk.id,
+      quantity
+    });
+
+  it('is undefined for an amount used within the keep time', () => {
+    expect(bought(4)).toBeUndefined();
+  });
+
+  it('gives what would be eaten past the keep time, with its dates', () => {
+    expect(bought(7)).toEqual({
+      quantity: 3,
+      dates: ['2026-12-31', '2027-01-01', '2027-01-02']
+    });
+    expect(bought(5)).toEqual({ quantity: 1, dates: ['2026-12-31'] });
   });
 });

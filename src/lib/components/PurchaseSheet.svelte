@@ -3,7 +3,7 @@
   import { v7 as uuidv7 } from 'uuid';
   import type { Schemas } from '#lib/api/client.js';
   import { compareIds } from '#lib/engine/events.js';
-  import { plan as runEngine, type LocalDateTime } from '#lib/engine/index.js';
+  import type { LocalDateTime } from '#lib/engine/index.js';
   import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
@@ -19,7 +19,13 @@
   } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
-  import { laterDayLabel, laterNeeds, type LaterNeed } from '#lib/plan/later-needs.js';
+  import { tripBatchStale, type TripStale } from '#lib/plan/freshness.js';
+  import {
+    laterNeedLabel,
+    laterNeeds,
+    staleByText,
+    type LaterNeed
+  } from '#lib/plan/later-needs.js';
   import IngredientPicker from './IngredientPicker.svelte';
   import Sheet from './Sheet.svelte';
   import {
@@ -28,9 +34,11 @@
     hasErrors,
     matchingPick,
     newPurchaseDraft,
+    planWithPurchase,
     purchaseErrors,
     purchaseFields,
     quantityPicks,
+    staleIfBought,
     stepDown,
     stepUp,
     type PurchaseDraft,
@@ -221,7 +229,8 @@
 
   /** This trip's time, for the later trips' day labels. */
   const thisAt = $derived(store.facts?.trips.find((trip) => trip.id === tripId)?.at);
-  const dayLabel = (need: LaterNeed) => laterDayLabel(thisAt ?? need.trip.at, need.trip.at);
+  /** Its day, and for an ingredient with a keep time no 7-day cue: the picks say what would go off. */
+  const dayLabel = (need: LaterNeed) => laterNeedLabel(thisAt ?? need.trip.at, need);
 
   /** This trip only, then running totals adding each later trip; empty without later needs. */
   const picks = $derived(laterFor ? quantityPicks(laterFor.later, laterFor.line) : []);
@@ -240,42 +249,85 @@
     otherAt = draft.quantity;
   }
 
+  /** The engine's inputs, for planning with a draft; undefined until they're loaded. */
+  const inputs = $derived.by(() => {
+    const facts = store.facts;
+    const at = now.current;
+    if (!facts || at === null || catalogue.status !== 'ready') return undefined;
+    return { facts: engineFacts(facts), catalogue: engineCatalogue(catalogue), at };
+  });
+
+  /** The draft's quantity, when it's one a save would send. */
+  const validQuantity = $derived.by(() => {
+    const quantity = draft.quantity;
+    return quantity !== null && Number.isFinite(quantity) && quantity > 0 ? quantity : null;
+  });
+
+  /** The ingredient's keep time, when it has one: then the sheet says what would go off. */
+  const keepsDays = $derived(ingredient?.keepsDays);
+
   /**
-   * What each later trip will still need with the draft bought: the plan run
-   * with it as a purchase on this trip. While the quantity isn't valid, the
-   * current plan's figures.
+   * The plan run with the draft as a purchase on this trip, for a new purchase
+   * with later needs or a keep time; while the quantity isn't valid, the
+   * current plan.
+   */
+  const draftPlan = $derived.by(() => {
+    const ingredientId = draft.ingredientId;
+    if (view !== 'form' || editing || !inputs || ingredientId === null) return undefined;
+    if (!laterFor && keepsDays === undefined) return undefined;
+    return planWithPurchase(
+      inputs.facts,
+      inputs.catalogue,
+      inputs.at,
+      validQuantity === null ? null : { id, tripId, ingredientId, quantity: validQuantity }
+    );
+  });
+
+  /**
+   * What each later trip will still need with the draft bought, from
+   * `draftPlan`; before the plan can run, the current figures.
    */
   const stillNeed = $derived.by(() => {
     if (!laterFor || view !== 'form') return [];
-    const facts = store.facts;
-    const at = now.current;
-    const ingredientId = draft.ingredientId;
     const later = laterFor.later;
-    if (!facts || at === null || ingredientId === null || catalogue.status !== 'ready') {
+    const ingredientId = draft.ingredientId;
+    if (!draftPlan || ingredientId === null) {
       return later.map((need) => ({ need, quantity: need.quantity }));
     }
-    const quantity = draft.quantity;
-    const valid = quantity !== null && Number.isFinite(quantity) && quantity > 0;
-    const purchase: Purchase = {
-      id,
-      kind: 'purchase',
-      tripId,
-      ingredientId,
-      quantity: quantity ?? 0,
-      version: 0,
-      updatedAt: '',
-      updatedBy: ''
-    };
-    const withDraft = {
-      ...engineFacts(facts),
-      stockChanges: valid ? [...facts.stockChanges, purchase] : facts.stockChanges
-    };
-    const result = runEngine(withDraft, engineCatalogue(catalogue), at);
-    const needs = laterNeeds(result, facts.trips, tripId).get(ingredientId) ?? [];
+    const needs = laterNeeds(draftPlan, store.facts?.trips ?? [], tripId).get(ingredientId) ?? [];
     return later.map((need) => ({
       need,
       quantity: needs.find((left) => left.trip.id === need.trip.id)?.quantity ?? 0
     }));
+  });
+
+  /** "3 l would be past its 4 days by Thu", for what of this trip's stock would be eaten stale. */
+  const staleText = (stale: TripStale | undefined) =>
+    stale && thisAt && keepsDays !== undefined
+      ? staleByText(thisAt, stale, ingredient?.unit ?? '', keepsDays)
+      : undefined;
+
+  /** Under the quantity: what of the typed amount would go off. */
+  const typedStale = $derived(
+    draftPlan && validQuantity !== null && draft.ingredientId !== null
+      ? staleText(tripBatchStale(draftPlan.batches.get(draft.ingredientId), tripId))
+      : undefined
+  );
+
+  /** For each pick, what of it would go off: one engine run per pick, only with a keep time. */
+  const pickStale = $derived.by(() => {
+    const ingredientId = draft.ingredientId;
+    if (keepsDays === undefined || !inputs || ingredientId === null) return [];
+    return picks.map((pick) =>
+      staleText(
+        staleIfBought(inputs.facts, inputs.catalogue, inputs.at, {
+          id,
+          tripId,
+          ingredientId,
+          quantity: pick.quantity
+        })
+      )
+    );
   });
 
   /** The recorded line's purchases on this trip, in creation order. */
@@ -474,6 +526,9 @@
                 {:else}
                   {t('purchase.sheet.thisTripOnly', { quantity: quantityText(pick.quantity) })}
                 {/if}
+                {#if pickStale[index]}
+                  <span class="off">{pickStale[index]}</span>
+                {/if}
               </span>
             </label>
           {/each}
@@ -512,7 +567,8 @@
             aria-invalid={errors.quantity ? true : undefined}
             aria-describedby={describedBy(
               ingredient && fieldId('unit'),
-              errors.quantity && fieldId('quantity-error')
+              errors.quantity && fieldId('quantity-error'),
+              typedStale && fieldId('stale')
             )}
           />
           <button
@@ -532,6 +588,9 @@
           <p id={fieldId('quantity-error')} class="error">
             {t(`purchase.sheet.errors.${errors.quantity}`)}
           </p>
+        {/if}
+        {#if typedStale}
+          <p id={fieldId('stale')} class="off">{typedStale}</p>
         {/if}
       </div>
 
@@ -739,6 +798,13 @@
   .far {
     color: var(--color-warning);
     white-space: nowrap;
+  }
+
+  /* What would be eaten past its keep time: on its own line, in words; the colour only adds to it. */
+  .off {
+    display: block;
+    color: var(--color-warning);
+    font-weight: var(--font-weight-bold);
   }
 
   .still-need {

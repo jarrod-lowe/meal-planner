@@ -3,12 +3,18 @@
 // and what's been recorded against each.
 import type { Schemas } from '#lib/api/client.js';
 import { compareIds } from '#lib/engine/events.js';
-import { EPSILON, type ShoppingListLine } from '#lib/engine/index.js';
+import {
+  EPSILON,
+  type Batch,
+  type LocalDateTime,
+  type ShoppingListLine
+} from '#lib/engine/index.js';
 import { formatDay } from '#lib/format/dates.js';
 import { formatQuantity } from '#lib/format/quantity.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
-import type { LaterNeed } from './later-needs.js';
+import { tripBatchStale } from './freshness.js';
+import { staleForText, type LaterNeed } from './later-needs.js';
 
 type Ingredient = Schemas['Ingredient'];
 type Purchase = Schemas['Purchase'];
@@ -39,6 +45,12 @@ export interface ShoppingListRow {
   readonly purchases: readonly Purchase[];
   /** What later trips want of the ingredient, in trip order; empty when none. */
   readonly later: readonly LaterNeed[];
+  /**
+   * On a planned trip, when mealtimes would eat some of this trip's own stock
+   * of the ingredient past its keep time: "3 head is for Wed–Fri, past its 3
+   * days". Otherwise `null`.
+   */
+  readonly stale: string | null;
 }
 
 export interface ShoppingListGroup {
@@ -58,6 +70,10 @@ export interface ShoppingListOptions {
   readonly later?: ReadonlyMap<string, readonly LaterNeed[]>;
   /** The sections this trip covers; `later` rows only come from these. Default: all. */
   readonly sections?: readonly ShopSection[];
+  /** This trip's time, for the days a `stale` text names. */
+  readonly at?: LocalDateTime;
+  /** `plan.batches`: a planned trip's rows get `stale` from this trip's batch. */
+  readonly batches?: ReadonlyMap<string, readonly Batch[]>;
 }
 
 /** Text order that doesn't depend on the runtime's locale. */
@@ -126,7 +142,9 @@ function purchasesByIngredient(
  * left out. Without `options`, every line reads as unrecorded on a planned
  * trip, with no purchases. With `options.later` on a planned trip, rows get
  * their later needs, and an ingredient only later trips want gets a `later`
- * row when the trip covers its section.
+ * row when the trip covers its section. With `options.at` and
+ * `options.batches` on a planned trip, rows of an ingredient with a keep time
+ * get `stale` from this trip's batch.
  */
 export function shoppingListGroups(
   lines: readonly ShoppingListLine[],
@@ -141,6 +159,12 @@ export function shoppingListGroups(
   const later: ReadonlyMap<string, readonly LaterNeed[]> =
     (status === 'planned' ? options?.later : undefined) ?? new Map();
   const covered = new Set(options?.sections ?? SHOP_SECTIONS);
+  const staleText = (ingredient: Ingredient): string | null => {
+    const { keepsDays } = ingredient;
+    if (status !== 'planned' || !options?.at || keepsDays === undefined) return null;
+    const stale = tripBatchStale(options.batches?.get(ingredient.id), options.tripId);
+    return stale ? staleForText(options.at, stale, ingredient.unit, keepsDays) : null;
+  };
   const sections = new Map<ShopSection, ShoppingListRow[]>();
   const add = (row: ShoppingListRow) => {
     const rows = sections.get(row.ingredient.shopSection) ?? [];
@@ -160,7 +184,8 @@ export function shoppingListGroups(
       state,
       text: rowText(state, line, ingredient.unit),
       purchases: purchases.get(ingredient.id) ?? [],
-      later: later.get(ingredient.id) ?? []
+      later: later.get(ingredient.id) ?? [],
+      stale: staleText(ingredient)
     });
   }
   for (const [ingredientId, needs] of later) {
@@ -174,7 +199,8 @@ export function shoppingListGroups(
       state: 'later',
       text: null,
       purchases: [],
-      later: needs
+      later: needs,
+      stale: null
     });
   }
   return SHOP_SECTIONS.flatMap((section) => {
