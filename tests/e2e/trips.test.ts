@@ -234,10 +234,10 @@ test('a second trip between the dinners splits the list', async ({ page, api }) 
   // The first trip lists its own share, and shows the Top-up's to buy ahead.
   await openTrip(page, 'Shopping trip');
   await expect(listLine(page, en.shopSections.pantry, 'Beans')).toHaveText(
-    /^\s*Beans\s*\+2 can for Sun\s*2 can\s*Got it\s*$/
+    /^\s*Beans\s*2 can\s*Got it\s*\+2 can for Sun\s*$/
   );
   await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveText(
-    /^\s*Peas\s*For Sun\s*1 bag\s*Buy now\s*$/
+    /^\s*Peas\s*1 bag\s*Buy now\s*For Sun\s*$/
   );
   await expect(page.getByRole('button', { name: 'Buy now: Peas' })).toBeVisible();
 
