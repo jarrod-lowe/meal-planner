@@ -222,7 +222,7 @@
 
 <!-- After a later trip's day: the 7-day cue, or that this trip's stock would be off by then. -->
 {#snippet distance(label: LaterNeedLabel)}{@const cue = label.distance ?? label.off}{#if cue}<span
-      class="far"
+      class="phrase far"
     >
       {t('later.distance', { distance: cue })}
     </span>{/if}{/snippet}
@@ -232,14 +232,20 @@
       {label.fresh}
     </span>{/if}{/snippet}
 
+<!--
+  A later line is phrases, each kept together where it fits: "+3 l for Wed",
+  then "· would be past its 4 days". The line breaks only between them.
+-->
 {#snippet laterLines(row: ShoppingListRow, at: LocalDateTime)}
   {#each row.later as need (need.trip.id)}
     {@const label = laterNeedLabel(at, need)}
     <span class="later-line">
-      {t('later.trip', {
-        quantity: laterQuantity(need.quantity, row.ingredient.unit),
-        day: label.day
-      })}{@render distance(label)}
+      <span class="phrase">
+        {t('later.trip', {
+          quantity: laterQuantity(need.quantity, row.ingredient.unit),
+          day: label.day
+        })}
+      </span>{@render distance(label)}
     </span>
     {@render fresh(label)}
   {/each}
@@ -258,17 +264,21 @@
     {#if single}
       {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
-        {t('later.one', {
-          quantity: laterQuantity(single.quantity, row.ingredient.unit),
-          day: label.day
-        })}{@render distance(label)}
+        <span class="phrase">
+          {t('later.one', {
+            quantity: laterQuantity(single.quantity, row.ingredient.unit),
+            day: label.day
+          })}
+        </span>{@render distance(label)}
       </span>
       {@render fresh(label)}
     {:else if row.later.length > 0}
       <span class="later-line">
-        {t('later.several', {
-          quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
-        })}
+        <span class="phrase">
+          {t('later.several', {
+            quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
+          })}
+        </span>
       </span>
       {@render laterLines(row, at)}
     {/if}
@@ -282,11 +292,11 @@
     {#if single}
       {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
-        {t('later.forOne', { day: label.day })}{@render distance(label)}
+        <span class="phrase">{t('later.forOne', { day: label.day })}</span>{@render distance(label)}
       </span>
       {@render fresh(label)}
     {:else}
-      <span class="later-line">{t('later.notOnTrip')}</span>
+      <span class="later-line"><span class="phrase">{t('later.notOnTrip')}</span></span>
       {@render laterLines(row, at)}
     {/if}
   </span>
@@ -687,6 +697,8 @@
   .later-text {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    max-inline-size: 100%;
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-normal);
     color: var(--color-text-muted);
@@ -699,9 +711,28 @@
     border-radius: var(--radius-sm);
   }
 
+  /* The quantity beside it: a clear gap from the dashed box, on top of the row's. */
+  li:has(.later-box) > .quantity {
+    padding-inline-start: var(--space-2);
+  }
+
+  /*
+    A line breaks only between its phrases; a phrase too long for the column on
+    its own still wraps inside, rather than overflowing.
+  */
+  .later-line {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-1);
+  }
+
+  .phrase {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .far {
     color: var(--color-warning);
-    white-space: nowrap;
   }
 
   /* Some of this trip's stock would be eaten past its keep time: the text says so; the bar adds to it. */

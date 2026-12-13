@@ -682,6 +682,36 @@ describe('TripPage, later trips', () => {
     expect(within(milkLine).getByText('in 10 days', { exact: false }).className).toContain('far');
   });
 
+  it('keeps each phrase of a later line in its own element, so a line breaks only between them', async () => {
+    await later([big, tuesday, far]);
+
+    const milkLine = line('dairy', 'Milk');
+    const phrase = (text: string) => within(milkLine).getByText(text).className;
+    expect(phrase(t('later.several', { quantity: '4 l' }))).toContain('phrase');
+    expect(phrase(t('later.trip', { quantity: '2 l', day: 'Tue' }))).toContain('phrase');
+    expect(phrase(t('later.trip', { quantity: '2 l', day: 'Mon 11 Jan' }))).toContain('phrase');
+    expect(phrase(t('later.distance', { distance: 'in 10 days' }).trim())).toContain('phrase');
+  });
+
+  it('keeps a listed line’s one later trip apart from its distance', async () => {
+    await later([big, tuesday]);
+
+    expect(
+      within(line('dairy', 'Milk')).getByText(t('later.one', { quantity: '4 l', day: 'Tue' }))
+        .className
+    ).toContain('phrase');
+  });
+
+  it('keeps a later-only row’s phrases in their own elements', async () => {
+    await later([big, tuesday, far]);
+
+    const row = line('dairy', 'Yoghurt');
+    expect(within(row).getByText(t('later.notOnTrip')).className).toContain('phrase');
+    expect(
+      within(row).getByText(t('later.trip', { quantity: '1 pot', day: 'Tue' })).className
+    ).toContain('phrase');
+  });
+
   it('shows an ingredient only later trips want as a row with Buy now', async () => {
     await later([big, tuesday, far]);
 
@@ -818,7 +848,9 @@ describe('TripPage, food that would go off', () => {
     await goingOff([lunches(), breakfasts]);
 
     const row = line('produce', 'Lettuce');
-    expect(text(row)).toBe('Lettuce 3 head is for Wed–Fri, past its 3 days 6 head Got it');
+    expect(text(row)).toBe(
+      'Lettuce 3 head is for Wed\u2060–\u2060Fri, past its 3 days 6 head Got it'
+    );
     expect(row.className).toContain('stale');
   });
 
@@ -849,6 +881,19 @@ describe('TripPage, food that would go off', () => {
     );
     expect(text(row)).toContain('Fresh if bought Tue 29 Dec or later');
     expect(row.className).not.toContain('stale');
+  });
+
+  it('keeps a later trip’s share and that it would be off as separate phrases', async () => {
+    await goingOff([breakfasts]);
+
+    const row = line('dairy', 'Fresh milk');
+    expect(
+      within(row).getByText(t('later.one', { quantity: '3 l', day: 'Wed' })).className
+    ).toContain('phrase');
+    expect(
+      within(row).getByText(t('later.distance', { distance: 'would be past its 4 days' }).trim())
+        .className
+    ).toContain('phrase');
   });
 
   it('shows none on a done trip', async () => {

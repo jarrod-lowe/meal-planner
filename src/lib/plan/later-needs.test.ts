@@ -333,7 +333,19 @@ describe('staleForText and staleByText', () => {
         'head',
         3
       )
-    ).toBe('3 head is for Wed–Fri, past its 3 days');
+    ).toBe('3 head is for Wed\u2060–\u2060Fri, past its 3 days');
+  });
+
+  it('joins the days of a run so a line cannot break inside it', () => {
+    const days = staleForText(
+      '2026-12-26T10:00',
+      { quantity: 3, dates: ['2026-12-30', '2027-01-01'] },
+      'head',
+      3
+    ).match(/for (.*), past/)?.[1];
+    // Word joiners either side of the en dash: no break opportunity, and no spaces.
+    expect(days).toBe('Wed\u2060–\u2060Fri');
+    expect(days).not.toMatch(/\s/);
   });
 
   it('says how much would be off by its first day, in the Got it sheet', () => {

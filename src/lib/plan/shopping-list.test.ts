@@ -531,7 +531,7 @@ describe('shoppingListGroups, stale uses of this trip’s stock', () => {
       '2027-01-01'
     ]);
 
-    expect(staleOf(groups, 'Lettuce')).toBe('3 head is for Wed–Fri, past its 3 days');
+    expect(staleOf(groups, 'Lettuce')).toBe('3 head is for Wed\u2060–\u2060Fri, past its 3 days');
   });
 
   it('names one day', () => {

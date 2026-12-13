@@ -599,7 +599,8 @@ export const en = {
     freshIfBought: 'Fresh if bought {day} or later',
     /** A line on this trip whose own stock would be used past its keep time. */
     staleFor: '{quantity} is for {days}, {past}',
-    dayRange: '{first}–{last}',
+    /** Word joiners keep a line from breaking at the en dash. */
+    dayRange: '{first}\u2060–\u2060{last}',
     /** The Got it sheet: what of the amount bought would be used past its keep time. */
     staleBy: '{quantity} would be {past} by {day}'
   },
