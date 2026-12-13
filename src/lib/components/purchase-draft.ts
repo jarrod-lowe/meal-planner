@@ -1,8 +1,17 @@
 // The Got it sheet's working copy (DESIGN §7.4, Shopping mode): the prefill,
 // the − and + steps, the checks before saving, and what a save sends.
 import type { Schemas } from '#lib/api/client.js';
-import { EPSILON, type ShoppingListLine } from '#lib/engine/index.js';
+import {
+  EPSILON,
+  plan as runEngine,
+  type Catalogue,
+  type HolidayFacts,
+  type LocalDateTime,
+  type Plan,
+  type ShoppingListLine
+} from '#lib/engine/index.js';
 import { formatQuantity } from '#lib/format/quantity.js';
+import { tripBatchStale, type TripStale } from '#lib/plan/freshness.js';
 import type { LaterNeed } from '#lib/plan/later-needs.js';
 
 export interface PurchaseDraft {
@@ -139,4 +148,49 @@ export function quantityPicks(
 export function matchingPick(picks: readonly QuantityPick[], quantity: number | null): number {
   if (quantity === null || !Number.isFinite(quantity)) return -1;
   return picks.findIndex((pick) => Math.abs(pick.quantity - quantity) <= EPSILON);
+}
+
+/** A draft purchase as the engine reads it: on `tripId`, of `quantity`. */
+export type DraftPurchase = Pick<
+  Schemas['Purchase'],
+  'id' | 'tripId' | 'ingredientId' | 'quantity'
+>;
+
+/**
+ * The plan with `purchase` added to the facts' stock changes, or the facts as
+ * they are for `null`: what the Got it sheet shows for a draft.
+ */
+export function planWithPurchase(
+  facts: HolidayFacts,
+  catalogue: Catalogue,
+  now: LocalDateTime,
+  purchase: DraftPurchase | null
+): Plan {
+  const stockChanges = purchase
+    ? [
+        ...facts.stockChanges,
+        { ...purchase, kind: 'purchase' as const, version: 0, updatedAt: '', updatedBy: '' }
+      ]
+    : facts.stockChanges;
+  return runEngine({ ...facts, stockChanges }, catalogue, now);
+}
+
+/**
+ * What of the trip's stock of the ingredient mealtimes would eat past its keep
+ * time with `purchase` bought, or undefined when none would be. The trip is
+ * taken as done for this run, so its batch is only what's recorded plus
+ * `purchase`: a planned trip would otherwise assume its whole list was bought
+ * (DESIGN §7.4, Got it sheet, Keep times).
+ */
+export function staleIfBought(
+  facts: HolidayFacts,
+  catalogue: Catalogue,
+  now: LocalDateTime,
+  purchase: DraftPurchase
+): TripStale | undefined {
+  const trips = facts.trips.map((trip) =>
+    trip.id === purchase.tripId ? { ...trip, status: 'done' as const } : trip
+  );
+  const result = planWithPurchase({ ...facts, trips }, catalogue, now, purchase);
+  return tripBatchStale(result.batches.get(purchase.ingredientId), purchase.tripId);
 }

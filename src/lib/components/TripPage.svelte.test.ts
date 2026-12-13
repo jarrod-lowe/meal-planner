@@ -665,8 +665,9 @@ describe('TripPage, later trips', () => {
 
     const milkLine = line('dairy', 'Milk');
     expect(text(milkLine)).toBe(
-      `Milk ${t('later.one', { quantity: '4 l', day: 'Tue' })} 0.5 l Got it`
+      `Milk 0.5 l Got it ${t('later.one', { quantity: '4 l', day: 'Tue' })}`
     );
+    expect(milkLine.lastElementChild?.className).toContain('later-box');
     expect(gotIt('Milk')).toBeTruthy();
   });
 
@@ -682,11 +683,55 @@ describe('TripPage, later trips', () => {
     expect(within(milkLine).getByText('in 10 days', { exact: false }).className).toContain('far');
   });
 
+  it('keeps each phrase of a later line in its own element, so a line breaks only between them', async () => {
+    await later([big, tuesday, far]);
+
+    const milkLine = line('dairy', 'Milk');
+    const phrase = (text: string) => within(milkLine).getByText(text).className;
+    expect(phrase(t('later.several', { quantity: '4 l' }))).toContain('phrase');
+    expect(phrase(t('later.trip', { quantity: '2 l', day: 'Tue' }))).toContain('phrase');
+    expect(phrase(t('later.trip', { quantity: '2 l', day: 'Mon 11 Jan' }))).toContain('phrase');
+    expect(phrase(t('later.distance', { distance: 'in 10 days' }).trim())).toContain('phrase');
+  });
+
+  it('puts a recorded line’s box last in its button, under the name and what was bought', async () => {
+    await setup({
+      trips: [big, tuesday],
+      meals: [meal, snacks],
+      extraIngredients: [yoghurt],
+      extraRecipes: [snack],
+      stockChanges: [purchaseOf(milk.id, 0.5)]
+    });
+
+    const recorded = within(line('dairy', 'Milk')).getAllByRole('button')[0];
+    expect(recorded?.lastElementChild?.className).toContain('later-box');
+  });
+
+  it('keeps a listed line’s one later trip apart from its distance', async () => {
+    await later([big, tuesday]);
+
+    expect(
+      within(line('dairy', 'Milk')).getByText(t('later.one', { quantity: '4 l', day: 'Tue' }))
+        .className
+    ).toContain('phrase');
+  });
+
+  it('keeps a later-only row’s phrases in their own elements', async () => {
+    await later([big, tuesday, far]);
+
+    const row = line('dairy', 'Yoghurt');
+    expect(within(row).getByText(t('later.notOnTrip')).className).toContain('phrase');
+    expect(
+      within(row).getByText(t('later.trip', { quantity: '1 pot', day: 'Tue' })).className
+    ).toContain('phrase');
+  });
+
   it('shows an ingredient only later trips want as a row with Buy now', async () => {
     await later([big, tuesday, far]);
 
     const row = line('dairy', 'Yoghurt');
     expect(text(row)).toContain(t('later.notOnTrip'));
+    expect(row.lastElementChild?.className).toContain('later-text');
     expect(text(row)).toContain(t('later.trip', { quantity: '1 pot', day: 'Tue' }));
     expect(text(row)).toContain('2 pot');
     expect(
@@ -741,5 +786,137 @@ describe('TripPage, later trips', () => {
     await user.click(button(t('shopping.copyList')));
 
     expect(writeText.mock.calls[0]?.[0]).not.toContain('Yoghurt');
+  });
+});
+
+describe('TripPage, food that would go off', () => {
+  const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
+  const freshMilk = ingredient('Fresh milk', 'l', { shopSection: 'dairy', keepsDays: 4 });
+  const salad = recipe('Salad', {
+    servings: 1,
+    lines: [{ ingredientId: lettuce.id, quantity: 1 }]
+  });
+  const cereal = recipe('Cereal', {
+    servings: 1,
+    lines: [{ ingredientId: freshMilk.id, quantity: 1 }]
+  });
+  const mealOf = (
+    id: string,
+    slot: Schemas['Meal']['slot'],
+    recipeId: string,
+    times: string[]
+  ): Schemas['Meal'] => ({
+    id,
+    name: '',
+    slot,
+    recipeId,
+    mealtimes: times.map((at, index) => ({
+      id: `${id.slice(0, -2)}${String(index + 10)}`,
+      at,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  });
+  const days = (from: number, to: number, time: string) =>
+    Array.from({ length: to - from + 1 }, (_, i) => {
+      const day = from + i;
+      return day <= 31 ? `2026-12-${String(day)}T${time}` : `2027-01-0${String(day - 31)}T${time}`;
+    });
+  /** Lunches Sun 27 Dec to Fri 1 Jan, each 1 head of lettuce. */
+  const lunches = (to = 32) =>
+    mealOf('0190a0b0-0000-7000-8000-0000000001c1', 'lunch', salad.id, days(27, to, '12:00'));
+  /** Breakfasts Sun 27 Dec to Sat 2 Jan, each 1 l of milk. */
+  const breakfasts = mealOf(
+    '0190a0b0-0000-7000-8000-0000000002c1',
+    'breakfast',
+    cereal.id,
+    days(27, 33, '08:00')
+  );
+  /** Sat 26 Dec, covering everything. */
+  const big = trip({ at: '2026-12-26T10:00' });
+  /** Wed 30 Dec, dairy only. */
+  const corner = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f2',
+    name: 'Corner dairy',
+    at: '2026-12-30T10:00',
+    sections: ['dairy']
+  });
+  /** Sat 2 Jan, produce only. */
+  const produce = trip({
+    id: '0190a0b0-0000-7000-8000-0000000000f3',
+    name: 'Produce',
+    at: '2027-01-02T10:00',
+    sections: ['produce']
+  });
+  const goingOff = (meals: Schemas['Meal'][], trips = [big, corner, produce]) =>
+    setup({
+      trips,
+      meals,
+      extraIngredients: [lettuce, freshMilk],
+      extraRecipes: [salad, cereal]
+    });
+
+  it('says how much of a line is for a run of days past its keep time, with a warning bar', async () => {
+    await goingOff([lunches(), breakfasts]);
+
+    const row = line('produce', 'Lettuce');
+    expect(text(row)).toBe(
+      'Lettuce 6 head Got it 3 head is for Wed\u2060–\u2060Fri, past its 3 days'
+    );
+    expect(row.className).toContain('stale');
+    // On its own row under the line, the full width, after the line's controls.
+    expect(row.lastElementChild?.className).toContain('later-box');
+  });
+
+  it('names one day', async () => {
+    await goingOff([lunches(30)]);
+
+    expect(text(line('produce', 'Lettuce'))).toContain(
+      t('freshness.staleFor', { quantity: '1 head', days: 'Wed', past: 'past its 3 days' })
+    );
+  });
+
+  it('leaves a line with no stale use unchanged', async () => {
+    await goingOff([lunches(29)]);
+
+    const row = line('produce', 'Lettuce');
+    expect(text(row)).toBe('Lettuce 3 head Got it');
+    expect(row.className).not.toContain('stale');
+  });
+
+  it('warns that a later trip’s share would be off, and from when it would be fresh', async () => {
+    await goingOff([breakfasts]);
+
+    const row = line('dairy', 'Fresh milk');
+    expect(text(row)).toContain(
+      `${t('later.one', { quantity: '3 l', day: 'Wed' })}${t('later.distance', {
+        distance: 'would be past its 4 days'
+      }).trimEnd()}`
+    );
+    expect(text(row)).toContain('Fresh if bought Tue 29 Dec or later');
+    expect(row.className).not.toContain('stale');
+  });
+
+  it('keeps a later trip’s share and that it would be off as separate phrases', async () => {
+    await goingOff([breakfasts]);
+
+    const row = line('dairy', 'Fresh milk');
+    expect(
+      within(row).getByText(t('later.one', { quantity: '3 l', day: 'Wed' })).className
+    ).toContain('phrase');
+    expect(
+      within(row).getByText(t('later.distance', { distance: 'would be past its 4 days' }).trim())
+        .className
+    ).toContain('phrase');
+  });
+
+  it('shows none on a done trip', async () => {
+    await goingOff([lunches(), breakfasts], [{ ...big, status: 'done' }, corner, produce]);
+
+    expect(screen.queryByText(/past its/)).toBeNull();
+    expect(screen.queryByText(/Fresh if bought/)).toBeNull();
   });
 });

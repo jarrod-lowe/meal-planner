@@ -1649,13 +1649,23 @@ device.
   - A line the plan's `shortfalls` say this mealtime runs short of says so in
     text, "2 can short", in `--color-warning`, with a warning-coloured bar
     down its side. Other mealtimes' shortfalls aren't shown.
+  - Each line has the days left of the oldest batch this mealtime takes
+    from (§3.8, *Batches*), counted from the mealtime's date
+    (`daysLeftText` in `freshness.ts`). Stock that may already be off (0
+    days left or fewer) says "May have gone off 2 days ago" or "May have
+    gone off today" in `--color-warning`, with the warning bar a short line
+    has. Stock with 1 to 3 days left gets a small *Use soon* pill (as the
+    stock page's *May be off* pill) and "May go off in 2 days" or "May go
+    off tomorrow". Over 3 days left, or no keep time, shows nothing. The
+    keep time itself is never shown. A line both short and stale shows both
+    texts, the shortfall first.
   - A recipe with no lines says "The recipe has no ingredients."
   - Each line is a `<label>` wrapping a visible native checkbox and the line's
     text, so the whole line is the tap target and the checkbox is named by the
-    full line, shortfall included.
+    full line, shortfall and freshness text included.
   - A ticked line is struck through and muted, and stays in place. A short
-    line keeps its warning bar, and its shortfall text keeps
-    `--color-warning`.
+    or stale line keeps its warning bar, and its shortfall and freshness
+    text keep `--color-warning`.
 - **Ticks:** kept only on this device, in `localStorage` (`cook-ticks.ts`),
   per mealtime, not per meal: each day of a meal starts with nothing
   ticked. Nothing goes to the server, and ticks don't change stock.
@@ -1686,6 +1696,14 @@ device.
     with no confirmation, so `[x]` items go back to ticked, as written.
     Focus then moves to the first line's checkbox, or with no lines to the
     page's first checkbox, as the button goes.
+- **Use soon:** under the ingredients (and **Clear ticks**), above the
+  notes, a section headed "Use soon" listing *other* ingredients, not the
+  recipe's, with stock left at the mealtime (`remainingAt`) in a batch
+  that may already be off or will be within 3 days. Each item is the name,
+  the quantity left in those batches (`formatQuantity`) with its unit, and
+  the oldest such batch's days-left text: "Coleslaw, 1 tub · May go off
+  tomorrow". Soonest off first, then by name. With none, there's no
+  section.
 - **Notes:** the recipe's notes, if any, formatted (§7.1, *Notes'
   markdown*): line breaks kept and long lines wrapped. Their tick-boxes are
   live, stored with the ingredient ticks under the `recipe` scope, and a
@@ -1919,6 +1937,17 @@ device.
     trip's date: 0 is "today", 1 to 6 the weekday ("Tue"), and 7 or more the
     `formatDay` date then "in N days" in `--color-warning` ("Tue 24 Dec · in
     10 days"), the cue to check it keeps.
+  - **Keep times:** for an ingredient with a `keepsDays`, `laterNeeds`, given
+    the catalogue's ingredients, also gives each need its keep time and its
+    window's use dates: the dates of the mealtime entries in `plan.stock` that
+    take stock after the later trip, up to the next trip covering the
+    ingredient's section (whatever its status). `laterNeedLabel` then drops
+    the 7-day "in N days" cue, and warns only when stock bought on this trip
+    would be off by a use: one dated on or after this trip's date plus
+    `keepsDays` plus 1. The warning follows the day in `--color-warning`
+    ("+3 l for Wed · would be past its 4 days"), with a line under it giving
+    the last use's date less `keepsDays`: "Fresh if bought Tue 29 Dec or
+    later". Without a keep time, the 7-day cue stays.
   - **A line on this list** with later needs keeps its row and control, and
     gains a dashed box under its name, in muted text: "+4 can for Thu" for one
     later trip, or "+5 l later:" then a line per trip ("3 l for Tue").
@@ -1931,6 +1960,17 @@ device.
     becomes this trip's `extra` row, with a box if later needs are left.
   - The item count, **Share list**, **Copy list** and the finish summary
     ignore `later` rows; a done trip shows none.
+- **Food that would go off:** on a planned trip, a line of an ingredient with
+  a keep time whose stock from this trip's batch (`plan.batches`, the batch
+  whose source is this trip) mealtimes would eat on or after its `offFrom`
+  (its stale uses, from `tripBatchStale` in `src/lib/plan/freshness.ts`) gets
+  a `--color-warning` bar on its start edge, like the cooking view's
+  shortfall bar. Its dashed box starts with the text, in bold warning colour:
+  "3 head is for Wed–Fri, past its 3 days", or "1 head is for Wed, past its
+  3 days" for one day, naming the days as later trips' days are named. A keep
+  time of 1 says "past its 1 day", and 0 "past the day it's bought". The text
+  says it, so colour isn't the only cue. A done trip shows none. It's advice
+  only: the list quantity doesn't change.
 - **Got it sheet** (`PurchaseSheet.svelte`, on the shared `Sheet.svelte`):
   - The quantity is prefilled with `listQuantity − recordedQuantity` (or 1
     when nothing is left), in the display format with the unit beside it.
@@ -1948,6 +1988,20 @@ device.
     still need 2 can". It comes from running the engine with the draft
     purchase added to this trip, so it's exact; while the quantity isn't
     valid, it shows the current plan's figures.
+  - **Keep times:** for an ingredient with a `keepsDays`, the later trips'
+    days drop the 7-day cue, and each "How much?" pick whose amount mealtimes
+    would eat past its keep time says so on a second line, in bold warning
+    colour: "7 l · also for Wed", then "3 l would be past its 4 days by Thu",
+    the day being the first stale use's. Each pick runs the engine with it as
+    a purchase and this trip taken as done (`staleIfBought` in
+    `purchase-draft.ts`), so the trip's batch is only what's recorded plus the
+    pick, not the whole list a planned trip assumes, and reads that batch's
+    stale uses; a pick within the keep time says nothing more. Under the
+    quantity, the same kind of line follows the typed amount, from the same
+    kind of run, and describes the quantity input: typing less than the list
+    warns only of what that amount would leave stale. It isn't shown while
+    the quantity isn't valid, or when editing a stored purchase. The "will
+    still need" lines stay on the draft's run with the trip planned.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.

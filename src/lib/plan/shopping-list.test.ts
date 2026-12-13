@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
-import type { ShoppingListLine } from '#lib/engine/index.js';
+import type { Batch, BatchTake, ShoppingListLine } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { ingredient, meta } from '#lib/test/catalogue.js';
@@ -485,5 +485,75 @@ describe('shoppingListGroups, later needs', () => {
     const groups = groupsOf([listed(milk, 1)], { status: 'done' });
 
     expect(rows(groups).map((row) => [row.ingredient.name, row.later])).toEqual([['Milk', []]]);
+  });
+});
+
+describe('shoppingListGroups, stale uses of this trip’s stock', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000e1';
+  const lettuce = ingredient('Lettuce', 'head', { shopSection: 'produce', keepsDays: 3 });
+  const beans = ingredient('Beans', 'can');
+  const take = (date: string): BatchTake => ({
+    at: `${date}T12:00`,
+    source: { type: 'mealtime', mealtimeId: `mt-${date}`, mealId: 'lunch' },
+    quantity: 1
+  });
+  /** Big shop, Sat 26 Dec: 6 head, good through Tue 29, for lunches Sun to Fri. */
+  const batch = (dates: string[]): Batch => ({
+    source: { type: 'trip', tripId, assumed: true },
+    at: '2026-12-26T10:00',
+    goodThrough: '2026-12-29',
+    offFrom: '2026-12-30',
+    quantity: 6,
+    assumed: true,
+    takes: dates.map(take)
+  });
+  const groupsWith = (
+    dates: string[],
+    status: Schemas['TripStatus'] = 'planned',
+    ingredients = [lettuce, beans]
+  ) =>
+    shoppingListGroups([line(lettuce.id, 6), line(beans.id, 2)], ingredients, {
+      tripId,
+      status,
+      at: '2026-12-26T10:00',
+      batches: new Map([[lettuce.id, [batch(dates)]]])
+    });
+  const staleOf = (groups: ReturnType<typeof shoppingListGroups>, name: string) =>
+    groups.flatMap((group) => group.lines).find((row) => row.ingredient.name === name)?.stale;
+
+  it('says how much is for a run of days past the keep time', () => {
+    const groups = groupsWith([
+      '2026-12-27',
+      '2026-12-28',
+      '2026-12-29',
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01'
+    ]);
+
+    expect(staleOf(groups, 'Lettuce')).toBe('3 head is for Wed\u2060–\u2060Fri, past its 3 days');
+  });
+
+  it('names one day', () => {
+    expect(staleOf(groupsWith(['2026-12-29', '2026-12-30']), 'Lettuce')).toBe(
+      t('freshness.staleFor', { quantity: '1 head', days: 'Wed', past: 'past its 3 days' })
+    );
+  });
+
+  it('leaves a line with no stale use unchanged', () => {
+    const groups = groupsWith(['2026-12-27', '2026-12-29']);
+
+    expect(staleOf(groups, 'Lettuce')).toBeNull();
+    expect(staleOf(groups, 'Beans')).toBeNull();
+  });
+
+  it('shows none on a done trip', () => {
+    expect(staleOf(groupsWith(['2026-12-31'], 'done'), 'Lettuce')).toBeNull();
+  });
+
+  it('shows none once the ingredient has no keep time', () => {
+    const keeps = ingredient('Lettuce', 'head', { id: lettuce.id, shopSection: 'produce' });
+
+    expect(staleOf(groupsWith(['2026-12-31'], 'planned', [keeps, beans]), 'Lettuce')).toBeNull();
   });
 });

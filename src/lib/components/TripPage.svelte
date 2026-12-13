@@ -14,10 +14,10 @@
   import { planStore } from '#lib/stores/plan.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
   import {
-    laterDayLabel,
+    laterNeedLabel,
     laterNeeds,
-    type LaterDayLabel,
-    type LaterNeed
+    type LaterNeed,
+    type LaterNeedLabel
   } from '#lib/plan/later-needs.js';
   import { finishSummary, type FinishSummary } from './finish-summary.js';
   import type { PurchaseRequest } from './purchase-draft.js';
@@ -65,8 +65,12 @@
       status: trip?.status ?? 'planned',
       stockChanges: store.facts?.stockChanges,
       later:
-        plan.plan && store.facts ? laterNeeds(plan.plan, store.facts.trips, tripId) : undefined,
-      sections: trip?.sections
+        plan.plan && store.facts
+          ? laterNeeds(plan.plan, store.facts.trips, tripId, catalogue.ingredients)
+          : undefined,
+      sections: trip?.sections,
+      at: trip?.at,
+      batches: plan.plan?.batches
     })
   );
   /** Only a planned trip with something left to buy has a list to send. */
@@ -216,39 +220,65 @@
   }
 </script>
 
-{#snippet distance(label: LaterDayLabel)}{#if label.distance}<span class="far">
-      {t('later.distance', { distance: label.distance })}
+<!-- After a later trip's day: the 7-day cue, or that this trip's stock would be off by then. -->
+{#snippet distance(label: LaterNeedLabel)}{@const cue = label.distance ?? label.off}{#if cue}<span
+      class="phrase far"
+    >
+      {t('later.distance', { distance: cue })}
     </span>{/if}{/snippet}
 
+<!-- Under a later trip's line, when this trip's stock would be off by its uses. -->
+{#snippet fresh(label: LaterNeedLabel)}{#if label.fresh}<span class="later-line">
+      {label.fresh}
+    </span>{/if}{/snippet}
+
+<!--
+  A later line is phrases, each kept together where it fits: "+3 l for Wed",
+  then "· would be past its 4 days". The line breaks only between them.
+-->
 {#snippet laterLines(row: ShoppingListRow, at: LocalDateTime)}
   {#each row.later as need (need.trip.id)}
-    {@const label = laterDayLabel(at, need.trip.at)}
+    {@const label = laterNeedLabel(at, need)}
     <span class="later-line">
-      {t('later.trip', {
-        quantity: laterQuantity(need.quantity, row.ingredient.unit),
-        day: label.day
-      })}{@render distance(label)}
+      <span class="phrase">
+        {t('later.trip', {
+          quantity: laterQuantity(need.quantity, row.ingredient.unit),
+          day: label.day
+        })}
+      </span>{@render distance(label)}
     </span>
+    {@render fresh(label)}
   {/each}
 {/snippet}
 
-<!-- What later trips want of a line on this list, in a dashed box under its name. -->
+<!--
+  Under the name of a line on this list, in a dashed box: what of this trip's
+  stock would be eaten past its keep time, then what later trips want.
+-->
 {#snippet laterBox(row: ShoppingListRow, at: LocalDateTime)}
   {@const single = row.later.length === 1 ? row.later[0] : undefined}
   <span class="later-box">
+    {#if row.stale}
+      <span class="later-line stale-text">{row.stale}</span>
+    {/if}
     {#if single}
-      {@const label = laterDayLabel(at, single.trip.at)}
+      {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
-        {t('later.one', {
-          quantity: laterQuantity(single.quantity, row.ingredient.unit),
-          day: label.day
-        })}{@render distance(label)}
+        <span class="phrase">
+          {t('later.one', {
+            quantity: laterQuantity(single.quantity, row.ingredient.unit),
+            day: label.day
+          })}
+        </span>{@render distance(label)}
       </span>
-    {:else}
+      {@render fresh(label)}
+    {:else if row.later.length > 0}
       <span class="later-line">
-        {t('later.several', {
-          quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
-        })}
+        <span class="phrase">
+          {t('later.several', {
+            quantity: laterQuantity(laterTotal(row.later), row.ingredient.unit)
+          })}
+        </span>
       </span>
       {@render laterLines(row, at)}
     {/if}
@@ -260,12 +290,13 @@
   {@const single = row.later.length === 1 ? row.later[0] : undefined}
   <span class="later-text">
     {#if single}
-      {@const label = laterDayLabel(at, single.trip.at)}
+      {@const label = laterNeedLabel(at, single)}
       <span class="later-line">
-        {t('later.forOne', { day: label.day })}{@render distance(label)}
+        <span class="phrase">{t('later.forOne', { day: label.day })}</span>{@render distance(label)}
       </span>
+      {@render fresh(label)}
     {:else}
-      <span class="later-line">{t('later.notOnTrip')}</span>
+      <span class="later-line"><span class="phrase">{t('later.notOnTrip')}</span></span>
       {@render laterLines(row, at)}
     {/if}
   </span>
@@ -328,7 +359,10 @@
           <ul>
             {#each group.lines as row (row.ingredient.id)}
               {@const busy = pending.has(row.ingredient.id)}
-              <li class={[row.state === 'later' && 'later']} aria-busy={busy || undefined}>
+              <li
+                class={[row.state === 'later' && 'later', !done && row.stale && 'stale']}
+                aria-busy={busy || undefined}
+              >
                 {#if done}
                   <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
@@ -341,12 +375,7 @@
                     </span>
                   {/if}
                 {:else if row.state === 'unrecorded'}
-                  <span class="item">
-                    <span class="name">{row.ingredient.name}</span>
-                    {#if row.later.length > 0}
-                      {@render laterBox(row, trip.at)}
-                    {/if}
-                  </span>
+                  <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -359,10 +388,7 @@
                     {t('shopping.gotIt')}
                   </button>
                 {:else if row.state === 'later'}
-                  <span class="item">
-                    <span class="name">{row.ingredient.name}</span>
-                    {@render laterOnly(row, trip.at)}
-                  </span>
+                  <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -382,22 +408,26 @@
                     aria-disabled={busy || undefined}
                     onclick={() => openLine(row)}
                   >
-                    <span class="item">
-                      <span class="name">{row.ingredient.name}</span>
-                      {#if row.later.length > 0}
-                        {@render laterBox(row, trip.at)}
-                      {/if}
-                    </span>
+                    <span class="name">{row.ingredient.name}</span>
                     <span class="got">
                       <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
                       {row.text}
                     </span>
+                    {#if row.later.length > 0 || row.stale}
+                      {@render laterBox(row, trip.at)}
+                    {/if}
                   </button>
                 {/if}
                 {#if busy}
                   <span class="spinner">
                     <span class="visually-hidden">{t('shopping.saving')}</span>
                   </span>
+                {/if}
+                <!-- Under the line, the full width: after its controls, as it reads. -->
+                {#if row.state === 'unrecorded' && (row.later.length > 0 || row.stale)}
+                  {@render laterBox(row, trip.at)}
+                {:else if row.state === 'later'}
+                  {@render laterOnly(row, trip.at)}
                 {/if}
               </li>
             {/each}
@@ -645,24 +675,23 @@
     border-color: var(--color-border);
   }
 
-  /* The name, with what later trips want under it. */
-  .item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
-  .item .name {
-    flex: none;
+  /*
+    A line with a box: the box wraps onto its own row under the name, quantity
+    and button, the full width of the line, so its phrases have room.
+  */
+  li:has(> .later-box, > .later-text),
+  .recorded:has(> .later-box) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
   }
 
   .later-box,
   .later-text {
     display: flex;
     flex-direction: column;
+    box-sizing: border-box;
+    flex: 1 0 100%;
+    max-inline-size: 100%;
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-normal);
     color: var(--color-text-muted);
@@ -675,9 +704,35 @@
     border-radius: var(--radius-sm);
   }
 
+  /*
+    A line breaks only between its phrases: a flex line places each phrase whole
+    when it fits. Only a phrase wider than the box on its own wraps inside it,
+    rather than overflowing.
+  */
+  .later-line {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: var(--space-1);
+  }
+
+  .phrase {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+
   .far {
     color: var(--color-warning);
-    white-space: nowrap;
+  }
+
+  /* Some of this trip's stock would be eaten past its keep time: the text says so; the bar adds to it. */
+  li.stale {
+    border-inline-start: 4px solid var(--color-warning);
+    padding-inline-start: var(--space-3);
+  }
+
+  .stale-text {
+    color: var(--color-warning);
+    font-weight: var(--font-weight-bold);
   }
 
   /* A row only later trips want: shaded, so it reads as not on this list. */

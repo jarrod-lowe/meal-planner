@@ -147,24 +147,24 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
 
 ### PR 2: "Say what goes off when shopping and cooking"
 
-- [ ] **9. Window uses.** `later-needs.ts`: for each later trip's need, the
+- [x] **9. Window uses.** `later-needs.ts`: for each later trip's need, the
   dates of the mealtimes in its window, so a label can say whether this
   trip's stock would be off by then and the first date it would be fresh
   ("Fresh if bought Tue 29 or later").
   - Tests first: inside and past the keep time; no keep time keeps the
     7-day cue; across a month end.
-- [ ] **10. Shopping mode.** `shopping-list.ts` and `TripPage.svelte`: a line
+- [x] **10. Shopping mode.** `shopping-list.ts` and `TripPage.svelte`: a line
   whose own list has stale uses gets a warning bar and "3 head is for
   Wed–Fri, past its 3 days" in its box; later-need labels use item 9.
   - Tests first, in `shopping-list.test.ts` and `TripPage.svelte.test.ts`:
     the line text for one day and a run of days; a line with no stale use is
     unchanged; a done trip shows none.
-- [ ] **11. Got it sheet.** `purchase-draft.ts` and `PurchaseSheet.svelte`:
+- [x] **11. Got it sheet.** `purchase-draft.ts` and `PurchaseSheet.svelte`:
   each pick that would go off says how much and by when ("3 l would be past
   its 4 days by Thu"), from the draft plan's stale uses.
   - Tests first: a pick within the keep time has no warning; one past it
     gives the stale quantity; the text follows a typed amount.
-- [ ] **12. Cooking view.** `cooking.ts` and `CookingView.svelte`: each line
+- [x] **12. Cooking view.** `cooking.ts` and `CookingView.svelte`: each line
   gets the days left of the oldest batch it takes from; stale lines get the
   warning bar and "May have gone off 2 days ago"; use-soon lines get *Use
   soon* and "May go off in 2 days". Under the ingredients, a *Use soon* list
@@ -175,8 +175,8 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     the oldest; the list leaves out the recipe's own ingredients and those
     with nothing in stock; the keep time is never shown; a line's checkbox
     is named with its freshness text.
-- [ ] **13. Docs.** DESIGN.md §7.4, *Shopping mode* and *Cooking view*.
-- [ ] **14. Verify** as item 8, for the shopping and cooking items. Open
+- [x] **13. Docs.** DESIGN.md §7.4, *Shopping mode* and *Cooking view*.
+- [x] **14. Verify** as item 8, for the shopping and cooking items. Open
   the PR.
 
 ### PR 3: "Warn about food going off"

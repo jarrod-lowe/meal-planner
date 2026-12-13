@@ -712,3 +712,141 @@ describe('PurchaseSheet, buying ahead', () => {
     expect(screen.queryByRole('radio')).toBeNull();
   });
 });
+
+describe('PurchaseSheet, food that would go off', () => {
+  const freshMilk = ingredient('Fresh milk', 'l', { shopSection: 'dairy', keepsDays: 4 });
+  const cereal = recipe('Cereal', {
+    servings: 1,
+    lines: [{ ingredientId: freshMilk.id, quantity: 1 }]
+  });
+  const ann = {
+    id: '0190a0b0-0000-7000-8000-0000000000a1',
+    name: 'Ann',
+    awayDates: [],
+    dietaryNeeds: [],
+    note: '',
+    version: 1,
+    ...meta
+  };
+  /** Sun 27 Dec to Sat 2 Jan, 1 l each. */
+  const breakfasts: Schemas['Meal'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000c1',
+    name: '',
+    slot: 'breakfast',
+    recipeId: cereal.id,
+    mealtimes: [27, 28, 29, 30, 31, 32, 33].map((day, index) => ({
+      id: `0190a0b0-0000-7000-8000-0000000000d${String(index)}`,
+      at: day <= 31 ? `2026-12-${String(day)}T08:00` : `2027-01-0${String(day - 31)}T08:00`,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  };
+  const shopTrip = (id: string, name: string, at: string): Schemas['ShoppingTrip'] => ({
+    id,
+    name,
+    at,
+    sections: ['dairy'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  });
+  /** Sat 26 Dec: milk bought then is good through Wed 30. */
+  const big = shopTrip(tripId, 'Big shop', '2026-12-26T10:00');
+  const corner = shopTrip(
+    '0190a0b0-0000-7000-8000-0000000000b2',
+    'Corner dairy',
+    '2026-12-30T10:00'
+  );
+  const gotMilk: PurchaseRequest = {
+    mode: 'new',
+    tripId,
+    ingredientId: freshMilk.id,
+    line: { listQuantity: 4, recordedQuantity: 0 },
+    later: [{ trip: corner, quantity: 3 }]
+  };
+
+  async function setupOff(request: PurchaseRequest, trips = [big, corner]) {
+    const holiday = await loadedHoliday(facts({ attendees: [ann], meals: [breakfasts], trips }));
+    const catalogue = await loadedCatalogue({ recipes: [cereal], ingredients: [freshMilk] });
+    const users = new Users({ get: () => Promise.resolve({ users: [] }) });
+    render(PurchaseSheet, {
+      request,
+      store: holiday.store,
+      catalogue: catalogue.store,
+      users,
+      now: { current: '2026-12-20T12:00' }
+    });
+    return { user: userEvent.setup() };
+  }
+
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+  const offText = (quantity: string, day: string) =>
+    t('freshness.staleBy', { quantity, past: 'past its 4 days', day });
+  /** The quantity's description that says what would go off, if any. */
+  const underQuantity = () =>
+    (quantity().getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim() ?? '')
+      .find((text) => text.includes('past its')) ?? null;
+
+  it('gives a pick within the keep time no warning', async () => {
+    await setupOff(gotMilk);
+
+    const pick = radio(t('purchase.sheet.thisTripOnly', { quantity: '4 l' }));
+    expect(pick.checked).toBe(true);
+    expect(pick.closest('label')?.textContent).not.toContain('past its');
+  });
+
+  it('says how much of a pick past the keep time would go off, and by when', async () => {
+    await setupOff(gotMilk);
+
+    expect(
+      radio(
+        `${t('purchase.sheet.alsoFor', { quantity: '7 l', day: 'Wed' })} ${offText('3 l', 'Thu')}`
+      )
+    ).toBeTruthy();
+    expect(offText('3 l', 'Thu')).toBe('3 l would be past its 4 days by Thu');
+  });
+
+  it('says under the quantity what of a typed amount would go off', async () => {
+    const { user } = await setupOff(gotMilk);
+
+    expect(underQuantity()).toBeNull();
+
+    await user.clear(quantity());
+    await user.type(quantity(), '5');
+    expect(underQuantity()).toBe(offText('1 l', 'Thu'));
+
+    await user.click(button(t('purchase.sheet.more')));
+    expect(underQuantity()).toBe(offText('2 l', 'Thu'));
+
+    await user.clear(quantity());
+    await user.type(quantity(), '4');
+    expect(underQuantity()).toBeNull();
+  });
+
+  it('warns of a typed amount under the list only for what it would leave stale', async () => {
+    const { user } = await setupOff(
+      {
+        mode: 'new',
+        tripId,
+        ingredientId: freshMilk.id,
+        line: { listQuantity: 7, recordedQuantity: 0 }
+      },
+      [big]
+    );
+
+    expect(underQuantity()).toBe(offText('3 l', 'Thu'));
+
+    await user.clear(quantity());
+    await user.type(quantity(), '1');
+    expect(underQuantity()).toBeNull();
+
+    await user.clear(quantity());
+    await user.type(quantity(), '6');
+    expect(underQuantity()).toBe(offText('2 l', 'Thu'));
+  });
+});

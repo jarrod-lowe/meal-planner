@@ -81,13 +81,14 @@ function dinner(overrides: Partial<Meal> = {}): Meal {
 const stockAdd = (
   item: Schemas['Ingredient'],
   quantity: number,
-  n: number
+  n: number,
+  at = '2026-12-26T00:00'
 ): Schemas['StockChange'] => ({
   id: `0190a0b0-0000-7000-8000-5000000000e${String(n)}`,
   kind: 'add',
   ingredientId: item.id,
   quantity,
-  at: '2026-12-26T00:00',
+  at,
   version: 1,
   ...meta
 });
@@ -100,13 +101,19 @@ function show(
     recipe?: Recipe;
     stock?: Schemas['StockChange'][];
     attendees?: Attendee[];
+    ingredients?: Schemas['Ingredient'][];
   } = {}
 ) {
-  const { mealtimeId = dinnerId, recipe = bolognese, stock = plenty, attendees = people } = options;
+  const {
+    mealtimeId = dinnerId,
+    recipe = bolognese,
+    stock = plenty,
+    attendees = people,
+    ingredients = [sauce, pasta, cheese]
+  } = options;
   // An explicit `meal: undefined` is an unknown meal, not the default.
   const meal = Object.hasOwn(options, 'meal') ? options.meal : dinner();
   const holiday = facts({ attendees, meals: meal ? [meal] : [], stockChanges: stock });
-  const ingredients = [sauce, pasta, cheese];
   const plan = planOf(holiday, { recipes: [recipe], ingredients }, '2026-12-26T09:00');
   return render(CookingView, {
     holidayId,
@@ -780,5 +787,123 @@ describe('CookingView cooks', () => {
 
     expect(within(header()).getByText('Help yourself')).toBeTruthy();
     expect(header().textContent).not.toContain('Cooking');
+  });
+});
+
+describe('CookingView freshness', () => {
+  // Dinner is on the 27th. Stock added on D with keepsDays N is off from D + N + 1.
+  const keeping = (keepsDays: number) => ({ ...cheese, keepsDays });
+  const showKeeping = (keepsDays: number, at: string, quantity = 10000) =>
+    show({
+      ingredients: [sauce, pasta, keeping(keepsDays)],
+      stock: [stockAdd(sauce, 100, 1), stockAdd(pasta, 10000, 2), stockAdd(cheese, quantity, 3, at)]
+    });
+  const cheeseLine = () => {
+    const found = within(ingredientList()).getByText('Cheese').closest('li');
+    if (!found) throw new Error('No cheese line');
+    return found;
+  };
+
+  it.each([
+    [0, '2026-12-24T09:00', '175 g Cheese May have gone off 2 days ago', true],
+    [0, '2026-12-26T09:00', '175 g Cheese May have gone off today', true],
+    [1, '2026-12-26T09:00', '175 g Cheese Use soon May go off tomorrow', false],
+    [3, '2026-12-26T09:00', '175 g Cheese Use soon May go off in 3 days', false],
+    [4, '2026-12-26T09:00', '175 g Cheese', false]
+  ])('keeping %i days from %s, the line reads %j', (keepsDays, at, text, stale) => {
+    showKeeping(keepsDays, at);
+
+    expect(lines()[2]).toBe(text);
+    expect(cheeseLine().classList.contains('stale')).toBe(stale);
+  });
+
+  it('shows the use soon label as a pill in text', () => {
+    showKeeping(2, '2026-12-26T09:00');
+
+    const pill = within(cheeseLine()).getByText(t('cook.useSoon'));
+    expect(pill.classList.contains('pill')).toBe(true);
+    expect(within(cheeseLine()).getByText('May go off in 2 days')).toBeTruthy();
+  });
+
+  it('shows a short, stale line both texts', () => {
+    showKeeping(0, '2026-12-24T09:00', 100);
+
+    expect(lines()[2]).toBe('175 g Cheese 75 g short May have gone off 2 days ago');
+  });
+
+  it('never shows the keep time', () => {
+    // Keeps 2 days, added on the 24th: off from the 27th, so "today".
+    showKeeping(2, '2026-12-24T09:00');
+
+    expect(lines()[2]).toBe('175 g Cheese May have gone off today');
+    expect(document.body.textContent).not.toMatch(/2 days|keep/iu);
+  });
+
+  it("names a line's checkbox with its freshness text", () => {
+    showKeeping(1, '2026-12-26T09:00');
+
+    expect(
+      screen.getByRole('checkbox', { name: '175 g Cheese Use soon May go off tomorrow' })
+    ).toBeTruthy();
+  });
+});
+
+describe('CookingView use soon', () => {
+  const coleslaw = ingredient('Coleslaw', 'tub', { keepsDays: 1 });
+  const milk = ingredient('Milk', 'l', { keepsDays: 0 });
+  const butter = ingredient('Butter', 'g', { keepsDays: 0 });
+  const bread = ingredient('Bread', 'loaf', { keepsDays: 9 });
+  const staleCheese = { ...cheese, keepsDays: 0 };
+
+  const showUseSoon = () =>
+    show({
+      ingredients: [sauce, pasta, staleCheese, coleslaw, milk, butter, bread],
+      stock: [
+        ...plenty,
+        stockAdd(coleslaw, 1, 4),
+        stockAdd(milk, 2, 5),
+        // After dinner: nothing in stock then.
+        stockAdd(butter, 250, 6, '2026-12-27T20:00'),
+        stockAdd(bread, 1, 7)
+      ]
+    });
+  const useSoonList = () => screen.getByRole('list', { name: t('cook.useSoon') });
+
+  it('lists other ingredients in stock that may go off soon, soonest first', () => {
+    showUseSoon();
+
+    expect(screen.getByRole('heading', { level: 2, name: t('cook.useSoon') })).toBeTruthy();
+    expect(
+      within(useSoonList())
+        .getAllByRole('listitem')
+        .map((item) => item.textContent?.replace(/\s+/gu, ' ').trim())
+    ).toEqual(['Milk, 2 l · May have gone off today', 'Coleslaw, 1 tub · May go off tomorrow']);
+  });
+
+  it("leaves out the recipe's own ingredients, even when stale", () => {
+    showUseSoon();
+
+    expect(lines()[2]).toBe('175 g Cheese May have gone off today');
+    expect(within(useSoonList()).queryByText(/Cheese/u)).toBeNull();
+  });
+
+  it('comes after the ingredients and before the notes', () => {
+    showUseSoon();
+
+    const heading = screen.getByRole('heading', { name: t('cook.useSoon') });
+    const ingredients = screen.getByRole('heading', { name: t('cook.ingredients') });
+    const notes = screen.getByRole('heading', { name: t('cook.notes') });
+    expect(ingredients.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+    expect(heading.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING
+    );
+  });
+
+  it('is left out when nothing else may go off soon', () => {
+    show();
+
+    expect(screen.queryByRole('heading', { name: t('cook.useSoon') })).toBeNull();
   });
 });

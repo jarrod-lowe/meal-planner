@@ -3,6 +3,7 @@
 // ingredient's batches at a time.
 import {
   EPSILON,
+  dateOf,
   daysBetween,
   type Batch,
   type LocalDate,
@@ -59,4 +60,44 @@ export function remainingAt(
     if (quantity > EPSILON) result.push({ batch, quantity });
   }
   return result;
+}
+
+/** "past its 3 days", "past its 1 day", or "past the day it’s bought" for a keep time of 0. */
+export function pastKeepText(keepsDays: number): string {
+  if (keepsDays === 0) return t('freshness.pastSameDay');
+  if (keepsDays === 1) return t('freshness.pastDay');
+  return t('freshness.pastDays', { days: keepsDays });
+}
+
+/** What mealtimes would eat of a trip's batch on or after its off-from date. */
+export interface TripStale {
+  /** Over `EPSILON`. */
+  readonly quantity: number;
+  /** The mealtimes' dates, each once, in order. */
+  readonly dates: readonly LocalDate[];
+}
+
+/**
+ * The stale takes of the batch a trip added (`plan.batches` for one
+ * ingredient): its mealtime takes dated on or after its `offFrom`, which are
+ * its stale uses. Undefined when the trip added no batch or none of it is
+ * eaten stale.
+ */
+export function tripBatchStale(
+  batches: readonly Batch[] | undefined,
+  tripId: string
+): TripStale | undefined {
+  const batch = batches?.find(
+    (item) => item.source.type === 'trip' && item.source.tripId === tripId
+  );
+  if (!batch) return undefined;
+  let quantity = 0;
+  const dates: LocalDate[] = [];
+  for (const take of batch.takes) {
+    const date = dateOf(take.at);
+    if (take.source.type !== 'mealtime' || date < batch.offFrom) continue;
+    quantity += take.quantity;
+    if (dates.at(-1) !== date) dates.push(date);
+  }
+  return quantity > EPSILON ? { quantity, dates } : undefined;
 }

@@ -107,6 +107,12 @@ const add = (
   ...meta
 });
 
+/** An add with its own id, for several of one ingredient. */
+const addOn = (item: Ingredient, quantity: number, at: string, n = 1): Schemas['StockChange'] => ({
+  ...add(item, quantity, at),
+  id: `add-${item.id}-${String(n)}`
+});
+
 describe('cookingView', () => {
   it("scales the recipe to the mealtime's attendees", () => {
     const view = cook('mt-dinner');
@@ -264,5 +270,181 @@ describe('cookingView cooks', () => {
 
   it("gives the mealtime's help yourself", () => {
     expect(viewWith({ helpYourself: true })?.helpYourself).toBe(true);
+  });
+});
+
+describe('cookingView freshness', () => {
+  // Dinner is on the 27th. Stock added on D with keepsDays N is off from D + N + 1.
+  const keeping = (keepsDays: number) => ingredient('Fresh pasta', 'g', { keepsDays });
+  const dinnerOnly = {
+    id: 'mt-dinner',
+    at: dinnerAt,
+    attendeeIds: ids(1, 2, 3, 4, 5, 6, 7),
+    cookIds: [],
+    helpYourself: false
+  };
+  // Serves 7 with 100 of `item`: dinner (7 eating) takes 100.
+  const plainOf = (item: Ingredient) =>
+    recipeOf('Plain', { servings: 7, lines: [{ ingredientId: item.id, quantity: 100 }] });
+  const lineOf = (
+    item: Ingredient,
+    stock: Schemas['StockChange'][],
+    mealtimes?: Meal['mealtimes']
+  ) => {
+    const recipe = plainOf(item);
+    return cook('mt-dinner', {
+      meal: dinner({ recipeId: recipe.id, mealtimes: mealtimes ?? [dinnerOnly] }),
+      recipe,
+      ingredients: [item],
+      stock
+    })?.lines[0];
+  };
+  const freshnessOf = (item: Ingredient, stock: Schemas['StockChange'][]) =>
+    lineOf(item, stock)?.freshness;
+
+  it.each([
+    [0, '2026-12-24T09:00', { text: 'May have gone off 2 days ago', stale: true }],
+    [0, '2026-12-26T09:00', { text: 'May have gone off today', stale: true }],
+    [1, '2026-12-26T09:00', { text: 'May go off tomorrow', stale: false }],
+    [3, '2026-12-26T09:00', { text: 'May go off in 3 days', stale: false }]
+  ])('keeping %i days from %s, says %j', (keepsDays, at, expected) => {
+    const item = keeping(keepsDays);
+
+    expect(freshnessOf(item, [addOn(item, 1000, at)])).toEqual(expected);
+  });
+
+  it('says nothing with over 3 days left, or no keep time', () => {
+    const item = keeping(4);
+    expect(freshnessOf(item, [addOn(item, 1000, '2026-12-26T09:00')])).toBeUndefined();
+
+    const keeps = ingredient('Dried pasta', 'g');
+    expect(freshnessOf(keeps, [addOn(keeps, 1000, '2026-12-20T09:00')])).toBeUndefined();
+  });
+
+  it('says nothing for a line with no stock to take from', () => {
+    const item = keeping(0);
+
+    expect(freshnessOf(item, [])).toBeUndefined();
+  });
+
+  it('uses the oldest batch a line takes from', () => {
+    const item = keeping(1);
+
+    // Dinner takes 100: the 24th's 50 (off from the 26th), then 50 of the 26th's.
+    const view = freshnessOf(item, [
+      addOn(item, 50, '2026-12-24T09:00', 1),
+      addOn(item, 1000, '2026-12-26T09:00', 2)
+    ]);
+
+    expect(view).toEqual({ text: 'May have gone off 1 day ago', stale: true });
+  });
+
+  it("skips batches used up before the mealtime, and other mealtimes' batches", () => {
+    const item = keeping(1);
+    // Lunch, with 2 eating, takes 200/7 g: all of the 24th's 10 g, and some of the 26th's.
+    const line = lineOf(
+      item,
+      [addOn(item, 10, '2026-12-24T09:00', 1), addOn(item, 1000, '2026-12-26T09:00', 2)],
+      [
+        { id: 'mt-lunch', at: lunchAt, attendeeIds: ids(1, 2), cookIds: [], helpYourself: false },
+        { id: 'mt-dinner', at: dinnerAt, attendeeIds: ids(1), cookIds: [], helpYourself: false }
+      ]
+    );
+
+    expect(line?.freshness).toEqual({ text: 'May go off tomorrow', stale: false });
+  });
+
+  it('gives a short, stale line both', () => {
+    const item = keeping(0);
+
+    const line = lineOf(item, [addOn(item, 40, '2026-12-24T09:00')]);
+
+    expect(line?.short).toBe(60);
+    expect(line?.freshness).toEqual({ text: 'May have gone off 2 days ago', stale: true });
+  });
+});
+
+describe('cookingView use soon', () => {
+  const coleslaw = ingredient('Coleslaw', 'tub', { keepsDays: 3 });
+  const apples = ingredient('Apples', 'kg', { keepsDays: 2 });
+  const milk = ingredient('Milk', 'l', { keepsDays: 0 });
+  const bread = ingredient('Bread', 'loaf', { keepsDays: 9 });
+  const butter = ingredient('Butter', 'g', { keepsDays: 0 });
+  const rice = ingredient('Rice', 'g');
+  const stalePasta = ingredient('Pasta', 'g', { keepsDays: 0 });
+  const staleBolognese = recipeOf('Bolognese', {
+    servings: 4,
+    lines: [
+      { ingredientId: stalePasta.id, quantity: 400 },
+      { ingredientId: sauce.id, quantity: 2 }
+    ]
+  });
+
+  const useSoon = () =>
+    cook('mt-dinner', {
+      ingredients: [stalePasta, sauce, cheese, coleslaw, apples, milk, bread, butter, rice],
+      recipe: staleBolognese,
+      meal: dinner({ recipeId: staleBolognese.id }),
+      stock: [
+        // The recipe's own: left out, stale or not.
+        addOn(stalePasta, 5000, '2026-12-24T09:00'),
+        // Off from the 28th (tomorrow); the 27th's 2 are off from the 31st.
+        addOn(coleslaw, 1, '2026-12-24T09:00', 1),
+        addOn(coleslaw, 2, '2026-12-27T09:00', 2),
+        // Off from the 28th.
+        addOn(apples, 1.5, '2026-12-25T09:00'),
+        // Off from the 27th (today).
+        addOn(milk, 2, '2026-12-26T09:00'),
+        // Over 3 days left.
+        addOn(bread, 1, '2026-12-26T09:00'),
+        // Added after dinner: nothing in stock then.
+        addOn(butter, 250, '2026-12-27T19:00'),
+        // No keep time.
+        addOn(rice, 1000, '2026-12-20T09:00')
+      ]
+    });
+
+  it('lists other ingredients in stock at the mealtime that may go off soon, soonest first', () => {
+    const view = useSoon();
+
+    expect(view?.useSoon.map((item) => [item.ingredient.name, item.quantity, item.text])).toEqual([
+      ['Milk', 2, 'May have gone off today'],
+      ['Apples', 1.5, 'May go off tomorrow'],
+      ['Coleslaw', 1, 'May go off tomorrow']
+    ]);
+  });
+
+  it("leaves out the recipe's own ingredients", () => {
+    const view = useSoon();
+
+    expect(view?.lines.find((line) => line.ingredient.id === stalePasta.id)?.freshness).toEqual({
+      text: 'May have gone off 2 days ago',
+      stale: true
+    });
+    expect(view?.useSoon.map((item) => item.ingredient.id)).not.toContain(stalePasta.id);
+  });
+
+  it('leaves out stock used up before the mealtime', () => {
+    const view = cook('mt-dinner', {
+      ingredients: [pasta, sauce, cheese, milk],
+      stock: [
+        addOn(milk, 2, '2026-12-26T09:00', 1),
+        {
+          id: 'remove-milk',
+          kind: 'remove',
+          ingredientId: milk.id,
+          quantity: 2,
+          at: '2026-12-27T10:00',
+          version: 1,
+          ...meta
+        }
+      ]
+    });
+
+    expect(view?.useSoon).toEqual([]);
+  });
+
+  it('is empty with no stock', () => {
+    expect(cook('mt-dinner')?.useSoon).toEqual([]);
   });
 });
