@@ -176,7 +176,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     with nothing in stock; the keep time is never shown; a line's checkbox
     is named with its freshness text.
 - [x] **13. Docs.** DESIGN.md §7.4, *Shopping mode* and *Cooking view*.
-- [ ] **14. Verify** as item 8, for the shopping and cooking items. Open
+- [x] **14. Verify** as item 8, for the shopping and cooking items. Open
   the PR.
 
 ### PR 3: "Warn about food going off"
