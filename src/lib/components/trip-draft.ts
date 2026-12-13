@@ -53,17 +53,31 @@ export function nextWholeHour(now: LocalDateTime): LocalDateTime {
 }
 
 /**
- * A new trip: "Shopping trip", covering every section, at `at` (from `?new=`)
- * if it's a real `LocalDateTime`, or else at the next whole hour after `now`
- * (holiday-local, taken when the sheet opens).
+ * The sections named in `?sections=` (comma-separated), in `SHOP_SECTIONS`
+ * order, ignoring unknown ones; every section when none is known.
  */
-export function newTripDraft(now: LocalDateTime, at?: string | null): TripDraft {
+function linkedSections(sections: string | null | undefined): ShopSection[] {
+  const named = new Set((sections ?? '').split(','));
+  const known = SHOP_SECTIONS.filter((section) => named.has(section));
+  return known.length > 0 ? known : [...SHOP_SECTIONS];
+}
+
+/**
+ * A new trip: "Shopping trip", covering every section (or those `?sections=`
+ * names), at `at` (from `?new=`) if it's a real `LocalDateTime`, or else at
+ * the next whole hour after `now` (holiday-local, taken when the sheet opens).
+ */
+export function newTripDraft(
+  now: LocalDateTime,
+  at?: string | null,
+  sections?: string | null
+): TripDraft {
   const when = at && isLocalDateTime(at) ? at : nextWholeHour(now);
   return {
     name: t('trips.sheet.defaultName'),
     date: when.slice(0, 10),
     time: when.slice(11, 16),
-    sections: [...SHOP_SECTIONS],
+    sections: linkedSections(sections),
     status: 'planned'
   };
 }
@@ -117,5 +131,5 @@ export function tripDeleteMessage(purchases: number): string {
 
 /** What the trip sheet opens for: a new trip (maybe at a time), or a stored one. */
 export type TripSheetRequest =
-  | { readonly mode: 'new'; readonly at?: string }
+  | { readonly mode: 'new'; readonly at?: string; readonly sections?: string }
   | { readonly mode: 'edit'; readonly tripId: string };

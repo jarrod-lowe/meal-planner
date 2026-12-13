@@ -5,6 +5,8 @@ import {
   draftFromChange,
   hasErrors,
   newDraft,
+  removeFromQuery,
+  removeQuery,
   stockChangeErrors,
   stockBefore,
   stockChangeFields,
@@ -190,5 +192,57 @@ describe('stockBefore', () => {
       manual(removal, '2026-12-26T09:00', -1, 4)
     ];
     expect(stockBefore(entries, '2026-12-26T12:00', removal)).toBe(5);
+  });
+});
+
+describe('removeQuery', () => {
+  it('writes a removal’s ingredient, quantity, time and note as query parameters', () => {
+    expect(
+      removeQuery({
+        ingredientId: beans,
+        quantity: 1.5,
+        at: '2026-12-16T00:00',
+        note: 'Thrown out: may have gone off'
+      })
+    ).toBe(
+      `remove=${beans}&quantity=1.5&at=2026-12-16T00%3A00&note=Thrown+out%3A+may+have+gone+off`
+    );
+  });
+
+  it('leaves out what it isn’t given', () => {
+    expect(removeQuery({ ingredientId: beans })).toBe(`remove=${beans}`);
+  });
+});
+
+describe('removeFromQuery', () => {
+  const parse = (query: string) => removeFromQuery(new URLSearchParams(query));
+
+  it('reads what removeQuery writes', () => {
+    const fields = {
+      ingredientId: beans,
+      quantity: 1 / 3,
+      at: '2026-12-16T00:00',
+      note: 'Thrown out: may have gone off'
+    };
+
+    expect(parse(removeQuery(fields))).toEqual(fields);
+  });
+
+  it('is none without an ingredient', () => {
+    expect(parse('quantity=2')).toBeNull();
+    expect(parse('remove=')).toBeNull();
+  });
+
+  it('drops a quantity that isn’t a positive number, and a time that isn’t one', () => {
+    for (const quantity of ['', 'abc', '0', '-1', 'Infinity', '1e400']) {
+      expect(parse(`remove=${beans}&quantity=${quantity}`)).toEqual({ ingredientId: beans });
+    }
+    for (const at of ['', '2026-12-16', '2026-12-16T24:00', '2026-02-30T10:00', 'soon']) {
+      expect(parse(`remove=${beans}&at=${at}`)).toEqual({ ingredientId: beans });
+    }
+  });
+
+  it('drops an empty note', () => {
+    expect(parse(`remove=${beans}&note=`)).toEqual({ ingredientId: beans });
   });
 });

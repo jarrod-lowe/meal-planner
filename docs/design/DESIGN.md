@@ -1091,11 +1091,21 @@ backend/
 Both stock routes take `?change=<id>`, which opens that stock change's sheet,
 so warnings can link to it. An unknown ID is ignored, and so is a purchase's,
 since that sheet is for manual changes; either way the parameter is cleared.
+The stock list also takes
+`?remove=<ingredientId>&quantity=<n>&at=<LocalDateTime>&note=<text>`, which
+opens the **Remove** sheet prefilled (for the *Going off* cards' **Plan to
+throw it out**). Only `remove` is needed; a quantity that isn't a positive
+number, a time that isn't a real `LocalDateTime` and an empty note are
+ignored, leaving the sheet's defaults. An unknown ingredient opens nothing.
+Either way the parameters are cleared once it's handled.
 
 The trips list takes `?new=<LocalDateTime>`, which opens the add sheet at that
-time (for *Add a trip before this*), and `?edit=<tripId>`, which opens that
+time (for *Add a trip before this* and the *Going off* cards' **Add a trip**).
+With it, `&sections=` names the sections the new trip covers, comma-separated
+`ShopSection` values; unknown ones are ignored, and with none valid it covers
+every section. It also takes `?edit=<tripId>`, which opens that
 trip's sheet (for warnings, the trip page and the planner). An unknown ID is
-ignored. Either parameter is removed from the URL once the sheet opens, so a
+ignored. The parameters are removed from the URL once the sheet opens, so a
 reload doesn't reopen it.
 
 The holiday layout (`/holidays/[holidayId]/+layout`) loads the holiday and the
@@ -1110,7 +1120,10 @@ catalogue, and shows:
   marks it in bold with a bar down its side.
 - **Alerts badge:** on the Overview item, in both the tab bar and the
   sidebar. It counts what Overview lists: the upcoming shortfall cards (one
-  per mealtime) plus the warnings, from a pure `alertCount(plan)`. The link's
+  per mealtime), the warnings, and one per upcoming mealtime with a stale use
+  (distinct `mealtimeId` among the `staleUses` that aren't `past`), from a pure
+  `alertCount(plan)`. Past stale uses and stock that goes off unused don't
+  count. The link's
   accessible name is "Overview, 3 alerts", and there's no badge at 0. In the
   tab bar it's pinned to the tab's top-right corner, half over its top edge,
   so it takes none of the name's width; in the sidebar it sits beside the
@@ -1867,7 +1880,7 @@ device.
   `SHOP_SECTIONS` order, with *All* and *None* shortcuts.
   - A new trip is named "Shopping trip", covers every section, and is at the
     next whole hour after now, taken when the sheet opens, unless `?new=`
-    gives a time.
+    gives a time. `?sections=` with it ticks only the sections it names.
   - A name and at least one section are required.
   - **Save** is one `PUT`. A new trip is `planned`; editing sends the trip's
     stored status, so changing a finished trip's name or time keeps it
@@ -2092,7 +2105,8 @@ device.
     named "Throw out: Lettuce". It opens the **Remove** sheet prefilled
     with the ingredient, the stale quantity, now, and the note "Thrown out:
     may have gone off". Saving it is an ordinary manual removal, so it's
-    never a stale use.
+    never a stale use. The *Going off* cards' **Plan to throw it out** opens
+    the same sheet with `?remove=` (§7.2), at the time it gives.
   - **Focus:** closing that sheet returns focus to **Throw out**. Saving
     usually removes the button with the stale stock: focus then goes to the
     row's link, or, if the row has gone, the *Stock* heading.
@@ -2169,6 +2183,63 @@ device.
   - past shortfalls are grouped the same way in a closed `<details>`, "Past
     shortfalls (4)", left out when there are none
   - with no upcoming shortfalls, the section says so
+- **Going off:** after *Shortfalls*, from a pure `going-off.ts`, advice only
+  (docs/plans/INGREDIENT_LIFETIMES.md). The whole section, heading included,
+  is left out when nothing below is upcoming.
+  - One card per batch with upcoming stale uses (same ingredient and
+    `batchAt`; past ones are left out), by each batch's first use. Its heading
+    is the stale quantity they take and where the batch came from: "3 head
+    Lettuce may have gone off (bought Sat 12 Dec)", or "(added …)" for a
+    manual add. The keep time is never shown.
+  - **Stock on hand:** when the card's batch isn't `assumed` (a manual add,
+    or a trip's recorded purchase), a trip can't replace it: the walk takes
+    the old stock first, and a planned trip's list counts it as in stock.
+    The heading says so, "3 head Lettuce you already have may have gone off
+    (added Sat 12 Dec)", then "A trip won't replace it while it's in
+    stock." and a **Plan to throw it out** link (named "Plan to throw it
+    out: Lettuce"). It opens the stock list's **Remove** sheet (`?remove=`,
+    §7.2) with the ingredient, the card's stale quantity, 00:00 on the
+    batch's `offFrom` date (or now, the sheet's default, when that's today
+    or past) and the note "Thrown out: may have gone off".
+    - If a planned covering trip falls at or after both 00:00 on `offFrom`
+      and the window's start (the last stale use's date less the keep time,
+      at 00:00, not clamped to now) and before the first stale use, the
+      first such trip buys it fresh once it's thrown out: the card says
+      "Then Corner shop on Wed 16 Dec buys it fresh.", with no window, *One
+      trip can't* line or **Add a trip**. A trip after `offFrom` but before
+      the window's start would buy stock that's off again by the meals, so
+      it doesn't count.
+    - Otherwise the suggested window below follows as the next step: "Then
+      a Produce trip between … keeps it fresh.", "Then start with a
+      Produce trip before …".
+    - A card whose batch is `assumed` (a planned trip's list) has none of
+      this.
+  - "Used for:" lists the meals, each linking to its editor, each meal once
+    by its first use: one use is `mealLabelOn` its mealtime ("Salad · Lunch,
+    Wed 16 Dec"); several uses of one meal are `mealLabelOn` the range of
+    their days ("Salad · Lunch, 16–18 Dec").
+  - **Suggested window:** from the last stale use's date less the
+    ingredient's `keepsDays`, at 00:00, but no earlier than the next whole
+    hour after now, to the first stale use's time. It reads "A Produce trip
+    between Tue 15 Dec and Wed 16 Dec 12:00 keeps it fresh.", giving the
+    start's date only; within one day, "A Produce trip on Wed 16 Dec before
+    12:00 keeps it fresh." When it's empty (start at or after end, clamping
+    included), the card says "One trip can't keep all of these fresh. Start
+    with a Produce trip before Wed 16 Dec 12:00.", and the suggestion is the
+    trip *Add a trip before this* would add for the first use
+    (`trip-before.ts`).
+  - **Add a trip** (named "Add a trip for Lettuce") opens the trips list's
+    add sheet with `?new=` and `&sections=` with only the ingredient's shop
+    section. Its time is `SUGGESTED_TRIP_TIME` (10:00) on the window's start
+    date, but no later than `tripTimeBefore` the window's end, and no
+    earlier than the window's start or the next whole hour after now. For an
+    empty window it's the trip before the first use, no earlier than the
+    next whole hour.
+  - Then a closed `<details>`, "Goes off unused (2)", lists each `goesOff`
+    entry good through today or later: "1 l Milk may go off unused after Wed
+    16 Dec (added Fri 11 Dec)". It's left out when there are none. Neither
+    part counts toward the alerts badge beyond the upcoming mealtimes with
+    stale uses (§7.2).
 - **Warnings:** each warning has a direct link to fix it. A stock change's
   warnings (`removed-more-than-stock`, `outside-holiday-dates`,
   `missing-ingredient`) link to its sheet with `?change=`. A trip's

@@ -1,10 +1,11 @@
 // The ingredient tools (docs/design/MCP.md, "Tools"): `create_ingredient` and
 // `update_ingredient`, through `PUT /catalogue/ingredients/{id}`. An update
-// is a patch of the name, unit and shop section, read and written under the
-// ingredient's version, as the ingredients page edits one. Where the app
+// is a patch of the name, unit, shop section and keep time, read and written
+// under the ingredient's version, as the ingredients page edits one. Where the app
 // warns that a name and unit duplicate another ingredient's, the tools
 // refuse, naming that ingredient.
 import type { components } from '#lib/api/types.js';
+import { maxKeepsDays } from '#lib/components/ingredient-fields.js';
 import { findDuplicate } from '#lib/catalogue/search.js';
 import { t } from '#lib/i18n/en.js';
 import { SHOP_SECTIONS, type ShopSection } from '#lib/model/sections.js';
@@ -38,6 +39,30 @@ function sectionArg(args: Args): ShopSection | undefined {
   return shopSection as ShopSection | undefined;
 }
 
+/**
+ * The `keepsDays` argument, checked when given: a whole number of days from
+ * 0 to `maxKeepsDays`, or, where `clearable`, null to clear it.
+ */
+function keepsDaysArg(args: Args, clearable: boolean): number | null | undefined {
+  const { keepsDays } = args;
+  if (keepsDays === undefined || (clearable && keepsDays === null)) return keepsDays;
+  if (
+    typeof keepsDays !== 'number' ||
+    !Number.isInteger(keepsDays) ||
+    keepsDays < 0 ||
+    keepsDays > maxKeepsDays
+  ) {
+    throw new ToolFailure(
+      `keepsDays must be a whole number of days from 0 to ${maxKeepsDays}${clearable ? ', or null to clear it' : ''}.`
+    );
+  }
+  return keepsDays;
+}
+
+/** What a keep time means, for the tool descriptions. */
+const keepTimeText =
+  'An ingredient’s keep time (keepsDays) is how many days it keeps after it’s bought or added: stock added on a date with keepsDays N is good through that date plus N days, and may be off the day after. Leave it out for things that keep. It’s advice only: it never changes shopping lists, stock or shortfalls.';
+
 /** Refuses a name and unit another ingredient than `exceptId` has, hidden or not, naming it. */
 function refuseDuplicate(
   ingredients: readonly Ingredient[],
@@ -59,12 +84,14 @@ const ingredientView = ({
   name,
   unit,
   shopSection,
+  keepsDays,
   deleted
-}: Pick<Ingredient, 'id' | 'name' | 'unit' | 'shopSection' | 'deleted'>) => ({
+}: Pick<Ingredient, 'id' | 'name' | 'unit' | 'shopSection' | 'keepsDays' | 'deleted'>) => ({
   id,
   name,
   unit,
   section: t(`shopSections.${shopSection}`),
+  ...(keepsDays === undefined ? {} : { keepsDays }),
   hidden: deleted
 });
 
@@ -77,13 +104,13 @@ const sectionProperty = (what: string) => ({
   enum: SHOP_SECTIONS,
   description: `${what}: where it’s found in a shop.`
 });
+const keepsDaysRange = { minimum: 0, maximum: maxKeepsDays } as const;
 
 /** `create_ingredient`: a new ingredient in the shared catalogue. */
 export function createIngredient(replay: Replay): Tool {
   return {
     name: 'create_ingredient',
-    description:
-      'Create an ingredient in the shared catalogue: its name, unit and shop section. A name and unit another ingredient already has, hidden or not, is refused, naming that ingredient. Returns the ingredient’s ID.',
+    description: `Create an ingredient in the shared catalogue: its name, unit, shop section and, optionally, its keep time. ${keepTimeText} A name and unit another ingredient already has, hidden or not, is refused, naming that ingredient. Returns the ingredient’s ID.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -93,6 +120,11 @@ export function createIngredient(replay: Replay): Tool {
           description: 'Its unit, 1 to 20 characters, such as g, ml or can.'
         },
         shopSection: sectionProperty('Its shop section'),
+        keepsDays: {
+          type: 'integer',
+          ...keepsDaysRange,
+          description: `Optional: how many whole days it keeps after it’s bought, 0 to ${maxKeepsDays} (0: only the day it’s bought). Leave out for things that keep.`
+        },
         id: idProperty
       },
       required: ['name', 'unit', 'shopSection'],
@@ -107,6 +139,8 @@ export function createIngredient(replay: Replay): Tool {
         if (shopSection === undefined) {
           throw new ToolFailure(`shopSection must be one of ${SHOP_SECTIONS.join(', ')}.`);
         }
+        const keepsDays = keepsDaysArg(args, false) ?? undefined;
+        const keeps = keepsDays === undefined ? {} : { keepsDays };
         const id = idArg(args);
         const api = replay(caller.token);
         const { ingredients } = await api.get('/catalogue');
@@ -120,7 +154,7 @@ export function createIngredient(replay: Replay): Tool {
             api.put(
               '/catalogue/ingredients/{id}',
               { id },
-              { name, unit, shopSection, deleted: false, version: 0 }
+              { name, unit, shopSection, ...keeps, deleted: false, version: 0 }
             ),
           // The fields sent, not `deleted`: hiding it since doesn't make it another ingredient.
           async () => {
@@ -131,12 +165,13 @@ export function createIngredient(replay: Replay): Tool {
               stored !== undefined &&
               stored.name === name &&
               stored.unit === unit &&
-              stored.shopSection === shopSection
+              stored.shopSection === shopSection &&
+              stored.keepsDays === keepsDays
             );
           }
         );
         return createdResult(done, {
-          ingredient: ingredientView({ id, name, unit, shopSection, deleted })
+          ingredient: ingredientView({ id, name, unit, shopSection, keepsDays, deleted })
         });
       })
   };
@@ -147,16 +182,20 @@ function changesArg(args: Args) {
   const name = args.name === undefined ? undefined : nameArg(args, 'name');
   const unit = args.unit === undefined ? undefined : nameArg(args, 'unit', 20);
   const shopSection = sectionArg(args);
+  const keepsDays = keepsDaysArg(args, true);
   const hidden = hiddenArg(args);
   if (
     name === undefined &&
     unit === undefined &&
     shopSection === undefined &&
+    keepsDays === undefined &&
     hidden === undefined
   ) {
-    throw new ToolFailure('Nothing to change: give a name, unit, shopSection or hidden.');
+    throw new ToolFailure(
+      'Nothing to change: give a name, unit, shopSection, keepsDays or hidden.'
+    );
   }
-  return { name, unit, shopSection, hidden };
+  return { name, unit, shopSection, keepsDays, hidden };
 }
 
 /** Case and surrounding spaces don't tell names (or units) apart, as the app compares them. */
@@ -166,8 +205,7 @@ const normal = (text: string) => text.trim().toLowerCase();
 export function updateIngredient(replay: Replay): Tool {
   return {
     name: 'update_ingredient',
-    description:
-      'Change an ingredient in the shared catalogue: its name, unit or shop section, or hide it or show it again. Leaves the rest as it is. Find its ID with search_catalogue. A new unit changes what every recipe line, stock change and purchase of it means: their quantities are not converted, so 500 g becomes 500 kg. A name and unit another ingredient already has is refused, naming that ingredient. Returns the ingredient as saved.',
+    description: `Change an ingredient in the shared catalogue: its name, unit, shop section or keep time, or hide it or show it again. Leaves the rest as it is. Find its ID with search_catalogue. A new unit changes what every recipe line, stock change and purchase of it means: their quantities are not converted, so 500 g becomes 500 kg. A name and unit another ingredient already has is refused, naming that ingredient. ${keepTimeText} keepsDays: null clears a keep time. Returns the ingredient as saved.`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -182,6 +220,11 @@ export function updateIngredient(replay: Replay): Tool {
             'A new unit, 1 to 20 characters, such as g, ml or can. Existing quantities are not converted.'
         },
         shopSection: sectionProperty('A new shop section'),
+        keepsDays: {
+          type: ['integer', 'null'],
+          ...keepsDaysRange,
+          description: `A new keep time: how many whole days it keeps after it’s bought, 0 to ${maxKeepsDays}. null clears it, for things that keep; leave out to keep the one it has.`
+        },
         hidden: hiddenProperty('ingredient')
       },
       required: ['ingredientId'],
@@ -203,6 +246,9 @@ export function updateIngredient(replay: Replay): Tool {
         const name = changes.name ?? current.name;
         const unit = changes.unit ?? current.unit;
         const shopSection = changes.shopSection ?? current.shopSection;
+        // null clears it; absent keeps the stored one (a PUT without it clears it).
+        const keepsDays =
+          changes.keepsDays === undefined ? current.keepsDays : (changes.keepsDays ?? undefined);
         // Only a new name or unit can make a duplicate: a section change to
         // one of an existing pair goes ahead.
         const moved =
@@ -216,8 +262,7 @@ export function updateIngredient(replay: Replay): Tool {
               name,
               unit,
               shopSection,
-              // A PUT without it clears it, and this tool can't set it yet.
-              ...(current.keepsDays === undefined ? {} : { keepsDays: current.keepsDays }),
+              ...(keepsDays === undefined ? {} : { keepsDays }),
               deleted: changes.hidden ?? current.deleted,
               version: current.version
             }

@@ -15,6 +15,7 @@ import {
   type SentRequest
 } from '#lib/test/holiday.js';
 import StockNow from './StockNow.svelte';
+import type { RemoveQuery } from './stock-change-draft.js';
 
 const beans = ingredient('Beans', 'can', { shopSection: 'pantry' });
 const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
@@ -102,7 +103,8 @@ const stored = (request: SentRequest) =>
 async function setup(
   stockChanges: Schemas['StockChange'][],
   meals: Schemas['Meal'][] = [],
-  change: string | null = null
+  change: string | null = null,
+  remove: RemoveQuery | null = null
 ) {
   const holiday = await loadedHoliday(facts({ attendees: [ann], meals, stockChanges }));
   const catalogue = await loadedCatalogue({
@@ -118,6 +120,7 @@ async function setup(
     plan,
     now,
     change,
+    remove,
     onchangeshown
   });
   return { ...holiday, onchangeshown, user: userEvent.setup() };
@@ -218,6 +221,56 @@ describe('StockNow', () => {
 
   it('ignores an unknown change in the query', async () => {
     const { onchangeshown } = await setup([], [], '0190a0b0-0000-7000-8000-0000000000ee');
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onchangeshown).toHaveBeenCalledOnce();
+  });
+
+  it('opens Remove prefilled from the query’s removal', async () => {
+    const { onchangeshown, user, requests } = await setup([add(lettuce.id, 3)], [], null, {
+      ingredientId: lettuce.id,
+      quantity: 3,
+      at: '2026-12-29T00:00',
+      note: 'Thrown out: may have gone off'
+    });
+
+    const sheet = screen.getByRole('dialog', { name: t('stock.sheet.removeTitle') });
+    expect(within(sheet).getByText('Lettuce')).toBeTruthy();
+    const field = (name: string) => within(sheet).getByLabelText<HTMLInputElement>(name);
+    expect(field(t('stock.sheet.quantity')).value).toBe('3');
+    expect(field(t('stock.sheet.date')).value).toBe('2026-12-29');
+    expect(field(t('stock.sheet.time')).value).toBe('00:00');
+    expect(field(t('stock.sheet.note')).value).toBe('Thrown out: may have gone off');
+    expect(onchangeshown).toHaveBeenCalledOnce();
+
+    await user.click(within(sheet).getByRole('button', { name: t('stock.sheet.save') }));
+
+    const write = requests.find((request) => request.method === 'PUT');
+    expect(write?.body).toMatchObject({
+      kind: 'remove',
+      ingredientId: lettuce.id,
+      quantity: 3,
+      at: '2026-12-29T00:00',
+      note: 'Thrown out: may have gone off'
+    });
+  });
+
+  it('opens Remove at now with no quantity or note when the query gives only the ingredient', async () => {
+    await setup([], [], null, { ingredientId: lettuce.id });
+
+    const sheet = screen.getByRole('dialog', { name: t('stock.sheet.removeTitle') });
+    const field = (name: string) => within(sheet).getByLabelText<HTMLInputElement>(name);
+    expect(field(t('stock.sheet.quantity')).value).toBe('');
+    expect(field(t('stock.sheet.date')).value).toBe('2026-12-27');
+    expect(field(t('stock.sheet.time')).value).toBe('12:00');
+    expect(field(t('stock.sheet.note')).value).toBe('');
+  });
+
+  it('ignores a removal of an unknown ingredient in the query, and clears it', async () => {
+    const { onchangeshown } = await setup([], [], null, {
+      ingredientId: '0190a0b0-0000-7000-8000-0000000000ee',
+      quantity: 1
+    });
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(onchangeshown).toHaveBeenCalledOnce();

@@ -72,6 +72,7 @@ describe('update_ingredient', () => {
       'name',
       'unit',
       'shopSection',
+      'keepsDays',
       'hidden'
     ]);
     expect(tool.inputSchema.properties.shopSection).toMatchObject({
@@ -229,7 +230,13 @@ describe('create_ingredient', () => {
     expect(tool.name).toBe('create_ingredient');
     expect(tool.annotations).toMatchObject({ readOnlyHint: false, destructiveHint: false });
     expect(tool.inputSchema.required).toEqual(['name', 'unit', 'shopSection']);
-    expect(Object.keys(tool.inputSchema.properties)).toEqual(['name', 'unit', 'shopSection', 'id']);
+    expect(Object.keys(tool.inputSchema.properties)).toEqual([
+      'name',
+      'unit',
+      'shopSection',
+      'keepsDays',
+      'id'
+    ]);
   });
 
   it('creates the ingredient, visible, with version 0 and a new UUIDv7', async () => {
@@ -384,5 +391,145 @@ describe('update_ingredient’s hidden', () => {
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(/hidden must be true or false/);
     expect(replay.puts).not.toHaveBeenCalled();
+  });
+});
+
+describe('keep times', () => {
+  const newId = '0193a000-0000-7000-8000-000000000a01';
+
+  it('create_ingredient and update_ingredient take an optional keepsDays, explained', () => {
+    const create = createIngredient(replaying());
+    const update = updateIngredient(replaying());
+    expect(create.inputSchema.properties.keepsDays).toMatchObject({
+      type: 'integer',
+      minimum: 0,
+      maximum: 365
+    });
+    expect(update.inputSchema.properties.keepsDays).toMatchObject({
+      type: ['integer', 'null'],
+      minimum: 0,
+      maximum: 365
+    });
+    expect(create.inputSchema.required).not.toContain('keepsDays');
+    for (const tool of [create, update]) {
+      expect(tool.description).toMatch(/keep time/i);
+      expect(tool.description).toMatch(/advice only/i);
+    }
+    expect(update.description).toMatch(/null/);
+  });
+
+  it('create_ingredient saves keepsDays and answers with it', async () => {
+    const replay = replaying();
+    const result = await createIngredient(replay).run(
+      { name: 'Lettuce', unit: 'head', shopSection: 'produce', keepsDays: 3, id: newId },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Lettuce',
+      unit: 'head',
+      shopSection: 'produce',
+      keepsDays: 3,
+      deleted: false,
+      version: 0
+    });
+    expect(body(result)).toMatchObject({ ingredient: { id: newId, keepsDays: 3 } });
+  });
+
+  it('create_ingredient takes a keep time of 0', async () => {
+    const replay = replaying();
+    await createIngredient(replay).run(
+      { name: 'Fish', unit: 'g', shopSection: 'meat-fish', keepsDays: 0 },
+      caller
+    );
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ keepsDays: 0 });
+  });
+
+  it('create_ingredient retried with another keep time stored says the ID holds a different record', async () => {
+    const saved = ingredient(newId, 'Rice', 'g', { version: 1, keepsDays: 5 });
+    const result = await createIngredient(
+      replaying([...stored, saved], () =>
+        Promise.reject(new ApiError(409, 'already-exists', 'exists'))
+      )
+    ).run({ name: 'Rice', unit: 'g', shopSection: 'pantry', id: newId }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/already holds a different record/);
+  });
+
+  it('update_ingredient sets a keep time, alone', async () => {
+    const replay = replaying();
+    const result = await updateIngredient(replay).run(
+      { ingredientId: flour, keepsDays: 7 },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts.mock.calls[0]?.[2]).toEqual({
+      name: 'Flour',
+      unit: 'g',
+      shopSection: 'pantry',
+      keepsDays: 7,
+      deleted: false,
+      version: 2
+    });
+    expect(body(result)).toMatchObject({ ingredient: { id: flour, keepsDays: 7 } });
+  });
+
+  it('update_ingredient’s null clears a keep time', async () => {
+    const replay = replaying([ingredient(flour, 'Flour', 'g', { keepsDays: 3 })]);
+    const result = await updateIngredient(replay).run(
+      { ingredientId: flour, keepsDays: null },
+      caller
+    );
+    expect(result.isError).toBeUndefined();
+    expect(replay.puts.mock.calls[0]?.[2]).not.toHaveProperty('keepsDays');
+    expect(body(result).ingredient).not.toHaveProperty('keepsDays');
+  });
+
+  it('update_ingredient without keepsDays keeps the stored one, and answers with it', async () => {
+    const replay = replaying([ingredient(flour, 'Flour', 'g', { keepsDays: 3 })]);
+    const result = await updateIngredient(replay).run({ ingredientId: flour, unit: 'kg' }, caller);
+    expect(replay.puts.mock.calls[0]?.[2]).toMatchObject({ keepsDays: 3 });
+    expect(body(result)).toMatchObject({ ingredient: { keepsDays: 3 } });
+  });
+
+  it.each([-1, 366, 2.5, '3', true])(
+    'create_ingredient refuses a keepsDays of %j',
+    async (keepsDays) => {
+      const replay = replaying();
+      const result = await createIngredient(replay).run(
+        { name: 'Rice', unit: 'g', shopSection: 'pantry', keepsDays },
+        caller
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toMatch(
+        /keepsDays must be a whole number of days from 0 to 365/
+      );
+      expect(replay.puts).not.toHaveBeenCalled();
+    }
+  );
+
+  it('create_ingredient refuses a null keepsDays: leave it out instead', async () => {
+    const replay = replaying();
+    const result = await createIngredient(replay).run(
+      { name: 'Rice', unit: 'g', shopSection: 'pantry', keepsDays: null },
+      caller
+    );
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(/keepsDays must be a whole number/);
+  });
+
+  it.each([-1, 366, 0.5, '3'])('update_ingredient refuses a keepsDays of %j', async (keepsDays) => {
+    const replay = replaying();
+    const result = await updateIngredient(replay).run({ ingredientId: flour, keepsDays }, caller);
+    expect(result.isError).toBe(true);
+    expect(result.content[0]?.text).toMatch(
+      /keepsDays must be a whole number of days from 0 to 365, or null/
+    );
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
+  it('update_ingredient’s nothing-to-change message names keepsDays', async () => {
+    const result = await updateIngredient(replaying()).run({ ingredientId: flour }, caller);
+    expect(result.content[0]?.text).toMatch(/keepsDays/);
   });
 });

@@ -63,6 +63,7 @@ async function setup(
   trips: Schemas['ShoppingTrip'][],
   params: {
     newAt?: string | null;
+    newSections?: string | null;
     edit?: string | null;
     stockChanges?: Schemas['StockChange'][];
     nav?: NavigatorLike;
@@ -81,6 +82,7 @@ async function setup(
     plan,
     now,
     newAt: params.newAt ?? null,
+    newSections: params.newSections ?? null,
     edit: params.edit ?? null,
     onparamshown,
     nav: params.nav ?? { clipboard: { writeText: async () => {} } }
@@ -164,6 +166,17 @@ describe('TripList', () => {
     expect(field(t('trips.sheet.date')).value).toBe('2027-01-01');
     expect(field(t('trips.sheet.time')).value).toBe('16:30');
     expect(onparamshown).toHaveBeenCalledOnce();
+  });
+
+  it('covers only the ?sections= sections with ?new=', async () => {
+    await setup([], { newAt: '2027-01-01T16:30', newSections: 'produce,nope' });
+
+    const dialog = screen.getByRole('dialog', { name: t('trips.sheet.addTitle') });
+    const ticked = within(dialog)
+      .getAllByRole<HTMLInputElement>('checkbox')
+      .filter((box) => box.checked)
+      .map((box) => box.value);
+    expect(ticked).toEqual(['produce']);
   });
 
   it('opens the ?edit= trip’s sheet, then clears the parameter', async () => {

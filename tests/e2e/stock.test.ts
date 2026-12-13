@@ -322,3 +322,40 @@ test('the meal editor marks a short ingredient, and links it to its history', as
     heading(page, fill(en.stock.history.heading, { ingredient: 'Beans' }))
   ).toBeVisible();
 });
+
+test('a removal link opens Remove prefilled, and leaves the URL', async ({ page, api }) => {
+  const note = en.stock.throwOutNote;
+  await page.goto(
+    `/holidays/${holidayId}/stock?remove=${beansId}&quantity=2&at=2026-12-27T00:00&note=${encodeURIComponent(note)}`
+  );
+  const removing = sheet(page, en.stock.sheet.removeTitle);
+  await expect(removing).toBeVisible();
+  await expect(removing.getByText('Beans')).toBeVisible();
+  await expect(removing.getByLabel(en.stock.sheet.quantity)).toHaveValue('2');
+  await expect(removing.getByLabel(en.stock.sheet.date)).toHaveValue('2026-12-27');
+  await expect(removing.getByLabel(en.stock.sheet.time)).toHaveValue('00:00');
+  await expect(removing.getByLabel(en.stock.sheet.note)).toHaveValue(note);
+  // The sheet has taken the removal; the URL drops it, so a reload doesn't reopen it.
+  await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock$`));
+
+  await removing.getByRole('button', { name: en.stock.sheet.save }).click();
+  await expect(removing).toBeHidden();
+  await expect
+    .poll(() =>
+      api
+        .facts(holidayId)
+        ?.stockChanges.find((change) => change.kind === 'remove' && change.quantity === 2)
+    )
+    .toMatchObject({ ingredientId: beansId, at: '2026-12-27T00:00', note });
+});
+
+test('a removal link for an unknown ingredient opens nothing, and leaves the URL', async ({
+  page
+}) => {
+  await page.goto(
+    `/holidays/${holidayId}/stock?remove=0190a0b0-0000-7000-8000-0000000000ee&quantity=2`
+  );
+  await expect(heading(page, en.stock.heading)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/holidays/${holidayId}/stock$`));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

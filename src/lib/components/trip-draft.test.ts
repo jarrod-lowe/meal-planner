@@ -56,6 +56,20 @@ describe('newTripDraft', () => {
     });
   });
 
+  it('covers only the ?new= sections, in SHOP_SECTIONS order, ignoring unknown ones', () => {
+    expect(
+      newTripDraft('2026-12-26T09:41', '2027-01-01T16:30', 'dairy,nope,produce').sections
+    ).toEqual(['produce', 'dairy']);
+  });
+
+  it('covers every section when no ?new= section is known', () => {
+    for (const sections of [null, '', 'nope', ',']) {
+      expect(newTripDraft('2026-12-26T09:41', '2027-01-01T16:30', sections).sections).toEqual([
+        ...SHOP_SECTIONS
+      ]);
+    }
+  });
+
   it('ignores a ?new= time that isn’t a LocalDateTime', () => {
     for (const at of ['soon', '2027-02-30T10:00', '2027-01-01T24:00', '2027-01-01']) {
       expect(newTripDraft('2026-12-26T09:41', at)).toMatchObject({

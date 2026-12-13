@@ -840,7 +840,7 @@ describe('get_shortfalls', () => {
     const result = await run(getShortfalls(replaying(built), evening), {
       holidayId: built.facts.holiday.id
     });
-    expect(body(result)).toEqual({ shortfalls: [] });
+    expect(body(result)).toEqual({ shortfalls: [], staleUses: [], goesOffUnused: [] });
   });
 });
 
@@ -1284,5 +1284,170 @@ describe('search_catalogue', () => {
     const result = await run(searchCatalogue(replaying(factsBuilder().build())), args);
     expect(result.isError).toBe(true);
     expect(result.content[0]?.text).toMatch(message);
+  });
+});
+
+describe('search_catalogue’s keep times', () => {
+  it('shows an ingredient’s keepsDays when it has one, and says so', async () => {
+    const b = factsBuilder();
+    const lettuce = b.ingredient('Lettuce', 'head', 'produce', { keepsDays: 3 });
+    const salt = b.ingredient('Salt', 'g', 'pantry');
+    const tool = searchCatalogue(replaying(b.build()));
+    expect(tool.description).toMatch(/keepsDays/);
+    const result = body(await run(tool, {})) as { ingredients: unknown[] };
+    expect(result.ingredients).toEqual([
+      { id: lettuce, name: 'Lettuce', unit: 'head', section: 'Produce', keepsDays: 3 },
+      { id: salt, name: 'Salt', unit: 'g', section: 'Pantry' }
+    ]);
+  });
+});
+
+describe('get_stock’s batches', () => {
+  /**
+   * Lettuce keeps 1 day: 2 head added Friday morning, 3 more Saturday morning,
+   * and 1 eaten Saturday night, from the oldest. Salt keeps.
+   */
+  function lettuce() {
+    const b = factsBuilder();
+    const [ann] = b.attendees('Ann');
+    const lettuceId = b.ingredient('Lettuce', 'head', 'produce', { keepsDays: 1 });
+    const salt = b.ingredient('Salt', 'g', 'pantry');
+    const salad = b.recipe('Salad', 1, [[lettuceId, 1]]);
+    b.meal({ slot: 'dinner', name: '', at: '2027-01-02T18:00', recipe: salad, eaters: [ann] });
+    b.add(lettuceId, 2, '2027-01-01T09:00');
+    b.add(lettuceId, 3, '2027-01-02T09:00');
+    b.add(salt, 50, '2027-01-01T09:00');
+    return { built: b.build(), lettuceId, salt };
+  }
+
+  it('describes batches and keep times as advice only', () => {
+    const tool = getStock(replaying(factsBuilder().build()), evening);
+    expect(tool.description).toMatch(/batches/);
+    expect(tool.description).toMatch(/oldest first/);
+    expect(tool.description).toMatch(/advice only/i);
+  });
+
+  it('gives each batch with stock left then, oldest first, with its good through date and whether it may be off', async () => {
+    const { built, lettuceId, salt } = lettuce();
+    const result = body(
+      await run(getStock(replaying(built), evening), {
+        holidayId: built.facts.holiday.id,
+        at: '2027-01-03T12:00'
+      })
+    );
+    expect(result).toEqual({
+      at: '2027-01-03T12:00',
+      sections: [
+        {
+          section: 'Produce',
+          ingredients: [
+            {
+              ingredientId: lettuceId,
+              ingredient: 'Lettuce',
+              quantity: '4 head',
+              batches: [
+                {
+                  added: '2027-01-01T09:00',
+                  quantity: '1 head',
+                  goodThrough: '2027-01-02',
+                  mayBeOff: true
+                },
+                {
+                  added: '2027-01-02T09:00',
+                  quantity: '3 head',
+                  goodThrough: '2027-01-03',
+                  mayBeOff: false
+                }
+              ]
+            }
+          ]
+        },
+        {
+          section: 'Pantry',
+          ingredients: [{ ingredientId: salt, ingredient: 'Salt', quantity: '50 g' }]
+        }
+      ]
+    });
+  });
+
+  it('leaves out batches added later than the time asked for', async () => {
+    const { built } = lettuce();
+    const result = body(
+      await run(getStock(replaying(built), evening), { holidayId: built.facts.holiday.id })
+    ) as { sections: { ingredients: { batches?: unknown[] }[] }[] };
+    expect(result.sections[0]?.ingredients[0]?.batches).toEqual([
+      { added: '2027-01-01T09:00', quantity: '2 head', goodThrough: '2027-01-02', mayBeOff: false }
+    ]);
+  });
+});
+
+describe('get_shortfalls’ stale uses', () => {
+  /** Sat 2 Jan 2027, 20:00 in Auckland. */
+  const saturdayEvening = () => new Date('2027-01-02T07:00:00Z');
+
+  /**
+   * Lettuce keeps 0 days: 4 head added Friday, so off from Saturday. A salad
+   * for one at Saturday lunch (past) and for two at Sunday dinner, both stale;
+   * the last head goes off unused on Friday (past). Milk keeps 2 days: 1 l
+   * added Saturday, never used, good through Monday.
+   */
+  function stale() {
+    const b = factsBuilder();
+    const [ann, bob] = b.attendees('Ann', 'Bob');
+    const lettuce = b.ingredient('Lettuce', 'head', 'produce', { keepsDays: 0 });
+    const milk = b.ingredient('Milk', 'l', 'dairy', { keepsDays: 2 });
+    const salad = b.recipe('Salad', 1, [[lettuce, 1]]);
+    b.meal({ slot: 'lunch', name: '', at: '2027-01-02T12:00', recipe: salad, eaters: [ann] });
+    const sunday = b.meal({
+      slot: 'dinner',
+      name: '',
+      at: '2027-01-03T18:00',
+      recipe: salad,
+      eaters: [ann, bob]
+    });
+    b.add(lettuce, 4, '2027-01-01T08:00');
+    b.add(milk, 1, '2027-01-02T09:00');
+    return { built: b.build(), lettuce, milk, sunday };
+  }
+
+  it('describes stale uses and goes off unused as advice only', () => {
+    const tool = getShortfalls(replaying(factsBuilder().build()), evening);
+    expect(tool.description).toMatch(/staleUses/);
+    expect(tool.description).toMatch(/goesOffUnused/);
+    expect(tool.description).toMatch(/advice only/i);
+  });
+
+  it('lists upcoming stale uses, leaving out past ones, and stock going off unused from today on', async () => {
+    const { built, lettuce, milk, sunday } = stale();
+    const result = body(
+      await run(getShortfalls(replaying(built), saturdayEvening), {
+        holidayId: built.facts.holiday.id
+      })
+    );
+    expect(result).toEqual({
+      shortfalls: [],
+      staleUses: [
+        {
+          meal: 'Salad · Dinner, Sun 3 Jan',
+          mealId: sunday.id,
+          mealtimeId: sunday.mealtimes[0]?.id,
+          at: '2027-01-03T18:00',
+          ingredientId: lettuce,
+          ingredient: 'Lettuce',
+          quantity: '2 head',
+          offFrom: '2027-01-02',
+          text: 'May have gone off 1 day ago'
+        }
+      ],
+      goesOffUnused: [
+        {
+          ingredientId: milk,
+          ingredient: 'Milk',
+          quantity: '1 l',
+          added: '2027-01-02T09:00',
+          goodThrough: '2027-01-04'
+        }
+      ]
+    });
   });
 });

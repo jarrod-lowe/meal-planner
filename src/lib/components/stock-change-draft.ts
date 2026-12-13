@@ -97,13 +97,15 @@ export function stockChangeFields(draft: StockChangeDraft): StockChangeFields {
 
 /**
  * What the stock-change sheet opens for: a new change (maybe prefilled with an
- * ingredient, a quantity and a note), or a stored one.
+ * ingredient, a quantity, a time and a note; the time defaults to now), or a
+ * stored one.
  */
 export type SheetRequest =
   | {
       readonly mode: StockChangeKind;
       readonly ingredientId?: string;
       readonly quantity?: number;
+      readonly at?: LocalDateTime;
       readonly note?: string;
     }
   | { readonly mode: 'edit'; readonly changeId: string };
@@ -134,4 +136,41 @@ export function stockBefore(
     balance = entry.balance;
   }
   return balance;
+}
+
+/** A removal a link prefills the Remove sheet with (DESIGN §7.2, `?remove=`). */
+export interface RemoveQuery {
+  readonly ingredientId: string;
+  readonly quantity?: number;
+  readonly at?: LocalDateTime;
+  readonly note?: string;
+}
+
+/** The stock route's query for `fields`: `remove=<id>&quantity=<n>&at=<LocalDateTime>&note=<text>`. */
+export function removeQuery(fields: RemoveQuery): string {
+  const params = new URLSearchParams({ remove: fields.ingredientId });
+  if (fields.quantity !== undefined) params.set('quantity', String(fields.quantity));
+  if (fields.at !== undefined) params.set('at', fields.at);
+  if (fields.note !== undefined) params.set('note', fields.note);
+  return params.toString();
+}
+
+/**
+ * The removal a stock route's query asks for, or `null` without `remove`. A
+ * quantity that isn't a positive number, a time that isn't a real
+ * `LocalDateTime` and an empty note are left out, so the sheet uses its
+ * defaults for them. Whether the ingredient exists is for the caller.
+ */
+export function removeFromQuery(params: Pick<URLSearchParams, 'get'>): RemoveQuery | null {
+  const ingredientId = params.get('remove');
+  if (!ingredientId) return null;
+  const quantity = Number(params.get('quantity') ?? '');
+  const at = params.get('at') ?? '';
+  const note = params.get('note') ?? '';
+  return {
+    ingredientId,
+    ...(params.get('quantity') && Number.isFinite(quantity) && quantity > 0 ? { quantity } : {}),
+    ...(isLocalDate(at.slice(0, 10)) && at[10] === 'T' && isTime(at.slice(11)) ? { at } : {}),
+    ...(note ? { note } : {})
+  };
 }
