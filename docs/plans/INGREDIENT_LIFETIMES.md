@@ -164,7 +164,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
   its 4 days by Thu"), from the draft plan's stale uses.
   - Tests first: a pick within the keep time has no warning; one past it
     gives the stale quantity; the text follows a typed amount.
-- [ ] **12. Cooking view.** `cooking.ts` and `CookingView.svelte`: each line
+- [x] **12. Cooking view.** `cooking.ts` and `CookingView.svelte`: each line
   gets the days left of the oldest batch it takes from; stale lines get the
   warning bar and "May have gone off 2 days ago"; use-soon lines get *Use
   soon* and "May go off in 2 days". Under the ingredients, a *Use soon* list
@@ -175,7 +175,7 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     the oldest; the list leaves out the recipe's own ingredients and those
     with nothing in stock; the keep time is never shown; a line's checkbox
     is named with its freshness text.
-- [ ] **13. Docs.** DESIGN.md §7.4, *Shopping mode* and *Cooking view*.
+- [x] **13. Docs.** DESIGN.md §7.4, *Shopping mode* and *Cooking view*.
 - [ ] **14. Verify** as item 8, for the shopping and cooking items. Open
   the PR.
 

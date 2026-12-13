@@ -567,6 +567,10 @@ export const en = {
     ingredients: 'Ingredients',
     amount: '{quantity} {unit}',
     short: '{missing} {unit} short',
+    /** A line or another ingredient that may go off within 3 days (INGREDIENT_LIFETIMES.md). */
+    useSoon: 'Use soon',
+    /** An item of the Use soon list: "Coleslaw, 1 tub · May go off tomorrow". */
+    useSoonItem: '{name}, {quantity} {unit} · {text}',
     noIngredients: 'The recipe has no ingredients.',
     clearTicks: 'Clear ticks',
     notes: 'Notes',

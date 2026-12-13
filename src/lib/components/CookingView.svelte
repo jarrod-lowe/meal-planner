@@ -1,11 +1,12 @@
 <script lang="ts">
   // The cooking view (DESIGN §7.4, Cooking): one mealtime's recipe, scaled by
-  // the plan, with its shortfalls, diet notes and the recipe's notes. It changes
-  // nothing in the plan; ticked lines and note tick-boxes are kept on the
-  // device (cook-ticks.ts). The eaters' icons are badged with their diet notes,
-  // and the notes are listed too, as a phone has no hover to show an icon's
-  // name. The eaters' person notes follow, in their own list. Recipe and person
-  // notes are rendered as markdown by NoteText, with live tick-boxes.
+  // the plan, with its shortfalls, how fresh its stock is, diet notes and the
+  // recipe's notes. It changes nothing in the plan; ticked lines and note
+  // tick-boxes are kept on the device (cook-ticks.ts). The eaters' icons are
+  // badged with their diet notes, and the notes are listed too, as a phone has
+  // no hover to show an icon's name. The eaters' person notes follow, in their
+  // own list. Recipe and person notes are rendered as markdown by NoteText,
+  // with live tick-boxes.
   import { tick } from 'svelte';
   import { resolve } from '$app/paths';
   import type { Schemas } from '#lib/api/client.js';
@@ -47,7 +48,7 @@
     ingredients: readonly Schemas['Ingredient'][];
     attendees: readonly Schemas['Attendee'][];
     /** The holiday's plan, or `null` while it can't be worked out. */
-    plan: Pick<Plan, 'consumption' | 'shortfalls'> | null;
+    plan: Pick<Plan, 'consumption' | 'shortfalls' | 'batches'> | null;
   } = $props();
 
   const recipesById = $derived(new Map(recipes.map((recipe) => [recipe.id, recipe])));
@@ -194,7 +195,13 @@
         <ul class="lines" aria-labelledby="cook-ingredients" bind:this={linesList}>
           {#each view.lines as line (line.ingredient.id)}
             {@const ticked = ticks.has(line.ingredient.id)}
-            <li class={{ short: line.short !== undefined, ticked }}>
+            <li
+              class={{
+                short: line.short !== undefined,
+                stale: line.freshness?.stale === true,
+                ticked
+              }}
+            >
               <!-- The whole line is the tap target, and names the checkbox. -->
               <label>
                 <input
@@ -210,6 +217,9 @@
                     })}
                   </span>
                   <span class="name">{line.ingredient.name}</span>
+                  {#if line.freshness && !line.freshness.stale}
+                    <span class="pill">{t('cook.useSoon')}</span>
+                  {/if}
                   {#if line.short !== undefined}
                     <span class="short-by">
                       {t('cook.short', {
@@ -217,6 +227,9 @@
                         unit: line.ingredient.unit
                       })}
                     </span>
+                  {/if}
+                  {#if line.freshness}
+                    <span class="freshness">{line.freshness.text}</span>
                   {/if}
                 </span>
               </label>
@@ -229,6 +242,25 @@
         <button type="button" class="clear" onclick={clearTicks}>{t('cook.clearTicks')}</button>
       {/if}
     </section>
+
+    <!-- Other stock to use up (INGREDIENT_LIFETIMES.md), soonest off first. -->
+    {#if view.useSoon.length > 0}
+      <section aria-labelledby="cook-use-soon">
+        <h2 id="cook-use-soon">{t('cook.useSoon')}</h2>
+        <ul class="use-soon" aria-labelledby="cook-use-soon">
+          {#each view.useSoon as item (item.ingredient.id)}
+            <li>
+              {t('cook.useSoonItem', {
+                name: item.ingredient.name,
+                quantity: formatQuantity(item.quantity),
+                unit: item.ingredient.unit,
+                text: item.text
+              })}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
 
     {#if recipeNotes}
       <section aria-labelledby="cook-notes">
@@ -366,7 +398,7 @@
     row-gap: var(--space-1);
   }
 
-  /* Ticked: struck through and muted; a shortfall keeps its warning colour. */
+  /* Ticked: struck through and muted; shortfall and freshness text keep their warning colour. */
   .ticked .text {
     color: var(--color-text-muted);
     text-decoration: line-through;
@@ -381,17 +413,40 @@
     flex: 1 1 auto;
   }
 
-  /* A shortfall says how short in text; the colour only adds to it. */
-  .short-by {
+  /* A shortfall, or stock that may be off, says so in text; the colour only adds to it. */
+  .short-by,
+  .freshness {
     flex-basis: 100%;
     color: var(--color-warning);
     font-weight: var(--font-weight-bold);
     font-size: var(--font-size-base);
   }
 
-  .lines li.short {
+  .lines li.short,
+  .lines li.stale {
     border-inline-start: 4px solid var(--color-warning);
     padding-inline-start: var(--space-3);
+  }
+
+  /* Use soon, in text: the warning colour only adds to it. As the stock page's pill. */
+  .pill {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-warning);
+    border-radius: var(--radius-full);
+    color: var(--color-warning);
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-bold);
+    white-space: nowrap;
+  }
+
+  .use-soon {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
   }
 
   .clear {

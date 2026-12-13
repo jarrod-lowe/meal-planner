@@ -1649,13 +1649,23 @@ device.
   - A line the plan's `shortfalls` say this mealtime runs short of says so in
     text, "2 can short", in `--color-warning`, with a warning-coloured bar
     down its side. Other mealtimes' shortfalls aren't shown.
+  - Each line has the days left of the oldest batch this mealtime takes
+    from (§3.8, *Batches*), counted from the mealtime's date
+    (`daysLeftText` in `freshness.ts`). Stock that may already be off (0
+    days left or fewer) says "May have gone off 2 days ago" or "May have
+    gone off today" in `--color-warning`, with the warning bar a short line
+    has. Stock with 1 to 3 days left gets a small *Use soon* pill (as the
+    stock page's *May be off* pill) and "May go off in 2 days" or "May go
+    off tomorrow". Over 3 days left, or no keep time, shows nothing. The
+    keep time itself is never shown. A line both short and stale shows both
+    texts, the shortfall first.
   - A recipe with no lines says "The recipe has no ingredients."
   - Each line is a `<label>` wrapping a visible native checkbox and the line's
     text, so the whole line is the tap target and the checkbox is named by the
-    full line, shortfall included.
+    full line, shortfall and freshness text included.
   - A ticked line is struck through and muted, and stays in place. A short
-    line keeps its warning bar, and its shortfall text keeps
-    `--color-warning`.
+    or stale line keeps its warning bar, and its shortfall and freshness
+    text keep `--color-warning`.
 - **Ticks:** kept only on this device, in `localStorage` (`cook-ticks.ts`),
   per mealtime, not per meal: each day of a meal starts with nothing
   ticked. Nothing goes to the server, and ticks don't change stock.
@@ -1686,6 +1696,14 @@ device.
     with no confirmation, so `[x]` items go back to ticked, as written.
     Focus then moves to the first line's checkbox, or with no lines to the
     page's first checkbox, as the button goes.
+- **Use soon:** under the ingredients (and **Clear ticks**), above the
+  notes, a section headed "Use soon" listing *other* ingredients, not the
+  recipe's, with stock left at the mealtime (`remainingAt`) in a batch
+  that may already be off or will be within 3 days. Each item is the name,
+  the quantity left in those batches (`formatQuantity`) with its unit, and
+  the oldest such batch's days-left text: "Coleslaw, 1 tub · May go off
+  tomorrow". Soonest off first, then by name. With none, there's no
+  section.
 - **Notes:** the recipe's notes, if any, formatted (§7.1, *Notes'
   markdown*): line breaks kept and long lines wrapped. Their tick-boxes are
   live, stored with the ingredient ticks under the `recipe` scope, and a
