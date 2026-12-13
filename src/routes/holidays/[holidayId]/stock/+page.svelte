@@ -3,11 +3,15 @@
   import { page } from '$app/state';
   import StockNow from '#lib/components/StockNow.svelte';
   import UnfinishedTripsBanner from '#lib/components/UnfinishedTripsBanner.svelte';
+  import { removeFromQuery } from '#lib/components/stock-change-draft.js';
   import { t } from '#lib/i18n/en.js';
   import { holiday } from '#lib/stores/holiday.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
 
-  /** The sheet has opened the linked change: drop it from the URL, so a reload doesn't reopen it. */
+  /** `?remove=`'s removal, for the Remove sheet (unknown values are ignored). */
+  const remove = $derived(removeFromQuery(page.url.searchParams));
+
+  /** The sheet has opened the linked change or removal: drop it from the URL, so a reload doesn't reopen it. */
   function changeShown() {
     // eslint-disable-next-line svelte/no-navigation-without-resolve -- this page, less a parameter
     void goto(page.url.pathname, { replace: true, reset: false });
@@ -25,7 +29,7 @@
     warnings={planStore.plan?.warnings ?? []}
     trips={holiday.facts?.trips ?? []}
   />
-  <StockNow change={page.url.searchParams.get('change')} onchangeshown={changeShown} />
+  <StockNow change={page.url.searchParams.get('change')} {remove} onchangeshown={changeShown} />
 </main>
 
 <style>

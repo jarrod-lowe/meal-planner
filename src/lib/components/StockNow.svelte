@@ -9,7 +9,7 @@
   import { holiday as appHoliday, type HolidayStore } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
-  import type { SheetRequest } from './stock-change-draft.js';
+  import type { RemoveQuery, SheetRequest } from './stock-change-draft.js';
   import { stockRows, type StockRow } from '#lib/plan/stock-rows.js';
   import StockChangeSheet from './StockChangeSheet.svelte';
 
@@ -19,6 +19,7 @@
     plan = planStore,
     now = appNow,
     change = null,
+    remove = null,
     onchangeshown
   }: {
     store?: HolidayStore;
@@ -27,7 +28,9 @@
     now?: { readonly current: LocalDateTime | null };
     /** A stock change to open, from `?change=`; ignored if there's no such change. */
     change?: string | null;
-    /** `change` has been dealt with, so the route can drop it from the URL. */
+    /** A removal to open Remove for, from `?remove=`; ignored if there's no such ingredient. */
+    remove?: RemoveQuery | null;
+    /** `change` or `remove` has been dealt with, so the route can drop it from the URL. */
     onchangeshown?: () => void;
   } = $props();
 
@@ -107,6 +110,23 @@
       // The sheet is for manual changes: a purchase's id opens nothing, like an unknown one.
       if (facts.stockChanges.some((item) => item.id === id && item.kind !== 'purchase'))
         request = { mode: 'edit', changeId: id };
+      onchangeshown?.();
+    });
+  });
+
+  /** The last `remove` dealt with, so a later change to the facts doesn't reopen it. */
+  let shownRemove: RemoveQuery | null = null;
+
+  // Open Remove prefilled from a link, once the facts are there.
+  $effect(() => {
+    const next = remove;
+    const facts = store.facts;
+    if (next === null || next === shownRemove || !facts) return;
+    shownRemove = next;
+    untrack(() => {
+      // An unknown ingredient opens nothing, like an unknown change.
+      if (catalogue.ingredients.some((item) => item.id === next.ingredientId))
+        request = { mode: 'remove', ...next };
       onchangeshown?.();
     });
   });

@@ -50,6 +50,7 @@
       staleUses={planStore.plan?.staleUses ?? []}
       goesOff={planStore.plan?.goesOff ?? []}
       batches={planStore.plan?.batches ?? new Map()}
+      trips={holiday.facts?.trips ?? []}
       meals={holiday.facts?.meals ?? []}
       recipes={catalogue.recipes}
       ingredients={catalogue.ingredients}

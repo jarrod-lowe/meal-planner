@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { GoesOff, Meal, Mealtime, StaleUse } from '#lib/engine/index.js';
+import type { Batch, GoesOff, Meal, Mealtime, StaleUse } from '#lib/engine/index.js';
 import {
+  coveringTripFor,
   goingOffCards,
   goingOffMeals,
+  onHand,
   suggestedTripAt,
+  throwOutAt,
   tripWindow,
   upcomingGoesOff
 } from './going-off.js';
@@ -261,5 +264,84 @@ describe('goingOffMeals', () => {
     expect(goingOffMeals([stale({ mealId: 'gone' })], meals, recipes)).toEqual([
       { mealId: 'gone', label: 'A meal' }
     ]);
+  });
+});
+
+describe('goingOffCards offFrom', () => {
+  it('gives each card its batch’s off-from date', () => {
+    expect(goingOffCards([stale({ offFrom: '2026-12-15' })])[0]?.offFrom).toBe('2026-12-15');
+  });
+});
+
+describe('onHand', () => {
+  const batch = (fields: Partial<Batch>): Batch => ({
+    source: { type: 'trip', tripId: 'trip-1', assumed: false },
+    at: '2026-12-12T10:00',
+    goodThrough: '2026-12-15',
+    offFrom: '2026-12-16',
+    quantity: 3,
+    assumed: false,
+    takes: [],
+    ...fields
+  });
+
+  it('is stock already on hand for a manual add or a recorded purchase', () => {
+    expect(onHand(batch({ source: { type: 'manual', stockChangeId: 'sc-1' } }))).toBe(true);
+    expect(onHand(batch({}))).toBe(true);
+  });
+
+  it('isn’t for a planned trip’s assumed list, or a batch it can’t find', () => {
+    expect(
+      onHand(batch({ source: { type: 'trip', tripId: 'trip-1', assumed: true }, assumed: true }))
+    ).toBe(false);
+    expect(onHand(undefined)).toBe(false);
+  });
+});
+
+describe('coveringTripFor', () => {
+  const trip = (
+    id: string,
+    at: string,
+    fields: Partial<{ sections: string[]; status: 'planned' | 'done' }> = {}
+  ) => ({
+    id,
+    name: `Trip ${id}`,
+    at,
+    sections: ['produce'],
+    status: 'planned' as const,
+    ...fields
+  });
+
+  it('finds the first planned trip covering the section from 00:00 on the off-from date to the first use', () => {
+    const trips = [
+      trip('late', '2026-12-16T09:00'),
+      trip('early', '2026-12-15T00:00'),
+      trip('before', '2026-12-14T23:59')
+    ];
+
+    expect(coveringTripFor(trips, 'produce', '2026-12-15', '2026-12-16T12:00')?.id).toBe('early');
+  });
+
+  it('leaves out trips at or after the first use, done trips and other sections', () => {
+    const trips = [
+      trip('at-use', '2026-12-16T12:00'),
+      trip('done', '2026-12-15T10:00', { status: 'done' }),
+      trip('dairy', '2026-12-15T10:00', { sections: ['dairy'] })
+    ];
+
+    expect(coveringTripFor(trips, 'produce', '2026-12-15', '2026-12-16T12:00')).toBeUndefined();
+  });
+});
+
+describe('throwOutAt', () => {
+  it('is 00:00 on the off-from date while that’s still to come', () => {
+    expect(throwOutAt('2026-12-16', '2026-12-13T09:41')).toBe('2026-12-16T00:00');
+    expect(throwOutAt('2026-12-16', null)).toBe('2026-12-16T00:00');
+  });
+
+  it('is none (the Remove sheet’s now) when the off-from date is today or past', () => {
+    expect(throwOutAt('2026-12-13', '2026-12-13T09:41')).toBeNull();
+    expect(throwOutAt('2026-12-10', '2026-12-13T09:41')).toBeNull();
+    expect(throwOutAt('2026-12-13', '2026-12-13T00:00')).toBeNull();
   });
 });

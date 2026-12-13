@@ -87,7 +87,7 @@
       id = uuidv7();
       editing = undefined;
       draft = {
-        ...newDraft(next.mode, at, next.ingredientId ?? null),
+        ...newDraft(next.mode, next.at ?? at, next.ingredientId ?? null),
         quantity: next.quantity ?? null,
         note: next.note ?? ''
       };

@@ -5,9 +5,12 @@ import {
   EPSILON,
   addDays,
   dateOf,
+  type Batch,
   type GoesOff,
   type LocalDateTime,
+  type LocalDate,
   type Meal,
+  type ShoppingTrip,
   type StaleUse
 } from '#lib/engine/index.js';
 import { t } from '#lib/i18n/en.js';
@@ -19,6 +22,8 @@ export interface GoingOffCard {
   readonly ingredientId: string;
   /** The batch's `at`. */
   readonly batchAt: LocalDateTime;
+  /** The batch's `offFrom`: the first day it may be off. */
+  readonly offFrom: LocalDate;
   /** The batch's upcoming stale uses, in the plan's order (by time). */
   readonly uses: readonly StaleUse[];
   /** What they take, all of it stale. */
@@ -27,13 +32,21 @@ export interface GoingOffCard {
 
 /** The upcoming stale uses (already sorted), grouped by batch, by each batch's first use. */
 export function goingOffCards(staleUses: readonly StaleUse[]): GoingOffCard[] {
-  const cards = new Map<string, { ingredientId: string; batchAt: string; uses: StaleUse[] }>();
+  const cards = new Map<
+    string,
+    { ingredientId: string; batchAt: string; offFrom: string; uses: StaleUse[] }
+  >();
   for (const use of staleUses) {
     if (use.past) continue;
     const key = `${use.ingredientId} ${use.batchAt}`;
     let card = cards.get(key);
     if (!card) {
-      card = { ingredientId: use.ingredientId, batchAt: use.batchAt, uses: [] };
+      card = {
+        ingredientId: use.ingredientId,
+        batchAt: use.batchAt,
+        offFrom: use.offFrom,
+        uses: []
+      };
       cards.set(key, card);
     }
     card.uses.push(use);
@@ -131,4 +144,49 @@ export function goingOffMeals(
       : mealLabelOn({ ...meal, mealtimes }, null, recipes);
     return { mealId, label };
   });
+}
+
+/**
+ * Whether a card's batch is stock already on hand: a manual add, or a trip's
+ * recorded purchase. A trip's suggestion can't replace that stock, as the
+ * walk takes it first and a planned trip's list counts it as in stock, so the
+ * card says to throw it out first. A planned trip's assumed list (or a batch
+ * that can't be found) isn't.
+ */
+export const onHand = (batch: Pick<Batch, 'assumed'> | undefined): boolean =>
+  batch !== undefined && !batch.assumed;
+
+type Section = ShoppingTrip['sections'][number];
+
+/**
+ * The first planned trip covering `section` from 00:00 on `offFrom` up to (not
+ * including) `firstUse`: once stock on hand that may be off is thrown out,
+ * that trip's list buys it fresh.
+ */
+export function coveringTripFor<
+  T extends Pick<ShoppingTrip, 'at' | 'status'> & { sections: readonly string[] }
+>(
+  trips: readonly T[],
+  section: Section,
+  offFrom: LocalDate,
+  firstUse: LocalDateTime
+): T | undefined {
+  const from = `${offFrom}T00:00`;
+  let found: T | undefined;
+  for (const trip of trips) {
+    if (trip.status !== 'planned' || !trip.sections.includes(section)) continue;
+    if (trip.at < from || trip.at >= firstUse) continue;
+    if (!found || trip.at < found.at) found = trip;
+  }
+  return found;
+}
+
+/**
+ * When *Plan to throw it out* times the removal: 00:00 on the batch's
+ * `offFrom` while that's still to come, else `null`, for the Remove sheet's
+ * default of now.
+ */
+export function throwOutAt(offFrom: LocalDate, now: LocalDateTime | null): LocalDateTime | null {
+  const at = `${offFrom}T00:00`;
+  return now === null || at > now ? at : null;
 }

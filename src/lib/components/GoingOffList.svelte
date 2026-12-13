@@ -6,19 +6,25 @@
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
   import {
+    coveringTripFor,
     goingOffCards,
     goingOffMeals,
+    onHand,
     suggestedTripAt,
+    throwOutAt,
     tripWindow,
     upcomingGoesOff,
-    type GoingOffCard
+    type GoingOffCard,
+    type TripWindow
   } from './going-off.js';
+  import { removeQuery } from './stock-change-draft.js';
 
   let {
     holidayId,
     staleUses,
     goesOff,
     batches,
+    trips,
     meals,
     recipes,
     ingredients,
@@ -31,6 +37,8 @@
     goesOff: readonly GoesOff[];
     /** `plan.batches`, for where each card's batch came from. */
     batches: ReadonlyMap<string, readonly Batch[]>;
+    /** The holiday's trips, for a planned covering trip that buys stock on hand fresh once it's thrown out. */
+    trips: readonly Schemas['ShoppingTrip'][];
     meals: readonly Schemas['Meal'][];
     recipes: readonly Schemas['Recipe'][];
     ingredients: readonly Schemas['Ingredient'][];
@@ -54,43 +62,97 @@
       day: formatDay(at.slice(0, 10))
     });
 
+  /** The suggestion's message for each window shape: plain or after a throw-out, with a section or any. */
+  const suggestionKeys = {
+    window: {
+      plain: ['overview.goingOff.window', 'overview.goingOff.windowAnySection'],
+      then: ['overview.goingOff.thenWindow', 'overview.goingOff.thenWindowAnySection']
+    },
+    sameDay: {
+      plain: ['overview.goingOff.windowSameDay', 'overview.goingOff.windowSameDayAnySection'],
+      then: ['overview.goingOff.thenWindowSameDay', 'overview.goingOff.thenWindowSameDayAnySection']
+    },
+    before: {
+      plain: ['overview.goingOff.before', 'overview.goingOff.beforeAnySection'],
+      then: ['overview.goingOff.thenBefore', 'overview.goingOff.thenBeforeAnySection']
+    }
+  } as const;
+
+  /** "A Produce trip between … keeps it fresh.", or "Then a Produce trip …" after a throw-out. */
+  function windowText(
+    window: TripWindow,
+    firstUse: LocalDateTime,
+    section: string | undefined,
+    then: boolean
+  ): string {
+    const shape =
+      window.kind === 'before'
+        ? 'before'
+        : window.start.slice(0, 10) === window.end.slice(0, 10)
+          ? 'sameDay'
+          : 'window';
+    const key = suggestionKeys[shape][then ? 'then' : 'plain'][section ? 0 : 1];
+    const end = window.kind === 'window' ? window.end : firstUse;
+    return t(key, {
+      section: section ?? '',
+      start: window.kind === 'window' ? formatDay(window.start.slice(0, 10)) : '',
+      end: dayTime(end),
+      day: formatDay(end.slice(0, 10)),
+      time: end.slice(11, 16)
+    });
+  }
+
   function view(card: GoingOffCard) {
     const found = ingredientsById.get(card.ingredientId);
     const name = found?.name ?? t('overview.goingOff.unknownIngredient');
-    const source = batches.get(card.ingredientId)?.find((item) => item.at === card.batchAt)?.source;
+    const batch = batches.get(card.ingredientId)?.find((item) => item.at === card.batchAt);
+    const stocked = onHand(batch);
     const window = tripWindow(card.uses, found?.keepsDays ?? 0, now);
     const section = found ? t(`shopSections.${found.shopSection}`) : undefined;
-    const end = dayTime(window.kind === 'window' ? window.end : (card.uses[0]?.at ?? ''));
-    let suggestion: string;
-    if (window.kind === 'window' && window.start.slice(0, 10) === window.end.slice(0, 10)) {
-      const day = formatDay(window.end.slice(0, 10));
-      const time = window.end.slice(11, 16);
-      suggestion = section
-        ? t('overview.goingOff.windowSameDay', { section, day, time })
-        : t('overview.goingOff.windowSameDayAnySection', { day, time });
-    } else if (window.kind === 'window') {
-      const start = formatDay(window.start.slice(0, 10));
-      suggestion = section
-        ? t('overview.goingOff.window', { section, start, end })
-        : t('overview.goingOff.windowAnySection', { start, end });
-    } else {
-      suggestion = section
-        ? t('overview.goingOff.before', { section, end })
-        : t('overview.goingOff.beforeAnySection', { end });
-    }
-    const trips = resolve('/holidays/[holidayId]/trips', { holidayId });
+    const firstUse = card.uses[0]?.at ?? '';
+    // Stock on hand is thrown out first; a planned covering trip after that buys it fresh.
+    const covering =
+      stocked && found
+        ? coveringTripFor(trips, found.shopSection, card.offFrom, firstUse)
+        : undefined;
+    const suggestion = covering
+      ? t('overview.goingOff.thenTrip', {
+          trip: covering.name,
+          day: formatDay(covering.at.slice(0, 10))
+        })
+      : windowText(window, firstUse, section, stocked);
+    const tripsPath = resolve('/holidays/[holidayId]/trips', { holidayId });
     const at = suggestedTripAt(window, now);
+    const throwOut = throwOutAt(card.offFrom, now);
+    const stockPath = resolve('/holidays/[holidayId]/stock', { holidayId });
     return {
-      heading: `${t('overview.goingOff.card', {
+      heading: `${t(stocked ? 'overview.goingOff.cardOnHand' : 'overview.goingOff.card', {
         quantity: formatQuantity(card.quantity),
         unit: found?.unit ?? '',
         ingredient: name
-      })} ${fromText(source, card.batchAt)}`,
+      })} ${fromText(batch?.source, card.batchAt)}`,
       meals: goingOffMeals(card.uses, mealsById, recipesById),
-      split: window.kind === 'before',
+      split: window.kind === 'before' && !covering,
       suggestion,
-      addTripLabel: t('overview.goingOff.addTripLabel', { ingredient: name }),
-      href: found ? `${trips}?new=${at}&sections=${found.shopSection}` : `${trips}?new=${at}`
+      throwOut: stocked
+        ? {
+            label: t('overview.goingOff.throwOutLabel', { ingredient: name }),
+            href: `${stockPath}?${removeQuery({
+              ingredientId: card.ingredientId,
+              quantity: card.quantity,
+              ...(throwOut === null ? {} : { at: throwOut }),
+              note: t('stock.throwOutNote')
+            })}`
+          }
+        : undefined,
+      addTrip: covering
+        ? undefined
+        : {
+            label: t('overview.goingOff.addTripLabel', { ingredient: name }),
+            href: found
+              ? `${tripsPath}?new=${at}&sections=${found.shopSection}`
+              : `${tripsPath}?new=${at}`
+          }
     };
   }
 
@@ -130,14 +192,23 @@
                   </li>
                 {/each}
               </ul>
+              {#if item.throwOut}
+                <p>{t('overview.goingOff.onHand')}</p>
+                <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in view() -->
+                <a class="action" href={item.throwOut.href} aria-label={item.throwOut.label}>
+                  {t('overview.goingOff.throwOut')}
+                </a>
+              {/if}
               {#if item.split}
                 <p>{t('overview.goingOff.noWindow')}</p>
               {/if}
               <p>{item.suggestion}</p>
-              <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in view() -->
-              <a class="add-trip" href={item.href} aria-label={item.addTripLabel}>
-                {t('overview.goingOff.addTrip')}
-              </a>
+              {#if item.addTrip}
+                <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved in view() -->
+                <a class="action" href={item.addTrip.href} aria-label={item.addTrip.label}>
+                  {t('overview.goingOff.addTrip')}
+                </a>
+              {/if}
             </article>
           </li>
         {/each}
@@ -212,7 +283,7 @@
     align-items: center;
   }
 
-  .add-trip {
+  .action {
     align-self: flex-start;
     font-weight: var(--font-weight-bold);
   }

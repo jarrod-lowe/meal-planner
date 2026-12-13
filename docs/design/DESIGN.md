@@ -1091,6 +1091,13 @@ backend/
 Both stock routes take `?change=<id>`, which opens that stock change's sheet,
 so warnings can link to it. An unknown ID is ignored, and so is a purchase's,
 since that sheet is for manual changes; either way the parameter is cleared.
+The stock list also takes
+`?remove=<ingredientId>&quantity=<n>&at=<LocalDateTime>&note=<text>`, which
+opens the **Remove** sheet prefilled (for the *Going off* cards' **Plan to
+throw it out**). Only `remove` is needed; a quantity that isn't a positive
+number, a time that isn't a real `LocalDateTime` and an empty note are
+ignored, leaving the sheet's defaults. An unknown ingredient opens nothing.
+Either way the parameters are cleared once it's handled.
 
 The trips list takes `?new=<LocalDateTime>`, which opens the add sheet at that
 time (for *Add a trip before this* and the *Going off* cards' **Add a trip**).
@@ -2098,7 +2105,8 @@ device.
     named "Throw out: Lettuce". It opens the **Remove** sheet prefilled
     with the ingredient, the stale quantity, now, and the note "Thrown out:
     may have gone off". Saving it is an ordinary manual removal, so it's
-    never a stale use.
+    never a stale use. The *Going off* cards' **Plan to throw it out** opens
+    the same sheet with `?remove=` (§7.2), at the time it gives.
   - **Focus:** closing that sheet returns focus to **Throw out**. Saving
     usually removes the button with the stale stock: focus then goes to the
     row's link, or, if the row has gone, the *Stock* heading.
@@ -2183,6 +2191,25 @@ device.
     is the stale quantity they take and where the batch came from: "3 head
     Lettuce may have gone off (bought Sat 12 Dec)", or "(added …)" for a
     manual add. The keep time is never shown.
+  - **Stock on hand:** when the card's batch isn't `assumed` (a manual add,
+    or a trip's recorded purchase), a trip can't replace it: the walk takes
+    the old stock first, and a planned trip's list counts it as in stock.
+    The heading says so, "3 head Lettuce you already have may have gone off
+    (added Sat 12 Dec)", then "A trip won't replace it while it's in
+    stock." and a **Plan to throw it out** link (named "Plan to throw it
+    out: Lettuce"). It opens the stock list's **Remove** sheet (`?remove=`,
+    §7.2) with the ingredient, the card's stale quantity, 00:00 on the
+    batch's `offFrom` date (or now, the sheet's default, when that's today
+    or past) and the note "Thrown out: may have gone off".
+    - If a planned covering trip falls from 00:00 on `offFrom` up to the
+      first stale use, the first such trip buys it fresh once it's thrown
+      out: the card says "Then Corner shop on Wed 16 Dec buys it fresh.",
+      with no window, *One trip can't* line or **Add a trip**.
+    - Otherwise the suggested window below follows as the next step: "Then
+      a Produce trip between … keeps it fresh.", "Then start with a
+      Produce trip before …".
+    - A card whose batch is `assumed` (a planned trip's list) has none of
+      this.
   - "Used for:" lists the meals, each linking to its editor, each meal once
     by its first use: one use is `mealLabelOn` its mealtime ("Salad · Lunch,
     Wed 16 Dec"); several uses of one meal are `mealLabelOn` the range of
