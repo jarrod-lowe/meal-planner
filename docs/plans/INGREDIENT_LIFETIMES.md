@@ -181,14 +181,14 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
 
 ### PR 3: "Warn about food going off"
 
-- [ ] **15. Overview.** A *Going off* section after *Shortfalls*: one card per
+- [x] **15. Overview.** A *Going off* section after *Shortfalls*: one card per
   run of upcoming stale uses from one batch, naming the meals, the quantity
   and the days, with the suggested window and **Add a trip**; then a closed
   "Goes off unused (N)" `<details>`. `TripList` reads `sections=` with
   `?new=`.
   - Tests first: the window for one and several stale uses; the empty-window
     message; the prefilled time and sections; past stale uses left out.
-- [ ] **16. Alerts badge.** `alerts.ts` counts upcoming mealtimes with stale
+- [x] **16. Alerts badge.** `alerts.ts` counts upcoming mealtimes with stale
   uses.
   - Tests first, in `alerts.test.ts`: one per mealtime; past ones and
     goes-off-unused don't count.

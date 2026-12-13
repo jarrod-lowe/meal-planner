@@ -1,6 +1,7 @@
 <script lang="ts">
   import { formatDateRange } from '#lib/format/dates.js';
   import { t } from '#lib/i18n/en.js';
+  import GoingOffList from '#lib/components/GoingOffList.svelte';
   import Next48Hours from '#lib/components/Next48Hours.svelte';
   import ShortfallList from '#lib/components/ShortfallList.svelte';
   import UpcomingTrips from '#lib/components/UpcomingTrips.svelte';
@@ -44,6 +45,16 @@
         ingredients={catalogue.ingredients}
       />
     </section>
+    <GoingOffList
+      holidayId={meta.id}
+      staleUses={planStore.plan?.staleUses ?? []}
+      goesOff={planStore.plan?.goesOff ?? []}
+      batches={planStore.plan?.batches ?? new Map()}
+      meals={holiday.facts?.meals ?? []}
+      recipes={catalogue.recipes}
+      ingredients={catalogue.ingredients}
+      now={now.current}
+    />
     <section aria-labelledby="overview-warnings">
       <h2 id="overview-warnings">{t('overview.warnings.heading')}</h2>
       <WarningList

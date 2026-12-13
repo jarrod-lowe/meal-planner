@@ -1093,9 +1093,12 @@ so warnings can link to it. An unknown ID is ignored, and so is a purchase's,
 since that sheet is for manual changes; either way the parameter is cleared.
 
 The trips list takes `?new=<LocalDateTime>`, which opens the add sheet at that
-time (for *Add a trip before this*), and `?edit=<tripId>`, which opens that
+time (for *Add a trip before this* and the *Going off* cards' **Add a trip**).
+With it, `&sections=` names the sections the new trip covers, comma-separated
+`ShopSection` values; unknown ones are ignored, and with none valid it covers
+every section. It also takes `?edit=<tripId>`, which opens that
 trip's sheet (for warnings, the trip page and the planner). An unknown ID is
-ignored. Either parameter is removed from the URL once the sheet opens, so a
+ignored. The parameters are removed from the URL once the sheet opens, so a
 reload doesn't reopen it.
 
 The holiday layout (`/holidays/[holidayId]/+layout`) loads the holiday and the
@@ -1110,7 +1113,10 @@ catalogue, and shows:
   marks it in bold with a bar down its side.
 - **Alerts badge:** on the Overview item, in both the tab bar and the
   sidebar. It counts what Overview lists: the upcoming shortfall cards (one
-  per mealtime) plus the warnings, from a pure `alertCount(plan)`. The link's
+  per mealtime), the warnings, and one per upcoming mealtime with a stale use
+  (distinct `mealtimeId` among the `staleUses` that aren't `past`), from a pure
+  `alertCount(plan)`. Past stale uses and stock that goes off unused don't
+  count. The link's
   accessible name is "Overview, 3 alerts", and there's no badge at 0. In the
   tab bar it's pinned to the tab's top-right corner, half over its top edge,
   so it takes none of the name's width; in the sidebar it sits beside the
@@ -1867,7 +1873,7 @@ device.
   `SHOP_SECTIONS` order, with *All* and *None* shortcuts.
   - A new trip is named "Shopping trip", covers every section, and is at the
     next whole hour after now, taken when the sheet opens, unless `?new=`
-    gives a time.
+    gives a time. `?sections=` with it ticks only the sections it names.
   - A name and at least one section are required.
   - **Save** is one `PUT`. A new trip is `planned`; editing sends the trip's
     stored status, so changing a finished trip's name or time keeps it
@@ -2169,6 +2175,34 @@ device.
   - past shortfalls are grouped the same way in a closed `<details>`, "Past
     shortfalls (4)", left out when there are none
   - with no upcoming shortfalls, the section says so
+- **Going off:** after *Shortfalls*, from a pure `going-off.ts`, advice only
+  (docs/plans/INGREDIENT_LIFETIMES.md). The whole section, heading included,
+  is left out when nothing below is upcoming.
+  - One card per batch with upcoming stale uses (same ingredient and
+    `batchAt`; past ones are left out), by each batch's first use. Its heading
+    is the stale quantity they take and where the batch came from: "3 head
+    Lettuce may have gone off (bought Sat 12 Dec)", or "(added …)" for a
+    manual add. The keep time is never shown.
+  - "Used for:" lists the meals, each linking to its editor, each meal once
+    by its first use: one use is `mealLabelOn` its mealtime ("Salad · Lunch,
+    Wed 16 Dec"); several uses of one meal are `mealLabelOn` the range of
+    their days ("Salad · Lunch, 16–18 Dec").
+  - **Suggested window:** from the last stale use's date less the
+    ingredient's `keepsDays`, at 00:00, to the first stale use's time. It
+    reads "A Produce trip between Tue 15 Dec and Wed 16 Dec 12:00 keeps it
+    fresh." When it's empty (start at or after end), the card says "One trip
+    can't keep all of these fresh. Start with a Produce trip before Wed 16
+    Dec 12:00.", and the suggestion is the trip *Add a trip before this*
+    would add for the first use (`trip-before.ts`).
+  - **Add a trip** (named "Add a trip for Lettuce") opens the trips list's
+    add sheet with `?new=` at the window's start (or that earlier trip's
+    time), but no earlier than the next whole hour after now, and
+    `&sections=` with only the ingredient's shop section.
+  - Then a closed `<details>`, "Goes off unused (2)", lists each `goesOff`
+    entry good through today or later: "1 l Milk may go off unused after Wed
+    16 Dec (added Fri 11 Dec)". It's left out when there are none. Neither
+    part counts toward the alerts badge beyond the upcoming mealtimes with
+    stale uses (§7.2).
 - **Warnings:** each warning has a direct link to fix it. A stock change's
   warnings (`removed-more-than-stock`, `outside-holiday-dates`,
   `missing-ingredient`) link to its sheet with `?change=`. A trip's

@@ -20,6 +20,7 @@
     plan = planStore,
     now = appNow,
     newAt = null,
+    newSections = null,
     edit = null,
     onparamshown,
     nav = globalThis.navigator
@@ -30,6 +31,8 @@
     now?: { readonly current: LocalDateTime | null };
     /** A time to open a new trip at, from `?new=`. */
     newAt?: string | null;
+    /** The sections a `?new=` trip covers, from `?sections=` (comma-separated). */
+    newSections?: string | null;
     /** A trip to open, from `?edit=`; ignored if there's no such trip. */
     edit?: string | null;
     /** `newAt` or `edit` has been dealt with, so the route can drop it from the URL. */
@@ -68,19 +71,22 @@
   // Open the sheet a link asked for, once the facts are there.
   $effect(() => {
     const at = newAt;
+    const sections = newSections;
     const id = edit;
     const facts = store.facts;
     if (at === null && id === null) {
       shownParams = null;
       return;
     }
-    const key = `${at ?? ''} ${id ?? ''}`;
+    const key = `${at ?? ''} ${sections ?? ''} ${id ?? ''}`;
     if (key === shownParams || !facts) return;
     shownParams = key;
     untrack(() => {
       if (id !== null) {
         if (facts.trips.some((trip) => trip.id === id)) request = { mode: 'edit', tripId: id };
-      } else if (at !== null) request = { mode: 'new', at };
+      } else if (at !== null) {
+        request = sections === null ? { mode: 'new', at } : { mode: 'new', at, sections };
+      }
       onparamshown?.();
     });
   });

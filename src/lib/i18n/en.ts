@@ -163,6 +163,25 @@ export const en = {
       stock: '{ingredient} stock',
       addTrip: 'Add a trip before this'
     },
+    goingOff: {
+      heading: 'Going off',
+      unknownMeal: 'A meal',
+      unknownIngredient: 'An ingredient',
+      card: '{quantity} {unit} {ingredient} may have gone off',
+      bought: '(bought {day})',
+      added: '(added {day})',
+      usedFor: 'Used for:',
+      window: 'A {section} trip between {start} and {end} keeps it fresh.',
+      windowAnySection: 'A trip between {start} and {end} keeps it fresh.',
+      noWindow: 'One trip can’t keep all of these fresh.',
+      before: 'Start with a {section} trip before {end}.',
+      beforeAnySection: 'Start with a trip before {end}.',
+      at: '{day} {time}',
+      addTrip: 'Add a trip',
+      addTripLabel: 'Add a trip for {ingredient}',
+      unused: 'Goes off unused ({count})',
+      unusedLine: '{quantity} {unit} {ingredient} may go off unused after {day}'
+    },
     warnings: {
       heading: 'Warnings',
       none: 'No warnings.',

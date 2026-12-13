@@ -75,7 +75,7 @@
       const at = now.current ?? `${facts?.holiday.startDate ?? ''}T00:00`;
       id = uuidv7();
       editing = undefined;
-      draft = newTripDraft(at, next.at);
+      draft = newTripDraft(at, next.at, next.sections);
     }
     initial = sent(draft);
     return true;
