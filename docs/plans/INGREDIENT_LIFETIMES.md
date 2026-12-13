@@ -201,5 +201,5 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
     clearing.
 - [x] **18. Docs.** DESIGN.md §7.4 *Overview*, MCP.md; remove the original
   entry's remains from TODOs.md if any. Check markdownlint and cSpell.
-- [ ] **19. Verify** as item 8, including the MCP items through the test
+- [x] **19. Verify** as item 8, including the MCP items through the test
   server. Open the PR.
