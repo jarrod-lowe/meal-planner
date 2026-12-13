@@ -768,10 +768,8 @@ describe('PurchaseSheet, food that would go off', () => {
     later: [{ trip: corner, quantity: 3 }]
   };
 
-  async function setupOff(request: PurchaseRequest) {
-    const holiday = await loadedHoliday(
-      facts({ attendees: [ann], meals: [breakfasts], trips: [big, corner] })
-    );
+  async function setupOff(request: PurchaseRequest, trips = [big, corner]) {
+    const holiday = await loadedHoliday(facts({ attendees: [ann], meals: [breakfasts], trips }));
     const catalogue = await loadedCatalogue({ recipes: [cereal], ingredients: [freshMilk] });
     const users = new Users({ get: () => Promise.resolve({ users: [] }) });
     render(PurchaseSheet, {
@@ -828,5 +826,27 @@ describe('PurchaseSheet, food that would go off', () => {
     await user.clear(quantity());
     await user.type(quantity(), '4');
     expect(underQuantity()).toBeNull();
+  });
+
+  it('warns of a typed amount under the list only for what it would leave stale', async () => {
+    const { user } = await setupOff(
+      {
+        mode: 'new',
+        tripId,
+        ingredientId: freshMilk.id,
+        line: { listQuantity: 7, recordedQuantity: 0 }
+      },
+      [big]
+    );
+
+    expect(underQuantity()).toBe(offText('3 l', 'Thu'));
+
+    await user.clear(quantity());
+    await user.type(quantity(), '1');
+    expect(underQuantity()).toBeNull();
+
+    await user.clear(quantity());
+    await user.type(quantity(), '6');
+    expect(underQuantity()).toBe(offText('2 l', 'Thu'));
   });
 });

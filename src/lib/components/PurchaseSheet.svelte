@@ -19,7 +19,7 @@
   } from '#lib/stores/holiday.svelte.js';
   import { now as appNow } from '#lib/stores/now.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
-  import { tripBatchStale, type TripStale } from '#lib/plan/freshness.js';
+  import type { TripStale } from '#lib/plan/freshness.js';
   import {
     laterNeedLabel,
     laterNeeds,
@@ -307,12 +307,24 @@
       ? staleByText(thisAt, stale, ingredient?.unit ?? '', keepsDays)
       : undefined;
 
-  /** Under the quantity: what of the typed amount would go off. */
-  const typedStale = $derived(
-    draftPlan && validQuantity !== null && draft.ingredientId !== null
-      ? staleText(tripBatchStale(draftPlan.batches.get(draft.ingredientId), tripId))
-      : undefined
-  );
+  /**
+   * Under the quantity: what of the typed amount would go off. Its own run,
+   * not `draftPlan`, so the trip's batch is what's recorded plus the draft,
+   * not the whole list a planned trip assumes.
+   */
+  const typedStale = $derived.by(() => {
+    const ingredientId = draft.ingredientId;
+    if (!draftPlan || !inputs || validQuantity === null || ingredientId === null) return undefined;
+    if (keepsDays === undefined) return undefined;
+    return staleText(
+      staleIfBought(inputs.facts, inputs.catalogue, inputs.at, {
+        id,
+        tripId,
+        ingredientId,
+        quantity: validQuantity
+      })
+    );
+  });
 
   /** For each pick, what of it would go off: one engine run per pick, only with a keep time. */
   const pickStale = $derived.by(() => {

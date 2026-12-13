@@ -177,8 +177,10 @@ export function planWithPurchase(
 
 /**
  * What of the trip's stock of the ingredient mealtimes would eat past its keep
- * time with `purchase` bought (`tripBatchStale` on `planWithPurchase`), or
- * undefined when none would be.
+ * time with `purchase` bought, or undefined when none would be. The trip is
+ * taken as done for this run, so its batch is only what's recorded plus
+ * `purchase`: a planned trip would otherwise assume its whole list was bought
+ * (DESIGN §7.4, Got it sheet, Keep times).
  */
 export function staleIfBought(
   facts: HolidayFacts,
@@ -186,6 +188,9 @@ export function staleIfBought(
   now: LocalDateTime,
   purchase: DraftPurchase
 ): TripStale | undefined {
-  const result = planWithPurchase(facts, catalogue, now, purchase);
+  const trips = facts.trips.map((trip) =>
+    trip.id === purchase.tripId ? { ...trip, status: 'done' as const } : trip
+  );
+  const result = planWithPurchase({ ...facts, trips }, catalogue, now, purchase);
   return tripBatchStale(result.batches.get(purchase.ingredientId), purchase.tripId);
 }

@@ -251,3 +251,92 @@ describe('staleIfBought', () => {
     expect(bought(5)).toEqual({ quantity: 1, dates: ['2026-12-31'] });
   });
 });
+
+describe('staleIfBought, against what is entered rather than the list', () => {
+  const freshMilk = ingredient('Fresh milk', 'l', { shopSection: 'dairy', keepsDays: 4 });
+  const cereal = recipe('Cereal', {
+    servings: 1,
+    lines: [{ ingredientId: freshMilk.id, quantity: 1 }]
+  });
+  const ann = {
+    id: '0190a0b0-0000-7000-8000-0000000000a1',
+    name: 'Ann',
+    awayDates: [],
+    dietaryNeeds: [],
+    note: '',
+    version: 1,
+    ...meta
+  };
+  /** Sat 2 to Fri 8 Jan, 1 l each. */
+  const breakfasts: Schemas['Meal'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000c1',
+    name: '',
+    slot: 'breakfast',
+    recipeId: cereal.id,
+    mealtimes: [2, 3, 4, 5, 6, 7, 8].map((day, index) => ({
+      id: `0190a0b0-0000-7000-8000-0000000000d${String(index)}`,
+      at: `2027-01-0${String(day)}T08:00`,
+      attendeeIds: [ann.id],
+      cookIds: [],
+      helpYourself: false
+    })),
+    version: 1,
+    ...meta
+  };
+  /** Fri 1 Jan, the only trip: its list is all 7 l; milk bought then is good through Tue 5. */
+  const trip: Schemas['ShoppingTrip'] = {
+    id: tripId,
+    name: 'Shop',
+    at: '2027-01-01T10:00',
+    sections: ['dairy'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  };
+  const recorded = (quantity: number): Schemas['Purchase'] => ({
+    id: '0190a0b0-0000-7000-8000-0000000000e1',
+    kind: 'purchase',
+    tripId,
+    ingredientId: freshMilk.id,
+    quantity,
+    version: 1,
+    ...meta
+  });
+  const catalogue = { recipes: [cereal], ingredients: [freshMilk] };
+  const bought = (quantity: number, stockChanges: Schemas['StockChange'][] = []) =>
+    staleIfBought(
+      engineFacts(
+        facts({
+          holiday: { ...facts().holiday, startDate: '2027-01-01', endDate: '2027-01-08' },
+          attendees: [ann],
+          meals: [breakfasts],
+          trips: [trip],
+          stockChanges
+        })
+      ),
+      catalogue,
+      '2026-12-20T12:00',
+      { id: '0190a0b0-0000-7000-8000-0000000000f9', tripId, ingredientId: freshMilk.id, quantity }
+    );
+
+  it('says nothing for less than the list that would be eaten fresh', () => {
+    expect(bought(1)).toBeUndefined();
+    expect(bought(4)).toBeUndefined();
+  });
+
+  it('gives the uses on or after the off-from date for the whole list', () => {
+    expect(bought(7)).toEqual({
+      quantity: 3,
+      dates: ['2027-01-06', '2027-01-07', '2027-01-08']
+    });
+  });
+
+  it('counts what is already recorded on the trip with the draft', () => {
+    expect(bought(1, [recorded(2)])).toBeUndefined();
+    expect(bought(3, [recorded(2)])).toEqual({ quantity: 1, dates: ['2027-01-06'] });
+    expect(bought(5, [recorded(2)])).toEqual({
+      quantity: 3,
+      dates: ['2027-01-06', '2027-01-07', '2027-01-08']
+    });
+  });
+});

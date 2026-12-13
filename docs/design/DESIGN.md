@@ -1993,11 +1993,15 @@ device.
     would eat past its keep time says so on a second line, in bold warning
     colour: "7 l · also for Wed", then "3 l would be past its 4 days by Thu",
     the day being the first stale use's. Each pick runs the engine with it as
-    a purchase (`staleIfBought` in `purchase-draft.ts`) and reads this trip's
-    batch's stale uses; a pick within the keep time says nothing more. Under
-    the quantity, the same kind of line follows the typed amount, from the
-    draft's run, and describes the quantity input. It isn't shown while the
-    quantity isn't valid, or when editing a stored purchase.
+    a purchase and this trip taken as done (`staleIfBought` in
+    `purchase-draft.ts`), so the trip's batch is only what's recorded plus the
+    pick, not the whole list a planned trip assumes, and reads that batch's
+    stale uses; a pick within the keep time says nothing more. Under the
+    quantity, the same kind of line follows the typed amount, from the same
+    kind of run, and describes the quantity input: typing less than the list
+    warns only of what that amount would leave stale. It isn't shown while
+    the quantity isn't valid, or when editing a stored purchase. The "will
+    still need" lines stay on the draft's run with the trip planned.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
