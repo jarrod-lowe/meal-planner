@@ -991,3 +991,33 @@ describe('recipe tags', () => {
     expect(sentTags(replay)).toHaveLength(10);
   });
 });
+
+describe('get_recipe’s keep times', () => {
+  it('shows a line’s keepsDays when its ingredient has one, and says so', async () => {
+    const withEggs = {
+      ...pancakes,
+      lines: [...pancakes.lines, { ingredientId: eggs, quantity: 2 }]
+    };
+    const replay = replaying(
+      catalogue(
+        [ingredient(flour, 'Flour', 'g'), ingredient(eggs, 'Eggs', 'each', { keepsDays: 0 })],
+        [withEggs]
+      )
+    );
+    const tool = getRecipe(replay);
+    expect(tool.description).toMatch(/keepsDays/);
+    const result = body(await tool.run({ recipeId }, caller)) as {
+      recipe: { ingredients: Record<string, unknown>[] };
+    };
+    expect(result.recipe.ingredients[0]).not.toHaveProperty('keepsDays');
+    expect(result.recipe.ingredients[1]).toEqual({
+      ingredientId: eggs,
+      ingredient: 'Eggs',
+      quantity: 2,
+      unit: 'each',
+      shopSection: 'pantry',
+      keepsDays: 0,
+      hidden: false
+    });
+  });
+});

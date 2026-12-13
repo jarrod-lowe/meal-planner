@@ -146,8 +146,8 @@ terms exactly.
 | `get_meals`            | A holiday's meals and mealtimes, labelled, with who eats at each       |
 | `get_trips`            | A holiday's shopping trips: time, shop sections, planned or done       |
 | `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
-| `get_shortfalls`       | The holiday's shortfalls, each linked to its mealtime and ingredient   |
-| `get_stock`            | Projected stock per ingredient, at a time (default: now)               |
+| `get_shortfalls`       | Shortfalls by mealtime and ingredient; stale uses; goes off unused     |
+| `get_stock`            | Projected stock per ingredient at a time (default: now), with batches  |
 | `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability or tag   |
 | `get_recipe`           | One recipe: name, servings, notes, tags, and its lines with units      |
 | `list_attendees`       | Attendees: ID, name, initials, diet, note, away dates; members         |
@@ -165,7 +165,7 @@ terms exactly.
 | `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
 | `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
 | `update_attendee`      | An attendee's new name, initials, dietary needs, note or away dates    |
-| `create_ingredient`    | A new ingredient in the shared catalogue: name, unit and shop section  |
+| `create_ingredient`    | A new ingredient in the shared catalogue: name, unit, section, keeps   |
 | `where_used`           | The recipes using an ingredient, or the meals using a recipe           |
 
 All tools are stateless and take a `holidayId` (except the first and the
@@ -173,7 +173,8 @@ catalogue ones), so the client's workflow is: `list_holidays`, then ask
 about one holiday. The
 server's MCP `instructions` field summarises the domain model
 (holiday/meal/mealtime/trip/stock, dietary needs and suitability as notes,
-not warnings, and a mealtime's cooks and help yourself as only labels) so
+not warnings, a mealtime's cooks and help yourself as only labels, and
+keep times as advice only) so
 the model doesn't have to guess. It also says that
 recipe notes, person notes and stock change notes may use the app's small
 markdown subset (`- [ ]` tick-boxes, bulleted and numbered lists, italic,
@@ -273,10 +274,11 @@ reimplementation:
   would save the duplicate. Only a new name or unit is checked, so a
   section change to one of an existing duplicate pair goes ahead. It
   answers with the ingredient's ID, name, unit, shop section label and
-  whether it's hidden. It can't set an ingredient's keep time
-  (`keepsDays`) yet, but keeps a stored one: the API's `PUT` replaces the
-  whole ingredient, so the tool sends the stored `keepsDays` back with the
-  patch
+  whether it's hidden, and its keep time (`keepsDays`) when it has one.
+  It also takes `keepsDays` (*Keep times*, below): a number sets it,
+  `null` clears it, and leaving it out keeps the stored one. The API's
+  `PUT` replaces the whole ingredient, so the tool sends the stored
+  `keepsDays` back with any other patch
 
 Every create is safe to retry: each create tool takes an optional `id` and
 returns the new record's ID. A retry passes that ID back; the API answers
@@ -520,7 +522,8 @@ edits do, and `delete_stock_change`, like the other deletes, is marked
 Last come the catalogue tidy-ups and a lighter read of the meals:
 
 - `create_ingredient` — an ingredient on its own, as the ingredients page
-  adds one: `name`, `unit` and `shopSection`, all required. A name and unit
+  adds one: `name`, `unit` and `shopSection`, all required, and an
+  optional `keepsDays` (*Keep times*, below). A name and unit
   another ingredient already has (ignoring case and surrounding spaces),
   hidden or not, is refused, naming that ingredient's ID, as
   `update_ingredient` refuses one. It's a create with `version` `0` and an
@@ -577,6 +580,49 @@ Last come the catalogue tidy-ups and a lighter read of the meals:
   their `tags`, and every answer has `recipeTags`: the tags in use, sorted,
   without repeats ignoring case, from the recipes not hidden (and hidden
   ones too with `includeHidden`), as the recipes list's tag chips show them
+
+### Keep times
+
+An ingredient's keep time, `keepsDays` (DESIGN §2.2, §3.8), is how many
+days it keeps after it's bought: a whole number from 0 to 365, absent when
+it keeps (docs/plans/INGREDIENT_LIFETIMES.md). The tools read and write
+it, and show what the engine's freshness advice says, in the domain's
+words: stock added on a date is *good through* that date plus its keep
+time and *off from* the day after, each addition is a *batch*, and stock
+is used oldest first. Freshness is advice only and never changes shopping
+lists, stock or shortfalls, and the tool descriptions and the
+`instructions` text say so.
+
+- `create_ingredient` takes an optional `keepsDays`; `update_ingredient`
+  takes one too, where `null` clears it and leaving it out keeps the
+  stored one. A fraction, a number outside 0 to 365 or a non-number is
+  refused before anything is read (as is `null` on a create), saying
+  "keepsDays must be a whole number of days from 0 to 365". A create's
+  retry compares `keepsDays` as well, so an ID holding the same ingredient
+  with another keep time is a different record. Both answer with
+  `keepsDays` in the ingredient when it has one
+- `search_catalogue`'s ingredients and `get_recipe`'s lines carry
+  `keepsDays` after the shop section when the ingredient has one, and
+  leave it out otherwise
+- `get_stock` keeps its fields, and an ingredient with batches left at the
+  time asked for (default: now) adds `batches`, oldest first: each one's
+  `added` time, the `quantity` left then, its `goodThrough` date, and
+  `mayBeOff`, true when its off-from date is on or before that time's
+  date. It's `remainingAt` from `src/lib/plan/freshness.ts`, as the Stock
+  page splits a row by when it may go off, so a batch used up by then, or
+  added later, is left out. An ingredient without a keep time has no
+  `batches`
+- `get_shortfalls` keeps `shortfalls` as it was and adds two sibling
+  lists. `staleUses` is the engine's stale uses (`plan.staleUses`) still to
+  come: each upcoming mealtime taking stock from a batch on or after its
+  off-from date, with the meal's label, `mealId`, `mealtimeId`, `at`, the
+  ingredient, the `quantity` that may be off, `offFrom`, and `text`, the
+  cooking view's days-left wording ("May have gone off 1 day ago") on the
+  mealtime's date. Past ones are left out, as the alerts badge leaves them
+  out. `goesOffUnused` is the engine's `plan.goesOff` from today on: each
+  batch with stock still left at the end of its good through date, within
+  the holiday's dates, with the ingredient, the `quantity`, when it was
+  `added`, and `goodThrough`. Both are empty when nothing applies
 
 A meal's recipe is shown by name, so the meal view (`views.ts`, used by
 `get_meals` and the meal writes) adds `recipeHidden: true` when that recipe

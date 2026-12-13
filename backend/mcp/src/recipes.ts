@@ -448,7 +448,7 @@ export function createRecipe(replay: Replay): Tool {
 }
 
 /** What a recipe line shows of its ingredient. */
-type Shown = Pick<Schemas['Ingredient'], 'name' | 'unit' | 'shopSection' | 'deleted'>;
+type Shown = Pick<Schemas['Ingredient'], 'name' | 'unit' | 'shopSection' | 'keepsDays' | 'deleted'>;
 
 /** A recipe as get_recipe shows it: hidden ingredients flagged, as the editor badges them. */
 function recipeView(recipe: Schemas['Recipe'], ingredients: ReadonlyMap<string, Shown>) {
@@ -468,6 +468,7 @@ function recipeView(recipe: Schemas['Recipe'], ingredients: ReadonlyMap<string, 
         quantity: line.quantity,
         unit: ingredient?.unit ?? null,
         shopSection: ingredient?.shopSection ?? null,
+        ...(ingredient?.keepsDays === undefined ? {} : { keepsDays: ingredient.keepsDays }),
         hidden: ingredient?.deleted ?? false
       };
     })
@@ -479,7 +480,7 @@ export function getRecipe(replay: Replay): Tool {
   return {
     name: 'get_recipe',
     description:
-      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section, its suitability for each dietary need (suits, adaptable or unsuitable; a need left out is not set), and its tags. A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
+      'Read a recipe from the shared catalogue: its name, how many it serves, its notes, and each ingredient line with the ingredient’s ID and name, the quantity for those servings, its unit and shop section (and keepsDays, its keep time in days after buying, when it has one), its suitability for each dietary need (suits, adaptable or unsuitable; a need left out is not set), and its tags. A hidden recipe or ingredient (removed from the pickers, still used where it was) is flagged hidden.',
     inputSchema: {
       type: 'object',
       properties: { recipeId: recipeIdProperty },

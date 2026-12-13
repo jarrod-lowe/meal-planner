@@ -17,6 +17,7 @@ import { compareTrips } from '#lib/plan/upcoming-trips.js';
 import { compareIds, compareMealtimes } from '#lib/engine/events.js';
 import {
   EPSILON,
+  dateOf,
   plan as runEngine,
   type LocalDateTime,
   type Meal,
@@ -31,6 +32,7 @@ import { DIETARY_NEEDS, type DietaryNeed } from '#lib/model/diet.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { MEAL_SLOTS, type MealSlot } from '#lib/model/slots.js';
 import { mealLabelOn } from '#lib/plan/meal-label.js';
+import { daysLeftText, remainingAt } from '#lib/plan/freshness.js';
 import { shoppingListGroups } from '#lib/plan/shopping-list.js';
 import { localNow } from '#lib/stores/local-now.js';
 import type { Replay } from './api.js';
@@ -308,25 +310,43 @@ export function getHolidayShopping(replay: Replay, clock: Clock): Tool {
   });
 }
 
-/** `get_shortfalls`: every mealtime that runs short, and of what. */
+/** A mealtime's meal label and an ingredient's name and unit, as the shortfall tools name them. */
+function named(
+  { recipes, ingredients }: Pick<Loaded, 'recipes' | 'ingredients'>,
+  meals: ReadonlyMap<string, Schemas['Meal']>,
+  ids: { readonly mealId: string; readonly mealtimeId: string; readonly ingredientId: string }
+) {
+  const meal = meals.get(ids.mealId);
+  const mealtime = meal?.mealtimes.find((each) => each.id === ids.mealtimeId);
+  const ingredient = ingredients.get(ids.ingredientId);
+  return {
+    meal: meal
+      ? mealLabelOn(meal, mealtime ?? null, recipes)
+      : t('overview.shortfalls.unknownMeal'),
+    name: ingredient?.name ?? t('overview.shortfalls.unknownIngredient'),
+    unit: ingredient?.unit ?? ''
+  };
+}
+
+/**
+ * `get_shortfalls`: every mealtime that runs short, and of what; and, as
+ * freshness advice, upcoming mealtimes using stock that may be off, and
+ * stock that goes off unused from today on.
+ */
 export function getShortfalls(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_shortfalls',
     description:
-      'List a holiday’s shortfalls in time order: each mealtime that won’t have enough of an ingredient. Each names the meal by its label with slot and day, the mealtime’s time, the ingredient, how much is needed, available and missing, and whether the mealtime is already past.',
-    render: ({ facts, recipes, ingredients, plan }) => {
+      'List a holiday’s shortfalls in time order: each mealtime that won’t have enough of an ingredient. Each names the meal by its label with slot and day, the mealtime’s time, the ingredient, how much is needed, available and missing, and whether the mealtime is already past. Also, for ingredients with a keep time (the days they keep after buying; stock is used oldest first): staleUses, each upcoming mealtime using stock that may be off by then, in time order, with the meal’s label, the mealtime’s time, the ingredient, how much of it may be off, and offFrom, the date it may be off from; and goesOffUnused, stock that will still be left at the end of its good through date (from today on, within the holiday’s dates), with how much, when it was added and that date. Freshness is advice only: stale stock still counts as stock, and it never changes shopping lists or shortfalls.',
+    render: (loaded) => {
+      const { facts, ingredients, plan, now } = loaded;
       const meals = new Map(facts.meals.map((meal) => [meal.id, meal]));
+      const today = dateOf(now);
       return {
         shortfalls: plan.shortfalls.map((shortfall) => {
-          const meal = meals.get(shortfall.mealId);
-          const mealtime = meal?.mealtimes.find((each) => each.id === shortfall.mealtimeId);
-          const ingredient = ingredients.get(shortfall.ingredientId);
-          const name = ingredient?.name ?? t('overview.shortfalls.unknownIngredient');
-          const unit = ingredient?.unit ?? '';
+          const { meal, name, unit } = named(loaded, meals, shortfall);
           return {
-            meal: meal
-              ? mealLabelOn(meal, mealtime ?? null, recipes)
-              : t('overview.shortfalls.unknownMeal'),
+            meal,
             mealId: shortfall.mealId,
             mealtimeId: shortfall.mealtimeId,
             at: shortfall.at,
@@ -344,7 +364,35 @@ export function getShortfalls(replay: Replay, clock: Clock): Tool {
               available: formatQuantity(shortfall.available)
             })
           };
-        })
+        }),
+        staleUses: plan.staleUses
+          .filter((use) => !use.past)
+          .map((use) => {
+            const { meal, name, unit } = named(loaded, meals, use);
+            return {
+              meal,
+              mealId: use.mealId,
+              mealtimeId: use.mealtimeId,
+              at: use.at,
+              ingredientId: use.ingredientId,
+              ingredient: name,
+              quantity: amount(use.quantity, unit),
+              offFrom: use.offFrom,
+              text: daysLeftText(use.offFrom, dateOf(use.at))
+            };
+          }),
+        goesOffUnused: plan.goesOff
+          .filter((off) => off.goodThrough >= today)
+          .map((off) => {
+            const ingredient = ingredients.get(off.ingredientId);
+            return {
+              ingredientId: off.ingredientId,
+              ingredient: ingredient?.name ?? t('overview.shortfalls.unknownIngredient'),
+              quantity: amount(off.quantity, ingredient?.unit ?? ''),
+              added: off.batchAt,
+              goodThrough: off.goodThrough
+            };
+          })
       };
     }
   });
@@ -381,7 +429,7 @@ export function getStock(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_stock',
     description:
-      'Projected stock for a holiday at a holiday-local time (default: now), grouped by shop section: each ingredient with some in stock then, or still to be used, with its quantity, and when it will next run short if it will.',
+      'Projected stock for a holiday at a holiday-local time (default: now), grouped by shop section: each ingredient with some in stock then, or still to be used, with its quantity, and when it will next run short if it will. An ingredient with a keep time (how many days it keeps after it’s bought) also has its batches with stock left then, oldest first, since stock is used oldest first: each batch’s quantity, when it was added, its good through date, and mayBeOff: true when it may be off by then (from the day after its good through date). Freshness is advice only: stock that may be off still counts.',
     properties: {
       at: {
         type: 'string',
@@ -393,6 +441,20 @@ export function getStock(replay: Replay, clock: Clock): Tool {
     },
     render: ({ catalogue, plan, now }, args) => {
       const at = args.at === undefined ? now : atArg(args.at);
+      const day = dateOf(at);
+      const batchesOf = (ingredient: Schemas['Ingredient']) => {
+        const left = remainingAt(plan.batches.get(ingredient.id), at);
+        return left.length === 0
+          ? {}
+          : {
+              batches: left.map(({ batch, quantity }) => ({
+                added: batch.at,
+                quantity: amount(quantity, ingredient.unit),
+                goodThrough: batch.goodThrough,
+                mayBeOff: batch.offFrom <= day
+              }))
+            };
+      };
       return {
         at,
         sections: stockRows(plan, catalogue.ingredients, at).map((group) => ({
@@ -409,7 +471,8 @@ export function getStock(replay: Replay, clock: Clock): Tool {
                     day: formatDay(shortfall.at.slice(0, 10))
                   })
                 }
-              : {})
+              : {}),
+            ...batchesOf(ingredient)
           }))
         }))
       };
@@ -465,7 +528,7 @@ export function searchCatalogue(replay: Replay): Tool {
   return {
     name: 'search_catalogue',
     description:
-      'Search the shared catalogue’s recipes and ingredients by name (recipes by tag too), forgiving typos, best match first, as the app’s pickers do. With no query (or an empty one), lists everything, by name. suitability keeps only the recipes matching every dietary need it names, such as { "vegetarian": ["suits", "adaptable"] }, and tags keeps only the recipes with every tag listed, ignoring case; with either, the answer has recipes only. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings, suitability (a need left out is not set) and tags; recipeTags lists the tags in use, by name (hidden recipes’ only with includeHidden); ingredients with their unit and shop section. moreRecipes: true means more recipes matched than the limit: narrow the search or raise the limit.',
+      'Search the shared catalogue’s recipes and ingredients by name (recipes by tag too), forgiving typos, best match first, as the app’s pickers do. With no query (or an empty one), lists everything, by name. suitability keeps only the recipes matching every dietary need it names, such as { "vegetarian": ["suits", "adaptable"] }, and tags keeps only the recipes with every tag listed, ignoring case; with either, the answer has recipes only. Hidden items are left out unless includeHidden is true, which adds them flagged hidden: true, to find one to show again with update_recipe or update_ingredient. Recipes come with their servings, suitability (a need left out is not set) and tags; recipeTags lists the tags in use, by name (hidden recipes’ only with includeHidden); ingredients with their unit, shop section and keepsDays (their keep time: how many days they keep after buying) when they have one. moreRecipes: true means more recipes matched than the limit: narrow the search or raise the limit.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -554,11 +617,12 @@ export function searchCatalogue(replay: Replay): Tool {
                 ingredients: searchIngredients(catalogue.ingredients, query, {
                   limit,
                   includeHidden
-                }).map(({ id, name, unit, shopSection, deleted }) => ({
+                }).map(({ id, name, unit, shopSection, keepsDays, deleted }) => ({
                   id,
                   name,
                   unit,
                   section: sectionName(shopSection),
+                  ...(keepsDays === undefined ? {} : { keepsDays }),
                   ...flag(deleted)
                 }))
               })

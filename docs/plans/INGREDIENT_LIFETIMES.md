@@ -192,14 +192,14 @@ and `ingredient-lifetimes-overview`, each from `main` after the last merges.
   uses.
   - Tests first, in `alerts.test.ts`: one per mealtime; past ones and
     goes-off-unused don't count.
-- [ ] **17. MCP.** `backend/mcp/src`: `create_ingredient` and
+- [x] **17. MCP.** `backend/mcp/src`: `create_ingredient` and
   `update_ingredient` take `keepsDays` (null clears it); `search_catalogue`
   and `get_recipe` show it; `get_stock` gives each ingredient's batches with
   their good through dates; `get_shortfalls` adds stale uses. Server
   instructions explain keep times.
   - Tests first, in the matching `*.test.ts`: each field in and out, and
     clearing.
-- [ ] **18. Docs.** DESIGN.md §7.4 *Overview*, MCP.md; remove the original
+- [x] **18. Docs.** DESIGN.md §7.4 *Overview*, MCP.md; remove the original
   entry's remains from TODOs.md if any. Check markdownlint and cSpell.
 - [ ] **19. Verify** as item 8, including the MCP items through the test
   server. Open the PR.

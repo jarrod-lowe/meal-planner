@@ -129,6 +129,20 @@ describe('initialize', () => {
     expect(instructions).toMatch(/not warnings/);
   });
 
+  it('explains keep times, oldest-first use and freshness as advice only', async () => {
+    const { handler } = setup();
+    const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
+    const { instructions } = (json(result) as { result: { instructions: string } }).result;
+    expect(instructions).toMatch(/keep time[^.]*how many days[^.]*keeps after it’s bought/i);
+    expect(instructions).toMatch(/oldest first/);
+    expect(instructions).toMatch(/advice only/i);
+    expect(instructions).toMatch(/never changes shopping lists, stock or shortfalls/);
+    for (const term of ['keepsDays', 'good through', 'staleUses', 'goesOffUnused', 'batches']) {
+      expect(instructions).toContain(term);
+    }
+    expect(instructions).toMatch(/keepsDays[^.]*null/);
+  });
+
   it('explains cooks and help yourself as only labels, and doesn’t say “the cook” loosely', async () => {
     const { handler } = setup();
     const result = await handler(post(rpc('initialize', { protocolVersion: '2025-06-18' })));
