@@ -375,12 +375,7 @@
                     </span>
                   {/if}
                 {:else if row.state === 'unrecorded'}
-                  <span class="item">
-                    <span class="name">{row.ingredient.name}</span>
-                    {#if row.later.length > 0 || row.stale}
-                      {@render laterBox(row, trip.at)}
-                    {/if}
-                  </span>
+                  <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -393,10 +388,7 @@
                     {t('shopping.gotIt')}
                   </button>
                 {:else if row.state === 'later'}
-                  <span class="item">
-                    <span class="name">{row.ingredient.name}</span>
-                    {@render laterOnly(row, trip.at)}
-                  </span>
+                  <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -416,22 +408,26 @@
                     aria-disabled={busy || undefined}
                     onclick={() => openLine(row)}
                   >
-                    <span class="item">
-                      <span class="name">{row.ingredient.name}</span>
-                      {#if row.later.length > 0 || row.stale}
-                        {@render laterBox(row, trip.at)}
-                      {/if}
-                    </span>
+                    <span class="name">{row.ingredient.name}</span>
                     <span class="got">
                       <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
                       {row.text}
                     </span>
+                    {#if row.later.length > 0 || row.stale}
+                      {@render laterBox(row, trip.at)}
+                    {/if}
                   </button>
                 {/if}
                 {#if busy}
                   <span class="spinner">
                     <span class="visually-hidden">{t('shopping.saving')}</span>
                   </span>
+                {/if}
+                <!-- Under the line, the full width: after its controls, as it reads. -->
+                {#if row.state === 'unrecorded' && (row.later.length > 0 || row.stale)}
+                  {@render laterBox(row, trip.at)}
+                {:else if row.state === 'later'}
+                  {@render laterOnly(row, trip.at)}
                 {/if}
               </li>
             {/each}
@@ -679,18 +675,14 @@
     border-color: var(--color-border);
   }
 
-  /* The name, with what later trips want under it. */
-  .item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: var(--space-1);
-    min-inline-size: 0;
-  }
-
-  .item .name {
-    flex: none;
+  /*
+    A line with a box: the box wraps onto its own row under the name, quantity
+    and button, the full width of the line, so its phrases have room.
+  */
+  li:has(> .later-box, > .later-text),
+  .recorded:has(> .later-box) {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
   }
 
   .later-box,
@@ -698,6 +690,7 @@
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
+    flex: 1 0 100%;
     max-inline-size: 100%;
     font-size: var(--font-size-sm);
     font-weight: var(--font-weight-normal);
@@ -711,14 +704,10 @@
     border-radius: var(--radius-sm);
   }
 
-  /* The quantity beside it: a clear gap from the dashed box, on top of the row's. */
-  li:has(.later-box) > .quantity {
-    padding-inline-start: var(--space-2);
-  }
-
   /*
-    A line breaks only between its phrases; a phrase too long for the column on
-    its own still wraps inside, rather than overflowing.
+    A line breaks only between its phrases: a flex line places each phrase whole
+    when it fits. Only a phrase wider than the box on its own wraps inside it,
+    rather than overflowing.
   */
   .later-line {
     display: flex;

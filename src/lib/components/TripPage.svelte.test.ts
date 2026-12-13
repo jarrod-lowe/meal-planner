@@ -665,8 +665,9 @@ describe('TripPage, later trips', () => {
 
     const milkLine = line('dairy', 'Milk');
     expect(text(milkLine)).toBe(
-      `Milk ${t('later.one', { quantity: '4 l', day: 'Tue' })} 0.5 l Got it`
+      `Milk 0.5 l Got it ${t('later.one', { quantity: '4 l', day: 'Tue' })}`
     );
+    expect(milkLine.lastElementChild?.className).toContain('later-box');
     expect(gotIt('Milk')).toBeTruthy();
   });
 
@@ -693,6 +694,19 @@ describe('TripPage, later trips', () => {
     expect(phrase(t('later.distance', { distance: 'in 10 days' }).trim())).toContain('phrase');
   });
 
+  it('puts a recorded line’s box last in its button, under the name and what was bought', async () => {
+    await setup({
+      trips: [big, tuesday],
+      meals: [meal, snacks],
+      extraIngredients: [yoghurt],
+      extraRecipes: [snack],
+      stockChanges: [purchaseOf(milk.id, 0.5)]
+    });
+
+    const recorded = within(line('dairy', 'Milk')).getAllByRole('button')[0];
+    expect(recorded?.lastElementChild?.className).toContain('later-box');
+  });
+
   it('keeps a listed line’s one later trip apart from its distance', async () => {
     await later([big, tuesday]);
 
@@ -717,6 +731,7 @@ describe('TripPage, later trips', () => {
 
     const row = line('dairy', 'Yoghurt');
     expect(text(row)).toContain(t('later.notOnTrip'));
+    expect(row.lastElementChild?.className).toContain('later-text');
     expect(text(row)).toContain(t('later.trip', { quantity: '1 pot', day: 'Tue' }));
     expect(text(row)).toContain('2 pot');
     expect(
@@ -849,9 +864,11 @@ describe('TripPage, food that would go off', () => {
 
     const row = line('produce', 'Lettuce');
     expect(text(row)).toBe(
-      'Lettuce 3 head is for Wed\u2060–\u2060Fri, past its 3 days 6 head Got it'
+      'Lettuce 6 head Got it 3 head is for Wed\u2060–\u2060Fri, past its 3 days'
     );
     expect(row.className).toContain('stale');
+    // On its own row under the line, the full width, after the line's controls.
+    expect(row.lastElementChild?.className).toContain('later-box');
   });
 
   it('names one day', async () => {
