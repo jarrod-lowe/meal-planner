@@ -27,13 +27,6 @@ decide and build:
 - **Storage.** A per-holiday factor for places with poor storage, such as a
   chilly bin instead of a fridge.
 
-## README
-
-Add a suitable `README.md`. It should include some helpful screenshots or
-mockups. It should describe how the project is useful, and for what. It should
-also explain how to deploy it. Keep in mind that this project is Public in
-github.
-
 ## Unit translations
 
 Sometimes, it would be useful to be able to have an ingredient used in one unit,
