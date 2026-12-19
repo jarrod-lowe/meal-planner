@@ -722,6 +722,46 @@ describe('get_shopping_list', () => {
     );
   });
 
+  it.each(['planned', 'done'] as const)(
+    'flags a line the shopper is not getting on a %s trip, with what was listed and recorded',
+    async (status) => {
+      const { b, ids, trips } = sampleHoliday();
+      trips.bigShop.status = status;
+      b.purchase(trips.bigShop.id, ids.mince, 200);
+      const built = b.build();
+      const mark = (tripId: string, ingredientId: string, n: number) => ({
+        id: `00000000-0000-7000-8000-0000000009${String(n).padStart(2, '0')}`,
+        kind: 'notGetting' as const,
+        tripId,
+        ingredientId,
+        version: 1,
+        updatedAt: '2027-01-01T00:00:00Z',
+        updatedBy: 'test-user'
+      });
+      built.facts.stockChanges.push(
+        mark(trips.bigShop.id, ids.mince, 1),
+        // Two marks mean one; a mark on another trip doesn't count here.
+        mark(trips.bigShop.id, ids.mince, 2),
+        mark(trips.dairy.id, ids.onion, 3)
+      );
+      const result = body(
+        await run(getShoppingList(replaying(built), evening), {
+          holidayId: built.facts.holiday.id,
+          tripId: trips.bigShop.id
+        })
+      ) as {
+        sections: {
+          lines: { ingredient: string; listed: string | null; recorded: string | null }[];
+        }[];
+      };
+      const lines = result.sections.flatMap((section) => section.lines);
+      const mince = lines.find((line) => line.ingredient === 'Mince');
+      expect(mince).toMatchObject({ notGetting: true, recorded: '200 g' });
+      expect(mince?.listed).not.toBeNull();
+      expect(lines.find((line) => line.ingredient === 'Onion')).not.toHaveProperty('notGetting');
+    }
+  );
+
   it('says so for a trip the holiday doesn’t have', async () => {
     const built = factsBuilder().build();
     const result = await run(getShoppingList(replaying(built), evening), {
@@ -763,6 +803,32 @@ describe('get_holiday_shopping', () => {
       expect(result.trips[index]?.sections).toEqual(list.sections);
     }
     expect(result.trips[1]?.sections).not.toEqual([]);
+  });
+
+  it('flags a marked line on its own trip only', async () => {
+    const { built, trips } = shopped();
+    const mince = built.catalogue.ingredients.find((each) => each.name === 'Mince');
+    built.facts.stockChanges.push({
+      id: '00000000-0000-7000-8000-000000000901',
+      kind: 'notGetting',
+      tripId: trips.bigShop.id,
+      ingredientId: mince?.id ?? '',
+      version: 1,
+      updatedAt: '2027-01-01T00:00:00Z',
+      updatedBy: 'test-user'
+    });
+    const result = body(
+      await run(getHolidayShopping(replaying(built), evening), {
+        holidayId: built.facts.holiday.id
+      })
+    ) as { trips: { sections: { lines: { ingredient: string; notGetting?: boolean }[] }[] }[] };
+    const flagged = result.trips.map((each) =>
+      each.sections
+        .flatMap((section) => section.lines)
+        .filter((line) => line.notGetting)
+        .map((line) => line.ingredient)
+    );
+    expect(flagged).toEqual([[], ['Mince'], []]);
   });
 
   it('includes a trip with an empty list, with no sections', async () => {

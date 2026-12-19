@@ -255,6 +255,8 @@ describe('initialize', () => {
     expect(deletes).toContain('delete_stock_change');
     expect(instructions).toMatch(/get_stock_changes[^\n]*IDs/);
     expect(instructions).toMatch(/purchase[^\n]*its trip’s time/);
+    expect(instructions).toMatch(/get_stock_changes[^\n]*not getting marks/);
+    expect(instructions).toMatch(/not getting[^\n]*shopping list lines[^\n]*no tool sets one/);
     expect(instructions).toMatch(/update_attendee[^\n]*doesn’t change existing mealtimes/);
     expect(instructions).toMatch(/get_meals flags[^\n]*away/);
     expect(instructions).toMatch(/list_attendees[^\n]*initials/);

@@ -4,7 +4,7 @@
 // writes twice. None of them finishes a trip; the shopper does that in the
 // app. `get_stock_changes` lists the changes with their IDs, so
 // `update_stock_change` (under the change's version, its kind and a
-// purchase's trip fixed) and `delete_stock_change` can name one of either
+// purchase's trip fixed) and `delete_stock_change` can name one of any
 // kind (docs/plans/MCP_TOOLS.md, question 5).
 import type { ApiClient } from '#lib/api/core.js';
 import { compareIds } from '#lib/engine/events.js';
@@ -260,15 +260,22 @@ export const consumeStock = (replay: Replay, clock: Clock): Tool =>
 
 type Schemas = components['schemas'];
 
-/** Stock changes by time, holiday-local, so `null` (a purchase whose trip is gone) goes last. */
+/** Stock changes by time, holiday-local, so `null` (a trip that's gone) goes last. */
 const byTime = (a: string | null, b: string | null) =>
   a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? -1 : 1;
+
+/** Whether a stock change is on a trip: a purchase or a not getting mark. */
+const onTrip = (
+  change: StockChange
+): change is Extract<StockChange, { kind: 'purchase' | 'notGetting' }> =>
+  change.kind === 'purchase' || change.kind === 'notGetting';
 
 /**
  * A stock change as get_stock_changes shows it: its ID, kind, ingredient and
  * quantity with its unit, and a manual change's time and note, or a
- * purchase's trip and the trip's time (`null` for a trip that's gone).
- * Enough to make it again with add_stock, consume_stock or record_purchase.
+ * purchase's or not getting mark's trip and the trip's time (`null` for a
+ * trip that's gone). A mark has no quantity. Enough to make a manual change
+ * or purchase again with add_stock, consume_stock or record_purchase.
  */
 export function stockChangeView(
   change: StockChange,
@@ -285,7 +292,7 @@ export function stockChangeView(
     ...('quantity' in change ? { quantity: change.quantity } : {}),
     unit: ingredient?.unit ?? ''
   };
-  if (change.kind === 'purchase' || change.kind === 'notGetting') {
+  if (onTrip(change)) {
     const trip = trips.get(change.tripId);
     return { ...common, tripId: change.tripId, trip: trip?.name ?? null, at: trip?.at ?? null };
   }
@@ -294,9 +301,7 @@ export function stockChangeView(
 
 /** When a stock change counts: a manual change's time, a trip's (`null` if it's gone). */
 const changeAt = (change: StockChange, trips: ReadonlyMap<string, Schemas['ShoppingTrip']>) =>
-  change.kind === 'purchase' || change.kind === 'notGetting'
-    ? (trips.get(change.tripId)?.at ?? null)
-    : change.at;
+  onTrip(change) ? (trips.get(change.tripId)?.at ?? null) : change.at;
 
 /** The holiday's trips and the catalogue's ingredients, by ID. */
 const lookups = (facts: Schemas['HolidayFacts'], catalogue: Schemas['Catalogue']) => ({
@@ -304,12 +309,12 @@ const lookups = (facts: Schemas['HolidayFacts'], catalogue: Schemas['Catalogue']
   ingredients: new Map(catalogue.ingredients.map((item) => [item.id, item]))
 });
 
-/** `get_stock_changes`: the holiday's manual stock changes and purchases, by time. */
+/** `get_stock_changes`: the holiday's manual stock changes, purchases and not getting marks, by time. */
 export function getStockChanges(replay: Replay): Tool {
   return {
     name: 'get_stock_changes',
     description:
-      'List a holiday’s stock changes by time: food added (kind add) or removed (remove) by hand, and purchases recorded on shopping trips (purchase). Each has its ID, kind, ingredient (ID and name), quantity and unit; a manual change its holiday-local time and note, if it has one; a purchase its trip (ID and name) and the trip’s time. A purchase whose trip was deleted has trip and at null, and doesn’t count. Optionally only one ingredient’s changes, or one trip’s purchases. Use the IDs with update_stock_change and delete_stock_change.',
+      'List a holiday’s stock changes by time: food added (kind add) or removed (remove) by hand, purchases recorded on shopping trips (purchase), and the shopper’s marks that an ingredient won’t be got, or got any further, on a trip (notGetting). Each has its ID, kind, ingredient (ID and name), quantity and unit; a manual change its holiday-local time and note, if it has one; a purchase or mark its trip (ID and name) and the trip’s time. A mark has no quantity. A purchase or mark whose trip was deleted has trip and at null, and doesn’t count. Optionally only one ingredient’s changes, or one trip’s purchases and marks. Use the IDs with update_stock_change and delete_stock_change.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -320,7 +325,8 @@ export function getStockChanges(replay: Replay): Tool {
         },
         tripId: {
           type: 'string',
-          description: 'Optional: only the purchases on this trip, by its ID from get_trips.'
+          description:
+            'Optional: only the purchases and not getting marks on this trip, by its ID from get_trips.'
         }
       },
       required: ['holidayId'],
@@ -346,16 +352,14 @@ export function getStockChanges(replay: Replay): Tool {
         const { trips, ingredients } = lookups(facts, catalogue);
         const kept = facts.stockChanges.filter(
           (change) =>
-            // Not getting isn't listed yet (docs/plans/NOT_GETTING.md, item 5).
-            change.kind !== 'notGetting' &&
             (ingredientId === undefined || change.ingredientId === ingredientId) &&
-            (tripId === undefined || (change.kind === 'purchase' && change.tripId === tripId))
+            (tripId === undefined || (onTrip(change) && change.tripId === tripId))
         );
         // At the same time, manual changes count before trips, as the engine orders them.
         const sorted = kept.sort(
           (a, b) =>
             byTime(changeAt(a, trips), changeAt(b, trips)) ||
-            Number(a.kind === 'purchase') - Number(b.kind === 'purchase') ||
+            Number(onTrip(a)) - Number(onTrip(b)) ||
             compareIds(a.id, b.id)
         );
         return jsonResult({
@@ -404,7 +408,7 @@ export function updateStockChange(replay: Replay): Tool {
   return {
     name: 'update_stock_change',
     description:
-      'Correct a stock change, a manual one or a purchase: its quantity, and for a manual change its holiday-local time and note ("" clears the note). Leaves the rest as it is; its kind, ingredient and a purchase’s trip can’t change (delete it and record it again instead). A purchase counts at its trip’s time and has no note. Returns the stock change as get_stock_changes shows it.',
+      'Correct a stock change, a manual one or a purchase: its quantity, and for a manual change its holiday-local time and note ("" clears the note). Leaves the rest as it is; its kind, ingredient and a purchase’s trip can’t change (delete it and record it again instead). A purchase counts at its trip’s time and has no note. A not getting mark has nothing to correct: delete it instead. Returns the stock change as get_stock_changes shows it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -466,12 +470,12 @@ export function updateStockChange(replay: Replay): Tool {
   };
 }
 
-/** `delete_stock_change`: a manual stock change or a purchase, for good. */
+/** `delete_stock_change`: a manual stock change, a purchase or a not getting mark, for good. */
 export function deleteStockChange(replay: Replay): Tool {
   return {
     name: 'delete_stock_change',
     description:
-      'Delete a stock change: food added or removed by hand, or a purchase recorded on a shopping trip. This can’t be undone, in the app or here: the answer gives the deleted change as get_stock_changes shows it, enough to make it again with add_stock, consume_stock or record_purchase.',
+      'Delete a stock change: food added or removed by hand, a purchase recorded on a shopping trip, or a not getting mark. This can’t be undone, in the app or here: the answer gives the deleted change as get_stock_changes shows it, enough to make a manual change or purchase again with add_stock, consume_stock or record_purchase; a mark is made again in the app. Two marks for the same trip and ingredient mean one, so to undo a mark, delete each of them.',
     inputSchema: {
       type: 'object',
       properties: { holidayId: holidayIdProperty, stockChangeId: stockChangeIdProperty },

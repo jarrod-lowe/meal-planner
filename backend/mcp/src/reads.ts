@@ -246,7 +246,7 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_shopping_list',
     description:
-      'A shopping trip’s list, grouped by shop section in the shop’s order. Each line has the ingredient, what the plan lists to buy (null for an extra purchase that isn’t on the list), what’s been recorded as bought on this trip (null for nothing), and its state: unrecorded, got, short (got less than listed), extra, or notBought (nothing bought on a done trip).',
+      'A shopping trip’s list, grouped by shop section in the shop’s order. Each line has the ingredient, what the plan lists to buy (null for an extra purchase that isn’t on the list), what’s been recorded as bought on this trip (null for nothing), and its state: unrecorded, got, short (got less than listed), extra, or notBought (nothing bought on a done trip). A line the shopper chose not to get on this trip, or not to get any more of, has notGetting: true, and still shows what was listed and recorded; the shopper marks it in the app.',
     properties: {
       tripId: { type: 'string', description: 'The trip’s ID, from get_trips.' }
     },
@@ -272,13 +272,22 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
   });
 }
 
-/** A trip's list as get_shopping_list shows it: by shop section, with what's been recorded. */
+/**
+ * A trip's list as get_shopping_list shows it: by shop section, with what's
+ * been recorded, and `notGetting: true` on a line the shopper marked not
+ * getting on this trip (straight from the facts: two marks mean one).
+ */
 function listSections(trip: Schemas['ShoppingTrip'], { facts, catalogue, plan }: Loaded) {
   const groups = shoppingListGroups(plan.shoppingLists.get(trip.id) ?? [], catalogue.ingredients, {
     tripId: trip.id,
     status: trip.status,
     stockChanges: facts.stockChanges
   });
+  const marked = new Set(
+    facts.stockChanges.flatMap((change) =>
+      change.kind === 'notGetting' && change.tripId === trip.id ? [change.ingredientId] : []
+    )
+  );
   return groups.map((group) => ({
     section: sectionName(group.section),
     lines: group.lines.map((row) => ({
@@ -290,7 +299,8 @@ function listSections(trip: Schemas['ShoppingTrip'], { facts, catalogue, plan }:
           ? amount(row.line.recordedQuantity, row.ingredient.unit)
           : null,
       state: row.state,
-      text: row.text
+      text: row.text,
+      ...(marked.has(row.ingredient.id) ? { notGetting: true } : {})
     }))
   }));
 }

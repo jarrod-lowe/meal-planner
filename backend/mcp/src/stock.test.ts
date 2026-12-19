@@ -453,6 +453,26 @@ function stockHoliday() {
 
 type StockSample = ReturnType<typeof stockHoliday>;
 
+/** Adds a not getting mark to the sample's stock changes; returns it. */
+function markNotGetting(
+  sample: StockSample,
+  tripId: string,
+  ingredientId: string,
+  id = sample.unknown.replace(/.{12}$/, '0000000000aa')
+) {
+  const mark = {
+    id,
+    kind: 'notGetting' as const,
+    tripId,
+    ingredientId,
+    version: 1,
+    updatedAt: '2027-01-01T00:00:00Z',
+    updatedBy: 'test-user'
+  };
+  sample.facts.stockChanges.push(mark);
+  return mark;
+}
+
 /** A replay serving the sample's holiday and catalogue, recording PUTs and DELETEs. */
 function serving(
   sample: StockSample,
@@ -581,6 +601,79 @@ describe('get_stock_changes', () => {
     expect((body(result).stockChanges as { id: string }[]).map((change) => change.id)).toEqual([
       sample.changes.cornerMilk.id
     ]);
+  });
+
+  it('lists a not getting mark as its own kind, at its trip’s time, with no quantity', async () => {
+    const sample = stockHoliday();
+    // The lowest ID, so only the kind puts the mark after a manual change at the same time.
+    const mark = markNotGetting(
+      sample,
+      sample.corner.id,
+      sample.flour,
+      '00000000-0000-7000-8000-000000000000'
+    );
+    const sameTime = { ...sample.changes.added, id: sample.unknown, at: '2027-01-04T09:00' };
+    sample.facts.stockChanges.push(sameTime);
+    const result = await tool(sample).run({ holidayId: sample.holidayId }, caller);
+    const listed = body(result).stockChanges as { id: string }[];
+    expect(listed.map((change) => change.id)).toEqual([
+      sample.changes.removed.id,
+      sample.changes.bigMilk.id,
+      sample.changes.added.id,
+      sameTime.id,
+      mark.id,
+      sample.changes.cornerMilk.id,
+      sample.changes.orphan.id
+    ]);
+    expect(listed[4]).toEqual({
+      id: mark.id,
+      kind: 'notGetting',
+      ingredientId: sample.flour,
+      ingredient: 'Flour',
+      unit: 'g',
+      tripId: sample.corner.id,
+      trip: 'Corner dairy',
+      at: '2027-01-04T09:00'
+    });
+  });
+
+  it('lists a mark whose trip was deleted with trip and at null, last', async () => {
+    const sample = stockHoliday();
+    const gone = sample.unknown.replace(/.{12}$/, '0000000000bb');
+    const mark = markNotGetting(sample, gone, sample.milk);
+    const result = await tool(sample).run(
+      { holidayId: sample.holidayId, ingredientId: sample.milk },
+      caller
+    );
+    expect(body(result).stockChanges).toEqual([
+      expect.objectContaining({ id: sample.changes.bigMilk.id }),
+      expect.objectContaining({ id: sample.changes.cornerMilk.id }),
+      expect.objectContaining({
+        id: mark.id,
+        kind: 'notGetting',
+        tripId: gone,
+        trip: null,
+        at: null
+      })
+    ]);
+  });
+
+  it('keeps one trip’s marks alongside its purchases', async () => {
+    const sample = stockHoliday();
+    const mark = markNotGetting(sample, sample.corner.id, sample.flour);
+    markNotGetting(
+      sample,
+      sample.bigShop.id,
+      sample.flour,
+      sample.unknown.replace(/.{12}$/, '0000000000ab')
+    );
+    const result = await tool(sample).run(
+      { holidayId: sample.holidayId, tripId: sample.corner.id },
+      caller
+    );
+    expect(
+      (body(result).stockChanges as { id: string }[]).map((change) => change.id).sort()
+    ).toEqual([sample.changes.cornerMilk.id, mark.id].sort());
   });
 
   it('names an ingredient that’s gone from the catalogue as unknown', async () => {
@@ -735,6 +828,17 @@ describe('update_stock_change', () => {
     expect(replay.puts).not.toHaveBeenCalled();
   });
 
+  it('refuses a not getting mark with nothing sent, pointing at delete_stock_change', async () => {
+    const sample = stockHoliday();
+    const mark = markNotGetting(sample, sample.corner.id, sample.flour);
+    const replay = serving(sample);
+    const text = errorText(
+      await run(replay, { holidayId: sample.holidayId, stockChangeId: mark.id, quantity: 1 })
+    );
+    expect(text).toMatch(/delete_stock_change/);
+    expect(replay.puts).not.toHaveBeenCalled();
+  });
+
   it('refuses an unknown stock change with nothing sent, naming get_stock_changes', async () => {
     const sample = stockHoliday();
     const replay = serving(sample);
@@ -828,6 +932,29 @@ describe('delete_stock_change', () => {
         tripId: sample.bigShop.id,
         trip: 'Big shop',
         at: '2027-01-02T10:00'
+      }
+    });
+  });
+
+  it('deletes a not getting mark, answering with its trip and no quantity', async () => {
+    const sample = stockHoliday();
+    const mark = markNotGetting(sample, sample.corner.id, sample.flour);
+    const replay = serving(sample);
+    const result = await run(replay, { holidayId: sample.holidayId, stockChangeId: mark.id });
+    expect(replay.dels).toHaveBeenCalledWith('/holidays/{holidayId}/stock-changes/{id}', {
+      holidayId: sample.holidayId,
+      id: mark.id
+    });
+    expect(body(result)).toEqual({
+      deleted: {
+        id: mark.id,
+        kind: 'notGetting',
+        ingredientId: sample.flour,
+        ingredient: 'Flour',
+        unit: 'g',
+        tripId: sample.corner.id,
+        trip: 'Corner dairy',
+        at: '2027-01-04T09:00'
       }
     });
   });

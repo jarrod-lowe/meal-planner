@@ -111,7 +111,7 @@ TODO is "Shopping trip: Will not get option".
     one change and closes; the row afterwards; undo deletes every mark; To
     get keeps a line marked on this page until a selector changes; a done
     trip's texts; the stock screens leave marks out.
-- [ ] **5. MCP.** `backend/mcp/src` reads show the mark on a shopping line,
+- [x] **5. MCP.** `backend/mcp/src` reads show the mark on a shopping line,
   and `get_stock_changes` lists marks.
   - Tests first, in the MCP package's tests.
 - [ ] **6. End-to-end.** In `tests/e2e/shopping.test.ts`: mark a line, see
