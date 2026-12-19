@@ -6,6 +6,7 @@ import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { ingredient, meta } from '#lib/test/catalogue.js';
 import type { LaterNeed } from './later-needs.js';
 import {
+  arrangeRows,
   hasSomethingToBuy,
   listSizeText,
   shoppingListGroups,
@@ -588,5 +589,154 @@ describe('shoppingListGroups, stale uses of this trip’s stock', () => {
     const keeps = ingredient('Lettuce', 'head', { id: lettuce.id, shopSection: 'produce' });
 
     expect(staleOf(groupsWith(['2026-12-31'], 'planned', [keeps, beans]), 'Lettuce')).toBeNull();
+  });
+});
+
+describe('arrangeRows', () => {
+  const tripId = '0190a0b0-0000-7000-8000-0000000000e1';
+  const laterTrip: Schemas['ShoppingTrip'] = {
+    id: '0190a0b0-0000-7000-8000-0000000000e2',
+    name: 'Top-up',
+    at: '2026-12-29T10:00',
+    sections: ['produce', 'dairy', 'pantry'],
+    status: 'planned',
+    version: 1,
+    ...meta
+  };
+  // produce: Apples (got), Bananas (unrecorded), Carrots (extra), Dates (short)
+  const apples = ingredient('Apples', 'each', { shopSection: 'produce' });
+  const bananas = ingredient('Bananas', 'each', { shopSection: 'produce' });
+  const carrots = ingredient('Carrots', 'kg', { shopSection: 'produce' });
+  const dates = ingredient('Dates', 'g', { shopSection: 'produce' });
+  // dairy: Butter (later), Milk (got)
+  const butter = ingredient('Butter', 'g', { shopSection: 'dairy' });
+  const milk = ingredient('Milk', 'l', { shopSection: 'dairy' });
+  // pantry: Beans (got), Rice (extra)
+  const beans = ingredient('Beans', 'can');
+  const rice = ingredient('Rice', 'kg');
+  const catalogue = [apples, bananas, carrots, dates, butter, milk, beans, rice];
+
+  const bought = (
+    item: Schemas['Ingredient'],
+    listQuantity: number,
+    recordedQuantity: number
+  ): ShoppingListLine => ({ ingredientId: item.id, listQuantity, recordedQuantity });
+
+  const groups = shoppingListGroups(
+    [
+      bought(apples, 6, 6),
+      bought(bananas, 4, 0),
+      bought(carrots, 0, 1),
+      bought(dates, 200, 100),
+      bought(milk, 2, 2),
+      bought(beans, 4, 4),
+      bought(rice, 0, 1)
+    ],
+    catalogue,
+    {
+      tripId,
+      status: 'planned',
+      later: new Map([[butter.id, [{ trip: laterTrip, quantity: 250 }]]]),
+      sections: ['produce', 'dairy', 'pantry']
+    }
+  );
+
+  const none: ReadonlySet<string> = new Set();
+  const view = (arranged: ReturnType<typeof arrangeRows>) =>
+    arranged.map((group) => [
+      group.section,
+      group.lines.map((row) => `${row.ingredient.name} ${row.state}`)
+    ]);
+
+  it('with To get, hides got and extra rows and keeps unrecorded, short and later ones', () => {
+    expect(view(arrangeRows(groups, { showGot: false, bySection: true, keep: none }))).toEqual([
+      ['produce', ['Bananas unrecorded', 'Dates short']],
+      ['dairy', ['Butter later']]
+    ]);
+  });
+
+  it('with To get, keeps a kept row where it was', () => {
+    const keep = new Set([apples.id, beans.id]);
+    expect(view(arrangeRows(groups, { showGot: false, bySection: true, keep }))).toEqual([
+      ['produce', ['Apples got', 'Bananas unrecorded', 'Dates short']],
+      ['dairy', ['Butter later']],
+      ['pantry', ['Beans got']]
+    ]);
+  });
+
+  it('drops a section left empty', () => {
+    const arranged = arrangeRows(groups, { showGot: false, bySection: true, keep: none });
+    expect(arranged.map((group) => group.section)).not.toContain('pantry');
+  });
+
+  it('with All, moves got and extra rows to the end of each section, in order', () => {
+    expect(view(arrangeRows(groups, { showGot: true, bySection: true, keep: none }))).toEqual([
+      ['produce', ['Bananas unrecorded', 'Dates short', 'Apples got', 'Carrots extra']],
+      ['dairy', ['Butter later', 'Milk got']],
+      ['pantry', ['Beans got', 'Rice extra']]
+    ]);
+  });
+
+  it('with All, sinks kept rows too', () => {
+    const keep = new Set([apples.id]);
+    expect(view(arrangeRows(groups, { showGot: true, bySection: true, keep }))[0]).toEqual([
+      'produce',
+      ['Bananas unrecorded', 'Dates short', 'Apples got', 'Carrots extra']
+    ]);
+  });
+
+  it('with A–Z, gives one group in name order, each row keeping its section', () => {
+    const arranged = arrangeRows(groups, { showGot: false, bySection: false, keep: none });
+    expect(view(arranged)).toEqual([[null, ['Bananas unrecorded', 'Butter later', 'Dates short']]]);
+    expect(arranged[0]?.lines.map((row) => row.ingredient.shopSection)).toEqual([
+      'produce',
+      'dairy',
+      'produce'
+    ]);
+  });
+
+  it('with A–Z and All, sinks got and extra rows to the end, in name order', () => {
+    expect(view(arrangeRows(groups, { showGot: true, bySection: false, keep: none }))).toEqual([
+      [
+        null,
+        [
+          'Bananas unrecorded',
+          'Butter later',
+          'Dates short',
+          'Apples got',
+          'Beans got',
+          'Carrots extra',
+          'Milk got',
+          'Rice extra'
+        ]
+      ]
+    ]);
+  });
+
+  it('with A–Z and To get, keeps a kept row in name order', () => {
+    const keep = new Set([carrots.id]);
+    expect(view(arrangeRows(groups, { showGot: false, bySection: false, keep }))).toEqual([
+      [null, ['Bananas unrecorded', 'Butter later', 'Carrots extra', 'Dates short']]
+    ]);
+  });
+
+  it('keeps not-bought rows with To get', () => {
+    const done = shoppingListGroups([bought(bananas, 4, 0), bought(apples, 6, 6)], catalogue, {
+      tripId,
+      status: 'done'
+    });
+    expect(view(arrangeRows(done, { showGot: false, bySection: true, keep: none }))).toEqual([
+      ['produce', ['Bananas notBought']]
+    ]);
+  });
+
+  it('gives no groups when nothing is left', () => {
+    const allGot = shoppingListGroups([bought(milk, 2, 2), bought(rice, 0, 1)], catalogue, {
+      tripId,
+      status: 'planned'
+    });
+    expect(arrangeRows(allGot, { showGot: false, bySection: true, keep: none })).toEqual([]);
+    expect(arrangeRows(allGot, { showGot: false, bySection: false, keep: none })).toEqual([]);
+    expect(arrangeRows([], { showGot: true, bySection: false, keep: none })).toEqual([]);
   });
 });

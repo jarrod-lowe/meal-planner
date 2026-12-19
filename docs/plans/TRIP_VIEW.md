@@ -72,7 +72,7 @@ opens.
 
 ### PR: show got, and sections or A–Z
 
-- [ ] **1. Arranging rows.** `arrangeRows` in
+- [x] **1. Arranging rows.** `arrangeRows` in
   `src/lib/plan/shopping-list.ts`.
   - Tests first (`shopping-list.test.ts`): **To get** hides `got` and
     `extra` and keeps `unrecorded`, `short` and `later`; a kept ID stays
@@ -80,13 +80,13 @@ opens.
     to each section's end in order; **A–Z** gives one group in name order
     with each row's section; **A–Z** with **All** sinks got rows to the end;
     nothing left gives no groups.
-- [ ] **2. The remembered choice.** `src/lib/trip-view.ts` (read and write,
+- [x] **2. The remembered choice.** `src/lib/trip-view.ts` (read and write,
   quiet on failure) and `src/lib/stores/trip-view.svelte.ts`, after
   `wide-view.ts` and its store.
   - Tests first (`trip-view.test.ts`): defaults with no storage or no entry;
     reads back what was written; an unreadable entry reads as the defaults; a
     throwing storage is quiet.
-- [ ] **3. `SegmentedChoice.svelte`.** A labelled pair of radios drawn as a
+- [x] **3. `SegmentedChoice.svelte`.** A labelled pair of radios drawn as a
   sliding pill, with `bind:value`, strings passed in.
   - Tests first (`SegmentedChoice.svelte.test.ts`): a group named by its
     legend with two radios; the chosen one is checked; clicking or arrow keys
