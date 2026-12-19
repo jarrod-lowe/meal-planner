@@ -21,6 +21,8 @@
     type LaterNeedLabel
   } from '#lib/plan/later-needs.js';
   import { finishSummary, type FinishSummary } from './finish-summary.js';
+  import FindByLetter from './FindByLetter.svelte';
+  import { letterKey } from './letter-key.js';
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
   import SegmentedChoice from './SegmentedChoice.svelte';
@@ -30,6 +32,8 @@
   import {
     arrangeRows,
     hasSomethingToBuy,
+    nameParts,
+    offeredLetters,
     shoppingListGroups,
     shoppingListText,
     tripSectionsText,
@@ -89,15 +93,84 @@
    * clears it.
    */
   const keep = new SvelteSet<string>();
-  /** What the list draws: a done trip shows every line, in its order. */
-  const arranged = $derived(
-    arrangeRows(
-      groups,
-      done
-        ? { showGot: true, bySection: tripView.bySection, keep, sink: false }
-        : { showGot: tripView.showGot, bySection: tripView.bySection, keep }
-    )
+  /** The view's options, before find by letter: a done trip shows every line, in its order. */
+  const viewOptions = $derived(
+    done
+      ? { showGot: true, bySection: tripView.bySection, keep, sink: false }
+      : { showGot: tripView.showGot, bySection: tripView.bySection, keep }
   );
+
+  /**
+   * Find by letter (FIND_BY_LETTER.md): the letter the list is filtered by.
+   * Page state only, kept as a selector changes. A done trip has none.
+   */
+  let letter = $state<string | null>(null);
+  const filter = $derived(done ? null : letter);
+  /** On a planned trip with lines: the key listener, and the tab if there are letters. */
+  const findable = $derived(trip !== undefined && !done && groups.length > 0);
+  /** The letters of the lines the view shows, before the letter. */
+  const offered = $derived(findable ? offeredLetters(arrangeRows(groups, viewOptions)) : []);
+  /** The tab and the room below the list: no empty column, but kept while a letter is set to clear. */
+  const tabShown = $derived(findable && (offered.length > 0 || filter !== null));
+  /** What the list draws. */
+  const arranged = $derived(arrangeRows(groups, { ...viewOptions, letter: filter }));
+  /** The tab's owner, for the chip to move focus to the tab. */
+  let finder = $state<{ focusTab: () => void }>();
+
+  /** What the live region says; cleared first, so the same message is said again. */
+  let announcement = $state('');
+  async function announce(message: string) {
+    announcement = '';
+    await tick();
+    announcement = message;
+  }
+
+  /** Sets or clears the letter, and says what it shows. */
+  function setLetter(next: string | null) {
+    letter = next;
+    if (next === null) {
+      void announce(t('findByLetter.cleared'));
+      return;
+    }
+    const count = arrangeRows(groups, { ...viewOptions, letter: next }).reduce(
+      (sum, group) => sum + group.lines.length,
+      0
+    );
+    void announce(
+      count === 1
+        ? t('findByLetter.foundOne', { letter: next })
+        : t('findByLetter.found', { letter: next, count })
+    );
+  }
+
+  /**
+   * The chip: clears the letter and, as the chip goes, gives focus to the tab,
+   * or to Add something else when no letters are left and the tab goes too.
+   */
+  function clearLetter() {
+    setLetter(null);
+    if (offered.length > 0) finder?.focusTab();
+    else addButton?.focus();
+  }
+
+  /** A letter typed anywhere on the page sets it; Escape clears it (`letterKey`). */
+  function onkeydown(event: KeyboardEvent) {
+    // A dialog that used the key (the column closing on Escape) has dealt with it.
+    if (!findable || event.defaultPrevented) return;
+    const action = letterKey(event, {
+      offered,
+      dialogOpen: document.querySelector('dialog[open]') !== null,
+      target: event.target instanceof Element ? event.target : null
+    });
+    if (action === null) return;
+    if ('set' in action) {
+      event.preventDefault();
+      setLetter(action.set);
+    } else if (letter !== null) {
+      event.preventDefault();
+      setLetter(null);
+    }
+  }
 
   const getShow = () => (tripView.showGot ? 'all' : 'toGet');
   function setShow(value: string) {
@@ -207,6 +280,8 @@
 
   /** Finishes or reopens `shown`, at the version the page showed, so a stale copy conflicts. */
   function setStatus(shown: Trip, status: Trip['status']) {
+    // A done trip has no filter, so reopening it doesn't bring one back.
+    if (status === 'done') letter = null;
     void store.mutate({
       kind: 'trips',
       id: shown.id,
@@ -337,17 +412,24 @@
   </span>
 {/snippet}
 
-<!-- A line's name; in A–Z, its section small and muted under it. -->
+<!--
+  A line's name; in A–Z, its section small and muted under it. With a letter,
+  the words starting with it are underlined; the text is the name as typed.
+-->
 {#snippet nameOf(row: ShoppingListRow)}
   <span class="name">
-    {row.ingredient.name}
+    {#each nameParts(row.ingredient.name, filter) as part, index (index)}{#if part.match}<span
+          class="match"
+        >
+          {part.text}
+        </span>{:else}{part.text}{/if}{/each}
     {#if !tripView.bySection}
       <span class="where">{t(`shopSections.${row.ingredient.shopSection}`)}</span>
     {/if}
   </span>
 {/snippet}
 
-<div class="trip">
+<div class={['trip', tabShown && 'tab-room']}>
   <a class="back" href={tripsHref}>{t('trip.back')}</a>
 
   {#if !trip}
@@ -418,8 +500,24 @@
           bind:value={getOrder, setOrder}
         />
       </div>
+      {#if filter !== null}
+        <button
+          type="button"
+          class="chip"
+          aria-label={t('findByLetter.chipLabel', { letter: filter })}
+          onclick={clearLetter}
+        >
+          {t('findByLetter.chip', { letter: filter })}
+          <span class="chip-clear" aria-hidden="true">{t('findByLetter.chipClear')}</span>
+        </button>
+      {/if}
+      {#if tabShown}
+        <FindByLetter bind:this={finder} letters={offered} current={filter} onPick={setLetter} />
+      {/if}
       {#if arranged.length === 0}
-        <p class="muted">{t('trip.allGot')}</p>
+        <p class="muted">
+          {filter === null ? t('trip.allGot') : t('findByLetter.nothing', { letter: filter })}
+        </p>
       {/if}
       <!-- A–Z is one list with no heading of its own: it's named by the Shopping list heading. -->
       {#each arranged as group (group.section ?? '')}
@@ -586,7 +684,13 @@
       {/if}
     </Sheet>
   {/if}
+
+  <p class="visually-hidden" aria-live="polite" data-testid="find-by-letter-status">
+    {announcement}
+  </p>
 </div>
+
+<svelte:window {onkeydown} />
 
 <style>
   .trip {
@@ -694,6 +798,39 @@
   /* On a very narrow screen, a wrapped selector takes the whole row. */
   .view:has(> :global(:nth-child(2))) > :global(fieldset) {
     flex-grow: 1;
+  }
+
+  /*
+    Find by letter: the A–Z tab floats over the list, 5.5rem tall and 7.5rem
+    above the bottom navigation (FindByLetter.svelte). Room below the page's
+    last control at least that high lets anything under the tab, a Got it
+    button or Add something else, scroll up clear of it.
+  */
+  .trip.tab-room {
+    padding-block-end: calc(5.5rem + 7.5rem);
+  }
+
+  /* A word starting with the filter's letter: underlined, so colour isn't the only cue. */
+  .match {
+    text-decoration: underline;
+    text-decoration-thickness: 0.15em;
+    text-underline-offset: 0.2em;
+  }
+
+  /* The filter's chip, under the selectors: tap it to clear the letter. */
+  .chip {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    border-color: var(--color-primary);
+    border-radius: var(--radius-full);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  .chip-clear {
+    font-weight: var(--font-weight-normal);
   }
 
   /* A–Z: a line's section, under its name. */

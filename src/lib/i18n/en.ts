@@ -788,6 +788,21 @@ export const en = {
     bySections: 'Sections',
     byName: 'A–Z'
   },
+  findByLetter: {
+    tab: 'A–Z',
+    tabName: 'A–Z: find by letter',
+    dialog: 'Find by letter',
+    letters: 'Letters',
+    /** The chip under the selectors while a letter is set; a ✕ follows it. */
+    chip: 'Starts with {letter}',
+    chipClear: '✕',
+    chipLabel: 'Clear the filter: starts with {letter}',
+    nothing: 'Nothing starting with {letter}.',
+    /** The live region, once a letter is set. */
+    foundOne: '{letter}: 1 item',
+    found: '{letter}: {count} items',
+    cleared: 'Filter cleared'
+  },
   shopping: {
     gotIt: 'Got it',
     gotItLabel: 'Got it: {ingredient}',

@@ -1,5 +1,5 @@
 import '#lib/test/dialog.js';
-import { render, screen, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
@@ -1254,5 +1254,323 @@ describe('TripPage, the view', () => {
     expect(writeText).toHaveBeenCalledTimes(2);
     expect(writeText.mock.calls[1]?.[0]).toBe(writeText.mock.calls[0]?.[0]);
     expect(writeText.mock.calls[0]?.[0]).toContain('Pantry\n- Cereal, 1 box');
+  });
+});
+
+describe('TripPage, find by letter', () => {
+  const tab = () => screen.queryByRole('button', { name: t('findByLetter.tabName') });
+  const column = () => screen.queryByRole('dialog', { name: t('findByLetter.dialog') });
+  const chip = (letter: string) =>
+    screen.queryByRole('button', { name: t('findByLetter.chipLabel', { letter }) });
+  const lineNames = () => screen.queryAllByRole('listitem').map((item) => text(item).split(' ')[0]);
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+  /** The page's own live region: the one that isn't Share list's. */
+  const live = () => screen.getByTestId('find-by-letter-status');
+
+  async function pick(user: ReturnType<typeof userEvent.setup>, letter: string) {
+    await user.click(tab() as HTMLElement);
+    await user.click(within(column() as HTMLElement).getByRole('button', { name: letter }));
+  }
+
+  it('shows the tab on a planned trip with lines', async () => {
+    await setup();
+
+    expect(tab()?.getAttribute('aria-expanded')).toBe('false');
+    expect(chip('C')).toBeNull();
+    // Room below the list, so any Got it button can scroll clear of the floating tab.
+    expect(document.querySelector('.trip.tab-room')).toBeTruthy();
+  });
+
+  it('offers the letters of the lines the view shows', async () => {
+    const { user } = await setup({ stockChanges: [purchaseOf(flour.id, 1)] });
+
+    await user.click(tab() as HTMLElement);
+
+    // Flour is got, so To get hides it: no F.
+    expect(
+      within(column() as HTMLElement)
+        .getAllByRole('button')
+        .map((letter) => letter.textContent?.trim())
+    ).toEqual(['B', 'C', 'M']);
+  });
+
+  it('filters the list by a picked letter and underlines the matching words', async () => {
+    const { user } = await setup();
+
+    await pick(user, 'C');
+
+    expect(column()).toBeNull();
+    expect(lineNames()).toEqual(['Cereal', 'Cereal']);
+    expect(screen.queryAllByRole('heading', { level: 3 }).map(text)).toEqual(['Pantry']);
+    const words = within(section('pantry')).getAllByText('Cereal');
+    expect(words).toHaveLength(2);
+    for (const word of words) {
+      expect(word.className).toContain('match');
+      // Just the word, with no space added around it.
+      expect(word.textContent).toBe('Cereal');
+    }
+    // The names are unchanged.
+    expect(
+      screen.getAllByRole('button', { name: t('shopping.gotItLabel', { ingredient: 'Cereal' }) })
+    ).toHaveLength(2);
+    expect(text(screen.getAllByRole('listitem')[0] as HTMLElement)).toBe('Cereal 1 box Got it');
+  });
+
+  it('underlines nothing without a letter', async () => {
+    await setup();
+
+    expect(document.querySelector('.match')).toBeNull();
+  });
+
+  it('shows a chip under the selectors that clears the filter, moving focus to the tab', async () => {
+    const { user } = await setup();
+
+    await pick(user, 'C');
+
+    const clear = chip('C') as HTMLElement;
+    expect(text(clear)).toBe(`${t('findByLetter.chip', { letter: 'C' })} ✕`);
+    expect(within(clear).getByText('✕').getAttribute('aria-hidden')).toBe('true');
+    const view = screen.getByRole('group', { name: t('trip.order') }).parentElement as HTMLElement;
+    expect(view.compareDocumentPosition(clear) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(clear);
+
+    expect(chip('C')).toBeNull();
+    expect(lineNames()).toEqual(['Flour', 'Milk', 'Beans', 'Cereal', 'Cereal']);
+    expect(document.activeElement).toBe(tab());
+  });
+
+  it('clears the filter by picking the current letter again', async () => {
+    const { user } = await setup();
+
+    await pick(user, 'C');
+    await pick(user, 'C');
+
+    expect(chip('C')).toBeNull();
+    expect(lineNames()).toHaveLength(5);
+  });
+
+  it('filters by a typed letter, in either case, and Escape clears it', async () => {
+    const { user } = await setup();
+
+    await user.keyboard('m');
+
+    expect(lineNames()).toEqual(['Milk']);
+    expect(chip('M')).toBeTruthy();
+
+    await user.keyboard('B');
+
+    expect(lineNames()).toEqual(['Beans']);
+
+    await user.keyboard('{Escape}');
+
+    expect(chip('B')).toBeNull();
+    expect(lineNames()).toHaveLength(5);
+  });
+
+  it('ignores a typed letter not on offer', async () => {
+    const { user } = await setup();
+
+    await user.keyboard('z');
+
+    expect(lineNames()).toHaveLength(5);
+    expect(chip('Z')).toBeNull();
+  });
+
+  it('leaves Escape alone when no letter is set', async () => {
+    await setup();
+
+    expect(await fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(true);
+  });
+
+  it('takes Escape when it clears a letter', async () => {
+    const { user } = await setup();
+    await user.keyboard('c');
+
+    expect(await fireEvent.keyDown(document.body, { key: 'Escape' })).toBe(false);
+    expect(chip('C')).toBeNull();
+  });
+
+  it('filters by a letter typed after using a selector, whose radios take no typing', async () => {
+    const { user } = await setup();
+
+    await user.click(radio(t('trip.byName')));
+    expect(document.activeElement).toBe(radio(t('trip.byName')));
+    await user.keyboard('c');
+
+    expect(lineNames()).toEqual(['Cereal', 'Cereal']);
+    expect(chip('C')).toBeTruthy();
+  });
+
+  it('ignores a letter typed in a text field', async () => {
+    const { user } = await setup();
+    const field = document.createElement('input');
+    field.type = 'text';
+    document.body.append(field);
+
+    try {
+      field.focus();
+      await user.keyboard('c');
+
+      expect(lineNames()).toHaveLength(5);
+      expect(chip('C')).toBeNull();
+      expect(field.value).toBe('c');
+    } finally {
+      field.remove();
+    }
+  });
+
+  it('shows no tab when To get is on and every line is got', async () => {
+    await setup({
+      stockChanges: [
+        purchaseOf(flour.id, 1, '0190a0b0-0000-7000-8000-0000000000e1'),
+        purchaseOf(milk.id, 1, '0190a0b0-0000-7000-8000-0000000000e2'),
+        purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e3'),
+        purchaseOf(cerealBox.id, 1, '0190a0b0-0000-7000-8000-0000000000e4'),
+        purchaseOf(cerealKg.id, 1, '0190a0b0-0000-7000-8000-0000000000e5')
+      ]
+    });
+
+    expect(screen.getByText(t('trip.allGot'))).toBeTruthy();
+    expect(tab()).toBeNull();
+    expect(document.querySelector('.tab-room')).toBeNull();
+  });
+
+  it('keeps the tab while a letter is set with none on offer, and the chip moves focus to Add something else', async () => {
+    const { user } = await setup({
+      view: all,
+      stockChanges: [
+        purchaseOf(flour.id, 1, '0190a0b0-0000-7000-8000-0000000000e1'),
+        purchaseOf(milk.id, 1, '0190a0b0-0000-7000-8000-0000000000e2'),
+        purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e3'),
+        purchaseOf(cerealBox.id, 1, '0190a0b0-0000-7000-8000-0000000000e4'),
+        purchaseOf(cerealKg.id, 1, '0190a0b0-0000-7000-8000-0000000000e5')
+      ]
+    });
+    await pick(user, 'B');
+
+    await user.click(radio(t('trip.toGet')));
+
+    expect(lineNames()).toEqual([]);
+    expect(tab()).toBeTruthy();
+    await user.click(chip('B') as HTMLElement);
+
+    expect(chip('B')).toBeNull();
+    expect(tab()).toBeNull();
+    expect(document.activeElement).toBe(button(t('shopping.addSomethingElse')));
+  });
+
+  it('moves focus to the tab when the chip clears a letter with nothing left under it, but others on offer', async () => {
+    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 2)], view: all });
+    await pick(user, 'B');
+    await user.click(radio(t('trip.toGet')));
+    expect(lineNames()).toEqual([]);
+
+    await user.click(chip('B') as HTMLElement);
+
+    expect(lineNames()).toEqual(['Flour', 'Milk', 'Cereal', 'Cereal']);
+    expect(document.activeElement).toBe(tab());
+  });
+
+  it('ignores keys while the Got it sheet is open', async () => {
+    const { user } = await setup();
+    await user.keyboard('b');
+
+    await user.click(gotIt('Beans'));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    // Not in a field, so only the open dialog stops it.
+    await fireEvent.keyDown(document.body, { key: 'c' });
+    expect(lineNames()).toEqual(['Beans']);
+    await user.keyboard('{Escape}');
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    expect(chip('B')).toBeTruthy();
+    expect(lineNames()).toEqual(['Beans']);
+  });
+
+  it('keeps the filter when the column closes with Escape', async () => {
+    const { user } = await setup();
+    await pick(user, 'C');
+
+    await user.click(tab() as HTMLElement);
+    await user.keyboard('{Escape}');
+
+    expect(column()).toBeNull();
+    expect(chip('C')).toBeTruthy();
+    expect(document.activeElement).toBe(tab());
+  });
+
+  it('announces the result, and that the filter is cleared', async () => {
+    const { user } = await setup();
+    const region = live();
+    expect(region.getAttribute('aria-live')).toBe('polite');
+    expect(region.className).toContain('visually-hidden');
+
+    await pick(user, 'C');
+    await expect.poll(() => region.textContent?.trim()).toBe('C: 2 items');
+
+    await user.keyboard('b');
+    await expect.poll(() => region.textContent?.trim()).toBe('B: 1 item');
+
+    await user.keyboard('{Escape}');
+    await expect.poll(() => region.textContent?.trim()).toBe('Filter cleared');
+  });
+
+  it('keeps the filter as a selector changes, saying when nothing starts with it', async () => {
+    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 2)], view: all });
+
+    await pick(user, 'B');
+    expect(lineNames()).toEqual(['Beans']);
+
+    await user.click(radio(t('trip.byName')));
+    expect(lineNames()).toEqual(['Beans']);
+    expect(chip('B')).toBeTruthy();
+
+    await user.click(radio(t('trip.toGet')));
+    expect(lineNames()).toEqual([]);
+    expect(screen.getByText('Nothing starting with B.').className).toContain('muted');
+    expect(screen.queryByText(t('trip.allGot'))).toBeNull();
+    expect(chip('B')).toBeTruthy();
+  });
+
+  it('filters lines got on this page too', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', stored);
+
+    await user.click(gotIt('Beans'));
+    await user.click(button(t('purchase.sheet.save')));
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    // Kept with To get on, ticked.
+    expect(lineNames()).toContain('Beans');
+
+    await user.keyboard('c');
+    expect(lineNames()).toEqual(['Cereal', 'Cereal']);
+
+    await user.keyboard('b');
+    expect(lineNames()).toEqual(['Beans']);
+  });
+
+  it('gives a done trip no tab and no filter', async () => {
+    const { user } = await setup({ trips: [trip({ status: 'done' })] });
+
+    expect(tab()).toBeNull();
+    await user.keyboard('c');
+
+    expect(lineNames()).toHaveLength(5);
+    expect(chip('C')).toBeNull();
+    expect(document.querySelector('.tab-room')).toBeNull();
+    expect(document.querySelector('.match')).toBeNull();
+  });
+
+  it('shares the whole list whatever the letter', async () => {
+    const { user, writeText } = await setup();
+
+    await user.click(button(t('shopping.copyList')));
+    await user.keyboard('m');
+    await user.click(button(t('shopping.copyList')));
+
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText.mock.calls[1]?.[0]).toBe(writeText.mock.calls[0]?.[0]);
+    expect(writeText.mock.calls[0]?.[0]).toContain('Pantry\n- Beans, 2 can');
   });
 });
