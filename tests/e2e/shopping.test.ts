@@ -816,7 +816,7 @@ test.describe('on a phone', () => {
       await expect(sectionHeadings(page)).toHaveCount(0);
     });
 
-    test('at 360 px wide the selectors share a row and nothing scrolls sideways', async ({
+    test('at 360 px wide the selectors are whole and nothing scrolls sideways', async ({
       page
     }, testInfo) => {
       await page.setViewportSize({ width: 360, height: 640 });
@@ -833,8 +833,17 @@ test.describe('on a phone', () => {
         description: JSON.stringify({ show, order, ...overflow })
       });
       if (!show || !order) throw new Error('a selector has no box');
-      expect(Math.abs(show.y - order.y), 'same row').toBeLessThan(1);
-      expect(order.x).toBeGreaterThanOrEqual(show.x + show.width);
+      // Side by side, or stacked when the font is wide (as on Linux CI) or the text
+      // large: either way each is whole, inside the page.
+      for (const box of [show, order]) {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(overflow.clientWidth);
+      }
+      if (Math.abs(show.y - order.y) < 1) {
+        expect(order.x).toBeGreaterThanOrEqual(show.x + show.width);
+      } else {
+        expect(order.y).toBeGreaterThanOrEqual(show.y + show.height);
+      }
       expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
     });
   });

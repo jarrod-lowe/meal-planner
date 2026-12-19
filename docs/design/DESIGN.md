@@ -1928,9 +1928,10 @@ device.
     the sheet gives its own feedback. A clipboard failure is announced and
     shown beside the button: "Couldn't copy the list".
 - **View selectors:** on a trip with lines, two selectors sit side by side
-  under the **Shopping list** heading, wrapping under each other only on a
-  very narrow screen: **To get | All** (on a planned trip only; a done trip
-  shows every line) and **Sections | A–Z** (on both).
+  under the **Shopping list** heading, wrapping under each other when their
+  text doesn't fit, as with a wide font or large text on a 360 px phone:
+  **To get | All** (on a planned trip only; a done trip shows every line)
+  and **Sections | A–Z** (on both).
   - Each is a radio group drawn as one sliding pill
     (`SegmentedChoice.svelte`): a `fieldset` with a visually hidden `legend`
     ("Show", "Order") and two native radios, so arrow keys and screen readers

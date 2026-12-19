@@ -37,7 +37,7 @@ trip page's rows and `TODOs.md`, and was rebased onto `main` once #93 merged.
   arrow-key movement and screen reader names for free. Each half is at least
   44 px tall. The fill slides between halves, and doesn't under reduced
   motion. Side by side on one row under the heading; they wrap under each
-  other only on a very narrow screen.
+  other when their text doesn't fit (a wide font or large text).
 - **When they show:** on a trip with lines. **To get | All** only on a
   planned trip; a done trip shows every line, as now. **Sections | A–Z** on
   both.
