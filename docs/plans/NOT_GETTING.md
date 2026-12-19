@@ -88,7 +88,7 @@ TODO is "Shopping trip: Will not get option".
     grows when this trip bought ahead for it; a mark on a done trip changes
     nothing; two marks equal one; a mark for another trip or ingredient
     changes nothing.
-- [ ] **2. API and backend.** `openapi.yaml`, `make api-types`, the Go model
+- [x] **2. API and backend.** `openapi.yaml`, `make api-types`, the Go model
   and validation, the mock API (`tests/e2e/mock-api.ts`) and the seed script
   if it lists kinds.
   - Tests first (Go, Terraform route tests): a `notGetting` change is stored

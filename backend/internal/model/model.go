@@ -420,39 +420,50 @@ type MealInput struct {
 }
 
 // StockChangeKind says what a stock change does (DESIGN §2.2): add and
-// remove are manual changes, and a purchase is recorded on a trip.
+// remove are manual changes, a purchase is recorded on a trip, and not
+// getting is a shopper's decision that an ingredient won't be got, or got any
+// further, on a trip.
 type StockChangeKind string
 
 // Stock change kinds.
 const (
-	StockChangeAdd      StockChangeKind = "add"
-	StockChangeRemove   StockChangeKind = "remove"
-	StockChangePurchase StockChangeKind = "purchase"
+	StockChangeAdd        StockChangeKind = "add"
+	StockChangeRemove     StockChangeKind = "remove"
+	StockChangePurchase   StockChangeKind = "purchase"
+	StockChangeNotGetting StockChangeKind = "notGetting"
 )
 
 // StockChangeKinds lists the kinds the API accepts.
-var StockChangeKinds = []StockChangeKind{StockChangeAdd, StockChangeRemove, StockChangePurchase}
+var StockChangeKinds = []StockChangeKind{StockChangeAdd, StockChangeRemove, StockChangePurchase, StockChangeNotGetting}
+
+// OnTrip reports whether a kind belongs to a trip (a purchase or not
+// getting), so it has a tripId and no at or note.
+func (k StockChangeKind) OnTrip() bool {
+	return k == StockChangePurchase || k == StockChangeNotGetting
+}
 
 // Stored attributes an update can't change (DESIGN §5.2): a stock change's
-// kind, and a purchase's trip.
+// kind, and the trip of a purchase or not getting change.
 const (
 	StockKindAttribute = "kind"
 	StockTripAttribute = "tripId"
 )
 
 // StockChange is a manual change to stock (food added or removed outside a
-// planned trip, at a time of its own) or a purchase (bought on a trip, at the
-// trip's time) (DESIGN §2.2). Go has no tagged unions, so one struct holds
-// both: a manual change has no tripId, and a purchase no at or note. Empty
-// fields are omitted.
+// planned trip, at a time of its own), a purchase (bought on a trip, at the
+// trip's time) or a not getting change (an ingredient that won't be got on a
+// trip) (DESIGN §2.2). Go has no tagged unions, so one struct holds them all:
+// a manual change has no tripId, a purchase no at or note, and a not getting
+// change no quantity either. Empty fields are omitted; every other kind's
+// quantity is positive.
 type StockChange struct {
 	StorageKeys
 	ID           string          `json:"id" dynamodbav:"id"`
 	Kind         StockChangeKind `json:"kind" dynamodbav:"kind"`
-	TripID       string          `json:"tripId,omitempty" dynamodbav:"tripId,omitempty"` // purchases only
+	TripID       string          `json:"tripId,omitempty" dynamodbav:"tripId,omitempty"` // purchases and not getting only
 	At           string          `json:"at,omitempty" dynamodbav:"at,omitempty"`         // manual only; LocalDateTime, YYYY-MM-DDTHH:mm
 	IngredientID string          `json:"ingredientId" dynamodbav:"ingredientId"`
-	Quantity     float64         `json:"quantity" dynamodbav:"quantity"`
+	Quantity     float64         `json:"quantity,omitempty" dynamodbav:"quantity,omitempty"` // not for not getting
 	Note         string          `json:"note,omitempty" dynamodbav:"note,omitempty"`
 	Versioned
 }
@@ -463,7 +474,8 @@ func (s *StockChange) SetKeys(holidayID string) {
 }
 
 // StockChangeInput is the body of PUT /holidays/{holidayId}/stock-changes/{id}.
-// Version 0 creates; an update must keep the kind, and a purchase its trip.
+// Version 0 creates; an update must keep the kind, and a purchase or not
+// getting change its trip.
 type StockChangeInput struct {
 	Kind         StockChangeKind `json:"kind"`
 	TripID       string          `json:"tripId,omitempty"`

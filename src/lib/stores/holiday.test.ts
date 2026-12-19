@@ -19,7 +19,7 @@ const meta = { updatedAt: '2026-11-28T00:00:00Z', updatedBy: 'sub-1' };
 
 /** A stock change narrowed to a manual one, for reading its note. */
 const manual = (change: Schemas['StockChange'] | undefined) =>
-  change?.kind === 'purchase' ? undefined : change;
+  change?.kind === 'add' || change?.kind === 'remove' ? change : undefined;
 
 const facts = (): Facts => ({
   holiday: {
@@ -1107,7 +1107,9 @@ describe('HolidayStore.mutate with stock changes', () => {
     reply(`PUT ${changePath}`, json(200, storedChange(1)));
 
     const result = store.mutate({ kind: 'stockChanges', id: changeId, fields, label: 'Beans' });
-    expect(store.facts?.stockChanges.map((c) => [c.quantity, c.version])).toEqual([[2, 0]]);
+    expect(
+      store.facts?.stockChanges.map((c) => ['quantity' in c ? c.quantity : null, c.version])
+    ).toEqual([[2, 0]]);
 
     await expect(result).resolves.toEqual({ outcome: 'saved' });
     expect(requests[1]).toEqual({
@@ -1356,9 +1358,9 @@ describe('HolidayStore.mutate with purchases', () => {
     reply(`PUT ${purchasePath}`, json(200, storedPurchase(1)));
 
     const result = store.mutate({ kind: 'stockChanges', id: purchaseId, fields, label: 'Beans' });
-    expect(store.facts?.stockChanges.map((c) => [c.kind, c.quantity, c.version])).toEqual([
-      ['purchase', 4, 0]
-    ]);
+    expect(
+      store.facts?.stockChanges.map((c) => [c.kind, 'quantity' in c ? c.quantity : null, c.version])
+    ).toEqual([['purchase', 4, 0]]);
 
     await expect(result).resolves.toEqual({ outcome: 'saved' });
     expect(requests[1]).toEqual({

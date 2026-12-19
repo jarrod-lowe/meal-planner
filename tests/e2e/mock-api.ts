@@ -55,7 +55,7 @@ export interface SeedHoliday {
   readonly meals?: readonly (Omit<Meal, 'version' | 'updatedAt' | 'updatedBy'> & Partial<Meal>)[];
   readonly trips?: readonly (Omit<ShoppingTrip, 'version' | 'updatedAt' | 'updatedBy'> &
     Partial<ShoppingTrip>)[];
-  /** A manual change or a purchase, each with its own fields. */
+  /** A manual change, a purchase or a not getting change, each with its own fields. */
   readonly stockChanges?: readonly SeedStockChange[];
   /** Member subs. */
   readonly members: readonly string[];
@@ -323,14 +323,15 @@ export class MockApi {
         if (version !== (existing?.version ?? 0)) {
           return fail(route, 409, 'version-conflict', { current: existing ?? null });
         }
-        // The Lambda fixes a change's kind, and a purchase's trip (PHASE_8 "Decisions").
+        // The Lambda fixes a change's kind, and the trip of a purchase or not
+        // getting change (PHASE_8 "Decisions", NOT_GETTING "Storage").
         if (existing && existing.kind !== input.kind) return fail(route, 400, 'validation');
-        if (existing?.kind === 'purchase' && input.kind === 'purchase') {
+        if (existing && 'tripId' in existing && 'tripId' in input) {
           if (existing.tripId !== input.tripId) return fail(route, 400, 'validation');
         }
         const written = { id, version: version + 1, ...now };
         let change: StockChange;
-        if (input.kind === 'purchase') {
+        if (input.kind === 'purchase' || input.kind === 'notGetting') {
           change = { ...input, ...written };
         } else {
           // The Lambda stores an empty note as no note.

@@ -288,7 +288,7 @@ describe('plan: properties', () => {
             const covers = trip.sections.includes(sections.get(ingredientId)!);
             if (trip.status === 'planned' && covers) continue;
             const recorded = facts.stockChanges
-              .filter((c) => c.kind === 'purchase' && c.tripId === trip.id)
+              .filter((c): c is Purchase => c.kind === 'purchase' && c.tripId === trip.id)
               .filter((c) => c.ingredientId === ingredientId)
               .reduce((sum, c) => sum + c.quantity, 0);
             const moved = entries.filter(

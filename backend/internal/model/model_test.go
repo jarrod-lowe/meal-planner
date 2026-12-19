@@ -380,7 +380,7 @@ func TestHolidayFactsJSONWithMeals(t *testing.T) {
 }
 
 func TestStockChangeKinds(t *testing.T) {
-	want := []StockChangeKind{"add", "remove", "purchase"}
+	want := []StockChangeKind{"add", "remove", "purchase", "notGetting"}
 	if !reflect.DeepEqual(StockChangeKinds, want) {
 		t.Errorf("StockChangeKinds = %v, want %v", StockChangeKinds, want)
 	}
@@ -809,5 +809,49 @@ func TestMealtimeHelpYourselfDynamoDB(t *testing.T) {
 	}
 	if b, _ := json.Marshal(before); !strings.Contains(string(b), `"helpYourself":false`) {
 		t.Errorf("JSON = %s, want helpYourself false", b)
+	}
+}
+
+func TestNotGettingJSON(t *testing.T) {
+	n := StockChange{ID: "s4", Kind: StockChangeNotGetting, TripID: "t1", IngredientID: "i1", Versioned: versioned}
+	got := jsonRoundTrip(t, n,
+		`{"id":"s4","kind":"notGetting","tripId":"t1","ingredientId":"i1","version":3,"updatedAt":"2026-01-02T03:04:05.000Z","updatedBy":"sub-1"}`)
+	if !reflect.DeepEqual(got, n) {
+		t.Errorf("round trip = %+v, want %+v", got, n)
+	}
+}
+
+func TestNotGettingDynamoDBRoundTrip(t *testing.T) {
+	n := StockChange{ID: "s4", Kind: StockChangeNotGetting, TripID: "t1", IngredientID: "i1", Versioned: versioned}
+	n.SetKeys("h1")
+	av, err := attributevalue.MarshalMap(n)
+	if err != nil {
+		t.Fatalf("MarshalMap() error = %v", err)
+	}
+	if _, ok := av[StockTripAttribute]; !ok {
+		t.Errorf("no %s attribute in %v", StockTripAttribute, av)
+	}
+	for _, attr := range []string{"at", "note", "quantity"} {
+		if _, ok := av[attr]; ok {
+			t.Errorf("not getting change has a %s attribute: %v", attr, av)
+		}
+	}
+	var back StockChange
+	if err := attributevalue.UnmarshalMap(av, &back); err != nil {
+		t.Fatalf("UnmarshalMap() error = %v", err)
+	}
+	if !reflect.DeepEqual(back, n) {
+		t.Errorf("DynamoDB round trip = %+v, want %+v", back, n)
+	}
+}
+
+func TestNotGettingInputJSON(t *testing.T) {
+	var in StockChangeInput
+	if err := json.Unmarshal([]byte(`{"kind":"notGetting","tripId":"t1","ingredientId":"i1","version":0}`), &in); err != nil {
+		t.Fatalf("Unmarshal() error = %v", err)
+	}
+	want := StockChangeInput{Kind: StockChangeNotGetting, TripID: "t1", IngredientID: "i1"}
+	if in != want {
+		t.Errorf("StockChangeInput = %+v, want %+v", in, want)
 	}
 }

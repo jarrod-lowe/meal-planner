@@ -69,6 +69,15 @@ function requireIngredient(
  * time and note (an empty note is stored as none).
  */
 export function sameChange(stored: StockChange, sent: StockChangeInput): boolean {
+  // The tools don't send not getting yet: one matches only the same mark.
+  if (stored.kind === 'notGetting' || sent.kind === 'notGetting') {
+    return (
+      stored.kind === 'notGetting' &&
+      sent.kind === 'notGetting' &&
+      stored.ingredientId === sent.ingredientId &&
+      stored.tripId === sent.tripId
+    );
+  }
   if (
     stored.kind !== sent.kind ||
     stored.ingredientId !== sent.ingredientId ||
@@ -272,19 +281,22 @@ export function stockChangeView(
     kind: change.kind,
     ingredientId: change.ingredientId,
     ingredient: ingredient?.name ?? t('overview.shortfalls.unknownIngredient'),
-    quantity: change.quantity,
+    // A not getting change has no quantity.
+    ...('quantity' in change ? { quantity: change.quantity } : {}),
     unit: ingredient?.unit ?? ''
   };
-  if (change.kind === 'purchase') {
+  if (change.kind === 'purchase' || change.kind === 'notGetting') {
     const trip = trips.get(change.tripId);
     return { ...common, tripId: change.tripId, trip: trip?.name ?? null, at: trip?.at ?? null };
   }
   return { ...common, at: change.at, ...(change.note ? { note: change.note } : {}) };
 }
 
-/** When a stock change counts: a manual change's time, a purchase's trip's, or `null`. */
+/** When a stock change counts: a manual change's time, a trip's (`null` if it's gone). */
 const changeAt = (change: StockChange, trips: ReadonlyMap<string, Schemas['ShoppingTrip']>) =>
-  change.kind === 'purchase' ? (trips.get(change.tripId)?.at ?? null) : change.at;
+  change.kind === 'purchase' || change.kind === 'notGetting'
+    ? (trips.get(change.tripId)?.at ?? null)
+    : change.at;
 
 /** The holiday's trips and the catalogue's ingredients, by ID. */
 const lookups = (facts: Schemas['HolidayFacts'], catalogue: Schemas['Catalogue']) => ({
@@ -334,6 +346,8 @@ export function getStockChanges(replay: Replay): Tool {
         const { trips, ingredients } = lookups(facts, catalogue);
         const kept = facts.stockChanges.filter(
           (change) =>
+            // Not getting isn't listed yet (docs/plans/NOT_GETTING.md, item 5).
+            change.kind !== 'notGetting' &&
             (ingredientId === undefined || change.ingredientId === ingredientId) &&
             (tripId === undefined || (change.kind === 'purchase' && change.tripId === tripId))
         );
@@ -415,7 +429,11 @@ export function updateStockChange(replay: Replay): Tool {
         const api = replay(caller.token);
         const { facts, catalogue, change } = await loadChange(api, holidayId, id);
         let sent: StockChangeInput;
-        if (change.kind === 'purchase') {
+        if (change.kind === 'notGetting') {
+          throw new ToolFailure(
+            'This change says an ingredient won’t be got on a trip: it has no quantity, time or note to change. Nothing was saved; delete_stock_change removes it.'
+          );
+        } else if (change.kind === 'purchase') {
           if (changes.at !== undefined || changes.note !== undefined) {
             throw new ToolFailure(
               'A purchase counts at its trip’s time and has no note, so only its quantity can change. Nothing was saved; update_trip moves the trip.'

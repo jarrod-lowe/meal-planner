@@ -77,9 +77,9 @@
     changingIngredient = false;
     confirmingDelete = false;
     if (next.mode === 'edit') {
-      // A purchase isn't edited here (PHASE_8): it opens nothing, like an unknown id.
+      // A purchase or not getting change isn't edited here (PHASE_8): it opens nothing, like an unknown id.
       const found = facts?.stockChanges.find((change) => change.id === next.changeId);
-      if (!found || found.kind === 'purchase') return false;
+      if (!found || found.kind === 'purchase' || found.kind === 'notGetting') return false;
       id = found.id;
       editing = found;
       draft = draftFromChange(found);

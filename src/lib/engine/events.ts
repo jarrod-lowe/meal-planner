@@ -109,7 +109,7 @@ export function compareEvents(a: StockEvent, b: StockEvent): number {
 }
 
 export const isManual = (change: StockChange): change is ManualStockChange =>
-  change.kind !== 'purchase';
+  change.kind === 'add' || change.kind === 'remove';
 
 /**
  * Each ingredient's events, sorted (DESIGN §3.4). Only ingredients with at
@@ -151,7 +151,7 @@ export function stockEvents(
     if (!ingredients.has(change.ingredientId)) continue;
     if (isManual(change)) {
       push(change.ingredientId, { type: 'manual', at: change.at, change });
-    } else if (tripIds.has(change.tripId)) {
+    } else if (change.kind === 'purchase' && tripIds.has(change.tripId)) {
       const byTrip = bought.get(change.tripId) ?? new Map<string, number>();
       bought.set(change.tripId, byTrip);
       byTrip.set(change.ingredientId, (byTrip.get(change.ingredientId) ?? 0) + change.quantity);

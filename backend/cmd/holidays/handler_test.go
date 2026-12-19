@@ -1103,6 +1103,11 @@ func TestValidation(t *testing.T) {
 		{name: "purchase: no tripId", req: putStock(newStock, `{"kind":"purchase","ingredientId":"`+ingredient+`","quantity":4,"version":0}`)},
 		{name: "purchase: bad tripId", req: putStock(newStock, purchaseBody("big-shop", 0))},
 		{name: "purchase: quantity 0", req: putStock(newStock, strings.Replace(purchaseBody(trip, 0), `"quantity":4`, `"quantity":0`, 1))},
+		{name: "not getting: no tripId", req: putStock(newStock, `{"kind":"notGetting","ingredientId":"`+ingredient+`","version":0}`)},
+		{name: "not getting: no ingredientId", req: putStock(newStock, `{"kind":"notGetting","tripId":"`+trip+`","version":0}`)},
+		{name: "not getting: a quantity", req: putStock(newStock, strings.Replace(notGettingBody(trip, 0), `"version"`, `"quantity":1,"version"`, 1))},
+		{name: "not getting: an at", req: putStock(newStock, strings.Replace(notGettingBody(trip, 0), `"version"`, `"at":"2026-12-21T10:00","version"`, 1))},
+		{name: "not getting: a note", req: putStock(newStock, strings.Replace(notGettingBody(trip, 0), `"version"`, `"note":"none left","version"`, 1))},
 		{name: "trip: unknown status", req: putTrip(newTrip, tripBody("status", `"cancelled"`))},
 		{name: "stock change: unknown kind", req: putStock(newStock, stockBody("kind", `"spill"`))},
 		{name: "stock change: no kind", req: putStock(newStock, stockBody("kind", ""))},
@@ -1515,5 +1520,117 @@ func TestMealHelpYourselfIsStored(t *testing.T) {
 		if _, has := raw[i].(*types.AttributeValueMemberM).Value["helpYourself"]; has != want {
 			t.Errorf("mealtime %d: helpYourself attribute = %v, want %v", i, has, want)
 		}
+	}
+}
+
+const (
+	notGetting    = "01936b2e-7f1a-7c3d-8e4f-0000000000b5"
+	newNotGetting = "01936b2e-7f1a-7c3d-8e4f-0000000000b6"
+)
+
+// notGettingBody marks `ingredient` as not getting on tripID at version.
+func notGettingBody(tripID string, version int) string {
+	return fmt.Sprintf(`{"kind":"notGetting","tripId":%q,"ingredientId":%q,"version":%d}`, tripID, ingredient, version)
+}
+
+// seededWithNotGetting is seeded() plus a purchase and a not getting change
+// on `trip`, each at version 2.
+func seededWithNotGetting() *fakeStore {
+	f := seededWithPurchase()
+	f.addNotGetting(hol, notGetting, trip, 2)
+	return f
+}
+
+func TestNotGetting(t *testing.T) {
+	t.Run("create", func(t *testing.T) {
+		f := seeded()
+		res := run(t, f, putStock(newNotGetting, notGettingBody(trip, 0)))
+		if res.status != 200 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		want := `{"id":"` + newNotGetting + `","kind":"notGetting","tripId":"` + trip + `","ingredientId":"` + ingredient +
+			`","version":1,"updatedAt":"` + fakeNow + `","updatedBy":"` + me + `"}`
+		if res.body != want {
+			t.Errorf("body = %s, want %s", res.body, want)
+		}
+		stored, av, ok := f.stockChange(hol, newNotGetting)
+		if !ok || stored.Type != model.TypeStockChange || stored.Kind != model.StockChangeNotGetting || stored.TripID != trip ||
+			stored.IngredientID != ingredient || stored.Version != 1 {
+			t.Errorf("stored = %+v", stored)
+		}
+		if av["at"] != nil || av["note"] != nil || av["quantity"] != nil {
+			t.Errorf("stored attributes = %v, want no at, note or quantity", av)
+		}
+	})
+	t.Run("read back", func(t *testing.T) {
+		f := seededWithNotGetting()
+		res := run(t, f, putStock(notGetting, notGettingBody(trip, 1)))
+		if res.status != 409 || res.errCode != "version-conflict" {
+			t.Fatalf("got %d %s, want 409 version-conflict (body %s)", res.status, res.errCode, res.body)
+		}
+		current := string(decode[map[string]json.RawMessage](t, res.body)["current"])
+		for _, want := range []string{`"kind":"notGetting"`, `"tripId":"` + trip + `"`, `"version":2`} {
+			if !strings.Contains(current, want) {
+				t.Errorf("current = %s, want it to contain %s", current, want)
+			}
+		}
+		if strings.Contains(current, `"quantity"`) {
+			t.Errorf("current = %s, want no quantity", current)
+		}
+	})
+	t.Run("update", func(t *testing.T) {
+		f := seededWithNotGetting()
+		res := run(t, f, request{method: "PUT", resource: stockResource, sub: friend, params: mealParams(hol, notGetting),
+			body: notGettingBody(trip, 2)})
+		if res.status != 200 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		if stored, _, _ := f.stockChange(hol, notGetting); stored.Version != 3 || stored.TripID != trip || stored.UpdatedBy != friend {
+			t.Errorf("stored = %+v", stored)
+		}
+	})
+	t.Run("delete", func(t *testing.T) {
+		f := seededWithNotGetting()
+		res := run(t, f, request{method: "DELETE", resource: stockResource, sub: me, params: mealParams(hol, notGetting)})
+		if res.status != 204 {
+			t.Fatalf("status = %d (body %s)", res.status, res.body)
+		}
+		if f.has(holPK, model.StockPrefix+notGetting) || !f.has(holPK, purchaseSK) {
+			t.Errorf("wrong items deleted")
+		}
+	})
+}
+
+func TestNotGettingFixedAttributes(t *testing.T) {
+	tests := []struct {
+		name string
+		id   string
+		body string
+		want string
+	}{
+		{name: "change its trip", id: notGetting, body: notGettingBody(newTrip, 2),
+			want: "a not getting change's trip can't be changed"},
+		{name: "make it a purchase", id: notGetting, body: purchaseBody(trip, 2),
+			want: "a stock change's kind can't be changed"},
+		{name: "make a purchase not getting", id: purchase, body: notGettingBody(trip, 2),
+			want: "a stock change's kind can't be changed"},
+		{name: "make a manual change not getting", id: stock, body: notGettingBody(trip, 2),
+			want: "a stock change's kind can't be changed"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f := seededWithNotGetting()
+			_, before, _ := f.stockChange(hol, tt.id)
+			res := run(t, f, putStock(tt.id, tt.body))
+			if res.status != 400 || res.errCode != "validation" {
+				t.Fatalf("got %d %s, want 400 validation (body %s)", res.status, res.errCode, res.body)
+			}
+			if msg := errorMessage(t, res.body); msg != tt.want {
+				t.Errorf("message = %q, want %q", msg, tt.want)
+			}
+			if _, after, _ := f.stockChange(hol, tt.id); !reflect.DeepEqual(after, before) {
+				t.Errorf("stored = %v, want it unchanged from %v", after, before)
+			}
+		})
 	}
 }
