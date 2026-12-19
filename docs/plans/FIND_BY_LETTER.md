@@ -80,7 +80,7 @@ page. It's rebased onto `main` once #94 merges, before its PR opens.
 
 ### PR: find by letter
 
-- [ ] **1. Letters and filtering.** In `src/lib/plan/shopping-list.ts`:
+- [x] **1. Letters and filtering.** In `src/lib/plan/shopping-list.ts`:
   `nameInitials(name)`, the `letter` option on `arrangeRows`, and
   `offeredLetters(arranged)`.
   - Tests first (`shopping-list.test.ts`): words split on spaces, hyphens and
@@ -88,13 +88,13 @@ page. It's rebased onto `main` once #94 merges, before its PR opens.
     `letter` keeps lines with a matching word, in any view, including kept
     lines; `offeredLetters` is sorted and unique and comes from the view
     before the letter filter.
-- [ ] **2. The key rule.** A pure `letterKey(event, { offered, dialogOpen,
+- [x] **2. The key rule.** A pure `letterKey(event, { offered, dialogOpen,
   target })` returning `{ set: 'C' }`, `{ clear: true }` or nothing, in
   `src/lib/components/letter-key.ts`.
   - Tests first (`letter-key.test.ts`): a letter on offer sets it, in either
     case; one not on offer, or with Ctrl, Alt or Meta, does nothing; Escape
     clears; nothing while a dialog is open or focus is in a field.
-- [ ] **3. `FindByLetter.svelte`.** The tab and the column, with the letters,
+- [x] **3. `FindByLetter.svelte`.** The tab and the column, with the letters,
   the current letter and an `onPick` callback as props.
   - Tests first (`FindByLetter.svelte.test.ts`): the tab is a button named
     "Find by letter" with `aria-expanded`; opening shows a dialog of toggle

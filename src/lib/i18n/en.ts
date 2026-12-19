@@ -788,6 +788,12 @@ export const en = {
     bySections: 'Sections',
     byName: 'A–Z'
   },
+  findByLetter: {
+    tab: 'A–Z',
+    tabName: 'Find by letter',
+    dialog: 'Find by letter',
+    letters: 'Letters'
+  },
   shopping: {
     gotIt: 'Got it',
     gotItLabel: 'Got it: {ingredient}',

@@ -242,6 +242,11 @@ export interface ArrangeOptions {
    * trip passes `false`, so its rows keep their order.
    */
   readonly sink?: boolean;
+  /**
+   * Find by letter: when set, only lines with a word starting with this
+   * letter (`nameInitials`), after the rest of the view, kept lines included.
+   */
+  readonly letter?: string | null;
 }
 
 /**
@@ -253,6 +258,42 @@ export interface ArrangedGroup {
   readonly lines: readonly ShoppingListRow[];
 }
 
+/** Where a name's words split: whitespace, hyphens and slashes. */
+const WORD_BREAK = /[\s\-/]+/u;
+/** Combining marks, left by NFD after the letter they accent. */
+const COMBINING_MARKS = /\p{M}/gu;
+
+/**
+ * The letters find by letter matches a name by: the first letter of each
+ * word, split on whitespace, hyphens and slashes, with accents dropped
+ * ("Éclair" gives E) and upper-cased. A word starting with anything but a
+ * letter A–Z after that gives none. Each letter is given once, in the order
+ * its first word comes: "Cherry cheddar bites" gives C, B.
+ */
+export function nameInitials(name: string): string[] {
+  const letters = new Set<string>();
+  for (const word of name.split(WORD_BREAK)) {
+    const first = word.normalize('NFD').replace(COMBINING_MARKS, '').charAt(0).toUpperCase();
+    if (/^[A-Z]$/u.test(first)) letters.add(first);
+  }
+  return [...letters];
+}
+
+const hasInitial = (row: ShoppingListRow, letter: string) =>
+  nameInitials(row.ingredient.name).includes(letter);
+
+/**
+ * The letters find by letter offers for an arrangement: every line's
+ * `nameInitials`, sorted and unique. The trip page passes its arrangement
+ * without a letter, so a letter is offered only when it would show something.
+ */
+export function offeredLetters(arranged: readonly ArrangedGroup[]): string[] {
+  const letters = new Set(
+    arranged.flatMap((group) => group.lines.flatMap((row) => nameInitials(row.ingredient.name)))
+  );
+  return [...letters].sort(byCode);
+}
+
 /** Got and extra rows: hidden by **To get**, and sunk to the end by **All**. */
 const isGot = (row: ShoppingListRow) => row.state === 'got' || row.state === 'extra';
 
@@ -261,14 +302,17 @@ const isGot = (row: ShoppingListRow) => row.state === 'got' || row.state === 'ex
  * got and extra rows, except those in `keep`, which stay where they were.
  * **All** keeps every row, with got and extra rows moved to the end of their
  * group, in order; with `sink: false`, in their own order. **A–Z** gives one
- * group of every row, by name (`compare`). Groups left empty are dropped, so
- * nothing left gives `[]`.
+ * group of every row, by name (`compare`). With `letter`, only rows with a
+ * word starting with it are left. Groups left empty are dropped, so nothing
+ * left gives `[]`.
  */
 export function arrangeRows(
   groups: readonly ShoppingListGroup[],
-  { showGot, bySection, keep, sink = true }: ArrangeOptions
+  { showGot, bySection, keep, sink = true, letter = null }: ArrangeOptions
 ): ArrangedGroup[] {
-  const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] => {
+  const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] =>
+    letter === null ? view(rows) : view(rows).filter((row) => hasInitial(row, letter));
+  const view = (rows: readonly ShoppingListRow[]): ShoppingListRow[] => {
     if (!showGot) return rows.filter((row) => !isGot(row) || keep.has(row.ingredient.id));
     if (!sink) return [...rows];
     return [...rows.filter((row) => !isGot(row)), ...rows.filter(isGot)];
