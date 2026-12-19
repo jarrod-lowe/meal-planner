@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { onDestroy, tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '#lib/api/client.js';
+import { formatDay } from '#lib/format/dates.js';
 import { t } from '#lib/i18n/en.js';
 import { Users } from '#lib/stores/users.svelte.js';
 import {
@@ -848,5 +849,243 @@ describe('PurchaseSheet, food that would go off', () => {
     await user.clear(quantity());
     await user.type(quantity(), '6');
     expect(underQuantity()).toBe(offText('2 l', 'Thu'));
+  });
+});
+
+describe('PurchaseSheet, not getting', () => {
+  const ann = {
+    id: '0190a0b0-0000-7000-8000-0000000000a1',
+    name: 'Ann',
+    awayDates: [],
+    dietaryNeeds: [],
+    note: '',
+    version: 1,
+    ...meta
+  };
+  const stew = recipe('Stew', { servings: 1, lines: [{ ingredientId: beans.id, quantity: 2 }] });
+  const dinner = (id: string, at: string): Schemas['Meal'] => ({
+    id: `0190a0b0-0000-7000-8000-0000000000c${id}`,
+    name: 'Dinner',
+    slot: 'dinner',
+    recipeId: stew.id,
+    mealtimes: [
+      {
+        id: `0190a0b0-0000-7000-8000-0000000000d${id}`,
+        at,
+        attendeeIds: [ann.id],
+        cookIds: [],
+        helpYourself: false
+      }
+    ],
+    version: 1,
+    ...meta
+  });
+  const sunday = dinner('1', '2026-12-27T18:00');
+  const monday = dinner('2', '2026-12-28T18:00');
+  const mark = (
+    id: string,
+    overrides: Partial<Schemas['NotGetting']> = {}
+  ): Schemas['NotGetting'] => ({
+    id: `0190a0b0-0000-7000-8000-000000000a0${id}`,
+    kind: 'notGetting',
+    tripId,
+    ingredientId: beans.id,
+    version: 1,
+    ...meta,
+    ...overrides
+  });
+  const unrecorded = {
+    mode: 'new',
+    tripId,
+    ingredientId: beans.id,
+    line: { listQuantity: 2, recordedQuantity: 0 }
+  } as const;
+
+  async function setupMarks(
+    request: PurchaseRequest,
+    options: {
+      meals?: Schemas['Meal'][];
+      stockChanges?: Schemas['StockChange'][];
+      onwrite?: (ingredientId: string, write: Promise<unknown>) => void;
+    } = {}
+  ) {
+    const holiday = await loadedHoliday(
+      facts({
+        attendees: [ann],
+        meals: options.meals ?? [sunday],
+        trips: [trip],
+        stockChanges: options.stockChanges ?? []
+      })
+    );
+    const catalogue = await loadedCatalogue({ recipes: [stew], ingredients: [beans, milk] });
+    const users = new Users({ get: () => Promise.resolve({ users: [] }) });
+    const opener = document.createElement('button');
+    opener.textContent = 'Opener';
+    document.body.append(opener);
+    opener.focus();
+    render(PurchaseSheet, {
+      request,
+      store: holiday.store,
+      catalogue: catalogue.store,
+      users,
+      now: { current: '2026-12-20T12:00' },
+      onwrite: options.onwrite
+    });
+    const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
+    return { ...holiday, user: userEvent.setup(), opener, writes };
+  }
+
+  const notGetting = () => screen.queryByRole('button', { name: t('purchase.sheet.notGetting') });
+  const meal = (day: string) => t('notGettingCost.meal', { meal: 'Dinner', day: formatDay(day) });
+  const description = (element: HTMLElement) =>
+    (element.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim());
+
+  it('offers Not getting it on an unrecorded line, saying which meal will be short', async () => {
+    await setupMarks(unrecorded);
+
+    const target = notGetting();
+    expect(target).toBeTruthy();
+    expect(description(target as HTMLElement)).toEqual([
+      t('notGettingCost.one', { meal: meal('2026-12-27') })
+    ]);
+  });
+
+  it('offers Not getting the rest on a part-got line, naming every meal it leaves short', async () => {
+    await setupMarks(
+      { ...unrecorded, line: { listQuantity: 4, recordedQuantity: 1 } },
+      { meals: [sunday, monday], stockChanges: [{ ...purchase, quantity: 1 }] }
+    );
+
+    expect(notGetting()).toBeNull();
+    const target = button(t('purchase.sheet.notGettingRest'));
+    expect(description(target)).toEqual([
+      t('notGettingCost.several', {
+        count: 2,
+        meals: [meal('2026-12-27'), meal('2026-12-28')].join(', ')
+      })
+    ]);
+  });
+
+  it('says nothing will be short when no meal needs it', async () => {
+    await setupMarks(unrecorded, { meals: [] });
+
+    expect(description(notGetting() as HTMLElement)).toEqual([t('notGettingCost.none')]);
+  });
+
+  it('offers it only for a line with some left to get', async () => {
+    await setupMarks({ mode: 'new', tripId, ingredientId: beans.id });
+    expect(notGetting()).toBeNull();
+  });
+
+  it('isn’t offered for something else', async () => {
+    await setupMarks({ mode: 'new', tripId, ingredientId: null });
+
+    expect(notGetting()).toBeNull();
+  });
+
+  it('isn’t offered from Buy now', async () => {
+    await setupMarks({
+      mode: 'new',
+      tripId,
+      ingredientId: beans.id,
+      buyNow: true,
+      later: [{ trip, quantity: 1 }]
+    });
+
+    expect(notGetting()).toBeNull();
+  });
+
+  it('isn’t offered when editing a purchase', async () => {
+    await setupMarks({ mode: 'edit', purchaseId: purchase.id }, { stockChanges: [purchase] });
+
+    expect(notGetting()).toBeNull();
+  });
+
+  it('writes one not getting change at version 0, and closes', async () => {
+    const onwrite = vi.fn();
+    const { user, reply, writes, opener } = await setupMarks(unrecorded, { onwrite });
+    reply('PUT', stored);
+
+    await user.click(notGetting() as HTMLElement);
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    await expect.poll(writes).toHaveLength(1);
+    const [put] = writes();
+    expect(put?.method).toBe('PUT');
+    expect(put?.path).toMatch(new RegExp(`^/holidays/${holidayId}/stock-changes/`));
+    expect(put?.path.split('/').at(-1)).toMatch(uuidV7);
+    expect(put?.body).toEqual({ kind: 'notGetting', tripId, ingredientId: beans.id, version: 0 });
+    expect(onwrite).toHaveBeenCalledWith(beans.id, expect.any(Promise));
+  });
+
+  describe('a line marked not getting', () => {
+    const marked = {
+      mode: 'notGetting',
+      tripId,
+      ingredientId: beans.id,
+      line: { listQuantity: 2, recordedQuantity: 0 }
+    } as const;
+
+    it('says it isn’t being got on this trip, with Get it after all', async () => {
+      await setupMarks(marked, { stockChanges: [mark('1')] });
+
+      const dialog = screen.getByRole('dialog', {
+        name: t('purchase.sheet.notGettingTitle', { ingredient: 'Beans' })
+      });
+      expect(within(dialog).getByText(t('purchase.sheet.notGettingIt'))).toBeTruthy();
+      expect(button(t('purchase.sheet.getAfterAll'))).toBeTruthy();
+      expect(notGetting()).toBeNull();
+    });
+
+    it('says what was got when the rest isn’t being got', async () => {
+      await setupMarks(
+        { ...marked, line: { listQuantity: 2, recordedQuantity: 1 } },
+        { stockChanges: [{ ...purchase, quantity: 1 }, mark('1')] }
+      );
+
+      expect(
+        screen.getByText(
+          t('purchase.sheet.notGettingTheRest', { recorded: '1', quantity: '2', unit: 'can' })
+        )
+      ).toBeTruthy();
+    });
+
+    it('deletes every mark for the trip and ingredient on Get it after all, and closes', async () => {
+      const onwrite = vi.fn();
+      const { user, reply, writes, opener } = await setupMarks(marked, {
+        onwrite,
+        stockChanges: [
+          mark('1'),
+          mark('2'),
+          mark('3', { ingredientId: milk.id }),
+          mark('4', { tripId: '0190a0b0-0000-7000-8000-0000000000b9' })
+        ]
+      });
+      reply('DELETE', new Response(null, { status: 204 }), new Response(null, { status: 204 }));
+
+      await user.click(button(t('purchase.sheet.getAfterAll')));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      await expect.poll(writes).toHaveLength(2);
+      expect(writes().map((write) => [write.method, write.path])).toEqual([
+        ['DELETE', `/holidays/${holidayId}/stock-changes/${mark('1').id}`],
+        ['DELETE', `/holidays/${holidayId}/stock-changes/${mark('2').id}`]
+      ]);
+      expect(onwrite).toHaveBeenCalledWith(beans.id, expect.any(Promise));
+    });
+
+    it('closes on Close, sending nothing', async () => {
+      const { user, writes, opener } = await setupMarks(marked, { stockChanges: [mark('1')] });
+
+      await user.click(button(t('purchase.sheet.close')));
+
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      expect(writes()).toEqual([]);
+    });
   });
 });

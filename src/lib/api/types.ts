@@ -433,15 +433,25 @@ export interface components {
      */
     StockChangeKind: 'add' | 'remove';
     /**
-     * @description A purchase's kind. It doesn't overlap StockChangeKind, so exactly one of a stock change's oneOf branches matches.
+     * @description A purchase's kind. It doesn't overlap StockChangeKind or NotGettingKind, so exactly one of a stock change's oneOf branches matches.
      * @enum {string}
      */
     PurchaseKind: 'purchase';
-    /** @description A manual stock change or a purchase (DESIGN §2.2) */
-    StockChange: components['schemas']['ManualStockChange'] | components['schemas']['Purchase'];
-    /** @description A manual stock change or a purchase, to write */
+    /**
+     * @description A not getting change's kind. It doesn't overlap StockChangeKind or PurchaseKind, so exactly one of a stock change's oneOf branches matches.
+     * @enum {string}
+     */
+    NotGettingKind: 'notGetting';
+    /** @description A manual stock change, a purchase or a not getting change (DESIGN §2.2) */
+    StockChange:
+      | components['schemas']['ManualStockChange']
+      | components['schemas']['Purchase']
+      | components['schemas']['NotGetting'];
+    /** @description A manual stock change, a purchase or a not getting change, to write */
     StockChangeInput:
-      components['schemas']['ManualStockChangeInput'] | components['schemas']['PurchaseInput'];
+      | components['schemas']['ManualStockChangeInput']
+      | components['schemas']['PurchaseInput']
+      | components['schemas']['NotGettingInput'];
     /** @description Food added to or removed from stock by hand, at a time */
     ManualStockChange: {
       id: components['schemas']['Uuid'];
@@ -479,6 +489,23 @@ export interface components {
       tripId: components['schemas']['Uuid'];
       ingredientId: components['schemas']['Uuid'];
       quantity: components['schemas']['PositiveNumber'];
+      version: components['schemas']['InputVersion'];
+    };
+    /** @description A shopper's decision that an ingredient won't be got, or got any further, on a trip. It isn't a change in quantity, so it has no quantity, at or note. Two for the same trip and ingredient mean the same as one. The trip isn't checked to exist. */
+    NotGetting: {
+      id: components['schemas']['Uuid'];
+      kind: components['schemas']['NotGettingKind'];
+      tripId: components['schemas']['Uuid'];
+      ingredientId: components['schemas']['Uuid'];
+      version: components['schemas']['Version'];
+      updatedAt: components['schemas']['UpdatedAt'];
+      updatedBy: components['schemas']['UpdatedBy'];
+    };
+    /** @description A not getting change's trip is fixed once stored, as its kind is (the Lambda checks), and it takes no quantity, at or note. */
+    NotGettingInput: {
+      kind: components['schemas']['NotGettingKind'];
+      tripId: components['schemas']['Uuid'];
+      ingredientId: components['schemas']['Uuid'];
       version: components['schemas']['InputVersion'];
     };
     /** @description Optional free text, such as "Brought from home". An empty note is stored as no note. */

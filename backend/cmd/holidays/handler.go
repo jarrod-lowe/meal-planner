@@ -402,8 +402,9 @@ func first(errs ...error) error {
 }
 
 // putStockChange serves PUT /holidays/{holidayId}/stock-changes/{id}, for
-// manual changes and purchases. An empty note is stored as no note, and an
-// update can't change the kind, nor a purchase's trip (DESIGN §5.2).
+// manual changes, purchases and not getting changes. An empty note is stored
+// as no note, and an update can't change the kind, nor the trip of a purchase
+// or not getting change (DESIGN §5.2).
 func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, error) {
 	holidayID, id := c.param("holidayId"), c.param("id")
 	var in model.StockChangeInput
@@ -421,13 +422,16 @@ func (h *handler) putStockChange(ctx context.Context, c call) (httpx.Response, e
 	change.SetKeys(holidayID)
 	// The kind comes first, so a manual change made a purchase names the kind.
 	fixed := []string{model.StockKindAttribute}
-	if in.Kind == model.StockChangePurchase {
+	if in.Kind.OnTrip() {
 		fixed = append(fixed, model.StockTripAttribute)
 	}
 	err := h.store.Put(ctx, change, c.caller.Sub, fixed...)
 	var changed *store.FixedAttributeError
 	if errors.As(err, &changed) {
 		if changed.Attribute == model.StockTripAttribute {
+			if in.Kind == model.StockChangeNotGetting {
+				return httpx.Response{}, &validate.Error{Message: "a not getting change's trip can't be changed"}
+			}
 			return httpx.Response{}, &validate.Error{Message: "a purchase's trip can't be changed"}
 		}
 		return httpx.Response{}, &validate.Error{Message: "a stock change's kind can't be changed"}

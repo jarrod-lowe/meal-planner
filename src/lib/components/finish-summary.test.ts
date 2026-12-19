@@ -17,7 +17,17 @@ const breakfast = recipe('Pancakes', {
   ]
 });
 const salty = recipe('Salty', { servings: 1, lines: [{ ingredientId: salt.id, quantity: 5 }] });
-const catalogue = { recipes: [breakfast, salty], ingredients: [beans, milk, flour, salt] };
+const saltyBeans = recipe('Salty beans', {
+  servings: 1,
+  lines: [
+    { ingredientId: salt.id, quantity: 5 },
+    { ingredientId: beans.id, quantity: 2 }
+  ]
+});
+const catalogue = {
+  recipes: [breakfast, salty, saltyBeans],
+  ingredients: [beans, milk, flour, salt]
+};
 
 const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
@@ -68,6 +78,15 @@ const purchase = (ingredientId: string, quantity: number): Schemas['Purchase'] =
   version: 1,
   ...meta
 });
+let nextMark = 0;
+const mark = (ingredientId: string): Schemas['NotGetting'] => ({
+  id: `0190a0b0-0000-7000-8000-${String(0xa00 + ++nextMark).padStart(12, '0')}`,
+  kind: 'notGetting',
+  tripId,
+  ingredientId,
+  version: 1,
+  ...meta
+});
 
 function summary(
   options: {
@@ -95,13 +114,17 @@ describe('finishSummary', () => {
       stockChanges: [purchase(beans.id, 4), purchase(milk.id, 1), purchase(flour.id, 1)]
     });
 
+    expect(result.show).toBe(false);
     expect(result.lines).toEqual([]);
     expect(result.shortfalls).toEqual([]);
+    expect(result.notGetting).toEqual([]);
   });
 
   it('says "3 items not bought; this creates 2 shortfalls", listing each short line in list order', () => {
     const result = summary({ stockChanges: [purchase(beans.id, 1)] });
 
+    expect(result.show).toBe(true);
+    expect(result.notGettingText).toBeNull();
     expect(result.text).toBe('3 items not bought; this creates 2 shortfalls');
     expect(result.lines.map((line) => line.text)).toEqual([
       'Flour: 0.67 kg not bought',
@@ -172,5 +195,128 @@ describe('finishSummary', () => {
       'Pancakes · Fri 1 Jan 18:00',
       'Pancakes · Sat 2 Jan 08:00'
     ]);
+  });
+
+  describe('with lines marked not getting', () => {
+    it('leaves marked lines out of not bought, and names them with "the rest of" when part was got', () => {
+      const result = summary({
+        stockChanges: [purchase(beans.id, 1), mark(beans.id), mark(milk.id)]
+      });
+
+      expect(result.show).toBe(true);
+      expect(result.lines.map((line) => line.text)).toEqual(['Flour: 0.67 kg not bought']);
+      expect(result.text).toBe('1 item not bought; this creates 2 shortfalls');
+      expect(result.notGetting.map((item) => [item.ingredient.name, item.rest])).toEqual([
+        ['Milk', false],
+        ['Beans', true]
+      ]);
+      expect(result.notGettingText).toBe('You chose not to get Milk and the rest of Beans.');
+    });
+
+    it('names one, or three, marked lines', () => {
+      expect(
+        summary({ stockChanges: [purchase(beans.id, 4), purchase(milk.id, 1), mark(flour.id)] })
+          .notGettingText
+      ).toBe('You chose not to get Flour.');
+      expect(
+        summary({ stockChanges: [mark(beans.id), mark(milk.id), mark(flour.id)] }).notGettingText
+      ).toBe('You chose not to get Flour, Milk and Beans.');
+    });
+
+    it('still shows when every short line is marked, listing every meal left short', () => {
+      const result = summary({
+        stockChanges: [purchase(beans.id, 4), purchase(milk.id, 1), mark(flour.id)]
+      });
+
+      // The mark already makes both mealtimes short; finishing leaves them so.
+      expect(result.show).toBe(true);
+      expect(result.lines).toEqual([]);
+      expect(result.text).toBe('2 meals will be short.');
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Brekkie · Fri 1 Jan 18:00',
+        'Brekkie · Sat 2 Jan 08:00'
+      ]);
+    });
+
+    it('says "1 meal will be short." when every short line is marked and one meal is left short', () => {
+      const result = summary({
+        meals: [
+          meal({
+            mealtimes: [mealtime('0190a0b0-0000-7000-8000-0000000000d1', '2027-01-01T18:00')]
+          })
+        ],
+        stockChanges: [purchase(beans.id, 2), purchase(milk.id, 0.5), mark(flour.id)]
+      });
+
+      expect(result.lines).toEqual([]);
+      expect(result.text).toBe('1 meal will be short.');
+    });
+
+    it('leaves out a mark on a line got in full, so the trip finishes at once', () => {
+      const result = summary({
+        stockChanges: [
+          purchase(beans.id, 4),
+          purchase(milk.id, 1),
+          purchase(flour.id, 1),
+          mark(beans.id)
+        ]
+      });
+
+      expect(result.show).toBe(false);
+      expect(result.notGetting).toEqual([]);
+      expect(result.notGettingText).toBeNull();
+    });
+
+    it('still leaves out a mealtime already short for another reason', () => {
+      const saltyLunch = meal({
+        id: '0190a0b0-0000-7000-8000-0000000000c2',
+        name: 'Salty lunch',
+        slot: 'lunch',
+        recipeId: salty.id,
+        mealtimes: [mealtime('0190a0b0-0000-7000-8000-0000000000d4', '2027-01-01T13:00')]
+      });
+      const result = summary({
+        meals: [meal(), saltyLunch],
+        stockChanges: [purchase(beans.id, 4), purchase(milk.id, 1), mark(flour.id)]
+      });
+
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Brekkie · Fri 1 Jan 18:00',
+        'Brekkie · Sat 2 Jan 08:00'
+      ]);
+    });
+  });
+
+  describe('with a meal already short of one ingredient', () => {
+    // Salt is in "other", which the trip doesn't cover: this meal is short of salt already.
+    const saltyDinner = meal({
+      id: '0190a0b0-0000-7000-8000-0000000000c3',
+      name: 'Salty dinner',
+      slot: 'dinner',
+      recipeId: saltyBeans.id,
+      mealtimes: [mealtime('0190a0b0-0000-7000-8000-0000000000d5', '2027-01-01T19:00')]
+    });
+
+    it('lists it when finishing leaves it short of another ingredient too', () => {
+      const result = summary({ meals: [saltyDinner] });
+
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Salty dinner · Fri 1 Jan 19:00'
+      ]);
+      expect(result.text).toBe('1 item not bought; this creates 1 shortfall');
+    });
+
+    it('leaves it out when it is short of only the same ingredient after finishing', () => {
+      // Beans for both meals are bought; Brekkie is left short of milk and flour.
+      const result = summary({
+        meals: [meal(), saltyDinner],
+        stockChanges: [purchase(beans.id, 6)]
+      });
+
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Brekkie · Fri 1 Jan 18:00',
+        'Brekkie · Sat 2 Jan 08:00'
+      ]);
+    });
   });
 });

@@ -30,8 +30,8 @@ export interface PurchaseErrors {
 
 /**
  * What the Got it sheet opens for: a new purchase (of a line, or something
- * else, with `ingredientId: null` to pick it first), a stored one, or a
- * recorded line's purchases.
+ * else, with `ingredientId: null` to pick it first), a stored one, a
+ * recorded line's purchases, or a line marked not getting (to undo it).
  */
 export type PurchaseRequest =
   | {
@@ -47,6 +47,12 @@ export type PurchaseRequest =
   | { readonly mode: 'edit'; readonly purchaseId: string }
   | {
       readonly mode: 'line';
+      readonly tripId: string;
+      readonly ingredientId: string;
+      readonly line: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>;
+    }
+  | {
+      readonly mode: 'notGetting';
       readonly tripId: string;
       readonly ingredientId: string;
       readonly line: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>;
@@ -103,6 +109,14 @@ export function purchaseErrors(draft: PurchaseDraft): PurchaseErrors {
   else if (quantity <= 0) errors.quantity = 'quantityPositive';
   return errors;
 }
+
+/**
+ * Whether the Got it sheet offers **Not getting it** for a line: some of its
+ * list is still to get (DESIGN §7.4, Not getting it).
+ */
+export const canMarkNotGetting = (
+  line: Pick<ShoppingListLine, 'listQuantity' | 'recordedQuantity'>
+) => line.listQuantity - line.recordedQuantity > EPSILON;
 
 export const hasErrors = (errors: PurchaseErrors) => Object.keys(errors).length > 0;
 

@@ -447,11 +447,11 @@ func uniqueIDs(field string, ids []string, max int, what string) error {
 	return nil
 }
 
-// StockChangeKind checks k is a kind the API accepts: add, remove or
-// purchase.
+// StockChangeKind checks k is a kind the API accepts: add, remove, purchase
+// or notGetting.
 func StockChangeKind(field string, k model.StockChangeKind) error {
 	if !slices.Contains(model.StockChangeKinds, k) {
-		return errorf("%s must be add, remove or purchase", field)
+		return errorf("%s must be add, remove, purchase or notGetting", field)
 	}
 	return nil
 }
@@ -459,23 +459,31 @@ func StockChangeKind(field string, k model.StockChangeKind) error {
 // StockChangeInput checks the body of PUT
 // /holidays/{holidayId}/stock-changes/{id}, by kind. A manual change has a
 // real `at`, an optional note and no tripId; a purchase has a tripId and
-// takes its trip's time, so it has no `at` or note. Whether the ingredient
-// or trip exists isn't checked (DESIGN §5.2), nor whether an update keeps
-// the kind or trip: the store's condition does that.
+// takes its trip's time, so it has no `at` or note; a not getting change is
+// a purchase's shape with no quantity. Whether the ingredient or trip exists
+// isn't checked (DESIGN §5.2), nor whether an update keeps the kind or trip:
+// the store's condition does that.
 func StockChangeInput(in model.StockChangeInput) error {
 	if err := StockChangeKind("kind", in.Kind); err != nil {
 		return err
 	}
 	var byKind error
-	if in.Kind == model.StockChangePurchase {
+	switch in.Kind {
+	case model.StockChangePurchase:
 		byKind = purchaseFields(in)
-	} else {
+	case model.StockChangeNotGetting:
+		byKind = notGettingFields(in)
+	default:
 		byKind = manualStockChangeFields(in)
+	}
+	quantity := Positive("quantity", in.Quantity)
+	if in.Kind == model.StockChangeNotGetting {
+		quantity = nil
 	}
 	return first(
 		byKind,
 		ID("ingredientId", in.IngredientID),
-		Positive("quantity", in.Quantity),
+		quantity,
 		Version(in.Version),
 	)
 }
@@ -495,6 +503,18 @@ func manualStockChangeFields(in model.StockChangeInput) error {
 func purchaseFields(in model.StockChangeInput) error {
 	if in.At != "" || in.Note != "" {
 		return errorf("a purchase takes its trip's time")
+	}
+	return ID("tripId", in.TripID)
+}
+
+// notGettingFields checks a not getting change: a trip, and no quantity, at
+// or note.
+func notGettingFields(in model.StockChangeInput) error {
+	if in.Quantity != 0 {
+		return errorf("not getting takes no quantity")
+	}
+	if in.At != "" || in.Note != "" {
+		return errorf("not getting takes its trip's time")
 	}
 	return ID("tripId", in.TripID)
 }

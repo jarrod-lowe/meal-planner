@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
   import { resolve } from '$app/paths';
+  import { isManual } from '#lib/engine/events.js';
   import type { LocalDateTime, Plan } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
@@ -107,8 +108,9 @@
     if (id === null || id === shownChange || !facts) return;
     shownChange = id;
     untrack(() => {
-      // The sheet is for manual changes: a purchase's id opens nothing, like an unknown one.
-      if (facts.stockChanges.some((item) => item.id === id && item.kind !== 'purchase'))
+      // The sheet is for manual changes: a purchase's or a not getting change's id opens
+      // nothing, like an unknown one.
+      if (facts.stockChanges.some((item) => item.id === id && isManual(item)))
         request = { mode: 'edit', changeId: id };
       onchangeshown?.();
     });

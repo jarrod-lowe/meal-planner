@@ -361,17 +361,26 @@ run "catalogue_schemas_keep_section_order_and_positive_quantities" {
 run "stock_change_schemas_follow_design" {
   command = plan
 
-  # DESIGN §2.2: a stock change is a manual change or a purchase. The kind
-  # enums don't overlap, so exactly one branch matches, with no discriminator.
+  # DESIGN §2.2: a stock change is a manual change, a purchase or a not
+  # getting change. The kind enums don't overlap, so exactly one branch
+  # matches, with no discriminator.
   assert {
     condition = [
       for s in ["StockChange", "StockChangeInput"] :
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].oneOf
       ] == [
-      [{ "$ref" = "#/components/schemas/ManualStockChange" }, { "$ref" = "#/components/schemas/Purchase" }],
-      [{ "$ref" = "#/components/schemas/ManualStockChangeInput" }, { "$ref" = "#/components/schemas/PurchaseInput" }],
+      [
+        { "$ref" = "#/components/schemas/ManualStockChange" },
+        { "$ref" = "#/components/schemas/Purchase" },
+        { "$ref" = "#/components/schemas/NotGetting" },
+      ],
+      [
+        { "$ref" = "#/components/schemas/ManualStockChangeInput" },
+        { "$ref" = "#/components/schemas/PurchaseInput" },
+        { "$ref" = "#/components/schemas/NotGettingInput" },
+      ],
     ]
-    error_message = "StockChange and StockChangeInput must be a oneOf of the manual change and the purchase"
+    error_message = "StockChange and StockChangeInput must be a oneOf of the manual change, the purchase and not getting"
   }
 
   # The nullable rewrite only touches properties, so it leaves the unions as
@@ -388,8 +397,9 @@ run "stock_change_schemas_follow_design" {
     condition = [
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.StockChangeKind.enum,
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.PurchaseKind.enum,
-    ] == [["add", "remove"], ["purchase"]]
-    error_message = "StockChangeKind must be add or remove, and PurchaseKind purchase alone"
+      yamldecode(aws_api_gateway_rest_api.api.body).components.schemas.NotGettingKind.enum,
+    ] == [["add", "remove"], ["purchase"], ["notGetting"]]
+    error_message = "StockChangeKind must be add or remove, PurchaseKind purchase alone and NotGettingKind notGetting alone"
   }
 
   assert {
@@ -454,11 +464,48 @@ run "stock_change_schemas_follow_design" {
     error_message = "A purchase takes no at and no note"
   }
 
+  # A not getting change is a purchase's shape without a quantity: it needs
+  # its trip and ingredient, and takes no quantity, at or note.
   assert {
     condition = [
-      for s in ["ManualStockChange", "ManualStockChangeInput", "Purchase", "PurchaseInput"] :
+      for s in ["NotGetting", "NotGettingInput"] : sort(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].required)
+      ] == [
+      sort(["id", "kind", "tripId", "ingredientId", "version", "updatedAt", "updatedBy"]),
+      sort(["kind", "tripId", "ingredientId", "version"]),
+    ]
+    error_message = "NotGetting and NotGettingInput must require every field, tripId included"
+  }
+
+  assert {
+    condition = [
+      for s in ["NotGetting", "NotGettingInput"] : [
+        for p in ["kind", "tripId", "ingredientId"] :
+        yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties[p]["$ref"]
+      ]
+      ] == [for i in range(2) : [
+        "#/components/schemas/NotGettingKind",
+        "#/components/schemas/Uuid",
+        "#/components/schemas/Uuid",
+    ]]
+    error_message = "NotGetting fields must use NotGettingKind and Uuid"
+  }
+
+  assert {
+    condition = [
+      for s in ["NotGetting", "NotGettingInput"] : s
+      if can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.quantity) ||
+      can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.at) ||
+      can(yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.note)
+    ] == []
+    error_message = "A not getting change takes no quantity, at or note"
+  }
+
+  assert {
+    condition = [
+      for s in ["ManualStockChange", "ManualStockChangeInput", "Purchase", "PurchaseInput", "NotGetting", "NotGettingInput"] :
       yamldecode(aws_api_gateway_rest_api.api.body).components.schemas[s].properties.version["$ref"]
       ] == [
+      "#/components/schemas/Version", "#/components/schemas/InputVersion",
       "#/components/schemas/Version", "#/components/schemas/InputVersion",
       "#/components/schemas/Version", "#/components/schemas/InputVersion",
     ]

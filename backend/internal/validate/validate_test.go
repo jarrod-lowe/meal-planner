@@ -556,7 +556,7 @@ func TestStockChangeInputMessages(t *testing.T) {
 		want string
 	}{
 		{name: "unknown kind", in: model.StockChangeInput{Kind: "spill", At: manual.At, IngredientID: ing, Quantity: 1},
-			want: "kind must be add, remove or purchase"},
+			want: "kind must be add, remove, purchase or notGetting"},
 		{name: "manual change with a tripId", in: model.StockChangeInput{Kind: model.StockChangeRemove, TripID: trip, At: manual.At, IngredientID: ing, Quantity: 1},
 			want: "tripId is only for purchases"},
 		{name: "purchase with an at", in: model.StockChangeInput{Kind: purchase.Kind, TripID: trip, At: manual.At, IngredientID: ing, Quantity: 1},
@@ -820,5 +820,66 @@ func TestAttendeeInputNoteMessage(t *testing.T) {
 	err := AttendeeInput(model.AttendeeInput{Name: "Sam", Note: strings.Repeat("x", 501), Version: 1})
 	if err == nil || err.Error() != "note must be at most 500 characters" {
 		t.Errorf("error = %v", err)
+	}
+}
+
+func TestNotGettingInput(t *testing.T) {
+	const ing = "01936b2e-7f1a-7c3d-8e4f-00000000d001"
+	const trip = "01936b2e-7f1a-7c3d-8e4f-00000000f001"
+	good := func() model.StockChangeInput {
+		return model.StockChangeInput{Kind: model.StockChangeNotGetting, TripID: trip, IngredientID: ing}
+	}
+	tests := []struct {
+		name    string
+		mutate  func(*model.StockChangeInput)
+		wantErr bool
+	}{
+		{name: "not getting", mutate: func(*model.StockChangeInput) {}},
+		{name: "at a version", mutate: func(in *model.StockChangeInput) { in.Version = 4 }},
+		{name: "negative version", mutate: func(in *model.StockChangeInput) { in.Version = -1 }, wantErr: true},
+		{name: "a quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = 1 }, wantErr: true},
+		{name: "a negative quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = -1 }, wantErr: true},
+		{name: "a NaN quantity", mutate: func(in *model.StockChangeInput) { in.Quantity = math.NaN() }, wantErr: true},
+		{name: "an at", mutate: func(in *model.StockChangeInput) { in.At = "2027-01-01T09:00" }, wantErr: true},
+		{name: "a note", mutate: func(in *model.StockChangeInput) { in.Note = "out of stock" }, wantErr: true},
+		{name: "a blank note", mutate: func(in *model.StockChangeInput) { in.Note = " " }, wantErr: true},
+		{name: "no tripId", mutate: func(in *model.StockChangeInput) { in.TripID = "" }, wantErr: true},
+		{name: "bad tripId", mutate: func(in *model.StockChangeInput) { in.TripID = "big-shop" }, wantErr: true},
+		{name: "bad ingredient ID", mutate: func(in *model.StockChangeInput) { in.IngredientID = "beans" }, wantErr: true},
+		{name: "empty ingredient ID", mutate: func(in *model.StockChangeInput) { in.IngredientID = "" }, wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			in := good()
+			tt.mutate(&in)
+			check(t, StockChangeInput(in), tt.wantErr)
+		})
+	}
+}
+
+func TestNotGettingInputMessages(t *testing.T) {
+	const ing = "01936b2e-7f1a-7c3d-8e4f-00000000d001"
+	const trip = "01936b2e-7f1a-7c3d-8e4f-00000000f001"
+	kind := model.StockChangeNotGetting
+	tests := []struct {
+		name string
+		in   model.StockChangeInput
+		want string
+	}{
+		{name: "with a quantity", in: model.StockChangeInput{Kind: kind, TripID: trip, IngredientID: ing, Quantity: 1},
+			want: "not getting takes no quantity"},
+		{name: "with an at", in: model.StockChangeInput{Kind: kind, TripID: trip, IngredientID: ing, At: "2027-01-01T09:00"},
+			want: "not getting takes its trip's time"},
+		{name: "with a note", in: model.StockChangeInput{Kind: kind, TripID: trip, IngredientID: ing, Note: "n"},
+			want: "not getting takes its trip's time"},
+		{name: "without a trip", in: model.StockChangeInput{Kind: kind, IngredientID: ing},
+			want: "tripId must be a lowercase UUID"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if err := StockChangeInput(tt.in); err == nil || err.Error() != tt.want {
+				t.Errorf("error = %v, want %q", err, tt.want)
+			}
+		})
 	}
 }

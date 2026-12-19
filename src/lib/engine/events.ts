@@ -23,6 +23,8 @@ export interface TripEvent {
   trip: ShoppingTrip;
   /** The sum of the trip's purchases of the ingredient; 0 when there are none. */
   recorded: number;
+  /** Whether the trip has a `notGetting` change for the ingredient. */
+  notGetting: boolean;
 }
 
 /** A trip that doesn't cover the ingredient's section, but has purchases of it. */
@@ -32,6 +34,8 @@ export interface ExtraPurchaseEvent {
   trip: ShoppingTrip;
   /** The sum of the trip's purchases of the ingredient; over 0. */
   recorded: number;
+  /** Whether the trip has a `notGetting` change for the ingredient. */
+  notGetting: boolean;
 }
 
 export interface MealtimeEvent {
@@ -109,7 +113,7 @@ export function compareEvents(a: StockEvent, b: StockEvent): number {
 }
 
 export const isManual = (change: StockChange): change is ManualStockChange =>
-  change.kind !== 'purchase';
+  change.kind === 'add' || change.kind === 'remove';
 
 /**
  * Each ingredient's events, sorted (DESIGN §3.4). Only ingredients with at
@@ -127,6 +131,10 @@ export const isManual = (change: StockChange): change is ManualStockChange =>
  *   gets no events just because a trip could buy it.
  * - A trip that doesn't cover the section but recorded purchases of the
  *   ingredient is an extra purchase event.
+ * - A `notGetting` change marks its trip's event for its ingredient, covering
+ *   or extra, whatever the trip's status. One on a trip that doesn't exist is
+ *   ignored, and two for the same trip and ingredient are one. A mark alone
+ *   gives an ingredient no events.
  */
 export function stockEvents(
   facts: HolidayFacts,
@@ -143,6 +151,8 @@ export function stockEvents(
   const tripIds = new Set(facts.trips.map((t) => t.id));
   /** By trip id, then ingredient id: the sum of its purchases. */
   const bought = new Map<string, Map<string, number>>();
+  /** By trip id: the ingredients it isn't getting. */
+  const marked = new Map<string, Set<string>>();
 
   // By id, so purchases sum in the same order whatever the facts' order:
   // floating-point addition isn't associative.
@@ -151,11 +161,15 @@ export function stockEvents(
     if (!ingredients.has(change.ingredientId)) continue;
     if (isManual(change)) {
       push(change.ingredientId, { type: 'manual', at: change.at, change });
-    } else if (tripIds.has(change.tripId)) {
+    } else if (change.kind === 'purchase' && tripIds.has(change.tripId)) {
       const byTrip = bought.get(change.tripId) ?? new Map<string, number>();
       bought.set(change.tripId, byTrip);
       byTrip.set(change.ingredientId, (byTrip.get(change.ingredientId) ?? 0) + change.quantity);
       push(change.ingredientId);
+    } else if (change.kind === 'notGetting' && tripIds.has(change.tripId)) {
+      const byTrip = marked.get(change.tripId) ?? new Set<string>();
+      marked.set(change.tripId, byTrip);
+      byTrip.add(change.ingredientId);
     }
   }
 
@@ -182,12 +196,19 @@ export function stockEvents(
   for (const trip of facts.trips) {
     const sections = new Set(trip.sections);
     const byTrip = bought.get(trip.id);
+    const notGetting = marked.get(trip.id);
     for (const ingredient of ordered) {
       const recorded = byTrip?.get(ingredient.id) ?? 0;
+      const event = {
+        at: trip.at,
+        trip,
+        recorded,
+        notGetting: notGetting?.has(ingredient.id) ?? false
+      };
       if (sections.has(ingredient.shopSection)) {
-        push(ingredient.id, { type: 'trip', at: trip.at, trip, recorded });
+        push(ingredient.id, { type: 'trip', ...event });
       } else if (byTrip?.has(ingredient.id)) {
-        push(ingredient.id, { type: 'extra', at: trip.at, trip, recorded });
+        push(ingredient.id, { type: 'extra', ...event });
       }
     }
   }

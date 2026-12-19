@@ -8,6 +8,7 @@
 //   b.add(mince, 500, '2027-01-01T09:00', { note: 'Brought from home' });
 //   const dairy = b.trip('Corner dairy', '2027-01-02T09:00', ['bakery', 'dairy']);
 //   b.purchase(dairy.id, mince, 250);
+//   b.notGetting(dairy.id, mince);
 //   const { facts, catalogue } = b.build();
 //
 // Ids are deterministic and sort in the order they were minted. Use `b.id()`
@@ -23,6 +24,7 @@ import type {
   LocalDateTime,
   ManualStockChange,
   Meal,
+  NotGetting,
   Purchase,
   Recipe,
   ShoppingTrip,
@@ -211,6 +213,24 @@ export function factsBuilder(options: HolidayOptions = {}) {
       };
       stockChanges.push(purchase);
       return purchase;
+    },
+
+    /** Marks an ingredient not getting on a trip; returns the mark (mutable, for tweaks). */
+    notGetting(
+      tripId: string,
+      ingredientId: string,
+      overrides: Partial<NotGetting> = {}
+    ): NotGetting {
+      const mark: NotGetting = {
+        id: id(),
+        kind: 'notGetting',
+        tripId,
+        ingredientId,
+        ...meta,
+        ...overrides
+      };
+      stockChanges.push(mark);
+      return mark;
     },
 
     /** Adds a trip, planned and covering every section unless told; returns it (mutable, for tweaks). */

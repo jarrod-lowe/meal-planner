@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { resolve } from '$app/paths';
+  import { isManual } from '#lib/engine/events.js';
   import { stockAt, type LocalDateTime, type Plan, type StockEntry } from '#lib/engine/index.js';
   import { formatDay } from '#lib/format/dates.js';
   import { formatQuantity } from '#lib/format/quantity.js';
@@ -42,11 +43,9 @@
   const ingredient = $derived(catalogue.ingredients.find((item) => item.id === ingredientId));
   const unit = $derived(ingredient?.unit ?? '');
   const entries = $derived(plan.plan?.stock.get(ingredientId) ?? []);
-  /** Manual changes only: a purchase shows through its trip's entry. */
+  /** Manual changes only: a purchase shows through its trip's entry, and not getting isn't a change in quantity. */
   const changesById = $derived(
-    new Map(
-      facts?.stockChanges.filter((item) => item.kind !== 'purchase').map((item) => [item.id, item])
-    )
+    new Map(facts?.stockChanges.filter(isManual).map((item) => [item.id, item]))
   );
   const mealsById = $derived(new Map(facts?.meals.map((meal) => [meal.id, meal])));
   const tripsById = $derived(new Map(facts?.trips.map((trip) => [trip.id, trip])));

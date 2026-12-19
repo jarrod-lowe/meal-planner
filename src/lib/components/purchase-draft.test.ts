@@ -4,6 +4,7 @@ import { engineFacts } from '#lib/engine/inputs.js';
 import { ingredient, meta, recipe } from '#lib/test/catalogue.js';
 import { facts } from '#lib/test/holiday.js';
 import {
+  canMarkNotGetting,
   canStepDown,
   draftFromPurchase,
   hasErrors,
@@ -338,5 +339,18 @@ describe('staleIfBought, against what is entered rather than the list', () => {
       quantity: 3,
       dates: ['2027-01-06', '2027-01-07', '2027-01-08']
     });
+  });
+});
+
+describe('canMarkNotGetting', () => {
+  it('is true for a line with some of its list still to get', () => {
+    expect(canMarkNotGetting({ listQuantity: 2, recordedQuantity: 0 })).toBe(true);
+    expect(canMarkNotGetting({ listQuantity: 2, recordedQuantity: 1 })).toBe(true);
+  });
+
+  it('is false for a line got in full, or with nothing on the list', () => {
+    expect(canMarkNotGetting({ listQuantity: 2, recordedQuantity: 2 })).toBe(false);
+    expect(canMarkNotGetting({ listQuantity: 2, recordedQuantity: 2 - 1e-12 })).toBe(false);
+    expect(canMarkNotGetting({ listQuantity: 0, recordedQuantity: 1 })).toBe(false);
   });
 });

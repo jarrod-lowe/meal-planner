@@ -306,3 +306,11 @@ func (f *fakeStore) addPurchase(holidayID, id, tripID string, version int) {
 	s.SetKeys(holidayID)
 	f.items[model.Key{PK: s.PK, SK: s.SK}], _ = attributevalue.MarshalMap(s)
 }
+
+// addNotGetting stores a not getting change for `ingredient` on tripID.
+func (f *fakeStore) addNotGetting(holidayID, id, tripID string, version int) {
+	s := model.StockChange{ID: id, Kind: model.StockChangeNotGetting, TripID: tripID, IngredientID: "01936b2e-7f1a-7c3d-8e4f-0000000000d2",
+		Versioned: model.Versioned{Version: version, UpdatedAt: fakeNow, UpdatedBy: "seed"}}
+	s.SetKeys(holidayID)
+	f.items[model.Key{PK: s.PK, SK: s.SK}], _ = attributevalue.MarshalMap(s)
+}

@@ -1574,3 +1574,156 @@ describe('TripPage, find by letter', () => {
     expect(writeText.mock.calls[0]?.[0]).toContain('Pantry\n- Beans, 2 can');
   });
 });
+
+describe('TripPage, not getting', () => {
+  const markOf = (
+    ingredientId: string,
+    id = '0190a0b0-0000-7000-8000-000000000a01'
+  ): Schemas['NotGetting'] => ({
+    id,
+    kind: 'notGetting',
+    tripId: trip().id,
+    ingredientId,
+    version: 1,
+    ...meta
+  });
+  const notGettingLine = (name: string) =>
+    `${name} ${t('shopping.dash')} ${t('purchase.notGetting')}`;
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+
+  it('shows a marked line muted and shaded, with a dash, at the end of its section with All', async () => {
+    await setup({ stockChanges: [markOf(beans.id)], view: all });
+
+    const items = within(section('pantry')).getAllByRole('listitem');
+    const beansLine = items.at(-1) as HTMLElement;
+    expect(text(beansLine)).toBe(notGettingLine('Beans'));
+    expect(beansLine.className).toContain('not-getting');
+    expect(within(beansLine).getByText(t('shopping.dash')).getAttribute('aria-hidden')).toBe(
+      'true'
+    );
+    // Named as a got line is: the dash is hidden.
+    expect(
+      within(beansLine).getByRole('button', { name: `Beans ${t('purchase.notGetting')}` })
+    ).toBeTruthy();
+  });
+
+  it('says what was got on a part-got marked line', async () => {
+    await setup({ stockChanges: [purchaseOf(beans.id, 1), markOf(beans.id)], view: all });
+
+    expect(text(line('pantry', 'Beans'))).toBe(
+      `Beans ${t('shopping.dash')} ${t('purchase.gotNotGettingRest', { recorded: '1', quantity: '2', unit: 'can' })}`
+    );
+  });
+
+  it('hides a line marked elsewhere with To get', async () => {
+    await setup({ stockChanges: [markOf(beans.id)] });
+
+    expect(screen.queryByText('Beans')).toBeNull();
+  });
+
+  it('marks a line from the Got it sheet, keeping it shown with To get, with focus on it, until a selector changes', async () => {
+    const { user, reply, writes } = await setup();
+    reply('PUT', stored);
+
+    gotIt('Beans').focus();
+    await user.keyboard('{Enter}');
+    expect(
+      screen
+        .getByRole('button', { name: t('purchase.sheet.notGetting') })
+        .getAttribute('aria-describedby')
+    ).toBeTruthy();
+    await user.click(button(t('purchase.sheet.notGetting')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(writes).toHaveLength(1);
+    expect(writes()[0]?.body).toEqual({
+      kind: 'notGetting',
+      tripId: trip().id,
+      ingredientId: beans.id,
+      version: 0
+    });
+    const beansLine = line('pantry', 'Beans');
+    await expect.poll(() => text(line('pantry', 'Beans'))).toBe(notGettingLine('Beans'));
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(within(line('pantry', 'Beans')).getByRole('button'));
+    expect(within(section('pantry')).getAllByRole('listitem')[0]).toBe(beansLine);
+
+    await user.click(radio(t('trip.byName')));
+
+    expect(screen.queryByText('Beans')).toBeNull();
+  });
+
+  it('undoes every mark with Get it after all, giving focus back to Got it', async () => {
+    const { user, reply, writes } = await setup({
+      stockChanges: [markOf(beans.id), markOf(beans.id, '0190a0b0-0000-7000-8000-000000000a02')],
+      view: all
+    });
+    reply('DELETE', new Response(null, { status: 204 }), new Response(null, { status: 204 }));
+
+    within(line('pantry', 'Beans')).getByRole('button').focus();
+    await user.keyboard('{Enter}');
+    const dialog = screen.getByRole('dialog', {
+      name: t('purchase.sheet.notGettingTitle', { ingredient: 'Beans' })
+    });
+    expect(within(dialog).getByText(t('purchase.sheet.notGettingIt'))).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('purchase.sheet.getAfterAll') }));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(writes).toHaveLength(2);
+    expect(writes().map((write) => write.method)).toEqual(['DELETE', 'DELETE']);
+    await expect.poll(() => text(line('pantry', 'Beans'))).toBe('Beans 2 can Got it');
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('shows a done trip’s marked lines read-only', async () => {
+    await setup({
+      trips: [trip({ status: 'done' })],
+      stockChanges: [
+        purchaseOf(beans.id, 1),
+        markOf(beans.id),
+        markOf(milk.id, '0190a0b0-0000-7000-8000-000000000a02')
+      ]
+    });
+
+    expect(text(line('pantry', 'Beans'))).toBe(
+      `Beans 2 can ${t('shopping.dash')} ${t('purchase.gotNotGettingRest', { recorded: '1', quantity: '2', unit: 'can' })}`
+    );
+    expect(text(line('dairy', 'Milk'))).toBe(
+      `Milk 0.5 l ${t('shopping.dash')} ${t('purchase.notGetting')}`
+    );
+    expect(within(line('dairy', 'Milk')).queryByRole('button')).toBeNull();
+  });
+
+  it('shows the finish summary when every short line is marked, naming them and the meals left short', async () => {
+    // Everything got but the milk, which is marked.
+    const stockChanges = [
+      purchaseOf(cerealBox.id, 1, '0190a0b0-0000-7000-8000-0000000000e5'),
+      purchaseOf(cerealKg.id, 0.1, '0190a0b0-0000-7000-8000-0000000000e6'),
+      purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e7'),
+      purchaseOf(flour.id, 1, '0190a0b0-0000-7000-8000-0000000000e8'),
+      markOf(milk.id)
+    ];
+    const { user, reply } = await setup({ stockChanges });
+    reply(
+      `GET /holidays/${holidayId}`,
+      json(200, facts({ attendees: [ann], meals: [meal], trips: [trip()], stockChanges }))
+    );
+
+    await user.click(button(t('shopping.finish')));
+
+    const dialog = await screen.findByRole('dialog', {
+      name: t('finishSummary.title', { trip: 'Big shop' })
+    });
+    expect(within(dialog).getByText(t('finishSummary.oneMealShort'))).toBeTruthy();
+    expect(within(dialog).getByText('You chose not to get Milk.')).toBeTruthy();
+    expect(
+      within(dialog).queryByRole('heading', { name: t('finishSummary.shortHeading') })
+    ).toBeNull();
+    expect(
+      within(
+        within(dialog).getByRole('list', { name: t('finishSummary.shortfallsHeading') })
+      ).getByText('Breakfast · Sat 2 Jan 08:00')
+    ).toBeTruthy();
+  });
+});

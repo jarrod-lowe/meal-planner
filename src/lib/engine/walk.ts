@@ -16,6 +16,8 @@ export interface Listed {
   tripId: string;
   listQuantity: number;
   recordedQuantity: number;
+  /** Whether the trip is marked not getting the ingredient. */
+  notGetting: boolean;
 }
 
 export interface WalkResult {
@@ -64,8 +66,12 @@ function listQuantity(events: StockEvent[], index: number, balance: number): num
  *   more than listed counts at once, and less is assumed made up until the
  *   trip is finished. Its entry is `assumed` only when it contributes more
  *   than was recorded.
+ * - A planned covering trip not getting the ingredient (a `notGetting` mark)
+ *   contributes only `recorded`, as a done one does, so it's never assumed;
+ *   its list quantity is still worked out, for the line.
  * - A done covering trip contributes only `recorded`; its list quantity is
- *   still worked out from the balance, for the line.
+ *   still worked out from the balance, for the line. A mark changes
+ *   nothing on it.
  * - An extra purchase contributes exactly `recorded`, whatever the trip's
  *   status, with the line `{ listQuantity: 0, recordedQuantity }`.
  */
@@ -96,13 +102,16 @@ export function walk(ingredientId: string, events: StockEvent[], now: LocalDateT
     } else if (event.type === 'trip' || event.type === 'extra') {
       const recorded = over(event.recorded);
       const list = event.type === 'trip' ? listQuantity(events, index, balance) : 0;
-      const planned = event.type === 'trip' && event.trip.status === 'planned';
-      delta = planned ? Math.max(list, recorded) : recorded;
+      // Not getting it: only what was recorded, as on a done trip.
+      const assumesList =
+        event.type === 'trip' && event.trip.status === 'planned' && !event.notGetting;
+      delta = assumesList ? Math.max(list, recorded) : recorded;
       if (list > 0 || recorded > 0) {
         result.listed.push({
           tripId: event.trip.id,
           listQuantity: list,
-          recordedQuantity: event.recorded
+          recordedQuantity: event.recorded,
+          notGetting: event.notGetting
         });
       }
       if (delta === 0) return;

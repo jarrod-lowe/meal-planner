@@ -348,23 +348,37 @@ components:
 
     PurchaseKind:
       description: >-
-        A purchase's kind. It doesn't overlap StockChangeKind, so exactly one
-        of a stock change's oneOf branches matches.
+        A purchase's kind. It doesn't overlap StockChangeKind or
+        NotGettingKind, so exactly one of a stock change's oneOf branches
+        matches.
       type: string
       enum:
         - purchase
 
+    NotGettingKind:
+      description: >-
+        A not getting change's kind. It doesn't overlap StockChangeKind or
+        PurchaseKind, so exactly one of a stock change's oneOf branches
+        matches.
+      type: string
+      enum:
+        - notGetting
+
     StockChange:
-      description: A manual stock change or a purchase (DESIGN §2.2)
+      description: >-
+        A manual stock change, a purchase or a not getting change (DESIGN
+        §2.2)
       oneOf:
         - $ref: '#/components/schemas/ManualStockChange'
         - $ref: '#/components/schemas/Purchase'
+        - $ref: '#/components/schemas/NotGetting'
 
     StockChangeInput:
-      description: A manual stock change or a purchase, to write
+      description: A manual stock change, a purchase or a not getting change, to write
       oneOf:
         - $ref: '#/components/schemas/ManualStockChangeInput'
         - $ref: '#/components/schemas/PurchaseInput'
+        - $ref: '#/components/schemas/NotGettingInput'
 
     ManualStockChange:
       description: Food added to or removed from stock by hand, at a time
@@ -447,6 +461,46 @@ components:
           $ref: '#/components/schemas/Uuid'
         quantity:
           $ref: '#/components/schemas/PositiveNumber'
+        version:
+          $ref: '#/components/schemas/InputVersion'
+
+    NotGetting:
+      description: >-
+        A shopper's decision that an ingredient won't be got, or got any
+        further, on a trip. It isn't a change in quantity, so it has no
+        quantity, at or note. Two for the same trip and ingredient mean the
+        same as one. The trip isn't checked to exist.
+      type: object
+      required: [id, kind, tripId, ingredientId, version, updatedAt, updatedBy]
+      properties:
+        id:
+          $ref: '#/components/schemas/Uuid'
+        kind:
+          $ref: '#/components/schemas/NotGettingKind'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
+        version:
+          $ref: '#/components/schemas/Version'
+        updatedAt:
+          $ref: '#/components/schemas/UpdatedAt'
+        updatedBy:
+          $ref: '#/components/schemas/UpdatedBy'
+
+    NotGettingInput:
+      description: >-
+        A not getting change's trip is fixed once stored, as its kind is (the
+        Lambda checks), and it takes no quantity, at or note.
+      type: object
+      required: [kind, tripId, ingredientId, version]
+      properties:
+        kind:
+          $ref: '#/components/schemas/NotGettingKind'
+        tripId:
+          $ref: '#/components/schemas/Uuid'
+        ingredientId:
+          $ref: '#/components/schemas/Uuid'
         version:
           $ref: '#/components/schemas/InputVersion'
 

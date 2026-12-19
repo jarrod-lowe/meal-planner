@@ -145,7 +145,7 @@ terms exactly.
 | `list_holidays`        | The caller's holidays: ID, name, dates, time zone                      |
 | `get_meals`            | A holiday's meals and mealtimes, labelled, with who eats at each       |
 | `get_trips`            | A holiday's shopping trips: time, shop sections, planned or done       |
-| `get_shopping_list`    | One trip's list by shop section: listed, and recorded so far           |
+| `get_shopping_list`    | One trip's list by shop section: listed, recorded, not getting         |
 | `get_shortfalls`       | Shortfalls by mealtime and ingredient; stale uses; goes off unused     |
 | `get_stock`            | Projected stock per ingredient at a time (default: now), with batches  |
 | `search_catalogue`     | Recipes and ingredients by fuzzy name; recipes by suitability or tag   |
@@ -161,9 +161,9 @@ terms exactly.
 | `create_trip`          | A new planned trip, as `get_trips` shows it                            |
 | `delete_trip`          | Deletes a planned trip with no purchases; answers with what it deleted |
 | `get_holiday_shopping` | Every trip's list, by time, as `get_shopping_list` shows each          |
-| `get_stock_changes`    | A holiday's manual stock changes and purchases by time, with IDs       |
+| `get_stock_changes`    | A holiday's stock changes, purchases and not getting marks, with IDs   |
 | `update_stock_change`  | A stock change's corrected quantity, time or note, as listed           |
-| `delete_stock_change`  | Deletes a stock change or purchase; answers with what it deleted       |
+| `delete_stock_change`  | Deletes a stock change, purchase or mark; answers with what it deleted |
 | `update_attendee`      | An attendee's new name, initials, dietary needs, note or away dates    |
 | `create_ingredient`    | A new ingredient in the shared catalogue: name, unit, section, keeps   |
 | `where_used`           | The recipes using an ingredient, or the meals using a recipe           |
@@ -217,9 +217,14 @@ A trip is `planned` until the shopper finishes it, and a planned trip whose
 time has passed is flagged as the engine's `trip-not-finished` warning
 flags it. A shopping list line carries both what the plan lists and what's
 been recorded against the trip, so a done trip shows planned against
-bought, and an extra purchase shows with nothing listed. Finishing a trip
-is out of scope: there's no `finish_trip` tool, and the shopper finishes
-trips in the app.
+bought, and an extra purchase shows with nothing listed. Each line has a
+state: `unrecorded`, `got`, `short`, `extra`, `notBought` (nothing bought
+on a done trip) or `notGetting` (marked not getting on that trip, DESIGN
+§2.3, with less than listed got). Any marked line carries
+`notGetting: true`, whatever its state, and still shows what was listed
+and recorded. Finishing a trip and marking a line not getting are out of
+scope: there's no `finish_trip` tool and no tool that sets a mark, and the
+shopper does both in the app.
 
 Phase 2 adds the first writes, each tool riding the corresponding REST API
 operation so validation and version conditions are the Go Lambdas', not a
@@ -471,25 +476,29 @@ and holiday items are deleted for good, so each delete is marked
 Then come the corrections: stock changes recorded by mistake, and the
 attendee edits the People page makes:
 
-- `get_stock_changes` — a holiday's manual stock changes and purchases, by
-  the time they count (a purchase at its trip's), manual changes before
-  purchases at the same time, as the engine orders them. Each has its ID,
-  kind, ingredient (ID and name), quantity and unit; a manual change its
-  `at` and note, if it has one; a purchase its trip's ID, name and time.
-  A purchase whose trip was deleted has `trip` and `at` `null`, and doesn't
-  count. Optional `ingredientId` and `tripId` filters narrow it to one
-  ingredient's changes or one trip's purchases. It's where the next two
-  tools find stock change IDs
+- `get_stock_changes` — a holiday's manual stock changes, purchases and
+  `notGetting` marks, by the time they count (a purchase or mark at its
+  trip's), manual changes before purchases at the same time, as the engine
+  orders them. Each has its ID, kind, ingredient (ID and name), quantity
+  and unit; a manual change its `at` and note, if it has one; a purchase
+  its trip's ID, name and time. A mark is its own kind, with its trip and
+  no quantity. A purchase or mark whose trip was deleted has `trip` and
+  `at` `null`, and doesn't count. Optional `ingredientId` and `tripId`
+  filters narrow it to one ingredient's changes or one trip's purchases
+  and marks. It's where the next two tools find stock change IDs
 - `update_stock_change` — a patch of a stock change's `quantity`, and for a
   manual change its `at` and `note` (`""` clears it). Its kind, ingredient
   and a purchase's trip can't change: delete it and record it again. A
   purchase counts at its trip's time and has no note, so `at` or `note` on
   one is refused, pointing at `update_trip`. It's a `PUT` under the version
-  read, and answers with the change as `get_stock_changes` shows it
-- `delete_stock_change` — a manual change or a purchase, on a done trip or
-  a planned one. It answers with the deleted change as `get_stock_changes`
-  shows it, enough to make it again with `add_stock`, `consume_stock` or
-  `record_purchase`
+  read, and answers with the change as `get_stock_changes` shows it. A
+  mark has nothing to correct: delete it instead
+- `delete_stock_change` — a manual change, a purchase or a mark, on a done
+  trip or a planned one. It answers with the deleted change as
+  `get_stock_changes` shows it, enough to make a manual change or purchase
+  again with `add_stock`, `consume_stock` or `record_purchase`; a mark is
+  made again in the app. Two marks for the same trip and ingredient mean
+  one, so undoing a mark deletes each of them
 - `update_attendee` — a patch of an attendee's `name`, `initials`,
   `dietaryNeeds` (replacing theirs; `[]` for none), `note` and away dates.
   `note` is a string, trimmed, at most 500 characters (counted as the API

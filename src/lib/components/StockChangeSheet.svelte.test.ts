@@ -352,7 +352,7 @@ describe('StockChangeSheet', () => {
 
     await expect.poll(writes).toHaveLength(1);
     const saved = store.facts?.stockChanges.find((c) => c.id === spilt.id);
-    expect(saved?.kind === 'purchase' ? undefined : saved?.note).toBe('');
+    expect(saved?.kind === 'add' || saved?.kind === 'remove' ? saved.note : undefined).toBe('');
   });
 
   it('describes the note text box with the markdown help', async () => {

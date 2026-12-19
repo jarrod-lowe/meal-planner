@@ -3,7 +3,7 @@
   import { v7 as uuidv7 } from 'uuid';
   import type { Schemas } from '#lib/api/client.js';
   import { compareIds } from '#lib/engine/events.js';
-  import type { LocalDateTime } from '#lib/engine/index.js';
+  import { EPSILON, type LocalDateTime } from '#lib/engine/index.js';
   import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import { formatQuantity } from '#lib/format/quantity.js';
   import { t } from '#lib/i18n/en.js';
@@ -26,9 +26,11 @@
     staleByText,
     type LaterNeed
   } from '#lib/plan/later-needs.js';
+  import { notGettingCost } from './not-getting-cost.js';
   import IngredientPicker from './IngredientPicker.svelte';
   import Sheet from './Sheet.svelte';
   import {
+    canMarkNotGetting,
     canStepDown,
     draftFromPurchase,
     hasErrors,
@@ -84,8 +86,9 @@
    * - `pick`: choosing something else to record
    * - `form`: the quantity of a new or stored purchase
    * - `list`: a recorded line's purchases
+   * - `notGetting`: a line marked not getting, to undo it
    */
-  let view = $state<'pick' | 'form' | 'list'>('form');
+  let view = $state<'pick' | 'form' | 'list' | 'notGetting'>('form');
   let id = $state('');
   let tripId = $state('');
   /** The stored purchase being edited, as it was when the sheet opened. */
@@ -98,6 +101,13 @@
   let pickable = $state(false);
   /** The recorded line the list is for, for Got more. */
   let lineFor = $state.raw<{ ingredientId: string; line: Line } | undefined>();
+  /**
+   * The line Got it opened the sheet for, when some of it is still to get on
+   * a planned trip: the form then offers **Not getting it**.
+   */
+  let markable = $state.raw<Line | undefined>();
+  /** The marked line the `notGetting` view is for. */
+  let markedLine = $state.raw<Line | undefined>();
   /**
    * What later trips want, when Got it or Buy now opened the sheet: the
    * quantity picks and the "will still need" lines come from it.
@@ -123,11 +133,11 @@
   }
 
   /**
-   * Whether leaving would lose edits: only in the form, since the list's own
+   * Whether leaving would lose edits: only in the form (or the picker), since the list's own
    * buttons save at once. Save closes the sheet at once (the write is
    * optimistic), so a save in flight needs no special case.
    */
-  const unsaved = $derived(view !== 'list' && sent(draft) !== initial);
+  const unsaved = $derived((view === 'form' || view === 'pick') && sent(draft) !== initial);
 
   function startNew(ingredientId: string | null, line?: Line, later?: readonly LaterNeed[]) {
     id = uuidv7();
@@ -147,7 +157,9 @@
     view = 'form';
   }
 
-  /** Puts focus where the view starts: the picker, or the quantity. The list keeps the dialog's own. */
+  /** Puts focus where the view starts: the picker, or the quantity. The list and the
+   * `notGetting` view keep the dialog's own.
+   */
   function focusView() {
     void tick().then(() => {
       if (view === 'pick') picker?.focus();
@@ -161,16 +173,30 @@
       const found = store.facts?.stockChanges.find((change) => change.id === next.purchaseId);
       if (!found || found.kind !== 'purchase') return false;
       lineFor = undefined;
+      markable = undefined;
+      markedLine = undefined;
       pickable = false;
       startEdit(found);
     } else if (next.mode === 'line') {
       tripId = next.tripId;
       lineFor = { ingredientId: next.ingredientId, line: next.line };
       laterFor = undefined;
+      markable = undefined;
+      markedLine = undefined;
       pickable = false;
       editing = undefined;
       begin(newPurchaseDraft(next.ingredientId, next.line));
       view = 'list';
+    } else if (next.mode === 'notGetting') {
+      tripId = next.tripId;
+      lineFor = undefined;
+      laterFor = undefined;
+      pickable = false;
+      editing = undefined;
+      markable = undefined;
+      markedLine = next.line;
+      begin(newPurchaseDraft(next.ingredientId, next.line));
+      view = 'notGetting';
     } else {
       tripId = next.tripId;
       lineFor = undefined;
@@ -178,6 +204,15 @@
       const later = next.later ?? [];
       laterFor =
         later.length > 0 ? { later, line: next.line, buyNow: next.buyNow ?? false } : undefined;
+      markedLine = undefined;
+      markable =
+        next.ingredientId !== null &&
+        next.line &&
+        !next.buyNow &&
+        store.facts?.trips.find((trip) => trip.id === next.tripId)?.status === 'planned' &&
+        canMarkNotGetting(next.line)
+          ? next.line
+          : undefined;
       startNew(next.ingredientId, next.line, laterFor?.later);
     }
     return true;
@@ -216,6 +251,7 @@
   const title = $derived.by(() => {
     if (view === 'pick') return t('purchase.sheet.somethingElseTitle');
     if (view === 'list') return t('purchase.sheet.lineTitle', { ingredient: label });
+    if (view === 'notGetting') return t('purchase.sheet.notGettingTitle', { ingredient: label });
     if (editing) return t('purchase.sheet.editTitle', { ingredient: label });
     if (laterFor?.buyNow) return t('purchase.sheet.buyNowTitle', { ingredient: label });
     return t('purchase.sheet.title', { ingredient: label });
@@ -342,6 +378,30 @@
     );
   });
 
+  /** Whether the form offers **Not getting it** (or **the rest**). */
+  const offersNotGetting = $derived(view === 'form' && !editing && markable !== undefined);
+
+  /**
+   * Under **Not getting it**: which meals not getting it would leave short,
+   * from planning with the mark added; undefined until the plan can run.
+   */
+  const notGettingCostText = $derived.by(() => {
+    const ingredientId = draft.ingredientId;
+    if (!offersNotGetting || !inputs || ingredientId === null) return undefined;
+    return notGettingCost(inputs.facts, inputs.catalogue, inputs.at, tripId, ingredientId).text;
+  });
+
+  /** "Not getting it on this trip.", or "Got 1 of 2 loaf; not getting the rest on this trip." */
+  const notGettingText = $derived.by(() => {
+    if (!markedLine) return '';
+    if (markedLine.recordedQuantity <= EPSILON) return t('purchase.sheet.notGettingIt');
+    return t('purchase.sheet.notGettingTheRest', {
+      recorded: formatQuantity(markedLine.recordedQuantity),
+      quantity: formatQuantity(markedLine.listQuantity),
+      unit: ingredient?.unit ?? ''
+    });
+  });
+
   /** The recorded line's purchases on this trip, in creation order. */
   const linePurchases = $derived.by(() => {
     if (!lineFor) return [];
@@ -396,6 +456,34 @@
 
   function remove() {
     write(draft.ingredientId ?? '', { kind: 'stockChanges', id, remove: true, label });
+    request = null;
+  }
+
+  /** Marks the line not getting on this trip: one `notGetting` change, with no confirm. */
+  function markNotGetting() {
+    const ingredientId = draft.ingredientId;
+    if (ingredientId === null) return;
+    write(ingredientId, {
+      kind: 'stockChanges',
+      id: uuidv7(),
+      fields: { kind: 'notGetting', tripId, ingredientId },
+      label
+    });
+    request = null;
+  }
+
+  /** Undoes the mark: deletes every `notGetting` change for this trip and ingredient, duplicates too. */
+  function getAfterAll() {
+    const ingredientId = draft.ingredientId;
+    const marks = (store.facts?.stockChanges ?? []).filter(
+      (change) =>
+        change.kind === 'notGetting' &&
+        change.tripId === tripId &&
+        change.ingredientId === ingredientId
+    );
+    for (const mark of marks) {
+      write(mark.ingredientId, { kind: 'stockChanges', id: mark.id, remove: true, label });
+    }
     request = null;
   }
 
@@ -504,6 +592,17 @@
         <button type="button" onclick={() => (request = null)}>{t('purchase.sheet.close')}</button>
         <button type="button" class="primary" bind:this={gotMoreButton} onclick={gotMore}>
           {t('purchase.sheet.gotMore')}
+        </button>
+      </div>
+    </div>
+  {:else if view === 'notGetting'}
+    <div class="pick">
+      <p>{notGettingText}</p>
+      <div class="buttons">
+        <span class="spacer"></span>
+        <button type="button" onclick={() => (request = null)}>{t('purchase.sheet.close')}</button>
+        <button type="button" class="outlined" onclick={getAfterAll}>
+          {t('purchase.sheet.getAfterAll')}
         </button>
       </div>
     </div>
@@ -632,6 +731,23 @@
         <button type="button" onclick={() => (request = null)}>{t('purchase.sheet.cancel')}</button>
         <button type="submit" class="primary">{t('purchase.sheet.save')}</button>
       </div>
+
+      {#if offersNotGetting && markable}
+        <div class="not-getting">
+          <button
+            type="button"
+            aria-describedby={notGettingCostText ? fieldId('cost') : undefined}
+            onclick={markNotGetting}
+          >
+            {markable.recordedQuantity > EPSILON
+              ? t('purchase.sheet.notGettingRest')
+              : t('purchase.sheet.notGetting')}
+          </button>
+          {#if notGettingCostText}
+            <p id={fieldId('cost')} class="cost">{notGettingCostText}</p>
+          {/if}
+        </div>
+      {/if}
     </form>
   {/if}
 </Sheet>
@@ -734,6 +850,27 @@
   .danger {
     border-color: var(--color-danger);
     color: var(--color-danger);
+  }
+
+  /* Get it after all: the sheet's action, outlined in the primary colour. */
+  .outlined {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    font-weight: var(--font-weight-bold);
+  }
+
+  /* Not getting it: under Save and a divider, a secondary button with its cost under it. */
+  .not-getting {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-block-start: var(--space-4);
+    border-block-start: 1px solid var(--color-border);
+  }
+
+  .cost {
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
   }
 
   .pick {

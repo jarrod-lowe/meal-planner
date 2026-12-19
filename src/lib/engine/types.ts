@@ -23,6 +23,9 @@ export type ManualStockChange = Schemas['ManualStockChange'];
 /** Happens at its trip's `at`; it has no time of its own. */
 export type Purchase = Schemas['Purchase'];
 
+/** A shopper's decision that a trip won't get an ingredient, or any more of it. */
+export type NotGetting = Schemas['NotGetting'];
+
 export type StockChange = Schemas['StockChange'];
 
 export interface HolidayFacts {
@@ -50,6 +53,11 @@ export interface ShoppingListLine {
   listQuantity: number;
   /** Sum of purchases recorded against this trip. */
   recordedQuantity: number;
+  /**
+   * Present, and true, only when the trip is marked not getting the ingredient
+   * (a `notGetting` change), whatever its status.
+   */
+  notGetting?: true;
 }
 
 export interface Shortfall {

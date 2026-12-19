@@ -289,6 +289,48 @@ describe('shoppingListGroups, recorded state', () => {
   it('has no purchases without the stock changes', () => {
     expect(only([got(4, 4)]).purchases).toEqual([]);
   });
+
+  const marked = (listQuantity: number, recordedQuantity: number): ShoppingListLine => ({
+    ...got(listQuantity, recordedQuantity),
+    notGetting: true
+  });
+
+  it.each(['planned', 'done'] as const)(
+    'says "Not getting" for a marked line with nothing recorded, on a %s trip',
+    (status) => {
+      const row = only([marked(2, 0)], { tripId, status });
+
+      expect([row.state, row.text, row.left, row.alreadyText]).toEqual([
+        'notGetting',
+        'Not getting',
+        null,
+        null
+      ]);
+    }
+  );
+
+  it.each(['planned', 'done'] as const)(
+    'says "Got 1 of 2 can · not getting the rest" for a marked line got in part, on a %s trip',
+    (status) => {
+      const row = only([marked(2, 1)], { tripId, status });
+
+      expect([row.state, row.text, row.left, row.alreadyText]).toEqual([
+        'notGetting',
+        'Got 1 of 2 can · not getting the rest',
+        null,
+        null
+      ]);
+    }
+  );
+
+  it('leaves a marked line got in full got, and a marked extra purchase extra', () => {
+    expect([only([marked(2, 2)]).state, only([marked(2, 2)]).text]).toEqual(['got', 'Got 2 can']);
+    expect(only([marked(0, 1)]).state).toBe('extra');
+  });
+
+  it('gives a marked line’s amounts in the display format', () => {
+    expect(only([marked(1 / 3, 0.25)]).text).toBe('Got 0.25 of 0.33 can · not getting the rest');
+  });
 });
 
 describe('shoppingListText', () => {
@@ -371,6 +413,21 @@ describe('shoppingListText', () => {
     expect(text).not.toContain('Milk');
     expect(text).toContain('- Chickpeas, 2 can');
   });
+
+  it('leaves out lines marked not getting, got in part or not at all', () => {
+    const text = shoppingListText(
+      trip,
+      groupsOf([
+        { ...recorded(milk, 2), notGetting: true },
+        { ...recorded(chickpeas, 4, 2), notGetting: true },
+        recorded(carrots, 1)
+      ])
+    );
+
+    expect(text).toBe(
+      ['Shopping trip · Sat 2 Jan 10:00', '', 'Produce', '- Carrots, 1 kg'].join('\n')
+    );
+  });
 });
 
 describe('hasSomethingToBuy', () => {
@@ -399,6 +456,11 @@ describe('hasSomethingToBuy', () => {
 
   it('is false on a done trip with nothing bought', () => {
     expect(hasSomethingToBuy(groupsOf(lines(0, 0), 'done'))).toBe(false);
+  });
+
+  it('is false when the only lines left are marked not getting', () => {
+    const list = lines(2, 1).map((each) => ({ ...each, notGetting: true as const }));
+    expect(hasSomethingToBuy(groupsOf(list))).toBe(false);
   });
 });
 
@@ -755,6 +817,47 @@ describe('arrangeRows', () => {
     expect(arrangeRows(allGot, { showGot: false, bySection: true, keep: none })).toEqual([]);
     expect(arrangeRows(allGot, { showGot: false, bySection: false, keep: none })).toEqual([]);
     expect(arrangeRows([], { showGot: true, bySection: false, keep: none })).toEqual([]);
+  });
+
+  describe('with lines marked not getting', () => {
+    // produce: Bananas (unrecorded), Figs (not getting), Grapes (not getting the rest)
+    const figs = ingredient('Figs', 'each', { shopSection: 'produce' });
+    const grapes = ingredient('Grapes', 'kg', { shopSection: 'produce' });
+    const marked = shoppingListGroups(
+      [
+        bought(apples, 6, 6),
+        bought(bananas, 4, 0),
+        { ...bought(figs, 6, 0), notGetting: true },
+        { ...bought(grapes, 1, 0.5), notGetting: true }
+      ],
+      [...catalogue, figs, grapes],
+      { tripId, status: 'planned' }
+    );
+
+    it('with To get, hides them', () => {
+      expect(view(arrangeRows(marked, { showGot: false, bySection: true, keep: none }))).toEqual([
+        ['produce', ['Bananas unrecorded']]
+      ]);
+    });
+
+    it('with To get, keeps a kept one where it was', () => {
+      const keep = new Set([figs.id]);
+      expect(view(arrangeRows(marked, { showGot: false, bySection: true, keep }))).toEqual([
+        ['produce', ['Bananas unrecorded', 'Figs notGetting']]
+      ]);
+    });
+
+    it('with All, sinks them with got rows, in order', () => {
+      expect(view(arrangeRows(marked, { showGot: true, bySection: true, keep: none }))).toEqual([
+        ['produce', ['Bananas unrecorded', 'Apples got', 'Figs notGetting', 'Grapes notGetting']]
+      ]);
+    });
+
+    it('finds them by letter as any other line', () => {
+      expect(
+        view(arrangeRows(marked, { showGot: true, bySection: true, keep: none, letter: 'G' }))
+      ).toEqual([['produce', ['Grapes notGetting']]]);
+    });
   });
 });
 

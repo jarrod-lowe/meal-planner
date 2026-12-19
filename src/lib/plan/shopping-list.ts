@@ -25,10 +25,14 @@ type Purchase = Schemas['Purchase'];
  * - `short`: got some, but less than the list
  * - `extra`: got, with nothing on the list (an extra purchase)
  * - `notBought`: nothing got, on a done trip
+ * - `notGetting`: marked not getting on this trip (a `notGetting` change),
+ *   with less than the list got: none, or part; planned or done. Counts as
+ *   done: not shared or left to buy
  * - `later`: not on this trip's list, but a later trip wants it (it can be
  *   bought ahead); not counted, shared or left to buy
  */
-export type ShoppingListRowState = 'unrecorded' | 'got' | 'short' | 'extra' | 'notBought' | 'later';
+export type ShoppingListRowState =
+  'unrecorded' | 'got' | 'short' | 'extra' | 'notBought' | 'notGetting' | 'later';
 
 export interface ShoppingListRow {
   readonly ingredient: Ingredient;
@@ -39,7 +43,10 @@ export interface ShoppingListRow {
    */
   readonly quantity: string;
   readonly state: ShoppingListRowState;
-  /** What was got, "Got 2 of 4 can", or "Not bought"; `null` while unrecorded or later. */
+  /**
+   * What was got, "Got 2 of 4 can", "Not bought", "Not getting" or "Got 1 of 2
+   * loaf · not getting the rest"; `null` while unrecorded or later.
+   */
   readonly text: string | null;
   /**
    * On a `short` row, the amount still to get with its unit, "1 loaf";
@@ -100,9 +107,11 @@ function compare(a: ShoppingListRow, b: ShoppingListRow): number {
 }
 
 function rowState(line: ShoppingListLine, status: Schemas['TripStatus']): ShoppingListRowState {
+  const below = line.listQuantity - line.recordedQuantity > EPSILON;
+  if (line.notGetting && below) return 'notGetting';
   if (line.recordedQuantity <= EPSILON) return status === 'done' ? 'notBought' : 'unrecorded';
   if (line.listQuantity <= EPSILON) return 'extra';
-  return line.listQuantity - line.recordedQuantity > EPSILON ? 'short' : 'got';
+  return below ? 'short' : 'got';
 }
 
 function rowText(state: ShoppingListRowState, line: ShoppingListLine, unit: string): string | null {
@@ -113,6 +122,10 @@ function rowText(state: ShoppingListRowState, line: ShoppingListLine, unit: stri
       return null;
     case 'notBought':
       return t('purchase.notBought');
+    case 'notGetting':
+      return line.recordedQuantity <= EPSILON
+        ? t('purchase.notGetting')
+        : t('purchase.gotNotGettingRest', { recorded, quantity, unit });
     case 'later':
       return null;
     case 'extra':
@@ -332,17 +345,18 @@ export function offeredLetters(arranged: readonly ArrangedGroup[]): string[] {
   return [...letters].sort(byCode);
 }
 
-/** Got and extra rows: hidden by **To get**, and sunk to the end by **All**. */
-const isGot = (row: ShoppingListRow) => row.state === 'got' || row.state === 'extra';
+/** Got, extra and not-getting rows: hidden by **To get**, and sunk to the end by **All**. */
+const isDone = (row: ShoppingListRow) =>
+  row.state === 'got' || row.state === 'extra' || row.state === 'notGetting';
 
 /**
  * Turns `shoppingListGroups` into what the trip page draws. **To get** hides
- * got and extra rows, except those in `keep`, which stay where they were.
- * **All** keeps every row, with got and extra rows moved to the end of their
- * group, in order; with `sink: false`, in their own order. **A–Z** gives one
- * group of every row, by name (`compare`). With `letter`, only rows with a
- * word starting with it are left. Groups left empty are dropped, so nothing
- * left gives `[]`.
+ * got, extra and not-getting rows, except those in `keep`, which stay where
+ * they were. **All** keeps every row, with got, extra and not-getting rows
+ * moved to the end of their group, in order; with `sink: false`, in their
+ * own order. **A–Z** gives one group of every row, by name (`compare`).
+ * With `letter`, only rows with a word starting with it are left. Groups
+ * left empty are dropped, so nothing left gives `[]`.
  */
 export function arrangeRows(
   groups: readonly ShoppingListGroup[],
@@ -351,9 +365,9 @@ export function arrangeRows(
   const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] =>
     letter === null ? view(rows) : view(rows).filter((row) => hasInitial(row, letter));
   const view = (rows: readonly ShoppingListRow[]): ShoppingListRow[] => {
-    if (!showGot) return rows.filter((row) => !isGot(row) || keep.has(row.ingredient.id));
+    if (!showGot) return rows.filter((row) => !isDone(row) || keep.has(row.ingredient.id));
     if (!sink) return [...rows];
-    return [...rows.filter((row) => !isGot(row)), ...rows.filter(isGot)];
+    return [...rows.filter((row) => !isDone(row)), ...rows.filter(isDone)];
   };
   const arranged: ArrangedGroup[] = bySection
     ? groups.map((group) => ({ section: group.section, lines: arrange(group.lines) }))
@@ -387,6 +401,7 @@ function leftToBuy(row: ShoppingListRow): number {
     case 'got':
     case 'extra':
     case 'notBought':
+    case 'notGetting':
     case 'later':
       return 0;
   }
@@ -401,7 +416,7 @@ export function hasSomethingToBuy(groups: readonly ShoppingListGroup[]): boolean
  * A trip's list as plain text to send (COPY_SHOPPING_LIST "Format"): the
  * trip's name and time, a blank line, then each section with something left
  * to buy as a heading and its `- Milk, 2 l` lines, with a blank line between
- * sections. Got, extra and not-bought lines are left out.
+ * sections. Got, extra, not-bought and not-getting lines are left out.
  */
 export function shoppingListText(
   trip: Pick<Schemas['ShoppingTrip'], 'name' | 'at'>,

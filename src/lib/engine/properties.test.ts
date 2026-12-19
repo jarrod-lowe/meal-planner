@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { MEAL_SLOTS } from '#lib/model/slots.js';
 import type { ShopSection } from '#lib/model/sections.js';
 import { EPSILON, plan } from './index.js';
-import type { Catalogue, HolidayFacts, Plan, Purchase, StockEntry } from './types.js';
+import type { Catalogue, HolidayFacts, Plan, NotGetting, Purchase, StockEntry } from './types.js';
 import { factsBuilder } from './test/facts-builder.js';
 
 const RUNS = { numRuns: 500, ...(process.env.CI ? { seed: 20270101 } : {}) };
@@ -76,6 +76,10 @@ const holidaySpec = ({ recorded }: Options) =>
     ),
     purchases: recorded
       ? fc.array(fc.record({ trip: index, ingredient: index, quantity }), { maxLength: 6 })
+      : fc.constant([]),
+    /** `notGetting` marks: duplicates are likely, and mean the same as one. */
+    marks: recorded
+      ? fc.array(fc.record({ trip: index, ingredient: index }), { maxLength: 4 })
       : fc.constant([])
   });
 
@@ -119,6 +123,9 @@ function build(spec: HolidaySpec) {
   if (trips.length > 0) {
     for (const p of spec.purchases) {
       b.purchase(trips[p.trip % trips.length]!.id, ingredient(p.ingredient), p.quantity);
+    }
+    for (const m of spec.marks) {
+      b.notGetting(trips[m.trip % trips.length]!.id, ingredient(m.ingredient));
     }
   }
   return { b, ...b.build() };
@@ -278,7 +285,7 @@ describe('plan: properties', () => {
     );
   });
 
-  it('moves stock by exactly what was recorded on a done trip, or on a trip not covering the section', () => {
+  it('moves stock by exactly what was recorded on a done trip, a trip not getting the ingredient, or a trip not covering the section', () => {
     fc.assert(
       fc.property(holiday({ recorded: true }), ({ facts, catalogue }) => {
         const result = plan(facts, catalogue, BEFORE);
@@ -286,9 +293,13 @@ describe('plan: properties', () => {
         for (const trip of facts.trips) {
           for (const [ingredientId, entries] of result.stock) {
             const covers = trip.sections.includes(sections.get(ingredientId)!);
-            if (trip.status === 'planned' && covers) continue;
+            const marked = facts.stockChanges.some(
+              (c) =>
+                c.kind === 'notGetting' && c.tripId === trip.id && c.ingredientId === ingredientId
+            );
+            if (trip.status === 'planned' && covers && !marked) continue;
             const recorded = facts.stockChanges
-              .filter((c) => c.kind === 'purchase' && c.tripId === trip.id)
+              .filter((c): c is Purchase => c.kind === 'purchase' && c.tripId === trip.id)
               .filter((c) => c.ingredientId === ingredientId)
               .reduce((sum, c) => sum + c.quantity, 0);
             const moved = entries.filter(
@@ -297,6 +308,54 @@ describe('plan: properties', () => {
             expect(moved.map((e) => e.delta)).toEqual(recorded > EPSILON ? [recorded] : []);
             expect(moved.every((e) => e.source.type === 'trip' && !e.source.assumed)).toBe(true);
           }
+        }
+      }),
+      RUNS
+    );
+  });
+
+  it('plans a trip not getting any ingredient as if it were finished', () => {
+    fc.assert(
+      fc.property(holiday({ recorded: true }), at, ({ b, facts, catalogue }, now) => {
+        const marks = facts.trips.flatMap((trip) =>
+          catalogue.ingredients.map((ingredient): NotGetting => ({
+            id: b.id(),
+            kind: 'notGetting',
+            tripId: trip.id,
+            ingredientId: ingredient.id,
+            version: 1,
+            updatedAt: '2027-01-01T00:00:00Z',
+            updatedBy: 'test-user'
+          }))
+        );
+        const marked = plan(
+          { ...facts, stockChanges: [...facts.stockChanges, ...marks] },
+          catalogue,
+          now
+        );
+        const done = plan(
+          { ...facts, trips: facts.trips.map((t) => ({ ...t, status: 'done' as const })) },
+          catalogue,
+          now
+        );
+        const lists = (result: Plan) =>
+          new Map(
+            [...result.shoppingLists].map(([tripId, lines]) => [
+              tripId,
+              lines.map(({ ingredientId, listQuantity, recordedQuantity }) => ({
+                ingredientId,
+                listQuantity,
+                recordedQuantity
+              }))
+            ])
+          );
+
+        expect(marked.stock).toEqual(done.stock);
+        expect(marked.shortfalls).toEqual(done.shortfalls);
+        expect(marked.batches).toEqual(done.batches);
+        expect(lists(marked)).toEqual(lists(done));
+        for (const lines of marked.shoppingLists.values()) {
+          expect(lines.every((line) => line.notGetting === true)).toBe(true);
         }
       }),
       RUNS
