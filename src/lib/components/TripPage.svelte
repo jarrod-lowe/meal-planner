@@ -13,6 +13,7 @@
   import { engineCatalogue, engineFacts } from '#lib/engine/inputs.js';
   import { planStore } from '#lib/stores/plan.svelte.js';
   import { users as appUsers, type Users } from '#lib/stores/users.svelte.js';
+  import { tripView as appTripView, type TripViewStore } from '#lib/stores/trip-view.svelte.js';
   import {
     laterNeedLabel,
     laterNeeds,
@@ -22,10 +23,12 @@
   import { finishSummary, type FinishSummary } from './finish-summary.js';
   import type { PurchaseRequest } from './purchase-draft.js';
   import PurchaseSheet from './PurchaseSheet.svelte';
+  import SegmentedChoice from './SegmentedChoice.svelte';
   import Sheet from './Sheet.svelte';
   import ShareListButton from './ShareListButton.svelte';
   import type { NavigatorLike } from './share-list.js';
   import {
+    arrangeRows,
     hasSomethingToBuy,
     shoppingListGroups,
     shoppingListText,
@@ -42,6 +45,7 @@
     plan = planStore,
     now = appNow,
     users = appUsers,
+    tripView = appTripView,
     nav
   }: {
     tripId: string;
@@ -50,6 +54,8 @@
     plan?: { readonly plan: Plan | null };
     now?: { readonly current: LocalDateTime | null };
     users?: Pick<Users, 'nameOf' | 'load'>;
+    /** How the list is shown (TRIP_VIEW.md); tests pass their own. */
+    tripView?: TripViewStore;
     /** The browser's `navigator`, for sharing or copying the list; tests pass a fake. */
     nav?: NavigatorLike;
   } = $props();
@@ -75,6 +81,34 @@
   );
   /** Only a planned trip with something left to buy has a list to send. */
   const canSend = $derived(trip !== undefined && !done && hasSomethingToBuy(groups));
+
+  /**
+   * Lines this page recorded a purchase for in this visit. With **To get**, a
+   * line got that way stays shown, in place, so it doesn't vanish under the
+   * shopper's thumb and focus can return to it. Changing either selector
+   * clears it.
+   */
+  const keep = new SvelteSet<string>();
+  /** What the list draws: a done trip shows every line, in its order. */
+  const arranged = $derived(
+    arrangeRows(
+      groups,
+      done
+        ? { showGot: true, bySection: tripView.bySection, keep, sink: false }
+        : { showGot: tripView.showGot, bySection: tripView.bySection, keep }
+    )
+  );
+
+  const getShow = () => (tripView.showGot ? 'all' : 'toGet');
+  function setShow(value: string) {
+    tripView.showGot = value === 'all';
+    keep.clear();
+  }
+  const getOrder = () => (tripView.bySection ? 'sections' : 'name');
+  function setOrder(value: string) {
+    tripView.bySection = value === 'sections';
+    keep.clear();
+  }
   const tripLabel = $derived(
     trip
       ? t('shopping.listHeader', {
@@ -118,6 +152,7 @@
   const inFlight = new SvelteSet<Promise<unknown>>();
 
   function onwrite(ingredientId: string, write: Promise<unknown>) {
+    keep.add(ingredientId);
     pending.set(ingredientId, (pending.get(ingredientId) ?? 0) + 1);
     inFlight.add(write);
     void write.finally(() => {
@@ -302,6 +337,16 @@
   </span>
 {/snippet}
 
+<!-- A line's name; in A–Z, its section small and muted under it. -->
+{#snippet nameOf(row: ShoppingListRow)}
+  <span class="name">
+    {row.ingredient.name}
+    {#if !tripView.bySection}
+      <span class="where">{t(`shopSections.${row.ingredient.shopSection}`)}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="trip">
   <a class="back" href={tripsHref}>{t('trip.back')}</a>
 
@@ -345,7 +390,7 @@
     </header>
 
     <div class="list-heading">
-      <h2>{t('trip.listHeading')}</h2>
+      <h2 id="{uid}-list">{t('trip.listHeading')}</h2>
       {#if canSend}
         <ShareListButton text={() => shoppingListText(trip, groups)} trip={tripLabel} {nav} />
       {/if}
@@ -353,9 +398,36 @@
     {#if groups.length === 0}
       <p class="muted">{t('trip.empty')}</p>
     {:else}
-      {#each groups as group (group.section)}
-        <section aria-labelledby="{uid}-{group.section}">
-          <h3 id="{uid}-{group.section}">{t(`shopSections.${group.section}`)}</h3>
+      <div class="view">
+        {#if !done}
+          <SegmentedChoice
+            legend={t('trip.show')}
+            options={[
+              { value: 'toGet', label: t('trip.toGet') },
+              { value: 'all', label: t('trip.showAll') }
+            ]}
+            bind:value={getShow, setShow}
+          />
+        {/if}
+        <SegmentedChoice
+          legend={t('trip.order')}
+          options={[
+            { value: 'sections', label: t('trip.bySections') },
+            { value: 'name', label: t('trip.byName') }
+          ]}
+          bind:value={getOrder, setOrder}
+        />
+      </div>
+      {#if arranged.length === 0}
+        <p class="muted">{t('trip.allGot')}</p>
+      {/if}
+      <!-- A–Z is one list with no heading of its own: it's named by the Shopping list heading. -->
+      {#each arranged as group (group.section ?? '')}
+        {@const headingId = group.section === null ? `${uid}-list` : `${uid}-${group.section}`}
+        <section aria-labelledby={headingId}>
+          {#if group.section !== null}
+            <h3 id={headingId}>{t(`shopSections.${group.section}`)}</h3>
+          {/if}
           <ul>
             {#each group.lines as row (row.ingredient.id)}
               {@const busy = pending.has(row.ingredient.id)}
@@ -364,7 +436,7 @@
                 aria-busy={busy || undefined}
               >
                 {#if done}
-                  <span class="name">{row.ingredient.name}</span>
+                  {@render nameOf(row)}
                   <span class="quantity">{row.quantity}</span>
                   {#if row.text}
                     <span class={['got', row.state === 'notBought' && 'muted']}>
@@ -375,7 +447,7 @@
                     </span>
                   {/if}
                 {:else if row.state === 'unrecorded'}
-                  <span class="name">{row.ingredient.name}</span>
+                  {@render nameOf(row)}
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -388,7 +460,7 @@
                     {t('shopping.gotIt')}
                   </button>
                 {:else if row.state === 'short'}
-                  <span class="name">{row.ingredient.name}</span>
+                  {@render nameOf(row)}
                   <span class="quantity">{row.left}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -401,7 +473,7 @@
                     {t('shopping.gotIt')}
                   </button>
                 {:else if row.state === 'later'}
-                  <span class="name">{row.ingredient.name}</span>
+                  {@render nameOf(row)}
                   <span class="quantity">{row.quantity}</span>
                   <button
                     id={lineControlId(row.ingredient.id)}
@@ -421,7 +493,7 @@
                     aria-disabled={busy || undefined}
                     onclick={() => openLine(row)}
                   >
-                    <span class="name">{row.ingredient.name}</span>
+                    {@render nameOf(row)}
                     <span class="got">
                       <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
                       {row.text}
@@ -601,6 +673,35 @@
     align-items: center;
     justify-content: space-between;
     gap: var(--space-2) var(--space-3);
+  }
+
+  /*
+    The two selectors side by side, each half the row (one alone keeps its
+    half). Each is at least as wide as its labels, so on a very narrow screen
+    they wrap under each other rather than clip.
+  */
+  .view {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .view > :global(fieldset) {
+    flex: 0 1 calc(50% - var(--space-3) / 2);
+    min-inline-size: max-content;
+  }
+
+  /* On a very narrow screen, a wrapped selector takes the whole row. */
+  .view:has(> :global(:nth-child(2))) > :global(fieldset) {
+    flex-grow: 1;
+  }
+
+  /* A–Z: a line's section, under its name. */
+  .where {
+    display: block;
+    font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-normal);
+    color: var(--color-text-muted);
   }
 
   h2 {

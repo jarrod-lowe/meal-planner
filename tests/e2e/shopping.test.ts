@@ -2,7 +2,8 @@
 // reopening it, fixing a mistake, two shoppers on one trip, the unfinished-trip
 // reminder, and the next 48 hours. Copying a trip's list as text
 // (COPY_SHOPPING_LIST.md item 6). A part-bought line (PART_PURCHASES.md item 3).
-import { devices, type Page } from '@playwright/test';
+// Showing got lines or not, by section or A–Z (TRIP_VIEW.md item 5).
+import { devices, type Locator, type Page } from '@playwright/test';
 import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
 import { expect, test } from './fixtures.js';
 import type { MockApi, SeedHoliday } from './mock-api.js';
@@ -108,6 +109,23 @@ const settle = (page: Page) => page.evaluate(() => new Promise((resolve) => setT
 /** The header's Finish or Reopen button, not the summary's. */
 const statusButton = (page: Page, name: string) =>
   page.locator('header').getByRole('button', { name, exact: true });
+/**
+ * Taps a selector's radio where it's drawn: its half of the pill, the label
+ * holding it (the radio itself is visually hidden).
+ */
+async function choose(radio: Locator) {
+  await radio.locator('xpath=..').click();
+  await expect(radio).toBeChecked();
+  // Lets the fill finish sliding, so axe sees the settled colours.
+  await radio.page().waitForFunction(() => document.getAnimations().length === 0);
+}
+/** Chooses All on a trip page, so got lines show too. */
+const showAll = (page: Page) =>
+  choose(
+    page
+      .getByRole('group', { name: en.trip.show })
+      .getByRole('radio', { name: en.trip.showAll, exact: true })
+  );
 const oneAlert = fill(en.holiday.nav.alert, { section: en.holiday.nav.overview });
 const conflictStart = en.mutate.conflict.slice(0, en.mutate.conflict.indexOf('{'));
 
@@ -315,6 +333,8 @@ test.describe('on a phone', () => {
     seed(api, [bigShop], [purchase(1, beansId, 4), purchase(2, peasId, 1)]);
     await signIn(page);
     await openTripPage(page, bigShop);
+    // The got Peas show only with All.
+    await showAll(page);
 
     const beans = listLine(page, en.shopSections.pantry, 'Beans');
     await expect(beans).toContainText(fill(en.purchase.gotAlready, { quantity: 4, unit: 'can' }));
@@ -466,6 +486,9 @@ test.describe('on a phone', () => {
       await signInFriend(friend);
       await openTripPage(page, bigShop);
       await openTripPage(friend, bigShop);
+      // With All, each sees the other's got line after a refresh.
+      await showAll(page);
+      await showAll(friend);
 
       await gotIt(page, 'Beans', '5');
       await gotIt(friend, 'Peas', '1');
@@ -620,6 +643,209 @@ test.describe('on a phone', () => {
     }
     await next48.getByRole('link', { name: 'Big shop' }).click();
     await expect(heading(page, 'Big shop')).toBeVisible();
+  });
+
+  test.describe('the trip view: To get or All, Sections or A–Z', () => {
+    const spinachId = '0190a0b0-0000-7000-8000-0000000000f4';
+    const showGroup = (page: Page) => page.getByRole('group', { name: en.trip.show });
+    const orderGroup = (page: Page) => page.getByRole('group', { name: en.trip.order });
+    const radio = (group: Locator, name: string) => group.getByRole('radio', { name, exact: true });
+    const toGet = (page: Page) => radio(showGroup(page), en.trip.toGet);
+    const all = (page: Page) => radio(showGroup(page), en.trip.showAll);
+    const bySections = (page: Page) => radio(orderGroup(page), en.trip.bySections);
+    const byName = (page: Page) => radio(orderGroup(page), en.trip.byName);
+    /** A–Z's one list, named by the Shopping list heading. */
+    const oneList = (page: Page) => region(page, en.trip.listHeading).getByRole('listitem');
+    const sectionHeadings = (page: Page) =>
+      page.getByRole('heading', {
+        level: 3,
+        name: new RegExp(`^(${en.shopSections.pantry}|${en.shopSections.frozen})$`)
+      });
+    /** A radio's drawn half: the label holding it, which shows its focus ring. */
+    const half = (target: Locator) => target.locator('xpath=ancestor::label[1]');
+    async function expectHalfRing(target: Locator) {
+      await expect(target).toBeFocused();
+      const ring = await half(target).evaluate((el) => {
+        const style = getComputedStyle(el);
+        return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+      });
+      expect(ring.style, 'focus ring').not.toBe('none');
+      expect(ring.width, 'focus ring width').toBeGreaterThan(0);
+    }
+
+    // Pea chilli also wants 1 bag of Spinach, so Frozen has Peas (got) and Spinach.
+    test.beforeEach(({ api }) => {
+      seed(api, [bigShop], [purchase(2, peasId, 1)]);
+      api.seedCatalogue({
+        ingredients: [
+          { id: spinachId, name: 'Spinach', unit: 'bag', shopSection: 'frozen', deleted: false }
+        ],
+        recipes: [
+          {
+            id: peaChilliId,
+            name: 'Pea chilli',
+            servings: 4,
+            notes: '',
+            deleted: false,
+            lines: [
+              { ingredientId: beansId, quantity: 2 },
+              { ingredientId: peasId, quantity: 1 },
+              { ingredientId: spinachId, quantity: 1 }
+            ]
+          }
+        ]
+      });
+    });
+
+    test('switch to All and A–Z, and back', async ({ page }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+
+      // To get and Sections at first: the got Peas are hidden.
+      await expect(toGet(page)).toBeChecked();
+      await expect(bySections(page)).toBeChecked();
+      await expect(listLine(page, en.shopSections.frozen, 'Spinach')).toBeVisible();
+      await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveCount(0);
+      await expectNoAxeViolations(page);
+
+      // All: the Peas come back, last in Frozen though they sort first.
+      await choose(all(page));
+      await expect(region(page, en.shopSections.frozen).getByRole('listitem')).toHaveText([
+        /^\s*Spinach/,
+        /^\s*Peas/
+      ]);
+      await expect(listLine(page, en.shopSections.frozen, 'Peas')).toContainText(en.shopping.tick);
+      await expectNoAxeViolations(page);
+
+      // A–Z: one list, each line's section under its name, and no section headings.
+      await choose(byName(page));
+      await expect(sectionHeadings(page)).toHaveCount(0);
+      await expect(oneList(page)).toHaveText([
+        new RegExp(`^\\s*Beans\\s*${en.shopSections.pantry}`),
+        new RegExp(`^\\s*Spinach\\s*${en.shopSections.frozen}`),
+        new RegExp(`^\\s*Peas\\s*${en.shopSections.frozen}`)
+      ]);
+      await expectNoAxeViolations(page);
+
+      // A–Z with To get: the Peas go again.
+      await choose(toGet(page));
+      await expect(oneList(page)).toHaveText([/^\s*Beans/, /^\s*Spinach/]);
+      await expectNoAxeViolations(page);
+
+      // Back to Sections.
+      await choose(bySections(page));
+      await expect(sectionHeadings(page)).toHaveCount(2);
+      await expect(region(page, en.shopSections.frozen).getByRole('listitem')).toHaveText([
+        /^\s*Spinach/
+      ]);
+      await expect(listLine(page, en.shopSections.pantry, 'Beans')).not.toContainText(
+        en.shopSections.pantry
+      );
+    });
+
+    test('a line got with To get on stays until a selector changes', async ({ page }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      const beans = listLine(page, en.shopSections.pantry, 'Beans');
+
+      await gotIt(page, 'Beans', '5');
+      await expect(beans).toContainText(fill(en.purchase.got, { quantity: 5, unit: 'can' }));
+      await expect(beans).toContainText(en.shopping.tick);
+      await expect(beans.getByRole('button')).toBeFocused();
+
+      // Changing either selector lets it go.
+      await choose(byName(page));
+      await expect(oneList(page)).toHaveText([/^\s*Spinach/]);
+      await choose(bySections(page));
+      await expect(beans).toHaveCount(0);
+      await expect(region(page, en.shopSections.pantry)).toHaveCount(0);
+
+      // With every line got, the list says so.
+      await gotIt(page, 'Spinach', '1');
+      await choose(all(page));
+      await choose(toGet(page));
+      await expect(page.getByText(en.trip.allGot, { exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: en.shopping.addSomethingElse })).toBeVisible();
+      await expectNoAxeViolations(page);
+    });
+
+    test('the choices are kept after a reload', async ({ page }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      await choose(all(page));
+      await choose(byName(page));
+      await expect(oneList(page)).toHaveCount(3);
+
+      await page.reload();
+      await expect(heading(page, bigShop.name)).toBeVisible();
+      await expect(all(page)).toBeChecked();
+      await expect(byName(page)).toBeChecked();
+      await expect(oneList(page)).toHaveCount(3);
+      const saved = await page.evaluate(() => localStorage.getItem('meal-planner:trip-view'));
+      expect(JSON.parse(saved ?? 'null')).toEqual({ showGot: true, bySection: false });
+    });
+
+    test('the selectors from the keyboard', async ({ page }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+
+      // Tab reaches the chosen half of Show, with a ring round it.
+      await expect(toGet(page)).toHaveCount(1);
+      for (let n = 0; n < 100; n++) {
+        await page.keyboard.press('Tab');
+        if (await toGet(page).evaluate((el) => el === document.activeElement)) break;
+      }
+      await expectHalfRing(toGet(page));
+
+      // Arrow keys move the choice, and the ring with it.
+      await page.keyboard.press('ArrowRight');
+      await expect(all(page)).toBeChecked();
+      await expectHalfRing(all(page));
+      await expect(listLine(page, en.shopSections.frozen, 'Peas')).toBeVisible();
+      await page.keyboard.press('ArrowLeft');
+      await expect(toGet(page)).toBeChecked();
+      await expectHalfRing(toGet(page));
+      await expect(listLine(page, en.shopSections.frozen, 'Peas')).toHaveCount(0);
+
+      // Tab moves on to Order, and an arrow chooses A–Z.
+      await page.keyboard.press('Tab');
+      await expectHalfRing(bySections(page));
+      await page.keyboard.press('ArrowRight');
+      await expect(byName(page)).toBeChecked();
+      await expectHalfRing(byName(page));
+      await expect(sectionHeadings(page)).toHaveCount(0);
+    });
+
+    test('at 360 px wide the selectors are whole and nothing scrolls sideways', async ({
+      page
+    }, testInfo) => {
+      await page.setViewportSize({ width: 360, height: 640 });
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      const show = await showGroup(page).boundingBox();
+      const order = await orderGroup(page).boundingBox();
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth
+      }));
+      testInfo.annotations.push({
+        type: 'measured',
+        description: JSON.stringify({ show, order, ...overflow })
+      });
+      if (!show || !order) throw new Error('a selector has no box');
+      // Side by side, or stacked when the font is wide (as on Linux CI) or the text
+      // large: either way each is whole, inside the page.
+      for (const box of [show, order]) {
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(overflow.clientWidth);
+      }
+      if (Math.abs(show.y - order.y) < 1) {
+        expect(order.x).toBeGreaterThanOrEqual(show.x + show.width);
+      } else {
+        expect(order.y).toBeGreaterThanOrEqual(show.y + show.height);
+      }
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    });
   });
 });
 

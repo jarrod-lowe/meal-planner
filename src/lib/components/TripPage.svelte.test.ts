@@ -8,6 +8,8 @@ import { SHOP_SECTIONS } from '#lib/model/sections.js';
 import { shoppingListGroups, shoppingListText } from '#lib/plan/shopping-list.js';
 import type { NavigatorLike } from './share-list.js';
 import { PlanStore } from '#lib/stores/plan.svelte.js';
+import { TripViewStore } from '#lib/stores/trip-view.svelte.js';
+import type { TripView, TripViewStorage } from '#lib/trip-view.js';
 import { Users } from '#lib/stores/users.svelte.js';
 import {
   apiError,
@@ -80,6 +82,10 @@ async function setup(
     extraIngredients?: Schemas['Ingredient'][];
     extraRecipes?: Schemas['Recipe'][];
     meals?: Schemas['Meal'][];
+    /** The view to start from; the default is **To get** and **Sections**. */
+    view?: Partial<TripView>;
+    /** Where the view is kept; none by default. */
+    storage?: TripViewStorage;
   } = {}
 ) {
   const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
@@ -99,6 +105,9 @@ async function setup(
   const now = { current: '2026-12-27T12:00' };
   const plan = new PlanStore({ holiday: holiday.store, catalogue: catalogue.store, now });
   const users = new Users({ get: () => Promise.resolve({ users: [] }) });
+  const tripView = new TripViewStore(options.storage);
+  if (options.view?.showGot !== undefined) tripView.showGot = options.view.showGot;
+  if (options.view?.bySection !== undefined) tripView.bySection = options.view.bySection;
   render(TripPage, {
     tripId: options.tripId ?? trip().id,
     store: holiday.store,
@@ -106,13 +115,16 @@ async function setup(
     plan,
     now,
     users,
+    tripView,
     nav
   });
   const user = userEvent.setup();
   const writes = () => holiday.requests.filter((r) => r.method !== 'GET');
-  return { ...holiday, user, writes, writeText, plan, catalogue };
+  return { ...holiday, user, writes, writeText, plan, catalogue, tripView };
 }
 
+/** **All**, for tests of lines already got when the page opens. */
+const all: Partial<TripView> = { showGot: true };
 const text = (element: HTMLElement) => element.textContent?.replace(/\s+/g, ' ').trim() ?? '';
 const section = (name: string) =>
   screen.getByRole('region', { name: t(`shopSections.${name}` as 'shopSections.pantry') });
@@ -272,7 +284,7 @@ describe('TripPage, shopping mode', () => {
   });
 
   it('opens a recorded line’s purchases on a tap', async () => {
-    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
+    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 2)], view: all });
 
     const beansLine = line('pantry', 'Beans');
     expect(
@@ -566,7 +578,7 @@ describe('TripPage, focus', () => {
   });
 
   it('moves focus from the recorded line to Got it once its last purchase is removed', async () => {
-    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)], view: all });
     reply('DELETE', new Response(null, { status: 204 }));
 
     lineButton('pantry', 'Beans').focus();
@@ -578,7 +590,7 @@ describe('TripPage, focus', () => {
   });
 
   it('moves focus to Got it when the last purchase is removed from its edit form', async () => {
-    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)], view: all });
     reply('DELETE', new Response(null, { status: 204 }));
 
     lineButton('pantry', 'Beans').focus();
@@ -601,7 +613,8 @@ describe('TripPage, focus', () => {
   it('moves focus to Add something else when removing an extra line’s last purchase drops the line', async () => {
     const { user, reply } = await setup({
       extraIngredients: [chocolate],
-      stockChanges: [purchaseOf(chocolate.id, 1)]
+      stockChanges: [purchaseOf(chocolate.id, 1)],
+      view: all
     });
     reply('DELETE', new Response(null, { status: 204 }));
 
@@ -696,7 +709,8 @@ describe('TripPage, later trips', () => {
       meals: [meal, snacks],
       extraIngredients: [yoghurt],
       extraRecipes: [snack],
-      stockChanges: [purchaseOf(milk.id, 0.5)]
+      stockChanges: [purchaseOf(milk.id, 0.5)],
+      view: all
     });
 
     const recorded = within(line('dairy', 'Milk')).getAllByRole('button')[0];
@@ -1043,5 +1057,202 @@ describe('TripPage, part purchases', () => {
       `Beans 2 can ${t('shopping.tick')} ${t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })}`
     );
     expect(screen.queryByText(already)).toBeNull();
+  });
+});
+
+describe('TripPage, the view', () => {
+  const chocolate = ingredient('Chocolate', 'bar');
+  const group = (name: string) => screen.queryByRole('group', { name });
+  const radio = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+  const items = (region: HTMLElement) => within(region).getAllByRole('listitem').map(text);
+  const azList = () => screen.getByRole('region', { name: t('trip.listHeading') });
+
+  it('shows To get | All and Sections | A–Z under the heading, with To get and Sections chosen', async () => {
+    await setup();
+
+    const show = group(t('trip.show'));
+    const order = group(t('trip.order'));
+    expect(show).toBeTruthy();
+    expect(order).toBeTruthy();
+    expect(
+      within(show as HTMLElement)
+        .getAllByRole('radio')
+        .map((r) => r.closest('label')?.textContent?.trim())
+    ).toEqual([t('trip.toGet'), t('trip.showAll')]);
+    expect(
+      within(order as HTMLElement)
+        .getAllByRole('radio')
+        .map((r) => r.closest('label')?.textContent?.trim())
+    ).toEqual([t('trip.bySections'), t('trip.byName')]);
+    expect(radio(t('trip.toGet')).checked).toBe(true);
+    expect(radio(t('trip.bySections')).checked).toBe(true);
+  });
+
+  it('shows no selectors on a trip with nothing to buy', async () => {
+    await setup({ trips: [trip({ sections: ['frozen'] })] });
+
+    expect(group(t('trip.show'))).toBeNull();
+    expect(group(t('trip.order'))).toBeNull();
+  });
+
+  it('with To get, hides got and extra lines and keeps part-bought ones', async () => {
+    await setup({
+      extraIngredients: [chocolate],
+      stockChanges: [
+        purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e1'),
+        purchaseOf(chocolate.id, 1, '0190a0b0-0000-7000-8000-0000000000e2'),
+        purchaseOf(milk.id, 0.2, '0190a0b0-0000-7000-8000-0000000000e3')
+      ]
+    });
+
+    expect(items(section('pantry'))).toEqual(['Cereal 1 box Got it', 'Cereal 0.1 kg Got it']);
+    expect(text(line('dairy', 'Milk'))).toBe(
+      `Milk 0.3 l Got it ${t('purchase.gotAlready', { quantity: '0.2', unit: 'l' })}`
+    );
+    expect(screen.queryByText('Beans')).toBeNull();
+    expect(screen.queryByText('Chocolate')).toBeNull();
+  });
+
+  it('keeps a line got with To get on, ticked, with focus on it, until a selector changes', async () => {
+    const { user, reply } = await setup();
+    reply('PUT', stored);
+
+    gotIt('Beans').focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(t('purchase.sheet.save')));
+
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    const beansLine = line('pantry', 'Beans');
+    await expect.poll(() => document.activeElement).toBe(within(beansLine).getByRole('button'));
+    expect(text(beansLine)).toBe(
+      `Beans ${t('shopping.tick')} ${t('purchase.got', { quantity: '2', unit: 'can' })}`
+    );
+    // In place, not sunk.
+    expect(items(section('pantry'))[0]).toContain('Beans');
+
+    await user.click(radio(t('trip.byName')));
+
+    expect(screen.queryByText('Beans')).toBeNull();
+  });
+
+  it('with All, puts got and extra lines last in their section', async () => {
+    await setup({
+      extraIngredients: [chocolate],
+      stockChanges: [
+        purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e1'),
+        purchaseOf(chocolate.id, 1, '0190a0b0-0000-7000-8000-0000000000e2')
+      ],
+      view: all
+    });
+
+    expect(items(section('pantry')).map((item) => item.split(' ')[0])).toEqual([
+      'Cereal',
+      'Cereal',
+      'Beans',
+      'Chocolate'
+    ]);
+  });
+
+  it('with A–Z, shows one list by name with each line’s section under its name, and no section headings', async () => {
+    await setup({
+      stockChanges: [
+        purchaseOf(beans.id, 2, '0190a0b0-0000-7000-8000-0000000000e1'),
+        purchaseOf(milk.id, 0.2, '0190a0b0-0000-7000-8000-0000000000e2')
+      ],
+      view: { showGot: true, bySection: false }
+    });
+
+    expect(screen.queryAllByRole('heading', { level: 3 })).toEqual([]);
+    expect(items(azList())).toEqual([
+      'Cereal Pantry 1 box Got it',
+      'Cereal Pantry 0.1 kg Got it',
+      'Flour Bakery 0.33 kg Got it',
+      `Milk Dairy 0.3 l Got it ${t('purchase.gotAlready', { quantity: '0.2', unit: 'l' })}`,
+      `Beans Pantry ${t('shopping.tick')} ${t('purchase.got', { quantity: '2', unit: 'can' })}`
+    ]);
+    // Small and muted, in the line's name, under it.
+    const where = within(azList()).getAllByText(t('shopSections.bakery'))[0];
+    expect(where?.className).toContain('where');
+    expect(where?.parentElement?.className).toContain('name');
+  });
+
+  it('says everything is got when nothing is left, keeping Add something else', async () => {
+    await setup({
+      trips: [trip({ sections: ['dairy'] })],
+      stockChanges: [purchaseOf(milk.id, 0.5)]
+    });
+
+    expect(screen.getByText(t('trip.allGot')).className).toContain('muted');
+    expect(screen.queryByText(t('trip.empty'))).toBeNull();
+    expect(screen.queryAllByRole('listitem')).toEqual([]);
+    expect(button(t('shopping.addSomethingElse'))).toBeTruthy();
+    expect(group(t('trip.show'))).toBeTruthy();
+  });
+
+  it('gives a done trip only Sections | A–Z, showing every line in its order', async () => {
+    const { user } = await setup({
+      trips: [trip({ status: 'done' })],
+      stockChanges: [purchaseOf(beans.id, 2)]
+    });
+
+    expect(group(t('trip.show'))).toBeNull();
+    expect(group(t('trip.order'))).toBeTruthy();
+    expect(items(section('pantry')).map((item) => item.split(' ')[0])).toEqual([
+      'Beans',
+      'Cereal',
+      'Cereal'
+    ]);
+
+    await user.click(radio(t('trip.byName')));
+
+    expect(items(azList()).map((item) => item.split(' ').slice(0, 2).join(' '))).toEqual([
+      'Beans Pantry',
+      'Cereal Pantry',
+      'Cereal Pantry',
+      'Flour Bakery',
+      'Milk Dairy'
+    ]);
+  });
+
+  it('reads the choices from the store and saves changes to it', async () => {
+    const saved = new Map([
+      ['meal-planner:trip-view', JSON.stringify({ showGot: true, bySection: false })]
+    ]);
+    const storage: TripViewStorage = {
+      getItem: (key) => saved.get(key) ?? null,
+      setItem: (key, value) => void saved.set(key, value)
+    };
+    const { user, tripView } = await setup({ storage });
+
+    expect(radio(t('trip.showAll')).checked).toBe(true);
+    expect(radio(t('trip.byName')).checked).toBe(true);
+
+    await user.click(radio(t('trip.toGet')));
+    await user.click(radio(t('trip.bySections')));
+
+    expect(tripView.showGot).toBe(false);
+    expect(tripView.bySection).toBe(true);
+    expect(JSON.parse(saved.get('meal-planner:trip-view') ?? '')).toEqual({
+      showGot: false,
+      bySection: true
+    });
+  });
+
+  it('shares the same list text whatever the view', async () => {
+    const { user, writeText } = await setup({
+      stockChanges: [
+        purchaseOf(beans.id, 2),
+        purchaseOf(milk.id, 0.2, '0190a0b0-0000-7000-8000-0000000000e2')
+      ]
+    });
+
+    await user.click(button(t('shopping.copyList')));
+    await user.click(radio(t('trip.showAll')));
+    await user.click(radio(t('trip.byName')));
+    await user.click(button(t('shopping.copyList')));
+
+    expect(writeText).toHaveBeenCalledTimes(2);
+    expect(writeText.mock.calls[1]?.[0]).toBe(writeText.mock.calls[0]?.[0]);
+    expect(writeText.mock.calls[0]?.[0]).toContain('Pantry\n- Cereal, 1 box');
   });
 });

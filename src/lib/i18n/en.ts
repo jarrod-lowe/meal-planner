@@ -779,7 +779,14 @@ export const en = {
     oneItem: '1 item',
     itemCount: '{count} items',
     notFoundHeading: 'Can’t find this trip',
-    notFound: 'This trip doesn’t exist. It may have been deleted.'
+    notFound: 'This trip doesn’t exist. It may have been deleted.',
+    allGot: 'Everything on the list is got.',
+    show: 'Show',
+    toGet: 'To get',
+    showAll: 'All',
+    order: 'Order',
+    bySections: 'Sections',
+    byName: 'A–Z'
   },
   shopping: {
     gotIt: 'Got it',

@@ -1927,6 +1927,38 @@ device.
     seconds. Copying announces "List copied"; sharing isn't announced, since
     the sheet gives its own feedback. A clipboard failure is announced and
     shown beside the button: "Couldn't copy the list".
+- **View selectors:** on a trip with lines, two selectors sit side by side
+  under the **Shopping list** heading, wrapping under each other when their
+  text doesn't fit, as with a wide font or large text on a 360 px phone:
+  **To get | All** (on a planned trip only; a done trip shows every line)
+  and **Sections | A–Z** (on both).
+  - Each is a radio group drawn as one sliding pill
+    (`SegmentedChoice.svelte`): a `fieldset` with a visually hidden `legend`
+    ("Show", "Order") and two native radios, so arrow keys and screen readers
+    work as for any radio group. The chosen half is filled with
+    `--color-primary`, its text `--color-primary-text`; the fill slides
+    between halves, except under reduced motion. Each half is at least 44 px
+    tall.
+  - **To get** shows unrecorded, part-bought and `later` rows, and hides got
+    and `extra` ones. A line you record a purchase for on this page stays
+    shown, ticked, so focus can return to it; it goes once either selector
+    changes or the page is left. A line got only by someone else's purchase,
+    arriving on a refetch, isn't kept. When nothing is left it says
+    "Everything on the list is got." in muted text, in place of the
+    sections; **Add something else** stays.
+  - **All**, on a planned trip, moves each section's got and `extra` rows to
+    its end, keeping their order. They aren't shaded: the tick marks them,
+    and `--color-surface-shaded` already marks buy-ahead rows.
+  - **A–Z** is one list in the usual name order, with no section headings;
+    each line's section shows in small muted text under its name. With
+    **All**, got rows still sink to the end.
+  - A pure `arrangeRows` in `src/lib/plan/shopping-list.ts` turns the groups
+    into what the page draws, given the two choices and the IDs of lines
+    recorded on this page. **Share list**, the item count and the finish
+    summary use the full list, whatever the view.
+  - Both choices are remembered on this device only, for every trip and
+    holiday, in one `localStorage` entry, as wide view is. Storage failures
+    are quiet. The defaults are **To get** and **Sections**.
 - **Each line**, on a planned trip, is in one of these states:
   - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
     large **Got it** button named "Got it: Beans".
@@ -2081,9 +2113,10 @@ device.
   control is `aria-disabled` rather than `disabled`, so it keeps focus.
 - **Focus:** closing the sheet returns focus to the line that opened it, even
   when saving or removing has swapped **Got it** for the recorded line or
-  back; on a part-bought line, to its **Got it**; if the line has gone, to
-  **Add something else**. Removing one of a
-  line's purchases in its sheet moves focus to the next row's **Remove**.
+  back; on a part-bought line, to its **Got it**. With **To get** on, a line
+  recorded on this page stays shown, so focus still returns to it. If the line
+  has gone, focus goes to **Add something else**. Removing one of a line's
+  purchases in its sheet moves focus to the next row's **Remove**.
 
 #### Stock (`/stock`, mobile-first)
 

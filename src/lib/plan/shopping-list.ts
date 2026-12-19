@@ -229,6 +229,56 @@ export function shoppingListGroups(
   });
 }
 
+/** How a trip page shows its list (DESIGN §7.4): the two selectors, and the lines got in this visit. */
+export interface ArrangeOptions {
+  /** **All** (`true`) or **To get** (`false`). */
+  readonly showGot: boolean;
+  /** **Sections** (`true`) or **A–Z** (`false`). */
+  readonly bySection: boolean;
+  /** Ingredient IDs got in this visit: with **To get**, still shown, in place. */
+  readonly keep: ReadonlySet<string>;
+  /**
+   * Whether **All** moves got and extra rows to the end (the default). A done
+   * trip passes `false`, so its rows keep their order.
+   */
+  readonly sink?: boolean;
+}
+
+/**
+ * A group the trip page draws. `section` is `null` for the one A–Z group;
+ * each row's own section is `row.ingredient.shopSection`.
+ */
+export interface ArrangedGroup {
+  readonly section: ShopSection | null;
+  readonly lines: readonly ShoppingListRow[];
+}
+
+/** Got and extra rows: hidden by **To get**, and sunk to the end by **All**. */
+const isGot = (row: ShoppingListRow) => row.state === 'got' || row.state === 'extra';
+
+/**
+ * Turns `shoppingListGroups` into what the trip page draws. **To get** hides
+ * got and extra rows, except those in `keep`, which stay where they were.
+ * **All** keeps every row, with got and extra rows moved to the end of their
+ * group, in order; with `sink: false`, in their own order. **A–Z** gives one
+ * group of every row, by name (`compare`). Groups left empty are dropped, so
+ * nothing left gives `[]`.
+ */
+export function arrangeRows(
+  groups: readonly ShoppingListGroup[],
+  { showGot, bySection, keep, sink = true }: ArrangeOptions
+): ArrangedGroup[] {
+  const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] => {
+    if (!showGot) return rows.filter((row) => !isGot(row) || keep.has(row.ingredient.id));
+    if (!sink) return [...rows];
+    return [...rows.filter((row) => !isGot(row)), ...rows.filter(isGot)];
+  };
+  const arranged: ArrangedGroup[] = bySection
+    ? groups.map((group) => ({ section: group.section, lines: arrange(group.lines) }))
+    : [{ section: null, lines: arrange(groups.flatMap((group) => group.lines).sort(compare)) }];
+  return arranged.filter((group) => group.lines.length > 0);
+}
+
 /** "All sections" for a trip that covers every one, or the names in `SHOP_SECTIONS` order. */
 export function tripSectionsText(sections: readonly ShopSection[]): string {
   const covered = new Set(sections);
