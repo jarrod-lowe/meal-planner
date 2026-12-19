@@ -194,8 +194,7 @@
     border-end-start-radius: var(--radius-md);
     background: var(--color-primary);
     /* It floats over the list, so a soft shadow lifts it off the lines below. */
-    box-shadow: calc(-1 * var(--space-1)) var(--space-1) var(--space-3)
-      color-mix(in srgb, var(--color-text) 35%, transparent);
+    box-shadow: calc(-1 * var(--space-1)) var(--space-1) var(--space-3) var(--color-shadow);
     color: var(--color-primary-text);
     font: inherit;
     font-size: var(--font-size-sm);
