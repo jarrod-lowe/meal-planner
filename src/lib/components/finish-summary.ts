@@ -59,18 +59,23 @@ export interface FinishSummary {
    * plan's order: those a mark already made, too.
    */
   readonly shortfalls: readonly FinishSummaryShortfall[];
-  /** "3 items not bought; this creates 2 shortfalls". */
+  /** "3 items not bought; this creates 2 shortfalls", or "2 meals will be short." with none. */
   readonly text: string;
 }
 
+/**
+ * "3 items not bought; this creates 2 shortfalls", or with every short line
+ * marked not getting, "2 meals will be short."
+ */
 function summaryText(items: number, shortfalls: number): string {
+  if (items === 0) {
+    if (shortfalls === 0) return t('finishSummary.noneShort');
+    return shortfalls === 1
+      ? t('finishSummary.oneMealShort')
+      : t('finishSummary.mealsShort', { count: shortfalls });
+  }
   return t('finishSummary.summary', {
-    items:
-      items === 0
-        ? t('finishSummary.noItems')
-        : items === 1
-          ? t('finishSummary.oneItem')
-          : t('finishSummary.items', { count: items }),
+    items: items === 1 ? t('finishSummary.oneItem') : t('finishSummary.items', { count: items }),
     shortfalls:
       shortfalls === 0
         ? t('finishSummary.noShortfalls')

@@ -229,6 +229,25 @@ describe('StockHistory', () => {
     expect(onchangeshown).toHaveBeenCalledOnce();
   });
 
+  it('leaves a not getting change out, and ignores it in the query', async () => {
+    const mark: Schemas['StockChange'] = {
+      id: '0190a0b0-0000-7000-8000-000000000a01',
+      kind: 'notGetting',
+      tripId: bigShop.id,
+      ingredientId: beans.id,
+      version: 1,
+      ...meta
+    };
+    const { onchangeshown } = await setup({
+      stockChanges: [brought, spilt, mark],
+      change: mark.id
+    });
+
+    expect(items()).toHaveLength(5);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onchangeshown).toHaveBeenCalledOnce();
+  });
+
   it('ignores a purchase in the query, and clears it', async () => {
     const bought: Schemas['StockChange'] = {
       id: '0190a0b0-0000-7000-8000-0000000000e3',

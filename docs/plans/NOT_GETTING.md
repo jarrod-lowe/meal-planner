@@ -102,7 +102,7 @@ TODO is "Shopping trip: Will not get option".
   - Tests first: row state and texts on planned and done trips; To get, All
     and kept rows; the cost text for none, one and several meals; the finish
     summary's not bought, "chose not to get" and shortfalls.
-- [ ] **4. The Got it sheet and the trip page.** `PurchaseSheet.svelte`,
+- [x] **4. The Got it sheet and the trip page.** `PurchaseSheet.svelte`,
   `TripPage.svelte` and the store's write path: marking, the cost line, the
   muted row, **Get it after all**, and leaving marks out of the stock
   screens. Strings in `en.ts`.

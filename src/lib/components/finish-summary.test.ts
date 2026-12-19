@@ -221,11 +221,25 @@ describe('finishSummary', () => {
       // The mark already makes both mealtimes short; finishing leaves them so.
       expect(result.show).toBe(true);
       expect(result.lines).toEqual([]);
-      expect(result.text).toBe('No items not bought; this creates 2 shortfalls');
+      expect(result.text).toBe('2 meals will be short.');
       expect(result.shortfalls.map((card) => card.text)).toEqual([
         'Brekkie · Fri 1 Jan 18:00',
         'Brekkie · Sat 2 Jan 08:00'
       ]);
+    });
+
+    it('says "1 meal will be short." when every short line is marked and one meal is left short', () => {
+      const result = summary({
+        meals: [
+          meal({
+            mealtimes: [mealtime('0190a0b0-0000-7000-8000-0000000000d1', '2027-01-01T18:00')]
+          })
+        ],
+        stockChanges: [purchase(beans.id, 2), purchase(milk.id, 0.5), mark(flour.id)]
+      });
+
+      expect(result.lines).toEqual([]);
+      expect(result.text).toBe('1 meal will be short.');
     });
 
     it('leaves out a mark on a line got in full, so the trip finishes at once', () => {

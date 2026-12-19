@@ -273,6 +273,18 @@
     purchaseRequest = { mode: 'line', tripId, ingredientId: row.ingredient.id, line: row.line };
   }
 
+  /** A line marked not getting: its sheet says so, with Get it after all. */
+  function openMarked(row: ShoppingListRow) {
+    if (pending.has(row.ingredient.id)) return;
+    returnTo = row.ingredient.id;
+    purchaseRequest = {
+      mode: 'notGetting',
+      tripId,
+      ingredientId: row.ingredient.id,
+      line: row.line
+    };
+  }
+
   function addSomethingElse() {
     returnTo = null;
     purchaseRequest = { mode: 'new', tripId, ingredientId: null };
@@ -310,7 +322,7 @@
     const at = now.current;
     if (!facts || !fresh || fresh.status === 'done' || at === null) return;
     const result = finishSummary(engineFacts(facts), engineCatalogue(catalogue), at, tripId);
-    if (result.lines.length === 0) {
+    if (!result.show) {
       setStatus(fresh, 'done');
       return;
     }
@@ -530,15 +542,26 @@
             {#each group.lines as row (row.ingredient.id)}
               {@const busy = pending.has(row.ingredient.id)}
               <li
-                class={[row.state === 'later' && 'later', !done && row.stale && 'stale']}
+                class={[
+                  row.state === 'later' && 'later',
+                  row.state === 'notGetting' && 'not-getting',
+                  !done && row.stale && 'stale'
+                ]}
                 aria-busy={busy || undefined}
               >
                 {#if done}
                   {@render nameOf(row)}
                   <span class="quantity">{row.quantity}</span>
                   {#if row.text}
-                    <span class={['got', row.state === 'notBought' && 'muted']}>
-                      {#if row.state !== 'notBought'}
+                    <span
+                      class={[
+                        'got',
+                        (row.state === 'notBought' || row.state === 'notGetting') && 'muted'
+                      ]}
+                    >
+                      {#if row.state === 'notGetting'}
+                        <span class="tick" aria-hidden="true">{t('shopping.dash')}</span>
+                      {:else if row.state !== 'notBought'}
                         <span class="tick" aria-hidden="true">{t('shopping.tick')}</span>
                       {/if}
                       {row.text}
@@ -582,6 +605,23 @@
                     onclick={() => buyNow(row)}
                   >
                     {t('later.buyNow')}
+                  </button>
+                {:else if row.state === 'notGetting'}
+                  <button
+                    id={lineControlId(row.ingredient.id)}
+                    type="button"
+                    class="recorded"
+                    aria-disabled={busy || undefined}
+                    onclick={() => openMarked(row)}
+                  >
+                    {@render nameOf(row)}
+                    <span class="got muted">
+                      <span class="tick" aria-hidden="true">{t('shopping.dash')}</span>
+                      {row.text}
+                    </span>
+                    {#if row.later.length > 0 || row.stale}
+                      {@render laterBox(row, trip.at)}
+                    {/if}
                   </button>
                 {:else}
                   <button
@@ -657,12 +697,17 @@
       {#if summary}
         <div class="summary">
           <p>{summary.summary.text}</p>
-          <h3 id="{uid}-short">{t('finishSummary.shortHeading')}</h3>
-          <ul class="plain" aria-labelledby="{uid}-short">
-            {#each summary.summary.lines as line (line.ingredient.id)}
-              <li>{line.text}</li>
-            {/each}
-          </ul>
+          {#if summary.summary.lines.length > 0}
+            <h3 id="{uid}-short">{t('finishSummary.shortHeading')}</h3>
+            <ul class="plain" aria-labelledby="{uid}-short">
+              {#each summary.summary.lines as line (line.ingredient.id)}
+                <li>{line.text}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if summary.summary.notGettingText}
+            <p>{summary.summary.notGettingText}</p>
+          {/if}
           {#if summary.summary.shortfalls.length > 0}
             <h3 id="{uid}-shortfalls">{t('finishSummary.shortfallsHeading')}</h3>
             <ul class="plain" aria-labelledby="{uid}-shortfalls">
@@ -1020,6 +1065,16 @@
   /* A row only later trips want: shaded, so it reads as not on this list. */
   li.later {
     background: var(--color-surface-shaded);
+  }
+
+  /* A line marked not getting: muted, shaded, with a dash in place of a tick. */
+  li.not-getting {
+    background: var(--color-surface-shaded);
+    color: var(--color-text-muted);
+  }
+
+  li.not-getting .recorded {
+    color: var(--color-text-muted);
   }
 
   .buy-now {
