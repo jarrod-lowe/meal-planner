@@ -129,7 +129,7 @@ page, and was rebased onto `main` once #94 merged.
   - DESIGN.md §7.4 shopping mode: find by letter.
   - TODOs.md: remove "Shopping trip: find by letter".
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a phone-sized
   viewport and at 360 × 640, in light and dark mode, with a desktop keyboard
   too.
