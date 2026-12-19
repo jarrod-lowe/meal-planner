@@ -83,7 +83,8 @@
     align-items: center;
     justify-content: center;
     min-block-size: 2.75rem;
-    padding: var(--space-1) var(--space-3);
+    /* Narrow sides, so two choices fit side by side on a 360 px phone. */
+    padding: var(--space-1);
     border-radius: var(--radius-full);
     color: var(--color-text);
     text-align: center;

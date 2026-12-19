@@ -25,10 +25,8 @@ This is not a numbered phase in
 `todo-trip-view`. The chosen design is option 2B in the
 [options canvas](https://claude.ai/artifact/2bucpr5GRGXogut8N5H9XF).
 
-The branch starts from `todo-part-purchases` (PR #93), not `main`: both change
-the trip page's rows and `TODOs.md`, so starting from `main` would mean
-conflicts. Once #93 merges, this branch is rebased onto `main` before its PR
-opens.
+The branch started from `todo-part-purchases` (PR #93), as both change the
+trip page's rows and `TODOs.md`, and was rebased onto `main` once #93 merged.
 
 ## Decisions
 
@@ -91,7 +89,7 @@ opens.
   - Tests first (`SegmentedChoice.svelte.test.ts`): a group named by its
     legend with two radios; the chosen one is checked; clicking or arrow keys
     change the value; axe passes.
-- [ ] **4. The trip page.** `TripPage.svelte`: the selectors under the
+- [x] **4. The trip page.** `TripPage.svelte`: the selectors under the
   heading, drawing `arrangeRows`, keeping lines got in this visit, the
   empty message, A–Z's section text, strings in `en.ts`.
   - Tests first (`TripPage.svelte.test.ts`): **To get** hides got and extra
@@ -106,7 +104,7 @@ opens.
   viewport: switch to **All** and **A–Z** and back, tick a line with **To
   get** on, reload and find the choices kept; the same from the keyboard;
   axe passes.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md §7.4 shopping mode: the selectors, what each choice shows, the
     remembered choice.
   - TODOs.md: remove "Shopping trip: show got, and sections or A–Z".

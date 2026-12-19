@@ -40,19 +40,6 @@ units in different recipes, and combine them sensibly into the shop - but that
 is a more advanced feature that can be skipped for now if it adds too much
 complexity.
 
-## Shopping trip: show got, and sections or A–Z
-
-Finding an item to tick off is hard on a long list. Two sliding selectors
-under the trip's header (option 2B):
-
-- **To get | All**: hide or show the lines already got. With All, got lines
-  sink to the bottom of their section, shaded.
-- **Sections | A–Z**: group by shop section, or one list by name with each
-  line's section under its name.
-
-Each selector names both choices. Both fit down to a 360 px-wide phone; under
-about 340 px the "Sections" label needs smaller text.
-
 ## Shopping trip: find by letter
 
 Typing on a phone in a shop is a pain. A filter by the first letter of any
@@ -67,8 +54,8 @@ screen until asked for (option 3C):
 - A "Starts C ✕" chip in the header shows the filter and clears it.
 - The column adds a second column when the letters don't fit the height: about
   13 fit on a normal phone, fewer on a small one. Section 4 of the canvas
-  shows this together with the selectors above, including a bigger shop and
-  a 360×640 phone.
+  shows this together with the trip page's To get | All and Sections | A–Z
+  selectors, including a bigger shop and a 360×640 phone.
 
 It must take keystrokes and be fully accessible, without ever bringing up the
 phone's on-screen keyboard. So no text input: nothing the system would treat

@@ -237,6 +237,11 @@ export interface ArrangeOptions {
   readonly bySection: boolean;
   /** Ingredient IDs got in this visit: with **To get**, still shown, in place. */
   readonly keep: ReadonlySet<string>;
+  /**
+   * Whether **All** moves got and extra rows to the end (the default). A done
+   * trip passes `false`, so its rows keep their order.
+   */
+  readonly sink?: boolean;
 }
 
 /**
@@ -255,17 +260,19 @@ const isGot = (row: ShoppingListRow) => row.state === 'got' || row.state === 'ex
  * Turns `shoppingListGroups` into what the trip page draws. **To get** hides
  * got and extra rows, except those in `keep`, which stay where they were.
  * **All** keeps every row, with got and extra rows moved to the end of their
- * group, in order. **A–Z** gives one group of every row, by name (`compare`).
- * Groups left empty are dropped, so nothing left gives `[]`.
+ * group, in order; with `sink: false`, in their own order. **A–Z** gives one
+ * group of every row, by name (`compare`). Groups left empty are dropped, so
+ * nothing left gives `[]`.
  */
 export function arrangeRows(
   groups: readonly ShoppingListGroup[],
-  { showGot, bySection, keep }: ArrangeOptions
+  { showGot, bySection, keep, sink = true }: ArrangeOptions
 ): ArrangedGroup[] {
-  const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] =>
-    showGot
-      ? [...rows.filter((row) => !isGot(row)), ...rows.filter(isGot)]
-      : rows.filter((row) => !isGot(row) || keep.has(row.ingredient.id));
+  const arrange = (rows: readonly ShoppingListRow[]): ShoppingListRow[] => {
+    if (!showGot) return rows.filter((row) => !isGot(row) || keep.has(row.ingredient.id));
+    if (!sink) return [...rows];
+    return [...rows.filter((row) => !isGot(row)), ...rows.filter(isGot)];
+  };
   const arranged: ArrangedGroup[] = bySection
     ? groups.map((group) => ({ section: group.section, lines: arrange(group.lines) }))
     : [{ section: null, lines: arrange(groups.flatMap((group) => group.lines).sort(compare)) }];

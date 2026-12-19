@@ -720,6 +720,20 @@ describe('arrangeRows', () => {
     ]);
   });
 
+  it('with All and no sinking, keeps every row in its order (a done trip)', () => {
+    const done = shoppingListGroups(
+      [bought(apples, 6, 6), bought(bananas, 4, 0), bought(carrots, 0, 1)],
+      catalogue,
+      { tripId, status: 'done' }
+    );
+    expect(
+      view(arrangeRows(done, { showGot: true, bySection: true, keep: none, sink: false }))
+    ).toEqual([['produce', ['Apples got', 'Bananas notBought', 'Carrots extra']]]);
+    expect(
+      view(arrangeRows(done, { showGot: true, bySection: false, keep: none, sink: false }))
+    ).toEqual([[null, ['Apples got', 'Bananas notBought', 'Carrots extra']]]);
+  });
+
   it('keeps not-bought rows with To get', () => {
     const done = shoppingListGroups([bought(bananas, 4, 0), bought(apples, 6, 6)], catalogue, {
       tripId,
