@@ -123,6 +123,6 @@ TODO is "Shopping trip: Will not get option".
     the finish summary and the MCP section.
   - TODOs.md: remove "Shopping trip: Will not get option".
   - Check markdownlint and cSpell.
-- [ ] **8. Verify.** Run `make test`, `make test-e2e` and
+- [x] **8. Verify.** Run `make test`, `make test-e2e` and
   `make deploy-test`, then check the "You can" list in the test environment
   on a phone-sized viewport, in light and dark mode, and through MCP.
