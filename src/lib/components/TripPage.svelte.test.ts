@@ -1277,6 +1277,8 @@ describe('TripPage, find by letter', () => {
 
     expect(tab()?.getAttribute('aria-expanded')).toBe('false');
     expect(chip('C')).toBeNull();
+    // Room below the list, so any Got it button can scroll clear of the floating tab.
+    expect(document.querySelector('.trip.tab-room')).toBeTruthy();
   });
 
   it('offers the letters of the lines the view shows', async () => {
@@ -1431,7 +1433,7 @@ describe('TripPage, find by letter', () => {
 
     expect(screen.getByText(t('trip.allGot'))).toBeTruthy();
     expect(tab()).toBeNull();
-    expect(document.querySelector('section.gutter')).toBeNull();
+    expect(document.querySelector('.tab-room')).toBeNull();
   });
 
   it('keeps the tab while a letter is set with none on offer, and the chip moves focus to Add something else', async () => {
@@ -1556,6 +1558,7 @@ describe('TripPage, find by letter', () => {
 
     expect(lineNames()).toHaveLength(5);
     expect(chip('C')).toBeNull();
+    expect(document.querySelector('.tab-room')).toBeNull();
     expect(document.querySelector('.match')).toBeNull();
   });
 

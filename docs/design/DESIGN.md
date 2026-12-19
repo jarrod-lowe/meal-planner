@@ -1979,11 +1979,16 @@ device.
   - **Matching words:** in a filtered list, each word starting with the
     letter is underlined (`text-decoration`, so colour isn't the only cue).
   - **The tab** (`FindByLetter.svelte`): a button fixed to the window's right
-    edge, 2 rem wide and 7.5 rem tall, its bottom edge 7.5 rem above the
-    bottom navigation. It reads "A–Z" in vertical text, is named "A–Z: find
-    by letter" (its name starts with what it shows) and has `aria-expanded`.
-    On a planned trip the list has a 1.25 rem gutter on its right, so the tab
-    never covers a **Got it** button. The tab shows only when the view offers
+    edge, 44 × 88 px (2.75 × 5.5 rem, so a 44 px target), its bottom edge
+    7.5 rem above the bottom navigation. It reads "A–Z" in vertical text, is
+    named "A–Z: find by letter" (its name starts with what it shows) and has
+    `aria-expanded`. It floats over the list, in solid primary with a soft
+    shadow, rather than taking a gutter from the list's width. On a planned
+    trip the page has room below its last control (the tab's height plus its
+    offset, 13 rem), so anything under the tab (a **Got it** button, or the
+    selectors or chip on a short screen) can scroll clear of it. A tap
+    meant for a button under the tab opens the column instead, and a tap on
+    the dimmed list closes it again. The tab shows only when the view offers
     a letter or one is set, so it never opens an empty column. A done trip
     has no tab.
   - **The column:** a modal `<dialog>` named "Find by letter", opened with

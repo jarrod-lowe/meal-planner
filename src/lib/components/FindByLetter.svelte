@@ -186,13 +186,16 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    inline-size: 2rem;
-    block-size: 7.5rem;
+    inline-size: 2.75rem;
+    block-size: 5.5rem;
     padding: 0;
     border: 0;
     border-start-start-radius: var(--radius-md);
     border-end-start-radius: var(--radius-md);
     background: var(--color-primary);
+    /* It floats over the list, so a soft shadow lifts it off the lines below. */
+    box-shadow: calc(-1 * var(--space-1)) var(--space-1) var(--space-3)
+      color-mix(in srgb, var(--color-text) 35%, transparent);
     color: var(--color-primary-text);
     font: inherit;
     font-size: var(--font-size-sm);

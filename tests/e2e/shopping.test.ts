@@ -2,7 +2,8 @@
 // reopening it, fixing a mistake, two shoppers on one trip, the unfinished-trip
 // reminder, and the next 48 hours. Copying a trip's list as text
 // (COPY_SHOPPING_LIST.md item 6). A part-bought line (PART_PURCHASES.md item 3).
-// Showing got lines or not, by section or A–Z (TRIP_VIEW.md item 5).
+// Showing got lines or not, by section or A–Z (TRIP_VIEW.md item 5). Find by
+// letter (FIND_BY_LETTER.md item 5).
 import { devices, type Locator, type Page } from '@playwright/test';
 import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
 import { expect, test } from './fixtures.js';
@@ -846,6 +847,253 @@ test.describe('on a phone', () => {
       }
       expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
     });
+  });
+});
+
+test.describe('find by letter', () => {
+  const spinachId = '0190a0b0-0000-7000-8000-0000000000f4';
+  const tab = (page: Page) =>
+    page.getByRole('button', { name: en.findByLetter.tabName, exact: true });
+  const column = (page: Page) => page.getByRole('dialog', { name: en.findByLetter.dialog });
+  const letterButton = (page: Page, letter: string) =>
+    column(page).getByRole('button', { name: letter, exact: true });
+  const chip = (page: Page, letter: string) =>
+    page.getByRole('button', { name: fill(en.findByLetter.chipLabel, { letter }), exact: true });
+  const status = (page: Page) => page.getByTestId('find-by-letter-status');
+  const beans = (page: Page) => listLine(page, en.shopSections.pantry, 'Beans');
+  const peas = (page: Page) => listLine(page, en.shopSections.frozen, 'Peas');
+  const spinach = (page: Page) => listLine(page, en.shopSections.frozen, 'Spinach');
+  /** Every line back: Beans in Pantry, and Peas and Spinach in Frozen. */
+  async function expectFullList(page: Page) {
+    await expect(beans(page)).toBeVisible();
+    await expect(peas(page)).toBeVisible();
+    await expect(spinach(page)).toBeVisible();
+  }
+  /** Only Spinach: the S filter. */
+  async function expectOnlySpinach(page: Page) {
+    await expect(spinach(page)).toBeVisible();
+    await expect(beans(page)).toHaveCount(0);
+    await expect(peas(page)).toHaveCount(0);
+  }
+  /** Lets the column finish sliding in, so axe and boxes see it settled. */
+  const stillness = (page: Page) =>
+    page.waitForFunction(() => document.getAnimations().length === 0);
+
+  // Pea chilli also wants 1 bag of Spinach: Big shop's list is Beans, Peas and
+  // Spinach, so the letters are B, P and S.
+  test.beforeEach(async ({ api, page }) => {
+    seed(api, [bigShop]);
+    api.seedCatalogue({
+      ingredients: [
+        { id: spinachId, name: 'Spinach', unit: 'bag', shopSection: 'frozen', deleted: false }
+      ],
+      recipes: [
+        {
+          id: peaChilliId,
+          name: 'Pea chilli',
+          servings: 4,
+          notes: '',
+          deleted: false,
+          lines: [
+            { ingredientId: beansId, quantity: 2 },
+            { ingredientId: peasId, quantity: 1 },
+            { ingredientId: spinachId, quantity: 1 }
+          ]
+        }
+      ]
+    });
+    await signIn(page);
+    await openTripPage(page, bigShop);
+    await expectFullList(page);
+  });
+
+  test('tap the tab, pick a letter, and clear it', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'tapping is the phone path');
+    await expect(tab(page)).toBeVisible();
+    await expect(tab(page)).toHaveAttribute('aria-expanded', 'false');
+
+    await tab(page).click();
+    await expect(column(page)).toBeVisible();
+    await expect(tab(page)).toHaveAttribute('aria-expanded', 'true');
+    await expect(column(page).getByRole('button')).toHaveText(['B', 'P', 'S']);
+
+    // S: only Spinach, its word underlined, and the chip to clear it.
+    await letterButton(page, 'S').click();
+    await expect(column(page)).toBeHidden();
+    await expectOnlySpinach(page);
+    const match = spinach(page).locator('.match');
+    await expect(match).toHaveText('Spinach');
+    expect(await match.evaluate((el) => getComputedStyle(el).textDecorationLine)).toContain(
+      'underline'
+    );
+    await expect(chip(page, 'S')).toBeVisible();
+    await expect(chip(page, 'S')).toContainText(fill(en.findByLetter.chip, { letter: 'S' }));
+    await expect(status(page)).toHaveText(fill(en.findByLetter.foundOne, { letter: 'S' }));
+
+    // The chip clears it: every line back, and focus on the tab.
+    await chip(page, 'S').click();
+    await expectFullList(page);
+    await expect(chip(page, 'S')).toHaveCount(0);
+    await expect(spinach(page).locator('.match')).toHaveCount(0);
+    await expect(tab(page)).toBeFocused();
+    await expect(status(page)).toHaveText(en.findByLetter.cleared);
+  });
+
+  test('from the keyboard', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'a hardware keyboard is the desktop path');
+    await tabTo(page, tab(page));
+
+    // Enter opens the column on the first letter; the arrows move through it.
+    await page.keyboard.press('Enter');
+    await expect(column(page)).toBeVisible();
+    await expect(letterButton(page, 'B')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(letterButton(page, 'P')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(letterButton(page, 'S')).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(letterButton(page, 'P')).toBeFocused();
+
+    // Enter picks P: only Peas, and focus back on the tab.
+    await page.keyboard.press('Enter');
+    await expect(column(page)).toBeHidden();
+    await expect(peas(page)).toBeVisible();
+    await expect(beans(page)).toHaveCount(0);
+    await expect(spinach(page)).toHaveCount(0);
+    await expect(chip(page, 'P')).toBeVisible();
+    await expect(tab(page)).toBeFocused();
+    await expect(tab(page)).toHaveAttribute('aria-expanded', 'false');
+
+    // Escape, with the column closed, clears it.
+    await page.keyboard.press('Escape');
+    await expectFullList(page);
+    await expect(chip(page, 'P')).toHaveCount(0);
+
+    // A letter not on the list does nothing; one on it filters by it.
+    await page.keyboard.press('m');
+    await expectFullList(page);
+    await page.keyboard.press('s');
+    await expectOnlySpinach(page);
+    await expect(chip(page, 'S')).toBeVisible();
+
+    // The column opens on the current letter, and Escape closes it, keeping the filter.
+    await expect(tab(page)).toBeFocused();
+    await settle(page);
+    await page.keyboard.press('Enter');
+    await expect(column(page)).toBeVisible();
+    await expect(letterButton(page, 'S')).toBeFocused();
+    await expect(letterButton(page, 'S')).toHaveAttribute('aria-pressed', 'true');
+    await page.keyboard.press('Escape');
+    await expect(column(page)).toBeHidden();
+    await expect(tab(page)).toBeFocused();
+    await expectOnlySpinach(page);
+    await expect(chip(page, 'S')).toBeVisible();
+  });
+
+  test('the selectors, the chip and any Got it button can scroll clear of the tab, nothing scrolls sideways, and the column fits', async ({
+    page,
+    isMobile
+  }, testInfo) => {
+    test.skip(!isMobile, 'the phone layout');
+    type Box = { x: number; y: number; width: number; height: number };
+    const overlaps = (a: Box, b: Box) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const boxOf = async (locator: Locator) => {
+      const box = await locator.boundingBox();
+      if (!box) throw new Error('no box');
+      return box;
+    };
+    const scrollTo = (y: number) => page.evaluate((top) => window.scrollTo(0, top), y);
+    /** Scrolls the target up until it's just above the tab, and checks it's whole on
+     * screen and clear of it there. */
+    const scrollsClear = async (target: Locator, tabBox: Box, what: string) => {
+      const before = await boxOf(target);
+      const by = before.y + before.height - tabBox.y + 8;
+      if (by > 0) await page.evaluate((b) => window.scrollBy(0, b), by);
+      const box = await boxOf(target);
+      expect(box.y, `${what} ${JSON.stringify(box)} off the top`).toBeGreaterThanOrEqual(0);
+      expect(overlaps(box, tabBox), `${what} ${JSON.stringify(box)} under the tab`).toBe(false);
+    };
+    const sizes = [page.viewportSize(), { width: 360, height: 640 }];
+    for (const size of sizes) {
+      if (!size) throw new Error('no viewport');
+      await page.setViewportSize(size);
+      await expectFullList(page);
+      await scrollTo(0);
+      const tabBox = await boxOf(tab(page));
+
+      // The tab may cover the Show and Order selectors on a short screen, but
+      // they can scroll clear of it.
+      for (const name of [en.trip.show, en.trip.order]) {
+        await scrollTo(0);
+        await scrollsClear(page.getByRole('group', { name }), tabBox, name);
+      }
+      await scrollTo(0);
+
+      // Each Got it button, scrolled under the tab where the page lets it, can
+      // scroll clear of it: at the bottom of the page it's above the tab.
+      const gotIts = page.getByRole('button', { name: /^Got it: / });
+      await expect(gotIts).toHaveCount(3);
+      const boxes = [];
+      for (const button of await gotIts.all()) {
+        await button.scrollIntoViewIfNeeded();
+        const before = await boxOf(button);
+        await page.evaluate(
+          (by) => window.scrollBy(0, by),
+          before.y + before.height / 2 - (tabBox.y + tabBox.height / 2)
+        );
+        const under = overlaps(await boxOf(button), tabBox);
+        await scrollTo(await page.evaluate(() => document.documentElement.scrollHeight));
+        const box = await boxOf(button);
+        boxes.push({ under, ...box });
+        expect(overlaps(box, tabBox), `Got it ${JSON.stringify(box)} under the tab`).toBe(false);
+      }
+      await scrollTo(0);
+
+      const overflow = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        clientWidth: document.documentElement.clientWidth
+      }));
+      expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+
+      await tab(page).click();
+      await expect(column(page)).toBeVisible();
+      await stillness(page);
+      const columnBox = await column(page).boundingBox();
+      testInfo.annotations.push({
+        type: 'measured',
+        description: JSON.stringify({ size, tabBox, boxes, columnBox, ...overflow })
+      });
+      if (!columnBox) throw new Error('the column has no box');
+      expect(columnBox.x).toBeGreaterThanOrEqual(0);
+      expect(columnBox.y).toBeGreaterThanOrEqual(0);
+      expect(columnBox.x + columnBox.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(columnBox.y + columnBox.height).toBeLessThanOrEqual(size.height + 0.5);
+
+      // A letter picked: its chip, under the selectors, can scroll clear too.
+      await letterButton(page, 'S').click();
+      await expect(column(page)).toBeHidden();
+      await expectOnlySpinach(page);
+      await scrollTo(0);
+      await scrollsClear(chip(page, 'S'), tabBox, 'chip');
+      await scrollTo(0);
+      await chip(page, 'S').click();
+      await expectFullList(page);
+      await settle(page);
+    }
+  });
+
+  test('passes axe with the column open and with a filter set', async ({ page }) => {
+    await tab(page).click();
+    await expect(column(page)).toBeVisible();
+    await stillness(page);
+    await expectNoAxeViolations(page);
+
+    await letterButton(page, 'S').click();
+    await expect(column(page)).toBeHidden();
+    await expectOnlySpinach(page);
+    await expect(chip(page, 'S')).toBeVisible();
+    await expectNoAxeViolations(page);
   });
 });
 

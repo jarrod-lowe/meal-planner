@@ -46,13 +46,22 @@ page, and was rebased onto `main` once #94 merged.
 - **Matching words:** in a filtered list, each word starting with the letter
   is underlined (`text-decoration`, not colour alone).
 - **The tab** (`FindByLetter.svelte`): on a planned trip with lines, a real
-  button fixed to the window's right edge, 2 rem wide and 7.5 rem tall,
+  button fixed to the window's right edge, 44 × 88 px (2.75 × 5.5 rem),
   labelled "A–Z" in vertical text, named "A–Z: find by letter" (its name
   starts with what it shows), with `aria-expanded`. Its bottom edge sits
   7.5 rem above the bottom navigation (as in the canvas); the exact height is
-  easy to change later. The list gets
-  a 1.25 rem gutter on its right, on a planned trip, so the tab never covers a
-  **Got it** button. A done trip has no tab.
+  easy to change later. It floats over the list in solid primary with a soft
+  shadow, and the page has 13 rem of room below its last control (the tab's
+  height plus its offset), so anything under it can scroll clear: a
+  **Got it** button, or the selectors or chip on a short screen. A done trip
+  has no tab.
+
+  This changed during the work. The canvas tab, 2 rem wide with a 1.25 rem
+  gutter on the list's right, broke DESIGN.md's rule that touch targets are
+  at least 44 px. A 44 px gutter would cost the shopping list that width on
+  every trip, so the human chose to let a 44 px tab overlap the list instead:
+  a tap meant for a button under it opens the column, which a tap on the
+  dimmed list closes.
 - **The column:** a modal `<dialog>` named "Find by letter", opened with
   `showModal()`, against the window's right edge, over a dimmed list. Native
   modal behaviour gives the focus trap, Escape to close and an inert page; a
@@ -111,7 +120,7 @@ page, and was rebased onto `main` once #94 merged.
     letter filters and Escape clears; keys do nothing while the Got it sheet
     is open; the live region announces; a done trip has no tab; the filter
     stays as a selector changes; **Share list** text is unchanged.
-- [ ] **5. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
+- [x] **5. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
   viewport: tap the tab, pick a letter, see the filtered list and chip,
   clear it; the same from the keyboard (tab, arrows, Enter, Escape) and by
   typing a letter; the tab doesn't cover a **Got it** button; axe passes with

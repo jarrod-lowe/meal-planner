@@ -313,7 +313,8 @@ test('every target on the trip page is at least 44 px', async ({ page, api }) =>
   await page.goto(`/holidays/${holidayId}/trips/${firstTrip.id}`);
   await expect(heading(page, 'Shopping trip')).toBeVisible();
 
-  const targets = page.locator('main').locator('a, button');
+  // Visible ones: the find-by-letter column's letters are hidden until it opens.
+  const targets = page.locator('main').locator('a:visible, button:visible');
   await expect(targets.first()).toBeVisible();
   for (const target of await targets.all()) {
     const name = (await target.textContent()) ?? '';

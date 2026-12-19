@@ -110,7 +110,7 @@
   const findable = $derived(trip !== undefined && !done && groups.length > 0);
   /** The letters of the lines the view shows, before the letter. */
   const offered = $derived(findable ? offeredLetters(arrangeRows(groups, viewOptions)) : []);
-  /** The tab and the list's gutter: no empty column, but kept while a letter is set to clear. */
+  /** The tab and the room below the list: no empty column, but kept while a letter is set to clear. */
   const tabShown = $derived(findable && (offered.length > 0 || filter !== null));
   /** What the list draws. */
   const arranged = $derived(arrangeRows(groups, { ...viewOptions, letter: filter }));
@@ -429,7 +429,7 @@
   </span>
 {/snippet}
 
-<div class="trip">
+<div class={['trip', tabShown && 'tab-room']}>
   <a class="back" href={tripsHref}>{t('trip.back')}</a>
 
   {#if !trip}
@@ -522,7 +522,7 @@
       <!-- A–Z is one list with no heading of its own: it's named by the Shopping list heading. -->
       {#each arranged as group (group.section ?? '')}
         {@const headingId = group.section === null ? `${uid}-list` : `${uid}-${group.section}`}
-        <section aria-labelledby={headingId} class={[tabShown && 'gutter']}>
+        <section aria-labelledby={headingId}>
           {#if group.section !== null}
             <h3 id={headingId}>{t(`shopSections.${group.section}`)}</h3>
           {/if}
@@ -800,9 +800,14 @@
     flex-grow: 1;
   }
 
-  /* Find by letter: room on the right for the A–Z tab, so it never covers a Got it button. */
-  section.gutter {
-    padding-inline-end: 1.25rem;
+  /*
+    Find by letter: the A–Z tab floats over the list, 5.5rem tall and 7.5rem
+    above the bottom navigation (FindByLetter.svelte). Room below the page's
+    last control at least that high lets anything under the tab, a Got it
+    button or Add something else, scroll up clear of it.
+  */
+  .trip.tab-room {
+    padding-block-end: calc(5.5rem + 7.5rem);
   }
 
   /* A word starting with the filter's letter: underlined, so colour isn't the only cue. */
