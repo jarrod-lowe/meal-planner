@@ -100,7 +100,7 @@ trip page's rows and `TODOs.md`, and was rebased onto `main` once #93 merged.
     when nothing is left; a done trip has only **Sections | A–Z**; the
     choices are read from and saved to the store; **Share list** text is the
     same whatever the view.
-- [ ] **5. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
+- [x] **5. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
   viewport: switch to **All** and **A–Z** and back, tick a line with **To
   get** on, reload and find the choices kept; the same from the keyboard;
   axe passes.
@@ -109,6 +109,6 @@ trip page's rows and `TODOs.md`, and was rebased onto `main` once #93 merged.
     remembered choice.
   - TODOs.md: remove "Shopping trip: show got, and sections or A–Z".
   - Check markdownlint and cSpell.
-- [ ] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **7. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a phone-sized
   viewport, in light and dark mode, and at 360 px wide.

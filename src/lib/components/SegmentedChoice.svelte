@@ -89,7 +89,7 @@
     color: var(--color-text);
     text-align: center;
     cursor: pointer;
-    transition: color 150ms ease-out;
+    /* No colour fade: mid-fade, the text would fall below 4.5:1 on the fill. */
   }
 
   .option.chosen {
@@ -114,8 +114,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .fill,
-    .option {
+    .fill {
       transition: none;
     }
   }
