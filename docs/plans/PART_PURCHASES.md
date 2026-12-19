@@ -56,14 +56,14 @@ This is not a numbered phase in
 
 ### PR: part purchases show what's left
 
-- [ ] **1. The row's data.** Add `left` and `alreadyText` to
+- [x] **1. The row's data.** Add `left` and `alreadyText` to
   `ShoppingListRow` in `src/lib/plan/shopping-list.ts`, with the strings in
   `src/lib/i18n/en.ts`.
   - Tests first (`shopping-list.test.ts`): a `short` row has `left` "1 loaf"
     and `alreadyText` "Got 1 loaf already", using `formatQuantity` (e.g.
     "0.38 head" from 2.88 less 2.5); `unrecorded`, `got`, `extra`,
     `notBought` and `later` rows have both `null`; `text` is unchanged.
-- [ ] **2. The trip page.** Render `short` rows on a planned trip as above in
+- [x] **2. The trip page.** Render `short` rows on a planned trip as above in
   `TripPage.svelte`.
   - Tests first (`TripPage.svelte.test.ts`): a short line shows the amount
     left and a **Got it** button named "Got it: Bread", and no tick; its
@@ -78,7 +78,7 @@ This is not a numbered phase in
   viewport: record part of a line, see the amount left and "Got … already",
   open its purchases from that button, then **Got it** the rest and see the
   line done. Check it from the keyboard too.
-- [ ] **4. Docs.**
+- [x] **4. Docs.**
   - DESIGN.md §7.4 *Each line*: add the part-bought state; *Recorded* keeps
     "Got 2 of 4 can" for done trips only.
   - TODOs.md: remove "Shopping trip: part purchases show what's left".

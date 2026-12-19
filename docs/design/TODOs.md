@@ -40,19 +40,6 @@ units in different recipes, and combine them sensibly into the shop - but that
 is a more advanced feature that can be skipped for now if it adds too much
 complexity.
 
-## Shopping trip: part purchases show what's left
-
-If you buy *part* of the amount, the line looks the same as one bought in
-full: "Got 1 of 2 loaf" has the same green tick as "Got 8 clove".
-
-Chosen design (option 1C in the
-[options canvas](https://claude.ai/artifact/2bucpr5GRGXogut8N5H9XF)): a
-part-got line reads like any line still to get, with the amount left and a
-Got it button ("Bread · 1 loaf · Got it"). A quiet line under the name says
-"Got 1 already", and opens the line's purchases. Got it opens the sheet
-prefilled with what's left. The `short` row state already exists in
-`shopping-list.ts`; today it only changes the words.
-
 ## Shopping trip: show got, and sections or A–Z
 
 Finding an item to tick off is hard on a long list. Two sliding selectors

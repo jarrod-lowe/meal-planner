@@ -387,6 +387,19 @@
                   >
                     {t('shopping.gotIt')}
                   </button>
+                {:else if row.state === 'short'}
+                  <span class="name">{row.ingredient.name}</span>
+                  <span class="quantity">{row.left}</span>
+                  <button
+                    id={lineControlId(row.ingredient.id)}
+                    type="button"
+                    class="got-it"
+                    aria-label={t('shopping.gotItLabel', { ingredient: row.ingredient.name })}
+                    aria-disabled={busy || undefined}
+                    onclick={() => gotIt(row)}
+                  >
+                    {t('shopping.gotIt')}
+                  </button>
                 {:else if row.state === 'later'}
                   <span class="name">{row.ingredient.name}</span>
                   <span class="quantity">{row.quantity}</span>
@@ -424,7 +437,21 @@
                   </span>
                 {/if}
                 <!-- Under the line, the full width: after its controls, as it reads. -->
-                {#if row.state === 'unrecorded' && (row.later.length > 0 || row.stale)}
+                {#if !done && row.state === 'short'}
+                  <button
+                    type="button"
+                    class="already"
+                    aria-label={t('shopping.gotAlreadyLabel', {
+                      already: row.alreadyText ?? '',
+                      ingredient: row.ingredient.name
+                    })}
+                    aria-disabled={busy || undefined}
+                    onclick={() => openLine(row)}
+                  >
+                    {row.alreadyText}
+                  </button>
+                {/if}
+                {#if (row.state === 'unrecorded' || row.state === 'short') && (row.later.length > 0 || row.stale)}
                   {@render laterBox(row, trip.at)}
                 {:else if row.state === 'later'}
                   {@render laterOnly(row, trip.at)}
@@ -733,6 +760,23 @@
   .stale-text {
     color: var(--color-warning);
     font-weight: var(--font-weight-bold);
+  }
+
+  /* A part-bought line's purchases: a quiet text button under its name, the full width. */
+  li:has(> .already) {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .already {
+    flex: 1 0 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--color-text-muted);
+    font-size: var(--font-size-sm);
+    text-align: start;
+    text-decoration: underline;
   }
 
   /* A row only later trips want: shaded, so it reads as not on this list. */

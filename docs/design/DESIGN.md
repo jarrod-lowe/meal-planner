@@ -1930,10 +1930,17 @@ device.
 - **Each line**, on a planned trip, is in one of these states:
   - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
     large **Got it** button named "Got it: Beans".
+  - **Part-bought:** recorded, but short of the list. It reads as still to
+    buy: the name, the amount left with its unit ("1 loaf"), and **Got it**
+    named "Got it: Bread", as on an unrecorded line. Under the name, the full
+    width of the line, a text button "Got 1 loaf already" in
+    `--color-text-muted`, underlined, named "Got 1 loaf already: Bread",
+    opens the line's sheet. There's no tick: the tick marks a line that's
+    done. The later-trip box and the stale bar show as on an unrecorded line.
+    **Got it** opens the Got it sheet prefilled with what's left.
   - **Recorded:** a tick (`aria-hidden`) and the sum of the line's purchases:
-    "Got 4 can", "Got 2 of 4 can" when short of the list, or "Got 1 can, not
-    on the list" for a line with no list quantity. The whole line is a button
-    that opens the line's sheet.
+    "Got 4 can", or "Got 1 can, not on the list" for a line with no list
+    quantity. The whole line is a button that opens the line's sheet.
   - Lines not obtained are simply left. There's no "not obtained" state to
     record.
 - **Buying ahead:** a planned trip also shows what later trips want, so the
@@ -2022,7 +2029,8 @@ device.
     started with asks first (§7.3 *Saving*). *Got more* and **Edit** start
     the form afresh. A recorded line's list (below) never asks, as its
     buttons save at once.
-- **A recorded line's sheet** ("What you got: Beans") lists each of the
+- **A recorded line's sheet** ("What you got: Beans"), opened from a recorded
+  line or a part-bought line's "Got … already", lists each of the
   line's purchases on this trip, in creation order, with its quantity and who
   recorded it, and **Edit** and **Remove** on each. **Got more** opens the Got
   it sheet for another purchase of the same line, prefilled with what's left
@@ -2039,7 +2047,8 @@ device.
   in its section; one already on the list adds to that line.
 - **Done trip:** read-only, with no **Got it** or **Add something else**;
   **Reopen trip** lets you fix it. Each line shows what was planned and what
-  was got, and a line with nothing recorded says "Not bought".
+  was got: "Got 2 of 4 can" for a line short of the list, and "Not bought"
+  for a line with nothing recorded.
 - **Finish trip:**
   - It first waits for the page's pending purchase writes to settle, since a
     refetch keeps pending writes and can't tell they saved, so one that fails
@@ -2072,7 +2081,8 @@ device.
   control is `aria-disabled` rather than `disabled`, so it keeps focus.
 - **Focus:** closing the sheet returns focus to the line that opened it, even
   when saving or removing has swapped **Got it** for the recorded line or
-  back; if the line has gone, to **Add something else**. Removing one of a
+  back; on a part-bought line, to its **Got it**; if the line has gone, to
+  **Add something else**. Removing one of a
   line's purchases in its sheet moves focus to the next row's **Remove**.
 
 #### Stock (`/stock`, mobile-first)
