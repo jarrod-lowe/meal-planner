@@ -74,7 +74,7 @@ This is not a numbered phase in
     and bar; while its write is pending both buttons are `aria-disabled`;
     closing either sheet returns focus to its **Got it**; a done trip's short
     line still reads "Got 1 of 2 loaf".
-- [ ] **3. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
+- [x] **3. End-to-end.** In `tests/e2e/shopping.test.ts`, on a phone-sized
   viewport: record part of a line, see the amount left and "Got … already",
   open its purchases from that button, then **Got it** the rest and see the
   line done. Check it from the keyboard too.
@@ -83,7 +83,7 @@ This is not a numbered phase in
     "Got 2 of 4 can" for done trips only.
   - TODOs.md: remove "Shopping trip: part purchases show what's left".
   - Check markdownlint and cSpell.
-- [ ] **5. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
+- [x] **5. Verify.** Run `make test`, `make test-e2e` and `make deploy-test`,
   then check the "You can" list in the test environment on a phone-sized
   viewport, in light and dark mode. Use the test environment's MCP tools to
   set up a trip with unrecorded, part-bought and got lines, and a part-bought
