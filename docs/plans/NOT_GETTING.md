@@ -114,7 +114,7 @@ TODO is "Shopping trip: Will not get option".
 - [x] **5. MCP.** `backend/mcp/src` reads show the mark on a shopping line,
   and `get_stock_changes` lists marks.
   - Tests first, in the MCP package's tests.
-- [ ] **6. End-to-end.** In `tests/e2e/shopping.test.ts`: mark a line, see
+- [x] **6. End-to-end.** In `tests/e2e/shopping.test.ts`: mark a line, see
   the cost, the row, the Overview badge, undo; part-got "not getting the
   rest"; finish with a marked line; axe with the sheet open.
 - [x] **7. Docs.**

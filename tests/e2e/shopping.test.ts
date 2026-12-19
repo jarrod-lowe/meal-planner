@@ -3,7 +3,7 @@
 // reminder, and the next 48 hours. Copying a trip's list as text
 // (COPY_SHOPPING_LIST.md item 6). A part-bought line (PART_PURCHASES.md item 3).
 // Showing got lines or not, by section or A–Z (TRIP_VIEW.md item 5). Find by
-// letter (FIND_BY_LETTER.md item 5).
+// letter (FIND_BY_LETTER.md item 5). Not getting a line (NOT_GETTING.md item 6).
 import { devices, type Locator, type Page } from '@playwright/test';
 import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
 import { expect, test } from './fixtures.js';
@@ -847,6 +847,227 @@ test.describe('on a phone', () => {
       }
       expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
     });
+  });
+});
+
+test.describe('not getting', () => {
+  const spinachId = '0190a0b0-0000-7000-8000-0000000000f4';
+  const radio = (page: Page, group: string, name: string) =>
+    page.getByRole('group', { name: group }).getByRole('radio', { name, exact: true });
+  const toGet = (page: Page) => radio(page, en.trip.show, en.trip.toGet);
+  const byName = (page: Page) => radio(page, en.trip.order, en.trip.byName);
+  const bySections = (page: Page) => radio(page, en.trip.order, en.trip.bySections);
+  const gotItSheet = (page: Page, ingredient: string) =>
+    sheet(page, fill(en.purchase.sheet.title, { ingredient }));
+  const undoSheet = (page: Page, ingredient: string) =>
+    sheet(page, fill(en.purchase.sheet.notGettingTitle, { ingredient }));
+  const notGettingButton = (dialog: Locator, rest = false) =>
+    dialog.getByRole('button', {
+      name: rest ? en.purchase.sheet.notGettingRest : en.purchase.sheet.notGetting,
+      exact: true
+    });
+  const peas = (page: Page) => listLine(page, en.shopSections.frozen, 'Peas');
+  // Peas are only in Pea chilli: without them, that dinner is short.
+  const peasCost = fill(en.notGettingCost.one, {
+    meal: fill(en.notGettingCost.meal, { meal: 'Pea chilli night', day: 'Sun 27 Dec' })
+  });
+
+  /** Got it on a line, then Not getting it (or the rest) from its sheet. */
+  async function markNotGetting(page: Page, ingredient: string, rest = false) {
+    await gotItButton(page, ingredient).click();
+    const dialog = gotItSheet(page, ingredient);
+    await expect(dialog).toBeVisible();
+    await notGettingButton(dialog, rest).click();
+    await expect(dialog).toBeHidden();
+    await settle(page);
+  }
+
+  // Pea chilli also wants 1 bag of Spinach, so Frozen has Peas and Spinach.
+  test.beforeEach(({ api }) => {
+    seed(api, [bigShop]);
+    api.seedCatalogue({
+      ingredients: [
+        { id: spinachId, name: 'Spinach', unit: 'bag', shopSection: 'frozen', deleted: false }
+      ],
+      recipes: [
+        {
+          id: peaChilliId,
+          name: 'Pea chilli',
+          servings: 4,
+          notes: '',
+          deleted: false,
+          lines: [
+            { ingredientId: beansId, quantity: 2 },
+            { ingredientId: peasId, quantity: 1 },
+            { ingredientId: spinachId, quantity: 1 }
+          ]
+        }
+      ]
+    });
+  });
+
+  test.describe('on a phone', () => {
+    test.skip(({ isMobile }) => !isMobile, 'shopping mode is phone-first');
+
+    test('mark a line not getting, see what it costs, and undo it', async ({ page, api }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+
+      // The Got it sheet offers Not getting it, with the meal it would leave short.
+      await gotItButton(page, 'Peas').click();
+      const dialog = gotItSheet(page, 'Peas');
+      await expect(dialog).toBeVisible();
+      const mark = notGettingButton(dialog);
+      await expect(mark).toBeVisible();
+      await expect(dialog.getByText(peasCost, { exact: true })).toBeVisible();
+      await expect(mark).toHaveAccessibleDescription(peasCost);
+
+      // Marked: the sheet closes, and the line stays, muted, saying so.
+      await mark.click();
+      await expect(dialog).toBeHidden();
+      await expect(peas(page)).toBeVisible();
+      await expect(peas(page)).toContainText(en.purchase.notGetting);
+      await expect(peas(page).locator('.got.muted')).toBeVisible();
+      await expect(gotItButton(page, 'Peas')).toHaveCount(0);
+      await expect
+        .poll(() => api.facts(holidayId)?.stockChanges)
+        .toMatchObject([{ kind: 'notGetting', tripId: bigShop.id, ingredientId: peasId }]);
+      // The shortfall it makes shows on Overview's badge at once.
+      await expect(overviewLink(page)).toHaveAccessibleName(oneAlert);
+
+      // Changing a selector lets it go under To get; All shows it last in Frozen.
+      await choose(byName(page));
+      await choose(bySections(page));
+      await expect(toGet(page)).toBeChecked();
+      await expect(peas(page)).toHaveCount(0);
+      await expect(listLine(page, en.shopSections.frozen, 'Spinach')).toBeVisible();
+      await showAll(page);
+      await expect(region(page, en.shopSections.frozen).getByRole('listitem')).toHaveText([
+        /^\s*Spinach/,
+        new RegExp(`^\\s*Peas.*${en.purchase.notGetting}`)
+      ]);
+
+      // Tapping it opens the undo sheet; Get it after all puts it back.
+      await peas(page).getByRole('button').click();
+      const undo = undoSheet(page, 'Peas');
+      await expect(undo).toBeVisible();
+      await expect(undo.getByText(en.purchase.sheet.notGettingIt, { exact: true })).toBeVisible();
+      await undo.getByRole('button', { name: en.purchase.sheet.getAfterAll, exact: true }).click();
+      await expect(undo).toBeHidden();
+      await expect(gotItButton(page, 'Peas')).toBeVisible();
+      await expect(peas(page)).not.toContainText(en.purchase.notGetting);
+      await expect(peas(page)).toContainText(fill(en.trip.quantity, { quantity: 1, unit: 'bag' }));
+      await expect.poll(() => api.facts(holidayId)?.stockChanges).toEqual([]);
+      await expect(overviewLink(page)).toHaveAccessibleName(en.holiday.nav.overview);
+    });
+
+    test('a part-got line: not getting the rest', async ({ page, api }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      const beans = listLine(page, en.shopSections.pantry, 'Beans');
+
+      // 3 of 5 cans: 3 for Chilli night leaves Pea chilli night short without the rest.
+      await gotIt(page, 'Beans', '5', 2);
+      await settle(page);
+      await gotItButton(page, 'Beans').click();
+      const dialog = gotItSheet(page, 'Beans');
+      await expect(dialog).toBeVisible();
+      await expect(notGettingButton(dialog)).toHaveCount(0);
+      await expect(dialog.getByText(peasCost, { exact: true })).toBeVisible();
+      await notGettingButton(dialog, true).click();
+      await expect(dialog).toBeHidden();
+
+      await expect(beans).toContainText(
+        fill(en.purchase.gotNotGettingRest, { recorded: 3, quantity: 5, unit: 'can' })
+      );
+      await expect(gotItButton(page, 'Beans')).toHaveCount(0);
+      await expect(alreadyButton(page, 'Beans', 3, 'can')).toHaveCount(0);
+      await expect(overviewLink(page)).toHaveAccessibleName(oneAlert);
+      await expect
+        .poll(() => api.facts(holidayId)?.stockChanges)
+        .toMatchObject([
+          { kind: 'purchase', ingredientId: beansId, quantity: 3 },
+          { kind: 'notGetting', tripId: bigShop.id, ingredientId: beansId }
+        ]);
+
+      // Its undo sheet says what was got.
+      await settle(page);
+      await beans.getByRole('button').click();
+      const undo = undoSheet(page, 'Beans');
+      await expect(undo).toBeVisible();
+      await expect(
+        undo.getByText(
+          fill(en.purchase.sheet.notGettingTheRest, { recorded: 3, quantity: 5, unit: 'can' }),
+          { exact: true }
+        )
+      ).toBeVisible();
+    });
+
+    test('finish a trip with a line marked not getting', async ({ page, api }) => {
+      await signIn(page);
+      await openTripPage(page, bigShop);
+      await markNotGetting(page, 'Peas');
+      await gotIt(page, 'Beans', '5');
+      await settle(page);
+      await gotIt(page, 'Spinach', '1');
+      await settle(page);
+
+      await statusButton(page, en.shopping.finish).click();
+      const summary = sheet(page, fill(en.finishSummary.title, { trip: 'Big shop' }));
+      await expect(summary).toBeVisible();
+      await expect(summary.getByText(en.finishSummary.oneMealShort, { exact: true })).toBeVisible();
+      await expect(
+        summary.getByText(fill(en.finishSummary.notGetting, { items: 'Peas' }), { exact: true })
+      ).toBeVisible();
+      await expect(
+        summary
+          .getByRole('list', { name: en.finishSummary.shortfallsHeading })
+          .getByRole('listitem')
+      ).toHaveText([
+        fill(en.finishSummary.shortfall, {
+          meal: 'Pea chilli night',
+          day: 'Sun 27 Dec',
+          time: '18:30'
+        })
+      ]);
+      await expect(
+        summary.getByRole('heading', { name: en.finishSummary.shortHeading, exact: true })
+      ).toHaveCount(0);
+      await summary.getByRole('button', { name: en.finishSummary.finish }).click();
+      await expect(summary).toBeHidden();
+      await expect(statusButton(page, en.shopping.reopen)).toBeVisible();
+      await expect
+        .poll(() => api.facts(holidayId)?.trips)
+        .toMatchObject([{ id: bigShop.id, status: 'done' }]);
+
+      // Done: the line says Not getting, with nothing to tap.
+      await expect(peas(page)).toContainText(en.purchase.notGetting);
+      await expect(peas(page)).not.toContainText(en.purchase.notBought);
+      await expect(peas(page).getByRole('button')).toHaveCount(0);
+      await expect(overviewLink(page)).toHaveAccessibleName(oneAlert);
+    });
+  });
+
+  test('passes axe with the not getting sheets open and a marked line', async ({ page }) => {
+    await signIn(page);
+    await openTripPage(page, bigShop);
+
+    await gotItButton(page, 'Peas').click();
+    const dialog = gotItSheet(page, 'Peas');
+    await expect(dialog.getByText(peasCost, { exact: true })).toBeVisible();
+    await expectNoAxeViolations(page);
+    await notGettingButton(dialog).click();
+    await expect(dialog).toBeHidden();
+    await settle(page);
+
+    await expect(peas(page)).toContainText(en.purchase.notGetting);
+    await expectNoAxeViolations(page);
+
+    await peas(page).getByRole('button').click();
+    const undo = undoSheet(page, 'Peas');
+    await expect(undo).toBeVisible();
+    await expectNoAxeViolations(page);
   });
 });
 
