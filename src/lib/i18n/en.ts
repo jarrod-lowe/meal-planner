@@ -784,6 +784,7 @@ export const en = {
   shopping: {
     gotIt: 'Got it',
     gotItLabel: 'Got it: {ingredient}',
+    gotAlreadyLabel: '{already}: {ingredient}',
     tick: '✓',
     saving: 'Saving',
     addSomethingElse: 'Add something else',
@@ -832,6 +833,7 @@ export const en = {
   purchase: {
     got: 'Got {quantity} {unit}',
     gotShort: 'Got {recorded} of {quantity} {unit}',
+    gotAlready: 'Got {quantity} {unit} already',
     gotExtra: 'Got {quantity} {unit}, not on the list',
     notBought: 'Not bought',
     sheet: {

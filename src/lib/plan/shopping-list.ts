@@ -41,6 +41,13 @@ export interface ShoppingListRow {
   readonly state: ShoppingListRowState;
   /** What was got, "Got 2 of 4 can", or "Not bought"; `null` while unrecorded or later. */
   readonly text: string | null;
+  /**
+   * On a `short` row, the amount still to get with its unit, "1 loaf";
+   * otherwise `null`.
+   */
+  readonly left: string | null;
+  /** On a `short` row, what was got so far: "Got 1 loaf already"; otherwise `null`. */
+  readonly alreadyText: string | null;
   /** This trip's purchases of the ingredient, in creation order (by UUIDv7). */
   readonly purchases: readonly Purchase[];
   /** What later trips want of the ingredient, in trip order; empty when none. */
@@ -183,6 +190,17 @@ export function shoppingListGroups(
       quantity: quantityText(line.listQuantity, ingredient.unit),
       state,
       text: rowText(state, line, ingredient.unit),
+      left:
+        state === 'short'
+          ? quantityText(line.listQuantity - line.recordedQuantity, ingredient.unit)
+          : null,
+      alreadyText:
+        state === 'short'
+          ? t('purchase.gotAlready', {
+              quantity: formatQuantity(line.recordedQuantity),
+              unit: ingredient.unit
+            })
+          : null,
       purchases: purchases.get(ingredient.id) ?? [],
       later: later.get(ingredient.id) ?? [],
       stale: staleText(ingredient)
@@ -198,6 +216,8 @@ export function shoppingListGroups(
       quantity: quantityText(total, ingredient.unit),
       state: 'later',
       text: null,
+      left: null,
+      alreadyText: null,
       purchases: [],
       later: needs,
       stale: null

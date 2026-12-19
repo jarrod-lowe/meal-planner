@@ -253,8 +253,6 @@ describe('TripPage, shopping mode', () => {
     );
 
     await user.click(gotIt('Beans'));
-    await user.clear(screen.getByLabelText(t('purchase.sheet.quantity')));
-    await user.type(screen.getByLabelText(t('purchase.sheet.quantity')), '1');
     await user.click(button(t('purchase.sheet.save')));
 
     const beansLine = line('pantry', 'Beans');
@@ -266,7 +264,7 @@ describe('TripPage, shopping mode', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(writes()).toHaveLength(1);
 
-    answer(json(200, { ...purchaseOf(beans.id, 1), id: writes()[0]?.path.split('/').at(-1) }));
+    answer(json(200, { ...purchaseOf(beans.id, 2), id: writes()[0]?.path.split('/').at(-1) }));
     await expect.poll(() => line('pantry', 'Beans').getAttribute('aria-busy')).toBeNull();
     expect(
       within(line('pantry', 'Beans')).getByRole('button').getAttribute('aria-disabled')
@@ -274,13 +272,11 @@ describe('TripPage, shopping mode', () => {
   });
 
   it('opens a recorded line’s purchases on a tap', async () => {
-    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    const { user } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
 
     const beansLine = line('pantry', 'Beans');
     expect(
-      within(beansLine).getByText(
-        t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })
-      )
+      within(beansLine).getByText(t('purchase.got', { quantity: '2', unit: 'can' }))
     ).toBeTruthy();
     await user.click(within(beansLine).getByRole('button'));
 
@@ -396,7 +392,7 @@ describe('TripPage, add something else', () => {
 
     expect(
       within(line('pantry', 'Beans')).getByText(
-        t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })
+        t('purchase.gotAlready', { quantity: '1', unit: 'can' })
       )
     ).toBeTruthy();
   });
@@ -570,19 +566,19 @@ describe('TripPage, focus', () => {
   });
 
   it('moves focus from the recorded line to Got it once its last purchase is removed', async () => {
-    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
     reply('DELETE', new Response(null, { status: 204 }));
 
     lineButton('pantry', 'Beans').focus();
     await user.keyboard('{Enter}');
-    await user.click(button(removeLabel('1', 'can')));
+    await user.click(button(removeLabel('2', 'can')));
 
     await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
     await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
   });
 
   it('moves focus to Got it when the last purchase is removed from its edit form', async () => {
-    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+    const { user, reply } = await setup({ stockChanges: [purchaseOf(beans.id, 2)] });
     reply('DELETE', new Response(null, { status: 204 }));
 
     lineButton('pantry', 'Beans').focus();
@@ -590,7 +586,7 @@ describe('TripPage, focus', () => {
     await user.click(
       button(
         t('purchase.sheet.editPurchase', {
-          quantity: '1',
+          quantity: '2',
           unit: 'can',
           name: t('purchase.sheet.someone')
         })
@@ -772,6 +768,22 @@ describe('TripPage, later trips', () => {
     ).toBeTruthy();
   });
 
+  it('shows a part-bought line’s later box under it, as on a line with nothing bought', async () => {
+    await setup({
+      trips: [big, tuesday],
+      meals: [meal, snacks],
+      extraIngredients: [yoghurt],
+      extraRecipes: [snack],
+      stockChanges: [purchaseOf(milk.id, 0.25)]
+    });
+
+    const milkLine = line('dairy', 'Milk');
+    expect(text(milkLine)).toBe(
+      `Milk 0.25 l Got it ${t('purchase.gotAlready', { quantity: '0.25', unit: 'l' })} ${t('later.one', { quantity: '4 l', day: 'Tue' })}`
+    );
+    expect(milkLine.lastElementChild?.className).toContain('later-box');
+  });
+
   it('shows a done trip with no later items', async () => {
     await later([{ ...big, status: 'done' }, tuesday, far]);
 
@@ -913,10 +925,123 @@ describe('TripPage, food that would go off', () => {
     ).toContain('phrase');
   });
 
+  it('shows a part-bought line’s warning bar and text, as on a line with nothing bought', async () => {
+    await setup({
+      trips: [big, corner, produce],
+      meals: [lunches(), breakfasts],
+      extraIngredients: [lettuce, freshMilk],
+      extraRecipes: [salad, cereal],
+      stockChanges: [{ ...purchaseOf(lettuce.id, 1), tripId: big.id }]
+    });
+
+    const row = line('produce', 'Lettuce');
+    expect(row.className).toContain('stale');
+    expect(text(row)).toContain(t('purchase.gotAlready', { quantity: '1', unit: 'head' }));
+    expect(text(row)).toContain('past its 3 days');
+    expect(row.lastElementChild?.className).toContain('later-box');
+  });
+
   it('shows none on a done trip', async () => {
     await goingOff([lunches(), breakfasts], [{ ...big, status: 'done' }, corner, produce]);
 
     expect(screen.queryByText(/past its/)).toBeNull();
     expect(screen.queryByText(/Fresh if bought/)).toBeNull();
+  });
+});
+
+describe('TripPage, part purchases', () => {
+  const already = t('purchase.gotAlready', { quantity: '1', unit: 'can' });
+  const alreadyButton = () =>
+    button(t('shopping.gotAlreadyLabel', { already, ingredient: 'Beans' }));
+  const partBought = () => setup({ stockChanges: [purchaseOf(beans.id, 1)] });
+
+  it('shows a part-bought line with what’s left and Got it, and no tick', async () => {
+    await partBought();
+
+    const beansLine = line('pantry', 'Beans');
+    expect(text(beansLine)).toBe(`Beans 1 can Got it ${already}`);
+    expect(gotIt('Beans').className).toContain('got-it');
+    expect(within(beansLine).queryByText(t('shopping.tick'))).toBeNull();
+    expect(alreadyButton().textContent?.trim()).toBe(already);
+  });
+
+  it('opens the line’s purchases from "Got 1 can already"', async () => {
+    const { user } = await partBought();
+
+    await user.click(alreadyButton());
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.lineTitle', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+  });
+
+  it('opens the Got it sheet for a new purchase from Got it, prefilled with what’s left', async () => {
+    const { user } = await partBought();
+
+    await user.click(gotIt('Beans'));
+
+    expect(
+      screen.getByRole('dialog', { name: t('purchase.sheet.title', { ingredient: 'Beans' }) })
+    ).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(t('purchase.sheet.quantity')).value).toBe('1');
+  });
+
+  it('shows the line got in full once the rest is saved', async () => {
+    const { user, reply } = await partBought();
+    reply('PUT', stored);
+
+    await user.click(gotIt('Beans'));
+    await user.click(button(t('purchase.sheet.save')));
+
+    const beansLine = line('pantry', 'Beans');
+    expect(text(beansLine)).toBe(
+      `Beans ${t('shopping.tick')} ${t('purchase.got', { quantity: '2', unit: 'can' })}`
+    );
+    expect(within(beansLine).queryByRole('button', { name: /^Got it/ })).toBeNull();
+  });
+
+  it('makes both buttons aria-disabled while a write is pending, so taps open nothing', async () => {
+    const { user, reply, writes } = await partBought();
+    reply('PUT', new Promise<Response>(() => {}));
+
+    await user.click(gotIt('Beans'));
+    await user.clear(screen.getByLabelText(t('purchase.sheet.quantity')));
+    await user.type(screen.getByLabelText(t('purchase.sheet.quantity')), '0.5');
+    await user.click(button(t('purchase.sheet.save')));
+
+    const beansLine = line('pantry', 'Beans');
+    expect(beansLine.getAttribute('aria-busy')).toBe('true');
+    const buttons = within(beansLine).getAllByRole('button');
+    expect(buttons).toHaveLength(2);
+    for (const target of buttons) {
+      expect(target.getAttribute('aria-disabled')).toBe('true');
+      await user.click(target);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('returns focus to Got it when either sheet closes', async () => {
+    const { user } = await partBought();
+
+    alreadyButton().focus();
+    await user.keyboard('{Enter}');
+    await user.click(button(t('purchase.sheet.close')));
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+
+    await user.keyboard('{Enter}');
+    await user.click(button(t('purchase.sheet.cancel')));
+    await expect.poll(() => screen.queryByRole('dialog')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(gotIt('Beans'));
+  });
+
+  it('shows a done trip’s part-bought line as before', async () => {
+    await setup({ trips: [trip({ status: 'done' })], stockChanges: [purchaseOf(beans.id, 1)] });
+
+    expect(text(line('pantry', 'Beans'))).toBe(
+      `Beans 2 can ${t('shopping.tick')} ${t('purchase.gotShort', { recorded: '1', quantity: '2', unit: 'can' })}`
+    );
+    expect(screen.queryByText(already)).toBeNull();
   });
 });

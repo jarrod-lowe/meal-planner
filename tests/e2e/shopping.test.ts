@@ -1,19 +1,21 @@
 // Shopping mode (PHASE_8 item 20): shopping a trip on a phone, finishing and
 // reopening it, fixing a mistake, two shoppers on one trip, the unfinished-trip
 // reminder, and the next 48 hours. Copying a trip's list as text
-// (COPY_SHOPPING_LIST.md item 6).
+// (COPY_SHOPPING_LIST.md item 6). A part-bought line (PART_PURCHASES.md item 3).
 import { devices, type Page } from '@playwright/test';
 import { SHOP_SECTIONS } from '../../src/lib/model/sections.js';
 import { expect, test } from './fixtures.js';
 import type { MockApi, SeedHoliday } from './mock-api.js';
 import {
   en,
+  expectFocusRing,
   expectNoAxeViolations,
   fakeUsers,
   fillNewPassword,
   greeting,
   heading,
-  submitSignIn
+  submitSignIn,
+  tabTo
 } from './helpers.js';
 
 const { normal, firstLogin } = fakeUsers;
@@ -88,6 +90,21 @@ const listLine = (page: Page, section: string, ingredient: string) =>
   region(page, section).getByRole('listitem').filter({ hasText: ingredient });
 const gotItButton = (page: Page, ingredient: string) =>
   page.getByRole('button', { name: fill(en.shopping.gotItLabel, { ingredient }), exact: true });
+/** A part-bought line's "Got 4 can already" button, which opens its purchases. */
+const alreadyButton = (page: Page, ingredient: string, quantity: number, unit: string) =>
+  page.getByRole('button', {
+    name: fill(en.shopping.gotAlreadyLabel, {
+      already: fill(en.purchase.gotAlready, { quantity, unit }),
+      ingredient
+    }),
+    exact: true
+  });
+/**
+ * Lets a closed sheet's `close` event land. Chromium gives focus back as the
+ * dialog shuts, a task before that event, and a sheet reopened in between is
+ * shut by it.
+ */
+const settle = (page: Page) => page.evaluate(() => new Promise((resolve) => setTimeout(resolve)));
 /** The header's Finish or Reopen button, not the summary's. */
 const statusButton = (page: Page, name: string) =>
   page.locator('header').getByRole('button', { name, exact: true });
@@ -208,7 +225,7 @@ test.describe('on a phone', () => {
     // One can fewer Beans than the list, and the Peas in full.
     await gotIt(page, 'Beans', '5', 1);
     await expect(listLine(page, en.shopSections.pantry, 'Beans')).toContainText(
-      fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+      fill(en.purchase.gotAlready, { quantity: 4, unit: 'can' })
     );
     await gotIt(page, 'Peas', '1');
     await expect(listLine(page, en.shopSections.frozen, 'Peas')).toContainText(
@@ -263,6 +280,10 @@ test.describe('on a phone', () => {
     await expect(statusButton(page, en.shopping.reopen)).toBeVisible();
     await expect(page.getByText(en.shopping.finished, { exact: true })).toBeVisible();
     await expect(gotItButton(page, 'Beans')).toHaveCount(0);
+    // A done trip's part-bought line reads as before.
+    await expect(listLine(page, en.shopSections.pantry, 'Beans')).toContainText(
+      fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+    );
     await expect
       .poll(() => api.facts(holidayId)?.trips)
       .toMatchObject([{ id: bigShop.id, status: 'done' }]);
@@ -296,10 +317,8 @@ test.describe('on a phone', () => {
     await openTripPage(page, bigShop);
 
     const beans = listLine(page, en.shopSections.pantry, 'Beans');
-    await expect(beans).toContainText(
-      fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
-    );
-    await beans.getByRole('button').click();
+    await expect(beans).toContainText(fill(en.purchase.gotAlready, { quantity: 4, unit: 'can' }));
+    await alreadyButton(page, 'Beans', 4, 'can').click();
     const beansList = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Beans' }));
     await expect(beansList).toBeVisible();
     await expectNoAxeViolations(page);
@@ -336,6 +355,96 @@ test.describe('on a phone', () => {
     await expect
       .poll(() => api.facts(holidayId)?.stockChanges)
       .toMatchObject([{ ingredientId: beansId, quantity: 5 }]);
+  });
+
+  test('a part-bought line shows what is left until the rest is got', async ({ page, api }) => {
+    seed(api, [bigShop]);
+    await signIn(page);
+    await openTripPage(page, bigShop);
+    const beans = listLine(page, en.shopSections.pantry, 'Beans');
+
+    // 3 of the list's 5 cans: 2 left, the purchase under the name, and no tick.
+    await gotIt(page, 'Beans', '5', 2);
+    await expect(beans).toContainText(fill(en.trip.quantity, { quantity: 2, unit: 'can' }));
+    await expect(beans).toContainText(fill(en.purchase.gotAlready, { quantity: 3, unit: 'can' }));
+    await expect(beans).not.toContainText(en.shopping.tick);
+    await expect(beans).not.toContainText(
+      fill(en.purchase.gotShort, { recorded: 3, quantity: 5, unit: 'can' })
+    );
+    await expect(gotItButton(page, 'Beans')).toBeVisible();
+    await expectNoAxeViolations(page);
+
+    // "Got 3 can already" opens the line's purchases.
+    await alreadyButton(page, 'Beans', 3, 'can').click();
+    const purchases = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Beans' }));
+    await expect(purchases).toBeVisible();
+    await expect(
+      purchases.getByRole('button', {
+        name: fill(en.purchase.sheet.editPurchase, { quantity: 3, unit: 'can', name: normal.name })
+      })
+    ).toBeVisible();
+    await expectNoAxeViolations(page);
+    await purchases.getByRole('button', { name: en.purchase.sheet.close, exact: true }).click();
+    await expect(purchases).toBeHidden();
+    await settle(page);
+
+    // Got it again is prefilled with what's left; saving it finishes the line.
+    await gotIt(page, 'Beans', '2');
+    await expect(beans).toContainText(fill(en.purchase.got, { quantity: 5, unit: 'can' }));
+    await expect(beans).toContainText(en.shopping.tick);
+    await expect(alreadyButton(page, 'Beans', 3, 'can')).toHaveCount(0);
+    await expect(gotItButton(page, 'Beans')).toHaveCount(0);
+    await expect
+      .poll(() => api.facts(holidayId)?.stockChanges)
+      .toMatchObject([
+        { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 3 },
+        { kind: 'purchase', tripId: bigShop.id, ingredientId: beansId, quantity: 2 }
+      ]);
+  });
+
+  test('a part-bought line from the keyboard', async ({ page, api }) => {
+    seed(api, [bigShop], [purchase(1, beansId, 3)]);
+    await signIn(page);
+    await openTripPage(page, bigShop);
+    const beans = listLine(page, en.shopSections.pantry, 'Beans');
+    const beansGotIt = gotItButton(page, 'Beans');
+
+    // Its purchases open with Enter, and Escape returns focus to its Got it.
+    await tabTo(page, alreadyButton(page, 'Beans', 3, 'can'));
+    await page.keyboard.press('Enter');
+    const purchases = sheet(page, fill(en.purchase.sheet.lineTitle, { ingredient: 'Beans' }));
+    await expect(purchases).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(purchases).toBeHidden();
+    await settle(page);
+    await expectFocusRing(beansGotIt);
+
+    // Got it opens prefilled with what's left; Escape returns focus to it too.
+    await page.keyboard.press('Enter');
+    const dialog = sheet(page, fill(en.purchase.sheet.title, { ingredient: 'Beans' }));
+    await expect(dialog).toBeVisible();
+    const quantity = dialog.getByLabel(en.purchase.sheet.quantity);
+    await expect(quantity).toHaveValue('2');
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await settle(page);
+    await expectFocusRing(beansGotIt);
+
+    // Enter again: the sheet opens on its quantity, and Enter there saves the rest.
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(quantity).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(beans).toContainText(fill(en.purchase.got, { quantity: 5, unit: 'can' }));
+    // Focus moves to the recorded line.
+    await expect(beans.getByRole('button')).toBeFocused();
+    await expect
+      .poll(() => api.facts(holidayId)?.stockChanges)
+      .toMatchObject([
+        { ingredientId: beansId, quantity: 3 },
+        { ingredientId: beansId, quantity: 2 }
+      ]);
   });
 
   test('two shoppers tick different lines of one trip without clashing', async ({
@@ -519,7 +628,7 @@ test('the shopping screens pass axe', async ({ page, api }) => {
   await signIn(page);
   await openTripPage(page, bigShop);
   await expect(listLine(page, en.shopSections.pantry, 'Beans')).toContainText(
-    fill(en.purchase.gotShort, { recorded: 4, quantity: 5, unit: 'can' })
+    fill(en.purchase.gotAlready, { quantity: 4, unit: 'can' })
   );
   await expectNoAxeViolations(page);
 

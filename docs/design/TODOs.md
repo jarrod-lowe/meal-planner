@@ -39,3 +39,51 @@ An advanced feature here might be allowing an ingredient to be in different
 units in different recipes, and combine them sensibly into the shop - but that
 is a more advanced feature that can be skipped for now if it adds too much
 complexity.
+
+## Shopping trip: show got, and sections or A–Z
+
+Finding an item to tick off is hard on a long list. Two sliding selectors
+under the trip's header (option 2B):
+
+- **To get | All**: hide or show the lines already got. With All, got lines
+  sink to the bottom of their section, shaded.
+- **Sections | A–Z**: group by shop section, or one list by name with each
+  line's section under its name.
+
+Each selector names both choices. Both fit down to a 360 px-wide phone; under
+about 340 px the "Sections" label needs smaller text.
+
+## Shopping trip: find by letter
+
+Typing on a phone in a shop is a pain. A filter by the first letter of any
+word in the name ("C" finds Cherry tomatoes and Cheddar cheese), kept off the
+screen until asked for (option 3C):
+
+- A tab labelled A–Z on the right edge, in a 20 px gutter beside the list so
+  it never covers a Got it button, a little above the bottom navigation.
+- Tapping it slides out a column of only the letters on this trip's list, over
+  a dimmed list. Picking one filters the list, underlines the matching words
+  and closes the column.
+- A "Starts C ✕" chip in the header shows the filter and clears it.
+- The column adds a second column when the letters don't fit the height: about
+  13 fit on a normal phone, fewer on a small one. Section 4 of the canvas
+  shows this together with the selectors above, including a bigger shop and
+  a 360×640 phone.
+
+It must take keystrokes and be fully accessible, without ever bringing up the
+phone's on-screen keyboard. So no text input: nothing the system would treat
+as a field to type into.
+
+- **Keystrokes:** with a hardware keyboard, typing a letter anywhere on the
+  trip page applies that letter's filter, and Escape clears it. Letters not on
+  the list do nothing. This is a page-level key handler, not an input, and it
+  ignores keys while focus is in a real field such as the Got it sheet.
+- **Keyboard:** the tab is a real button with `aria-expanded`. Opening the
+  column moves focus to the current letter, or the first one. Arrow keys move
+  between letters, Enter or Space picks one, and Escape closes the column and
+  returns focus to the tab. Focus stays in the column while it's open.
+- **Screen readers:** the column is a labelled group of toggle buttons with
+  `aria-pressed`. A polite live region announces the result, "C: 2 items". The
+  chip's label says what it clears.
+
+Still to decide: the tab's exact height and position.

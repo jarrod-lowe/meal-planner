@@ -190,6 +190,38 @@ describe('shoppingListGroups, recorded state', () => {
     expect(row.text).toBe('Got 2 of 4 can');
   });
 
+  it('gives a short line what’s left and "Got 1 can already", keeping its text', () => {
+    const row = only([got(2, 1)]);
+
+    expect([row.left, row.alreadyText, row.text]).toEqual([
+      '1 can',
+      'Got 1 can already',
+      'Got 1 of 2 can'
+    ]);
+  });
+
+  it('gives a short line’s amounts in the display format', () => {
+    const row = only([got(2.88, 2.5)]);
+
+    expect([row.left, row.alreadyText]).toEqual(['0.38 can', 'Got 2.5 can already']);
+  });
+
+  it('gives unrecorded, got, extra and not-bought lines no left or already text', () => {
+    const rows = [
+      only([got(4, 0)]),
+      only([got(4, 4)]),
+      only([got(0, 1)]),
+      only([got(4, 0)], { tripId, status: 'done' })
+    ];
+
+    expect(rows.map((row) => [row.state, row.left, row.alreadyText])).toEqual([
+      ['unrecorded', null, null],
+      ['got', null, null],
+      ['extra', null, null],
+      ['notBought', null, null]
+    ]);
+  });
+
   it('says "Got 1 can, not on the list" for an extra purchase', () => {
     const row = only([got(0, 1)]);
 
@@ -444,6 +476,7 @@ describe('shoppingListGroups, later needs', () => {
     const yoghurtRow = dairy?.lines[2];
     expect(yoghurtRow?.quantity).toBe('1.5 tub');
     expect(yoghurtRow?.text).toBeNull();
+    expect([yoghurtRow?.left, yoghurtRow?.alreadyText]).toEqual([null, null]);
     expect(yoghurtRow?.purchases).toEqual([]);
     expect(yoghurtRow?.line).toEqual({
       ingredientId: yoghurt.id,
