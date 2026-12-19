@@ -117,7 +117,7 @@ TODO is "Shopping trip: Will not get option".
 - [ ] **6. End-to-end.** In `tests/e2e/shopping.test.ts`: mark a line, see
   the cost, the row, the Overview badge, undo; part-got "not getting the
   rest"; finish with a marked line; axe with the sheet open.
-- [ ] **7. Docs.**
+- [x] **7. Docs.**
   - PROJECT_BRIEF.md: the term.
   - DESIGN.md: §2.2 data, the engine's done-trip rule, §7.4 shopping mode,
     the finish summary and the MCP section.

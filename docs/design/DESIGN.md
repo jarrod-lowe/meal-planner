@@ -129,7 +129,7 @@ interface ShoppingTrip extends Versioned {
   status: 'planned' | 'done';
 }
 
-type StockChange = ManualStockChange | Purchase;
+type StockChange = ManualStockChange | Purchase | NotGetting;
 
 interface ManualStockChange extends Versioned {
   id: string;
@@ -146,6 +146,13 @@ interface Purchase extends Versioned {
   tripId: string;             // happens at the trip's `at`; no time of its own
   ingredientId: string;
   quantity: number;           // > 0
+}
+
+interface NotGetting extends Versioned {
+  id: string;
+  kind: 'notGetting';
+  tripId: string;             // the trip it won't be got on
+  ingredientId: string;       // no quantity, `at` or note
 }
 
 interface Recipe extends Versioned {
@@ -169,11 +176,12 @@ interface Ingredient extends Versioned {
 }
 ```
 
-On the wire, `StockChange` is a `oneOf` of `ManualStockChange` and `Purchase`
-([§5.1](#51-routes)). Their `kind` enums don't overlap, so exactly one branch
-matches without a `discriminator`, and the generated types are this union. In
-Go, which has no tagged unions, one `StockChange` struct has an optional
-`tripId` and `at`, checked by kind ([§5.2](#52-validation)).
+On the wire, `StockChange` is a `oneOf` of `ManualStockChange`, `Purchase`
+and `NotGetting` ([§5.1](#51-routes)). Their `kind` enums don't overlap, so
+exactly one branch matches without a `discriminator`, and the generated types
+are this union. In Go, which has no tagged unions, one `StockChange` struct
+has an optional `tripId` and `at`, checked by kind
+([§5.2](#52-validation)); its quantity is 0 for a `notGetting` change.
 
 ### 2.3 Modelling decisions
 
@@ -190,6 +198,13 @@ Go, which has no tagged unions, one `StockChange` struct has an optional
   migration.
 - **A purchase has no time of its own.** It takes its trip's time, so moving a
   trip moves its purchases with it.
+- **Not getting is its own record.** A `notGetting` change marks one
+  ingredient on one trip as not getting (PROJECT_BRIEF.md). It's a stock
+  change, not a field on the trip, so shoppers sharing a trip never conflict
+  on the trip's version. Its ID is random, as other stock changes' are. Two
+  marks for the same trip and ingredient mean the same as one, and undoing
+  deletes every one. Its kind and trip are fixed once stored, as a
+  purchase's are. It moves no stock, so the stock screens leave it out.
 - **"Happened" is explicit.** A trip counts as happened when its `status` is
   `done` (the shopper taps *Finish trip*). Simply passing the trip's time
   doesn't change how it is processed; the UI prompts to finish trips whose time
@@ -311,6 +326,7 @@ interface ShoppingListLine {
   ingredientId: string;
   listQuantity: number;      // what the plan says to buy (0 if only recorded, not listed)
   recordedQuantity: number;  // sum of purchases recorded against this trip
+  notGetting?: true;         // only when the trip is marked not getting it, whatever its status
 }
 
 interface Shortfall {
@@ -371,7 +387,7 @@ A trip entry is `assumed` only when a planned covering trip contributes more
 than was recorded ([§3.5](#35-the-walk)), so part of its `delta` is still the
 list it's expected to buy. An extra purchase and a `done` trip move only what
 was recorded, so they're never assumed, and nor is a planned trip whose
-purchases already cover its list.
+purchases already cover its list, or one not getting the ingredient.
 
 Helper: `stockAt(plan, ingredientId, at)` gives the balance after every entry
 at or before `at`, or 0 when there is none. The stock view calls it with
@@ -386,6 +402,7 @@ at or before `at`, or 0 when there is none. The stock view calls it with
 | `recipe.lines[].ingredientId` → ingredient | Soft-deleted: used normally. Missing: line skipped, plus warning `missing-ingredient`.                 |
 | `stockChange.ingredientId` → ingredient    | Same as above                                                                                          |
 | `purchase.tripId` → trip                   | Purchase ignored (an orphan of a deleted trip)                                                         |
+| `notGetting.tripId` → trip                 | Mark ignored                                                                                           |
 
 ### 3.3 Consumption
 
@@ -492,16 +509,24 @@ shopper sees the extra item they recorded.
    was actually bought, and by nothing more.
 3. **Contribution:** `balance += max(listQuantity, recorded)`. While shopping,
    buying more than listed counts at once. Buying less is still assumed to be
-   made up until the trip is finished.
+   made up until the trip is finished. When the trip is not getting the
+   ingredient (a `notGetting` change for this trip and ingredient), it
+   contributes `recorded` only, as a done trip does: none, or the part
+   already got. `listQuantity` is still worked out, for the line. Shortfalls
+   follow from the walk and stay in this trip's window: a later trip's list
+   covers only its own window, so it doesn't make them up.
 4. **Shopping list line:** emit `{ listQuantity, recordedQuantity: recorded }`
-   if either is greater than zero. Lines are in ingredient order (name, unit, ID).
+   if either is greater than zero, with `notGetting: true` when the trip is
+   marked not getting the ingredient. Lines are in ingredient order (name,
+   unit, ID).
 5. **Timeline entry:** a `trip` entry is added only when the trip moves stock
    (its contribution is over `EPSILON`), so the history isn't padded with every
    covering trip. It's `assumed` when the contribution is more than `recorded`.
 
 For a `done` covering trip, the line is `{ listQuantity: <computed as above>,
 recordedQuantity }`. The finished list still shows what was planned against
-what was bought, but only `recorded` moves stock.
+what was bought, but only `recorded` moves stock. On a done trip, a
+`notGetting` mark changes nothing in the engine.
 
 Example of an extra purchase not ending a window:
 
@@ -779,13 +804,16 @@ would have pushed the SPA onto the OAuth code flow.
   `deleted: false` shows a hidden item again. `DELETE` is idempotent: hiding
   a hidden item changes nothing.
 - The server sets `updatedAt` and `updatedBy` from the JWT.
-- `StockChangeInput` is a `oneOf` of `ManualStockChangeInput` and
-  `PurchaseInput`, and `StockChange` of `ManualStockChange` and `Purchase`
+- `StockChangeInput` is a `oneOf` of `ManualStockChangeInput`,
+  `PurchaseInput` and `NotGettingInput`, and `StockChange` of
+  `ManualStockChange`, `Purchase` and `NotGetting`
   ([§2.2](#22-stored-facts)):
   - `ManualStockChangeInput` is `{ kind: 'add' | 'remove', at, ingredientId,
     quantity, note?, version }`.
   - `PurchaseInput` is `{ kind: 'purchase', tripId, ingredientId, quantity,
     version }`, all required. A purchase has no `at` and no `note`.
+  - `NotGettingInput` is `{ kind: 'notGetting', tripId, ingredientId,
+    version }`, all required, with no `quantity`, `at` or `note`.
   - The Terraform rewrite that marks optional fields `nullable` leaves the
     `oneOf` schemas alone, and a `terraform test` pins that.
 - `TripInput.status` is `planned` or `done`. Finishing and reopening a trip
@@ -882,10 +910,13 @@ would have pushed the SPA onto the OAuth code flow.
     over 0, and no `at` or `note` ("a purchase takes its trip's time").
     Whether the trip exists isn't checked: the engine ignores orphans
     ([§3.2](#32-resolving-references)).
+  - `notGetting`: UUIDs for `tripId` and `ingredientId`, and no `quantity`,
+    `at` or `note`. The Go model allows a zero quantity for this kind only.
 - **Stock-change kind and a purchase's trip are fixed:** an update can't
   change the `kind`, or turn a purchase into a manual change or the reverse,
-  and can't move a purchase to another trip. The update's version condition
-  also requires the stored `kind`, and for a purchase the stored `tripId`, so
+  and can't move a purchase or a `notGetting` change to another trip. The
+  update's version condition also requires the stored `kind`, and for a
+  purchase or a `notGetting` change the stored `tripId`, so
   this needs no extra read. When that condition fails but the stored version
   is the expected one, a fixed attribute differed and the response is `400
   validation` ("a stock change's kind can't be changed", or "a purchase's trip
@@ -1921,8 +1952,8 @@ device.
     ("Big shop · Sat 2 Jan 10:00"), a blank line, then each section with
     something left: its name, then a line per item ("- Milk, 2 l"), with a
     blank line between sections. An unrecorded line gives its list quantity
-    and a short line what's left; got, extra and not-bought lines are left
-    out.
+    and a short line what's left; got, extra, not-bought and `notGetting`
+    lines are left out.
   - On success the button shows a ✓ in place of the icon for about two
     seconds. Copying announces "List copied"; sharing isn't announced, since
     the sheet gives its own feedback. A clipboard failure is announced and
@@ -1939,16 +1970,18 @@ device.
     `--color-primary`, its text `--color-primary-text`; the fill slides
     between halves, except under reduced motion. Each half is at least 44 px
     tall.
-  - **To get** shows unrecorded, part-bought and `later` rows, and hides got
-    and `extra` ones. A line you record a purchase for on this page stays
-    shown, ticked, so focus can return to it; it goes once either selector
-    changes or the page is left. A line got only by someone else's purchase,
+  - **To get** shows unrecorded, part-bought and `later` rows, and hides got,
+    `extra` and `notGetting` ones. A line you record a purchase for, or mark
+    not getting, on this page stays shown, ticked or dashed, so focus can
+    return to it; it goes once either selector changes or the page is left.
+    A line got only by someone else's purchase, or marked by someone else,
     arriving on a refetch, isn't kept. When nothing is left it says
     "Everything on the list is got." in muted text, in place of the
     sections; **Add something else** stays.
-  - **All**, on a planned trip, moves each section's got and `extra` rows to
-    its end, keeping their order. They aren't shaded: the tick marks them,
-    and `--color-surface-shaded` already marks buy-ahead rows.
+  - **All**, on a planned trip, moves each section's got, `extra` and
+    `notGetting` rows to its end, keeping their order. Got and `extra` rows
+    aren't shaded: the tick marks them, and `--color-surface-shaded` already
+    marks buy-ahead rows.
   - **A–Z** is one list in the usual name order, with no section headings;
     each line's section shows in small muted text under its name. With
     **All**, got rows still sink to the end.
@@ -2032,8 +2065,18 @@ device.
   - **Recorded:** a tick (`aria-hidden`) and the sum of the line's purchases:
     "Got 4 can", or "Got 1 can, not on the list" for a line with no list
     quantity. The whole line is a button that opens the line's sheet.
-  - Lines not obtained are simply left. There's no "not obtained" state to
-    record.
+  - **Not getting** (`notGetting`): the trip isn't getting the ingredient, or
+    the rest of it (a `notGetting` change, §2.3), and less than the list is
+    recorded; a marked line recorded up to its list is simply recorded. It's
+    muted, in `--color-text-muted` on `--color-surface-shaded`, with a dash
+    "–" (`aria-hidden`) in place of the tick, and reads "Not getting", or
+    "Got 1 of 2 loaf · not getting the rest" when some is recorded. As on a
+    recorded line, the whole line is a button that opens its sheet (below),
+    named by its text, with the later-trip box and stale bar inside it. It
+    counts as done, like a recorded line, so the item count leaves it out.
+  - Lines not obtained and not marked are simply left: there's no "not
+    obtained" state to record.
+  - **Find by letter** treats a `notGetting` line as any other.
 - **Buying ahead:** a planned trip also shows what later trips want, so the
   shopper can buy it now. There's no engine or API change: a purchase on this
   trip already counts as stock from its time on, so later trips' lists drop
@@ -2113,6 +2156,22 @@ device.
     warns only of what that amount would leave stale. It isn't shown while
     the quantity isn't valid, or when editing a stored purchase. The "will
     still need" lines stay on the draft's run with the trip planned.
+  - **Not getting it:** under the **Cancel** and **Save** row and a divider,
+    a secondary button **Not getting it**, or **Not getting the rest** when
+    some is recorded. It's offered only for a new purchase of a known
+    ingredient on a planned trip, not from **Buy now**, and only while some
+    of the list is left to get (`canMarkNotGetting` in `purchase-draft.ts`):
+    not when editing a purchase, nor from **Add something else**. Tapping it
+    writes one `notGetting` change (version 0, a client-made UUIDv7) and
+    closes the sheet. There's no confirm: undo is one tap away.
+  - **The cost line:** under the button, a muted line, tied to it by
+    `aria-describedby`, says what not getting it costs: "Without it, Dinner
+    on Sat 26 Dec will be short.", "Without it, 2 meals will be short:
+    Dinner on Sat 26 Dec, Lunch on Sun 27 Dec.", or "Nothing will be short
+    without it." It's worked out as the finish summary is
+    (`not-getting-cost.ts`): the upcoming shortfall cards that planning with
+    the mark added adds to the current plan, naming each meal by its
+    `mealLabel` and day.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
@@ -2131,6 +2190,12 @@ device.
     sheet closes once no purchases are left.
   - Nothing merges: two shoppers ticking the same line make two purchases,
     and the line shows their sum.
+- **A `notGetting` line's sheet** is a mode of its own, titled "Not getting:
+  Beans". It says "Not getting it on this trip.", or "Got 1 of 2 can; not
+  getting the rest on this trip.", with **Close** and **Get it after all**.
+  **Get it after all** deletes every `notGetting` change for this trip and
+  ingredient, so duplicates from two phones go too, and the line goes back to
+  unrecorded or part-bought. There's no confirm.
 - **Add something else:** a button under the list. Its sheet starts with the
   shared ingredient picker, then the quantity, prefilled with 1, with a way
   back to change the ingredient. Any ingredient can be picked: one the trip
@@ -2139,23 +2204,35 @@ device.
 - **Done trip:** read-only, with no **Got it** or **Add something else**;
   **Reopen trip** lets you fix it. Each line shows what was planned and what
   was got: "Got 2 of 4 can" for a line short of the list, and "Not bought"
-  for a line with nothing recorded.
+  for a line with nothing recorded. A line marked not getting says "Not
+  getting", or "Got 1 of 2 loaf · not getting the rest", instead, with the
+  same dash and muted, shaded style, and is read-only like the rest.
 - **Finish trip:**
   - It first waits for the page's pending purchase writes to settle, since a
     refetch keeps pending writes and can't tell they saved, so one that fails
     and rolls back counts as short. Then it refetches the holiday, so a
     friend's purchases count. The button is busy until the refetch ends. If
     the trip is already done by then, nothing more happens.
-  - When nothing is short, it's one `PUT` with `status: 'done'`, with no
-    summary.
-  - Otherwise a sheet, "Finish Big shop?", says "3 items not bought; this
-    creates 2 shortfalls", lists each line still short ("Beans: 2 can not
-    bought") and each new shortfall by its meal's `mealLabel`, day and time
-    ("Brekkie · Fri 1 Jan 18:00"), then
-    offers **Keep shopping** and **Finish trip**.
-  - Items are lines recorded short of their list. Shortfalls are the upcoming
-    shortfall cards (one per mealtime, as the alerts badge counts them) that
-    planning with the trip `done` adds to the current plan's, from a pure
+  - It finishes at once, one `PUT` with `status: 'done'` and no summary,
+    unless a line is short and not marked, or a line is marked not getting.
+    A marked line shows the summary even when nothing else is short, so the
+    meals it leaves short are seen before finishing.
+  - Otherwise a sheet, "Finish Big shop?", leads with "3 items not bought;
+    this creates 2 shortfalls", or, with no unmarked line short, "1 meal
+    will be short.", "2 meals will be short." or "Nothing will be short."
+    Under a **Not bought** heading, shown only when there are such lines, it
+    lists each unmarked line still short ("Beans: 2 can not bought"). Then
+    comes the not getting line (below), and under **Meals left short** each
+    shortfall by its meal's `mealLabel`, day and time ("Brekkie · Fri 1 Jan
+    18:00"). It offers **Keep shopping** and **Finish trip**.
+  - **Not getting:** lines marked not getting aren't "not bought" and
+    aren't in the count. A line names them: "You chose not to get Milk and
+    the rest of Beans."
+  - Items are lines recorded short of their list and not marked. Shortfalls
+    are the upcoming shortfall cards (one per mealtime, as the alerts badge
+    counts them) that planning with the trip `done` adds to the plan with
+    this trip's marks left out, so every meal left short is listed, including
+    those a mark already made short. All of it comes from a pure
     `finish-summary.ts`.
   - Finishing sends the version the refetched trip had, so a friend's finish
     in between conflicts as any edit does. A trip can be finished before its
@@ -2163,7 +2240,9 @@ device.
 - **Reopen trip** is one `PUT` with `status: 'planned'`, without a confirm.
 - **Shared shopping:** each **Got it** creates its own purchase item, so two
   people ticking different lines never write the same item and never
-  conflict. Others' ticks show after a focus refetch or **Refresh**. Editing
+  conflict. Others' ticks show after a focus refetch or **Refresh**. A
+  `notGetting` mark is its own item too, so it never conflicts on the trip's
+  version, and shows on other phones the same way. Editing
   one purchase from two phones gets the usual `409` toast.
 - **Size and connectivity:** touch targets are at least 44 px. The page works
   from the loaded store; only the writes use the network. A pending write
@@ -2269,6 +2348,7 @@ device.
   Corner dairy are planned to buy. Finish them…".
 - **Purchases** show in the history only through their trip's entry, and the
   stock-change sheet never opens for one.
+- **`notGetting` changes** move no stock, so neither stock route shows them.
 
 #### Overview (`/holidays/[holidayId]`)
 
@@ -2674,9 +2754,15 @@ constructs holidays in a few lines. Required scenarios:
 - **Planned trip:**
   - recorded quantity above the list counts at once
   - recorded quantity below the list is still assumed made up
+  - with a `notGetting` mark, only what was recorded counts (none, or
+    part), so a shortfall appears in this trip's window; a later trip's list
+    doesn't make it up, and what was bought ahead still counts
+  - two marks count as one; a mark for another trip or ingredient changes
+    nothing
 - **Done trip:**
   - only recorded quantities count
   - an item not bought creates a shortfall before the next trip
+  - a `notGetting` mark changes nothing
 - **Purchases outside the trip's sections:**
   - they still count, as exactly the recorded quantity
   - they don't end an earlier covering trip's window; the

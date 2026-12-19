@@ -148,7 +148,10 @@ While shopping, we must be able to:
 
 * Mark an item on the list as obtained, adding it to stock (with the quantity editable, since we may buy more or less than listed)
 * Leave an item not obtained
+* Decide not to get an item, or the rest of one, on this trip
 * Add arbitrary ingredients to stock that were not on the list
+
+_Not getting_ is a shopper's decision that an ingredient won't be got, or got any further, on one shopping trip: for example, the shop has none, or its pack sizes would mean buying far more than needed. From then on that trip counts only what was recorded of the ingredient. The shortfalls this causes stay: they're the reminder to scale a recipe down.
 
 ### Shortfall
 
@@ -161,7 +164,7 @@ Here are some of the interconnections between concepts. This section doesn't rep
 * **Time.** Mealtimes, shopping trips and manual stock changes have dates and times, local to the holiday. Ordering comes from these. Things at the same time are fine (e.g. Dinner A and Dinner B). The UI should make entering times easy, e.g. sensible defaults for breakfast, lunch and dinner.
 * **Scaling.** A recipe used at a mealtime has its ingredients scaled by mealtime servings ÷ recipe servings (e.g. mealtime=8, recipe=4 → double all ingredients). Scaled quantities are shown as-is, with no rounding or special handling for staples; humans can work out what to do with "1.5 eggs".
 * **Processing.** Stock, shopping lists and shortfalls are worked out by processing the whole holiday in time order: manual stock changes, shopping trip purchases and mealtime consumption. Any change (adding, removing or editing a mealtime, recipe, trip or stock change) means re-processing everything. A holiday is under ~30 days, so this is cheap.
-* **Planned vs recorded purchases.** When looking ahead, upcoming shopping trips are assumed to obtain everything on their lists, so shortfalls only show where no trip can cover the need. Once a shopping trip has happened, only what was actually recorded as obtained counts.
+* **Planned vs recorded purchases.** When looking ahead, upcoming shopping trips are assumed to obtain everything on their lists, so shortfalls only show where no trip can cover the need. Once a shopping trip has happened, only what was actually recorded as obtained counts. The same goes for an ingredient the shopper is not getting on an upcoming trip.
 
 ## Non-functional requirements
 
