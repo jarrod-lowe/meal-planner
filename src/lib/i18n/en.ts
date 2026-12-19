@@ -839,6 +839,7 @@ export const en = {
   finishSummary: {
     title: 'Finish {trip}?',
     summary: '{items}; {shortfalls}',
+    noItems: 'No items not bought',
     oneItem: '1 item not bought',
     items: '{count} items not bought',
     noShortfalls: 'this creates no shortfalls',
@@ -848,9 +849,20 @@ export const en = {
     shortHeading: 'Not bought',
     shortfallsHeading: 'New shortfalls',
     shortfall: '{meal} · {day} {time}',
+    notGetting: 'You chose not to get {items}.',
+    theRestOf: 'the rest of {ingredient}',
+    separator: ', ',
+    lastSeparator: ' and ',
     unknownMeal: 'A meal',
     finish: 'Finish trip',
     keepShopping: 'Keep shopping'
+  },
+  notGettingCost: {
+    meal: '{meal} on {day}',
+    one: 'Without it, {meal} will be short.',
+    several: 'Without it, {count} meals will be short: {meals}.',
+    none: 'Nothing will be short without it.',
+    separator: ', '
   },
   purchase: {
     got: 'Got {quantity} {unit}',
@@ -858,6 +870,8 @@ export const en = {
     gotAlready: 'Got {quantity} {unit} already',
     gotExtra: 'Got {quantity} {unit}, not on the list',
     notBought: 'Not bought',
+    notGetting: 'Not getting',
+    gotNotGettingRest: 'Got {recorded} of {quantity} {unit} · not getting the rest',
     sheet: {
       title: 'Got it: {ingredient}',
       editTitle: 'Edit what you got: {ingredient}',

@@ -246,7 +246,7 @@ export function getShoppingList(replay: Replay, clock: Clock): Tool {
   return holidayTool(replay, clock, {
     name: 'get_shopping_list',
     description:
-      'A shopping trip’s list, grouped by shop section in the shop’s order. Each line has the ingredient, what the plan lists to buy (null for an extra purchase that isn’t on the list), what’s been recorded as bought on this trip (null for nothing), and its state: unrecorded, got, short (got less than listed), extra, or notBought (nothing bought on a done trip). A line the shopper chose not to get on this trip, or not to get any more of, has notGetting: true, and still shows what was listed and recorded; the shopper marks it in the app.',
+      'A shopping trip’s list, grouped by shop section in the shop’s order. Each line has the ingredient, what the plan lists to buy (null for an extra purchase that isn’t on the list), what’s been recorded as bought on this trip (null for nothing), and its state: unrecorded, got, short (got less than listed), extra, notBought (nothing bought on a done trip), or notGetting (the shopper chose not to get it on this trip, or not to get any more of it, and less than listed was got). A line the shopper marked has notGetting: true, whatever its state, and still shows what was listed and recorded; the shopper marks it in the app.',
     properties: {
       tripId: { type: 'string', description: 'The trip’s ID, from get_trips.' }
     },

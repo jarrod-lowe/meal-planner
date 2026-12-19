@@ -756,7 +756,7 @@ describe('get_shopping_list', () => {
       };
       const lines = result.sections.flatMap((section) => section.lines);
       const mince = lines.find((line) => line.ingredient === 'Mince');
-      expect(mince).toMatchObject({ notGetting: true, recorded: '200 g' });
+      expect(mince).toMatchObject({ notGetting: true, recorded: '200 g', state: 'notGetting' });
       expect(mince?.listed).not.toBeNull();
       expect(lines.find((line) => line.ingredient === 'Onion')).not.toHaveProperty('notGetting');
     }

@@ -96,7 +96,7 @@ TODO is "Shopping trip: Will not get option".
   - Tests first (Go, Terraform route tests): a `notGetting` change is stored
     and read back; it needs a trip and an ingredient, and takes no quantity,
     at or note; its kind and trip can't change.
-- [ ] **3. Shopping list and finish summary.** The `notGetting` row state
+- [x] **3. Shopping list and finish summary.** The `notGetting` row state
   and texts in `src/lib/plan/shopping-list.ts` (`arrangeRows` hides and sinks
   it), the cost helper, and `finish-summary.ts`.
   - Tests first: row state and texts on planned and done trips; To get, All
