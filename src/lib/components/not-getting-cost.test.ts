@@ -10,8 +10,16 @@ const breakfast = recipe('Pancakes', {
   servings: 1,
   lines: [{ ingredientId: beans.id, quantity: 2 }]
 });
+const rice = ingredient('Rice', 'kg', { shopSection: 'pantry' });
 const salty = recipe('Salty', { servings: 1, lines: [{ ingredientId: salt.id, quantity: 5 }] });
-const catalogue = { recipes: [breakfast, salty], ingredients: [beans, salt] };
+const riceBeans = recipe('Rice and beans', {
+  servings: 1,
+  lines: [
+    { ingredientId: rice.id, quantity: 0.5 },
+    { ingredientId: beans.id, quantity: 2 }
+  ]
+});
+const catalogue = { recipes: [breakfast, salty, riceBeans], ingredients: [beans, salt, rice] };
 
 const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
@@ -115,6 +123,23 @@ describe('notGettingCost', () => {
     const result = cost({ meals: [meal({ mealtimes: [saturday] }), saltyLunch] });
 
     expect(result.text).toBe('Without it, Brekkie on Sat 2 Jan will be short.');
+  });
+
+  it('names a meal already short of a marked ingredient that marking leaves short of this one too', () => {
+    const markRice: Schemas['NotGetting'] = {
+      id: '0190a0b0-0000-7000-8000-000000000a01',
+      kind: 'notGetting',
+      tripId,
+      ingredientId: rice.id,
+      version: 1,
+      ...meta
+    };
+    const result = cost({
+      meals: [meal({ recipeId: riceBeans.id, mealtimes: [friday] })],
+      stockChanges: [markRice]
+    });
+
+    expect(result.text).toBe('Without it, Brekkie on Fri 1 Jan will be short.');
   });
 
   it('names a nameless meal by its recipe', () => {

@@ -2171,7 +2171,9 @@ device.
     without it." It's worked out as the finish summary is
     (`not-getting-cost.ts`): the upcoming shortfall cards that planning with
     the mark added adds to the current plan, naming each meal by its
-    `mealLabel` and day.
+    `mealLabel` and day. A card counts as added when its mealtime is short
+    of an ingredient it wasn't short of before, so a meal already short of
+    rice is named when the mark leaves it short of beans too.
   - **Save** is one `PUT` of a new purchase (version 0, a client-made UUIDv7).
     A retry that meets `already-exists` is saved when the stored purchase
     matches ([§5.3](#53-errors)), so a flaky network can't record it twice.
@@ -2232,7 +2234,10 @@ device.
     are the upcoming shortfall cards (one per mealtime, as the alerts badge
     counts them) that planning with the trip `done` adds to the plan with
     this trip's marks left out, so every meal left short is listed, including
-    those a mark already made short. All of it comes from a pure
+    those a mark already made short. A card counts as added when its
+    mealtime is short of an ingredient it wasn't short of before, so a meal
+    already short of one ingredient is listed when finishing leaves it short
+    of another. All of it comes from a pure
     `finish-summary.ts`.
   - Finishing sends the version the refetched trip had, so a friend's finish
     in between conflicts as any edit does. A trip can be finished before its

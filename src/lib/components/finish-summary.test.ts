@@ -17,7 +17,17 @@ const breakfast = recipe('Pancakes', {
   ]
 });
 const salty = recipe('Salty', { servings: 1, lines: [{ ingredientId: salt.id, quantity: 5 }] });
-const catalogue = { recipes: [breakfast, salty], ingredients: [beans, milk, flour, salt] };
+const saltyBeans = recipe('Salty beans', {
+  servings: 1,
+  lines: [
+    { ingredientId: salt.id, quantity: 5 },
+    { ingredientId: beans.id, quantity: 2 }
+  ]
+});
+const catalogue = {
+  recipes: [breakfast, salty, saltyBeans],
+  ingredients: [beans, milk, flour, salt]
+};
 
 const ann = {
   id: '0190a0b0-0000-7000-8000-0000000000a1',
@@ -268,6 +278,39 @@ describe('finishSummary', () => {
       const result = summary({
         meals: [meal(), saltyLunch],
         stockChanges: [purchase(beans.id, 4), purchase(milk.id, 1), mark(flour.id)]
+      });
+
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Brekkie · Fri 1 Jan 18:00',
+        'Brekkie · Sat 2 Jan 08:00'
+      ]);
+    });
+  });
+
+  describe('with a meal already short of one ingredient', () => {
+    // Salt is in "other", which the trip doesn't cover: this meal is short of salt already.
+    const saltyDinner = meal({
+      id: '0190a0b0-0000-7000-8000-0000000000c3',
+      name: 'Salty dinner',
+      slot: 'dinner',
+      recipeId: saltyBeans.id,
+      mealtimes: [mealtime('0190a0b0-0000-7000-8000-0000000000d5', '2027-01-01T19:00')]
+    });
+
+    it('lists it when finishing leaves it short of another ingredient too', () => {
+      const result = summary({ meals: [saltyDinner] });
+
+      expect(result.shortfalls.map((card) => card.text)).toEqual([
+        'Salty dinner · Fri 1 Jan 19:00'
+      ]);
+      expect(result.text).toBe('1 item not bought; this creates 1 shortfall');
+    });
+
+    it('leaves it out when it is short of only the same ingredient after finishing', () => {
+      // Beans for both meals are bought; Brekkie is left short of milk and flour.
+      const result = summary({
+        meals: [meal(), saltyDinner],
+        stockChanges: [purchase(beans.id, 6)]
       });
 
       expect(result.shortfalls.map((card) => card.text)).toEqual([

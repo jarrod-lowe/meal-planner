@@ -99,16 +99,24 @@ function notGettingText(items: readonly FinishSummaryNotGetting[]): string | nul
   return t('finishSummary.notGetting', { items: list });
 }
 
+/** One mealtime short of one ingredient. */
+function shortfallKey(shortfall: Shortfall): string {
+  return `${shortfall.mealtimeId} ${shortfall.ingredientId}`;
+}
+
 /**
- * The upcoming shortfall cards in `after` whose mealtime has no upcoming card
- * in `before`: one per mealtime, in `after`'s order.
+ * The upcoming shortfall cards in `after` short of an ingredient that their
+ * mealtime isn't short of in `before`: one per mealtime, in `after`'s order.
+ * A mealtime already short of rice still counts when it becomes short of beans.
  */
 export function addedShortfallCards(
   before: readonly Shortfall[],
   after: readonly Shortfall[]
 ): ShortfallCard[] {
-  const short = new Set(shortfallCards(before).upcoming.map((card) => card.mealtimeId));
-  return shortfallCards(after).upcoming.filter((card) => !short.has(card.mealtimeId));
+  const short = new Set(before.map(shortfallKey));
+  return shortfallCards(after).upcoming.filter((card) =>
+    card.shortfalls.some((shortfall) => !short.has(shortfallKey(shortfall)))
+  );
 }
 
 /** What finishing `tripId` leaves unbought, what was chosen not to get, and the shortfalls left. */
