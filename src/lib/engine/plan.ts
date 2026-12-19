@@ -50,11 +50,14 @@ export { EPSILON } from './walk.js';
  *   most `EPSILON`. Purchases are summed per trip and ingredient.
  * - A planned covering trip adds `max(listQuantity, recorded)`, a done one
  *   only `recorded`, and an extra purchase (a trip that doesn't cover the
- *   section) exactly `recorded`. A trip entry is `assumed` only when it adds
- *   more than was recorded. Being past doesn't change how a trip is walked.
+ *   section) exactly `recorded`. A planned trip not getting the ingredient
+ *   (a `notGetting` mark) adds only `recorded` too. A trip entry is
+ *   `assumed` only when it adds more than was recorded. Being past doesn't change how a trip is walked.
  * - `shoppingLists` has an entry for every trip, by `at` then id, empty when
  *   it has nothing to buy or bought. Its lines are the ingredients with a list
- *   or recorded quantity over `EPSILON`, in ingredient order.
+ *   or recorded quantity over `EPSILON`, in ingredient order. A line whose trip
+ *   is marked not getting the ingredient has `notGetting: true`, whatever the
+ *   trip's status. A mark whose trip is missing is ignored.
  * - Shortfalls are sorted by `at`, then ingredient (name, unit, id), then
  *   slot (in `MEAL_SLOTS` order), meal id and mealtime id. `past` is `at < now`.
  * - A stock change or purchase whose ingredient is missing is skipped, with
@@ -167,8 +170,10 @@ export function plan(facts: HolidayFacts, catalogue: Catalogue, now: LocalDateTi
       goesOff.push(...fresh.goesOff);
     }
     shortfalls.push(...result.shortfalls);
-    for (const { tripId, listQuantity, recordedQuantity } of result.listed) {
-      shoppingLists.get(tripId)?.push({ ingredientId, listQuantity, recordedQuantity });
+    for (const { tripId, listQuantity, recordedQuantity, notGetting } of result.listed) {
+      shoppingLists
+        .get(tripId)
+        ?.push({ ingredientId, listQuantity, recordedQuantity, ...(notGetting && { notGetting }) });
     }
     for (const { stockChangeId, excess } of result.overdraws) {
       warnings.push({ code: 'removed-more-than-stock', stockChangeId, ingredientId, excess });

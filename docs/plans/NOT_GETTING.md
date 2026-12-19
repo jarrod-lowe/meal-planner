@@ -35,8 +35,10 @@ TODO is "Shopping trip: Will not get option".
   a done trip, for that ingredient only: the trip contributes just what was
   recorded, not `max(list, recorded)` (`walk.ts`). Its list quantity is still
   worked out, for the line. On a done trip the mark changes nothing in the
-  engine. Shortfalls follow from the existing planning, and so does a later
-  trip's list growing when this trip was buying ahead for it.
+  engine. Shortfalls follow from the existing planning. They stay in this
+  trip's window: a later trip's list covers only its own window, so it
+  doesn't make them up. (The first draft said a later list would grow; it
+  can't.)
 - **Shortfalls stay.** The mark never hides the shortfalls it causes.
 - **Storage:** a new stock change kind, `notGetting`, with `tripId` and
   `ingredientId` and no quantity, at or note. It's its own record, so
@@ -81,12 +83,12 @@ TODO is "Shopping trip: Will not get option".
 
 ### PR: not getting
 
-- [ ] **1. Engine.** The `notGetting` stock change in `src/lib/engine/`
+- [x] **1. Engine.** The `notGetting` stock change in `src/lib/engine/`
   types, events and `walk.ts`.
   - Tests first: a planned trip with a mark contributes only what was
-    recorded (none, or part), so a shortfall appears; a later trip's list
-    grows when this trip bought ahead for it; a mark on a done trip changes
-    nothing; two marks equal one; a mark for another trip or ingredient
+    recorded (none, or part), so a shortfall appears and a later trip's list
+    doesn't make it up; what was bought ahead still counts; a mark on a
+    done trip changes nothing; two marks equal one; a mark for another trip or ingredient
     changes nothing.
 - [x] **2. API and backend.** `openapi.yaml`, `make api-types`, the Go model
   and validation, the mock API (`tests/e2e/mock-api.ts`) and the seed script

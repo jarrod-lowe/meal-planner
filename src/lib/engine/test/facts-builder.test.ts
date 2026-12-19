@@ -171,4 +171,22 @@ describe('factsBuilder', () => {
     expect(big.id < dairy.id).toBe(true);
     expect(ids.trips).toEqual({ 'Big shop': big.id, 'Corner dairy': dairy.id });
   });
+
+  it('adds not getting marks on a trip, in order', () => {
+    const b = factsBuilder();
+    const beans = b.ingredient('Beans', 'can');
+    const big = b.trip('Big shop', '2027-01-02T10:00');
+    const mark = b.notGetting(big.id, beans);
+    const { facts } = b.build();
+
+    expect(facts.stockChanges).toEqual([mark]);
+    expect(mark).toMatchObject({
+      kind: 'notGetting',
+      tripId: big.id,
+      ingredientId: beans,
+      version: 1
+    });
+    expect(mark).not.toHaveProperty('quantity');
+    expect(mark).not.toHaveProperty('at');
+  });
 });
