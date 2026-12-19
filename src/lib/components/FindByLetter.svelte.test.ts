@@ -35,11 +35,14 @@ function layOut(rows: number) {
 }
 
 describe('FindByLetter', () => {
-  it('has a tab: a button named Find by letter, showing A–Z, closed', () => {
+  it('has a tab: a button named "A–Z: find by letter", showing A–Z, closed', () => {
     const { tab } = setup();
 
     expect(tab.tagName).toBe('BUTTON');
     expect(tab.textContent?.trim()).toBe(t('findByLetter.tab'));
+    // Its name starts with the text it shows (WCAG 2.5.3, label in name).
+    expect(tab.getAttribute('aria-label')).toBe('A–Z: find by letter');
+    expect(tab.getAttribute('aria-label')?.startsWith(tab.textContent?.trim() ?? '-')).toBe(true);
     expect(tab.getAttribute('aria-expanded')).toBe('false');
     expect(tab.getAttribute('aria-haspopup')).toBe('dialog');
     expect(column()).toBeNull();

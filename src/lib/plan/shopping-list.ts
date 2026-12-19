@@ -273,10 +273,48 @@ const COMBINING_MARKS = /\p{M}/gu;
 export function nameInitials(name: string): string[] {
   const letters = new Set<string>();
   for (const word of name.split(WORD_BREAK)) {
-    const first = word.normalize('NFD').replace(COMBINING_MARKS, '').charAt(0).toUpperCase();
-    if (/^[A-Z]$/u.test(first)) letters.add(first);
+    const first = wordInitial(word);
+    if (first !== null) letters.add(first);
   }
   return [...letters];
+}
+
+/** A word's letter for `nameInitials`, or `null` when it starts with anything but A–Z. */
+function wordInitial(word: string): string | null {
+  const first = word.normalize('NFD').replace(COMBINING_MARKS, '').charAt(0).toUpperCase();
+  return /^[A-Z]$/u.test(first) ? first : null;
+}
+
+/** A piece of a name, as typed; `match` when it's a word starting with the letter. */
+export interface NamePart {
+  readonly text: string;
+  readonly match: boolean;
+}
+
+/**
+ * A name in pieces for find by letter to underline: each word starting with
+ * `letter` (by `nameInitials`'s rules) is a `match` part, and the text between
+ * them, separators included, is kept verbatim in parts between. The parts
+ * join back to `name`. Without a letter, the name is one part; an empty name
+ * gives none.
+ */
+export function nameParts(name: string, letter: string | null): NamePart[] {
+  if (name === '') return [];
+  if (letter === null) return [{ text: name, match: false }];
+  const parts: NamePart[] = [];
+  let rest = '';
+  // Splitting on a captured break keeps the separators, at the odd indexes.
+  name.split(new RegExp(`(${WORD_BREAK.source})`, 'u')).forEach((piece, index) => {
+    if (index % 2 === 0 && piece !== '' && wordInitial(piece) === letter) {
+      if (rest !== '') parts.push({ text: rest, match: false });
+      parts.push({ text: piece, match: true });
+      rest = '';
+    } else {
+      rest += piece;
+    }
+  });
+  if (rest !== '') parts.push({ text: rest, match: false });
+  return parts;
 }
 
 const hasInitial = (row: ShoppingListRow, letter: string) =>

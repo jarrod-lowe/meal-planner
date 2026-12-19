@@ -26,8 +26,8 @@ This is not a numbered phase in
 [options canvas](https://claude.ai/artifact/2bucpr5GRGXogut8N5H9XF), and the
 TODO is "Shopping trip: find by letter".
 
-The branch starts from `todo-trip-view` (PR #94), as both change the trip
-page. It's rebased onto `main` once #94 merges, before its PR opens.
+The branch started from `todo-trip-view` (PR #94), as both change the trip
+page, and was rebased onto `main` once #94 merged.
 
 ## Decisions
 
@@ -47,9 +47,10 @@ page. It's rebased onto `main` once #94 merges, before its PR opens.
   is underlined (`text-decoration`, not colour alone).
 - **The tab** (`FindByLetter.svelte`): on a planned trip with lines, a real
   button fixed to the window's right edge, 2 rem wide and 7.5 rem tall,
-  labelled "A–Z" in vertical text, named "Find by letter", with
-  `aria-expanded`. Its bottom edge sits 7.5 rem above the bottom navigation
-  (as in the canvas); the exact height is easy to change later. The list gets
+  labelled "A–Z" in vertical text, named "A–Z: find by letter" (its name
+  starts with what it shows), with `aria-expanded`. Its bottom edge sits
+  7.5 rem above the bottom navigation (as in the canvas); the exact height is
+  easy to change later. The list gets
   a 1.25 rem gutter on its right, on a planned trip, so the tab never covers a
   **Got it** button. A done trip has no tab.
 - **The column:** a modal `<dialog>` named "Find by letter", opened with
@@ -97,11 +98,11 @@ page. It's rebased onto `main` once #94 merges, before its PR opens.
 - [x] **3. `FindByLetter.svelte`.** The tab and the column, with the letters,
   the current letter and an `onPick` callback as props.
   - Tests first (`FindByLetter.svelte.test.ts`): the tab is a button named
-    "Find by letter" with `aria-expanded`; opening shows a dialog of toggle
+    "A–Z: find by letter" with `aria-expanded`; opening shows a dialog of toggle
     buttons for the given letters and focuses the current or first one;
     arrow keys move focus; picking calls `onPick` and closes; picking the
     current letter clears; Escape closes; focus returns to the tab.
-- [ ] **4. The trip page.** `TripPage.svelte`: the tab and gutter on a
+- [x] **4. The trip page.** `TripPage.svelte`: the tab and gutter on a
   planned trip, the letter state, the chip, underlined words, the "Nothing
   starting with C." message, the live region and the key listener. Strings in
   `en.ts`.
@@ -115,7 +116,7 @@ page. It's rebased onto `main` once #94 merges, before its PR opens.
   clear it; the same from the keyboard (tab, arrows, Enter, Escape) and by
   typing a letter; the tab doesn't cover a **Got it** button; axe passes with
   the column open and with a filter set.
-- [ ] **6. Docs.**
+- [x] **6. Docs.**
   - DESIGN.md §7.4 shopping mode: find by letter.
   - TODOs.md: remove "Shopping trip: find by letter".
   - Check markdownlint and cSpell.

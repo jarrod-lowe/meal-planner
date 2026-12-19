@@ -10,6 +10,7 @@ import {
   hasSomethingToBuy,
   listSizeText,
   nameInitials,
+  nameParts,
   offeredLetters,
   shoppingListGroups,
   shoppingListText,
@@ -895,5 +896,66 @@ describe('arrangeRows, by letter', () => {
     it('gives nothing for an empty arrangement', () => {
       expect(offeredLetters([])).toEqual([]);
     });
+  });
+});
+
+describe('nameParts', () => {
+  it('marks the words starting with the letter, keeping the rest as typed', () => {
+    expect(nameParts('Cherry tomatoes', 'C')).toEqual([
+      { text: 'Cherry', match: true },
+      { text: ' tomatoes', match: false }
+    ]);
+    expect(nameParts('Cherry cheddar bites', 'C')).toEqual([
+      { text: 'Cherry', match: true },
+      { text: ' ', match: false },
+      { text: 'cheddar', match: true },
+      { text: ' bites', match: false }
+    ]);
+  });
+
+  it('keeps hyphens, slashes and runs of spaces verbatim', () => {
+    expect(nameParts('Salt-reduced stock', 'R')).toEqual([
+      { text: 'Salt-', match: false },
+      { text: 'reduced', match: true },
+      { text: ' stock', match: false }
+    ]);
+    expect(nameParts(' Salt/pepper  mix ', 'M')).toEqual([
+      { text: ' Salt/pepper  ', match: false },
+      { text: 'mix', match: true },
+      { text: ' ', match: false }
+    ]);
+  });
+
+  it('matches a word by its letter with accents dropped, keeping the accents', () => {
+    expect(nameParts('Crème fraîche', 'F')).toEqual([
+      { text: 'Crème ', match: false },
+      { text: 'fraîche', match: true }
+    ]);
+    expect(nameParts('Éclair', 'E')).toEqual([{ text: 'Éclair', match: true }]);
+  });
+
+  it('marks no word starting with anything but a letter A–Z', () => {
+    expect(nameParts('7-up', 'U')).toEqual([
+      { text: '7-', match: false },
+      { text: 'up', match: true }
+    ]);
+    expect(nameParts('(Fresh) basil', 'F')).toEqual([{ text: '(Fresh) basil', match: false }]);
+  });
+
+  it('marks nothing without a letter, or for an empty name', () => {
+    expect(nameParts('Cherry tomatoes', null)).toEqual([{ text: 'Cherry tomatoes', match: false }]);
+    expect(nameParts('', 'C')).toEqual([]);
+    expect(nameParts('', null)).toEqual([]);
+  });
+
+  it('joins back to the name', () => {
+    const name = '  Salt-reduced / low-fat  Crème ';
+    for (const letter of [null, 'S', 'R', 'L', 'F', 'C', 'Z']) {
+      expect(
+        nameParts(name, letter)
+          .map((part) => part.text)
+          .join('')
+      ).toBe(name);
+    }
   });
 });

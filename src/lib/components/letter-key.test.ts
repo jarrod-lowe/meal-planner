@@ -54,13 +54,55 @@ describe('letterKey', () => {
     expect(decide(key('Escape'), { dialogOpen: true })).toBeNull();
   });
 
-  it.each(['INPUT', 'SELECT', 'TEXTAREA', 'input', 'textarea'])(
+  it.each(['SELECT', 'TEXTAREA', 'select', 'textarea'])(
     'does nothing while focus is in a %s',
     (tagName) => {
       expect(decide(key('c'), { target: { tagName } })).toBeNull();
       expect(decide(key('Escape'), { target: { tagName } })).toBeNull();
     }
   );
+
+  it.each([
+    undefined,
+    '',
+    'text',
+    'TEXT',
+    'search',
+    'email',
+    'url',
+    'tel',
+    'password',
+    'number',
+    'date',
+    'time',
+    'datetime-local',
+    'month',
+    'week',
+    'something-new'
+  ])('does nothing while focus is in an input of type %j, which takes typing', (type) => {
+    for (const tagName of ['INPUT', 'input']) {
+      const target = type === undefined ? { tagName } : { tagName, type };
+      expect(decide(key('c'), { target })).toBeNull();
+      expect(decide(key('Escape'), { target })).toBeNull();
+    }
+  });
+
+  it.each([
+    'radio',
+    'RADIO',
+    'checkbox',
+    'button',
+    'submit',
+    'reset',
+    'range',
+    'color',
+    'file',
+    'image'
+  ])('still works while focus is on an input of type %j, which takes no typing', (type) => {
+    const target = { tagName: 'INPUT', type };
+    expect(decide(key('c'), { target })).toEqual({ set: 'C' });
+    expect(decide(key('Escape'), { target })).toEqual({ clear: true });
+  });
 
   it('does nothing while focus is in an editable element', () => {
     const target = { tagName: 'DIV', isContentEditable: true };

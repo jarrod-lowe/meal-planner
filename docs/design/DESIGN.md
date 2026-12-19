@@ -1959,6 +1959,60 @@ device.
   - Both choices are remembered on this device only, for every trip and
     holiday, in one `localStorage` entry, as wide view is. Storage failures
     are quiet. The defaults are **To get** and **Sections**.
+- **Find by letter:** on a planned trip with lines, the list can be filtered
+  by the first letter of any word in a line's name ("C" finds Cherry tomatoes
+  and Cheddar cheese), without a text field, so the phone's on-screen keyboard
+  never shows.
+  - **Which letters:** a pure `nameInitials` in
+    `src/lib/plan/shopping-list.ts` takes the first letter of each word in the
+    ingredient's name. Words split on spaces, hyphens and slashes, accents are
+    dropped ("Éclair" gives E), and a word starting with anything but a letter
+    A–Z gives none. `offeredLetters` lists, in order, the letters of the lines
+    the current view shows (after **To get | All**, before the letter filter),
+    so no letter would show nothing.
+  - **Filtering:** `arrangeRows` takes a `letter` (`string | null`). A line
+    shows when one of its words starts with it; the rest of the view applies
+    as before, and lines kept after being got on this page are filtered too.
+    The letter is page state only: it isn't remembered, and it stays while a
+    selector changes. If a change leaves nothing matching, the list says
+    "Nothing starting with C.", and the chip stays to clear it.
+  - **Matching words:** in a filtered list, each word starting with the
+    letter is underlined (`text-decoration`, so colour isn't the only cue).
+  - **The tab** (`FindByLetter.svelte`): a button fixed to the window's right
+    edge, 2 rem wide and 7.5 rem tall, its bottom edge 7.5 rem above the
+    bottom navigation. It reads "A–Z" in vertical text, is named "A–Z: find
+    by letter" (its name starts with what it shows) and has `aria-expanded`.
+    On a planned trip the list has a 1.25 rem gutter on its right, so the tab
+    never covers a **Got it** button. The tab shows only when the view offers
+    a letter or one is set, so it never opens an empty column. A done trip
+    has no tab.
+  - **The column:** a modal `<dialog>` named "Find by letter", opened with
+    `showModal()`, against the window's right edge, over a dimmed list. The
+    native modal gives the focus trap, Escape to close and an inert page; a
+    tap on the dimmed list closes it too. Inside is a group of toggle buttons,
+    one per letter, each with `aria-pressed` and at least 44 px square, in a
+    grid that flows down columns and adds a column when the letters don't fit
+    the height. Opening it focuses the current letter, or the first. Arrow
+    keys move between letters: up and down within a column, left and right
+    across. Picking a letter sets the filter and closes the column; picking
+    the current letter clears it. Closing returns focus to the tab.
+  - **The chip:** while a letter is set, a button under the selectors reads
+    "Starts with C ✕" and is named "Clear the filter: starts with C". Clearing
+    moves focus to the tab, or to **Add something else** if the tab has gone.
+  - **Keystrokes:** one `keydown` listener on the window while the trip page
+    is shown. A pure `letterKey` in `src/lib/components/letter-key.ts`
+    decides: a single letter key, with no Ctrl, Alt or Meta, sets the filter
+    when that letter is offered, and Escape clears a filter that's set. Keys
+    are ignored while a dialog is open (the Got it sheet, or the column, which
+    handles its own keys), when something on the page has already used the
+    key, and while focus is where typing goes: a text-entry `input`, a
+    `select`, a `textarea` or an editable element. A radio, such as a view
+    selector, doesn't block them.
+  - **Announcing:** a visually hidden polite live region says "C: 2 items"
+    (or "1 item") when a letter is set, and "Filter cleared" when it's
+    cleared.
+  - **Share list**, the item count and the finish summary use the full list,
+    whatever the letter.
 - **Each line**, on a planned trip, is in one of these states:
   - **Unrecorded:** the name, the list quantity with its unit ("4 can"), and a
     large **Got it** button named "Got it: Beans".
@@ -2116,7 +2170,9 @@ device.
   back; on a part-bought line, to its **Got it**. With **To get** on, a line
   recorded on this page stays shown, so focus still returns to it. If the line
   has gone, focus goes to **Add something else**. Removing one of a line's
-  purchases in its sheet moves focus to the next row's **Remove**.
+  purchases in its sheet moves focus to the next row's **Remove**. Closing the
+  letter column, or clearing its chip, returns focus to the **Find by letter**
+  tab.
 
 #### Stock (`/stock`, mobile-first)
 
